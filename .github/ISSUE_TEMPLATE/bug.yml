@@ -1,0 +1,21 @@
+name: Bug report
+description: Report an observed defect with reproducible evidence.
+labels: ["type:bug", "status:planned"]
+body:
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Reproduction and expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Actual behavior and evidence
+      description: Include commit, run/configuration, logs and environment; omit credentials.
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Impact, constraints and related issues

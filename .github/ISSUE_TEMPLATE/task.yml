@@ -1,0 +1,47 @@
+name: Implementation task
+description: Define a bounded ARGUS work contract.
+title: "[ID] "
+labels: ["type:feature", "status:planned"]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal and context
+      description: State the resulting behavior and why it is needed.
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope and non-goals
+      description: State the behavior included and the explicit limits.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Use observable, testable checklist items.
+    validations:
+      required: true
+  - type: textarea
+    id: verification
+    attributes:
+      label: Verification and constraints
+      description: Separate automated/controlled checks from real integration evidence.
+    validations:
+      required: true
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies, risks and references
+      description: Link actual prerequisite issues and approved architecture decisions.
+    validations:
+      required: true
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      options: ["P0 — required for its milestone", "P1 — important follow-up", "P2 — optional"]
+    validations:
+      required: true

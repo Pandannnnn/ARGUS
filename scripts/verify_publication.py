@@ -1,0 +1,65 @@
+"""Read back initial publication. This command performs no GitHub mutations."""
+
+import json
+
+from publish_plan import api, index_item, listing, render
+from validate_plan import ROOT, load_plan, validate_plan
+
+
+def main() -> None:
+    plan = load_plan()
+    validate_plan(plan)
+    snapshot = json.loads((ROOT / "planning/published.json").read_text())
+    published = snapshot["issues"]
+    base = f"repos/{plan['repository']}"
+    repository = api(base)
+    assert repository["private"], "Initial repository visibility changed"
+    actual = {
+        item["number"]: item
+        for item in listing(base + "/issues?state=all")
+        if "pull_request" not in item
+    }
+    expected_items = list(plan["issues"]) + [
+        index_item(item, plan, published) for item in plan["milestones"]
+    ]
+    assert len(actual) == len(expected_items), "Unexpected issue count"
+    edge_count = 0
+    for index, item in enumerate(expected_items, 1):
+        number = published[item["id"]]["number"]
+        issue = actual[number]
+        assert issue["title"] == f"[{item['id']}] {item['title']}"
+        assert issue["body"].replace("- [x]", "- [ ]") == render(item, plan, published)
+        assert plan["owner"] in {person["login"] for person in issue["assignees"]}
+        assert issue["milestone"]["number"] == snapshot["milestones"][item["milestone"]]["number"]
+        labels = {label["name"] for label in issue["labels"]}
+        assert {
+            f"priority:{item['priority']}",
+            f"area:{item['area']}",
+            f"type:{item['type']}",
+        } <= labels
+        assert "agent:ready" not in labels, "Unexpected automatic-dispatch authorization"
+        blockers = listing(base + f"/issues/{number}/dependencies/blocked_by")
+        assert {entry["number"] for entry in blockers} == {
+            published[dep]["number"] for dep in item["dependencies"]
+        }
+        edge_count += len(blockers)
+        if index % 10 == 0:
+            print(f"Verified {index}/{len(expected_items)} issue contracts.", flush=True)
+    for milestone in plan["milestones"]:
+        number = published[milestone["index_id"]]["number"]
+        children = listing(base + f"/issues/{number}/sub_issues")
+        expected = {
+            published[item["id"]]["number"]
+            for item in plan["issues"]
+            if item["milestone"] == milestone["id"]
+        }
+        assert {child["number"] for child in children} == expected
+    print(
+        f"Verified private repository, {len(expected_items)} issue bodies/assignments/labels, "
+        f"{len(plan['milestones'])} milestone indices and {edge_count} native dependency links.",
+        flush=True,
+    )
+
+
+if __name__ == "__main__":
+    main()

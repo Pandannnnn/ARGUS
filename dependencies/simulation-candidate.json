@@ -1,0 +1,11 @@
+{
+  "status": "unverified_candidate",
+  "os": "Ubuntu 24.04 / WSL2",
+  "ros": "Jazzy",
+  "gazebo": "Harmonic",
+  "px4_tag": "v1.17.0",
+  "micro_xrce_dds_agent_tag": "v2.4.3",
+  "px4_msgs_commit": null,
+  "stereo_model_revision": null,
+  "verified_flight_evidence": null
+}

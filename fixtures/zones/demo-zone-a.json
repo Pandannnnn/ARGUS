@@ -1,0 +1,24 @@
+{
+  "zone_id": "demo-zone-a",
+  "frame": "mission_enu",
+  "polygon_m": [
+    [
+      0,
+      0
+    ],
+    [
+      20,
+      0
+    ],
+    [
+      20,
+      20
+    ],
+    [
+      0,
+      20
+    ]
+  ],
+  "synthetic": true,
+  "status": "illustrative_geometry_not_validated_for_flight"
+}

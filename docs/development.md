@@ -1,0 +1,30 @@
+# Development and verification
+
+Use Python 3.12 and Node 24 as recorded in the root version files. `uv sync --frozen --all-packages` installs the editable Python workspace and development tools; `npm --prefix apps/dashboard ci` installs the dashboard lockfile.
+
+Run the backend and dashboard with the commands in README.md. Both bind to loopback by default. Vite proxies `/api` to port 8000; choose a free port and update the proxy deliberately if a local service already uses it.
+
+## Check commands
+
+```bash
+uv run --frozen ruff format --check .
+uv run --frozen ruff check .
+uv run --frozen pytest
+uv run --frozen python scripts/validate_plan.py
+npm --prefix apps/dashboard run check
+npm --prefix apps/dashboard run build
+```
+
+`bash scripts/check` runs the complete list. To format changed source, use `uv run ruff format .`, `uv run ruff check --fix .`, and `npm --prefix apps/dashboard run format`.
+
+Keep Python use-case tests beside the implemented features or in backend integration tests; shared metadata tests belong to packages/contracts. Temporary SQLite databases and controlled executor/model adapters should exercise meaningful contracts. Keep real model credentials and simulator requirements out of ordinary CI.
+
+The current tests verify metadata validation and the health-only API surface. They do not prove any mission authorization or flight behavior. The planned issues define the next tests and actual integration gates.
+
+## Dependency handling
+
+Commit uv.lock and apps/dashboard/package-lock.json. Use matching system/Python versions for future ROS packages. Keep upstream PX4/SLAM checkouts and ROS build/install/log output out of tracked source. Record verified simulation pins only after the one-UAV smoke test.
+
+## Completion evidence
+
+For an implemented issue, record the final commit, exact checks, CI URL and acceptance evidence in the PR. Distinguish controlled-adapter results from actual OpenClaw/PX4/Gazebo results. Preserve failures and unmet criteria explicitly. Issue creation and scaffold CI do not authorize implementation of the whole backlog.

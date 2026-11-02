@@ -1,0 +1,1537 @@
+{
+  "schema": "argus-plan/v1",
+  "repository": "Pandannnnn/ARGUS",
+  "owner": "Pandannnnn",
+  "milestones": [
+    {
+      "id": "M0",
+      "title": "M0 \u2014 Repository foundation",
+      "description": "Approved starter structure, documentation, lockfiles, checks and verified GitHub planning artifacts.",
+      "index_id": "M0-INDEX"
+    },
+    {
+      "id": "M1",
+      "title": "M1 \u2014 Supervised single-UAV integration",
+      "description": "Near-term target: synthetic report \u2192 real OpenClaw proposal \u2192 operator approval \u2192 validation \u2192 real one-UAV SITL route and inspectable telemetry. No SLAM/training required.",
+      "index_id": "M1-INDEX"
+    },
+    {
+      "id": "M2",
+      "title": "M2 \u2014 Sensing and first SLAM pipeline",
+      "description": "Static flood scene, stereo/IMU calibration, pretrained person detection, common depth projection and RTAB-Map history.",
+      "index_id": "M2-INDEX"
+    },
+    {
+      "id": "M3",
+      "title": "M3 \u2014 Spatial memory and second SLAM candidate",
+      "description": "Versioned historical-pose revisions, tentative associations and ORB-SLAM3 admission through a common interface.",
+      "index_id": "M3-INDEX"
+    },
+    {
+      "id": "M4",
+      "title": "M4 \u2014 Three-UAV coordination and recovery",
+      "description": "Concurrent UAVs, common-frame alignment, bounded coordination, real-source monitoring and durable interruption recovery.",
+      "index_id": "M4-INDEX"
+    },
+    {
+      "id": "M5",
+      "title": "M5 \u2014 Reproducible experimental preparation",
+      "description": "Recorded replay, isolated ground truth, pilot-defined/frozen protocol, scoring and repeated trials; no conclusions before evidence.",
+      "index_id": "M5-INDEX"
+    }
+  ],
+  "issues": [
+    {
+      "id": "M0-F01",
+      "title": "Establish and verify the approved repository foundation",
+      "milestone": "M0",
+      "area": "foundation",
+      "priority": "P0",
+      "type": "feature",
+      "goal": "Provide a runnable, honestly scoped repository foundation and actionable backlog.",
+      "scope": [
+        "Create the VSA workspace, health-only backend, dashboard shell, contracts and documentation.",
+        "Publish templates, labels, milestones and structured dependency-ordered issues."
+      ],
+      "non_goals": [
+        "Implementing mission execution, live OpenClaw or SLAM.",
+        "Launching agents or configuring automatic merging."
+      ],
+      "acceptance_criteria": [
+        "Python and dashboard dependencies are locked and install reproducibly.",
+        "Local foundation checks and the final GitHub Actions run pass.",
+        "README distinguishes implemented foundation from planned flight/model/perception capabilities.",
+        "Published task/index links, milestone assignment and dependency relationships are read back and verified."
+      ],
+      "verification": [
+        "Run bash scripts/check and inspect the final CI jobs.",
+        "Verify repository metadata and every published issue/dependency against planning manifests."
+      ],
+      "risks": [
+        "Foundation checks could be mistaken for operational acceptance; record their exact scope."
+      ],
+      "dependencies": [],
+      "references": [
+        "docs/architecture.md",
+        "docs/development.md"
+      ]
+    },
+    {
+      "id": "M1-SIM01",
+      "title": "Prove and pin one-UAV ROS 2/PX4/Gazebo execution",
+      "milestone": "M1",
+      "area": "simulation",
+      "priority": "P0",
+      "type": "feature",
+      "goal": "Establish a real one-UAV flight/telemetry path before application integration.",
+      "scope": [
+        "Bring up the approved Jazzy/Harmonic/PX4 candidate in WSL2.",
+        "Resolve matched px4_msgs and XRCE versions, clock/namespace settings and a simple route."
+      ],
+      "non_goals": [
+        "SLAM-dependent flight localization or physical flight.",
+        "Three-UAV bringup or stereo calibration."
+      ],
+      "acceptance_criteria": [
+        "One simulated UAV takes off, follows a configured safe route and lands.",
+        "ROS 2 telemetry and Gazebo clock are observable with consistent timestamps.",
+        "Actual source commits/package versions, model, commands and evidence are recorded.",
+        "Stack mismatches or resource limits are recorded without substituting a fake flight."
+      ],
+      "verification": [
+        "Execute the real SITL smoke route and retain logs/configuration.",
+        "Repeat the documented bringup from a clean process state."
+      ],
+      "risks": [
+        "PX4 stable/general and DDS documentation differ; the complete candidate is not yet verified."
+      ],
+      "dependencies": [
+        "M0-F01"
+      ],
+      "references": [
+        "docs/architecture.md",
+        "docs/development.md"
+      ]
+    },
+    {
+      "id": "M1-CON01",
+      "title": "Define mission, execution and principal contracts",
+      "milestone": "M1",
+      "area": "missions",
+      "priority": "P0",
+      "type": "feature",
+      "goal": "Give the backend, dashboard and executor one explicit high-level command contract.",
+      "scope": [
+        "Specify versioned mission intent/envelope, route/task plan, execution ID, principal scopes and acknowledgement states.",
+        "Separate simulation timestamps from wall-clock durations and define rejection results."
+      ],
+      "non_goals": [
+        "Route execution or model calls.",
+        "A generic event bus or plugin architecture."
+      ],
+      "acceptance_criteria": [
+        "A proposal alone grants no flight authority.",
+        "Authorization revision/hash and task-plan version are explicit.",
+        "Receipt, started, completed, failed and uncertain execution states are distinct.",
+        "Schemas reject malformed identities, missing frame/time references and unsupported versions."
+      ],
+      "verification": [
+        "Exercise valid/invalid serialized contract fixtures.",
+        "Document producer/consumer invariants and expose matching OpenAPI types."
+      ],
+      "risks": [
+        "Confusing proposal, approval and execution identifiers can defeat reconciliation."
+      ],
+      "dependencies": [
+        "M0-F01"
+      ],
+      "references": [
+        "docs/architecture.md",
+        "docs/development.md"
+      ]
+    },
+    {
+      "id": "M1-DB01",
+      "title": "Initialize SQLite persistence and migrations",
+      "milestone": "M1",
+      "area": "foundation",
+      "priority": "P0",
+      "type": "feature",
+      "goal": "Persist consequential application state with repeatable migrations.",
+      "scope": [
+        "Add SQLAlchemy connection/session lifecycle and Alembic migrations.",
+        "Establish transactional repositories for implemented slices without a generic repository framework."
+      ],
+      "non_goals": [
+        "PostgreSQL/PostGIS deployment or vector databases.",
+        "All future spatial tables before their contracts exist."
+      ],
+      "acceptance_criteria": [
+        "A new temporary SQLite database upgrades to the initial schema.",
+        "Unique IDs and migration versioning are enforced.",
+        "Restart retains committed state and rolls back incomplete transactions.",
+        "Central writes remain backend-owned and generated database files remain ignored."
+      ],
+      "verification": [
+        "Run migration/transaction tests on temporary SQLite files.",
+        "Demonstrate reopen/restart without relying on process memory."
+      ],
+      "risks": [
+        "SQLite write contention requires bounded transactions and later measurement."
+      ],
+      "dependencies": [
+        "M0-F01"
+      ],
+      "references": [
+        "docs/architecture.md",
+        "docs/development.md"
+      ]
+    },
+    {
+      "id": "M1-AUTH01",
+      "title": "Separate operator and executor authority",
+      "milestone": "M1",
+      "area": "missions",
+      "priority": "P0",
+      "type": "feature",
+      "goal": "Make human approval enforceable without building full account management.",
+      "scope": [
+        "Add local operator session/token and distinct executor/context scopes.",
+        "Derive principal identity from credentials, with no authority from caller-supplied role strings."
+      ],
+      "non_goals": [
+        "Public hosting, third-party SSO or multi-tenant account management.",
+        "Granting OpenClaw approval or direct flight permissions."
+      ],
+      "acceptance_criteria": [
+        "Operator approval endpoints reject agent and executor credentials.",
+        "Each executor is scoped to its UAV identity.",
+        "Missing/invalid credentials and forged actor fields cannot grant authority.",
+        "Secrets remain outside Git, client bundles, logs and model context."
+      ],
+      "verification": [
+        "Exercise HTTP permission matrix with controlled credentials.",
+        "Inspect OpenAPI/client configuration for accidental credential exposure."
+      ],
+      "risks": [
+        "A shared unrestricted credential would collapse the human approval seam."
+      ],
+      "dependencies": [
+        "M1-CON01"
+      ],
+      "references": [
+        "docs/architecture.md",
+        "docs/development.md"
+      ]
+    },
+    {
+      "id": "M1-RUN01",
+      "title": "Record run manifests and consequential events",
+      "milestone": "M1",
+      "area": "runs",
+      "priority": "P0",
+      "type": "feature",
+      "goal": "Make the first integration inspectable and reproducible enough to debug.",
+      "scope": [
+        "Persist run identity, config/version snapshot, report/model inputs/outputs and mission events.",
+        "Separate simulation time, wall-clock receipt and measured processing/inference duration."
+      ],
+      "non_goals": [
+        "Scientific conclusions or complete ROS bag recording.",
+        "Recording private authentication material."
+      ],
+      "acceptance_criteria": [
+        "One run export correlates proposal, approval and execution IDs.",
+        "Actual model responses and relevant errors are retained without credentials.",
+        "Configuration/version and timestamp context survive restart.",
+        "Large artifacts are file-backed and referenced by identity/checksum when present."
+      ],
+      "verification": [
+        "Test event correlation and export from a temporary database.",
+        "Inspect a sample failure export for honest status and secret omission."
+      ],
+      "risks": [
+        "A log containing only final success loses the evidence needed to diagnose dispatch failures."
+      ],
+      "dependencies": [
+        "M1-CON01",
+        "M1-DB01"
+      ],
+      "references": [
+        "docs/architecture.md",
+        "docs/development.md"
+      ]
+    },
+    {
+      "id": "M1-FLT01",
+      "title": "Track UAV availability and fresh telemetry",
+      "milestone": "M1",
+      "area": "fleet",
+      "priority": "P0",
+      "type": "feature",
+      "goal": "Expose resource state suitable for proposal context and dispatch checks.",
+      "scope": [
+        "Implement the scoped UAV registry, telemetry ingestion and availability snapshot.",
+        "Track last known execution and distinguish backend connectivity from vehicle readiness."
+      ],
+      "non_goals": [
+        "Person locations or SLAM map alignment.",
+        "A high-rate raw sensor stream through the web backend."
+      ],
+      "acceptance_criteria": [
+        "Telemetry from an executor updates only its own UAV.",
+        "Freshness and health are explicit rather than inferred from HTTP success.",
+        "One active execution per UAV can be represented without conflicting assignment.",
+        "Dashboard/context queries contain stable run/UAV/time references."
+      ],
+      "verification": [
+        "Test stale telemetry, wrong-UAV credentials and conflicting assignment fixtures.",
+        "Compare telemetry fields with the real executor during integration."
+      ],
+      "risks": [
+        "A stale position or connection flag could be presented as current flight readiness."
+      ],
+      "dependencies": [
+        "M1-CON01",
+        "M1-DB01",
+        "M1-AUTH01"
+      ],
+      "references": [
+        "docs/architecture.md",
+        "docs/development.md"
+      ]
+    },
+    {
+      "id": "M1-MIS01",
+      "title": "Persist proposals, manual missions and review revisions",
+      "milestone": "M1",
+      "area": "missions",
+      "priority": "P0",
+      "type": "feature",
+      "goal": "Provide one mission lifecycle for agent proposals and manual requests.",
+      "scope": [
+        "Create/query proposals and manual missions with immutable authorization revisions.",
+        "Implement operator modification, defer and reject states and optimistic revision checks."
+      ],
+      "non_goals": [
+        "Approving or executing a mission in this issue.",
+        "Treating model text as a flight instruction."
+      ],
+      "acceptance_criteria": [
+        "Manual and agent-originated requests enter the same review lifecycle.",
+        "Editing authorization creates a new revision and preserves prior evidence.",
+        "Rejected/deferred missions create no pending flight command.",
+        "Concurrent/stale review submissions return an explicit conflict."
+      ],
+      "verification": [
+        "Run API/SQLite tests for review transitions and restart.",
+        "Inspect revision history and source report provenance."
+      ],
+      "risks": [
+        "In-place mutation can make an approval appear to cover a different mission."
+      ],
+      "dependencies": [
+        "M1-CON01",
+        "M1-DB01"
+      ],
+      "references": [
+        "docs/architecture.md",
+        "docs/development.md"
+      ]
+    },
+    {
+      "id": "M1-VAL01",
+      "title": "Compile and validate bounded deterministic routes",
+      "milestone": "M1",
+      "area": "missions",
+      "priority": "P0",
+      "type": "feature",
+      "goal": "Translate a known-zone objective into an inspectable executable route.",
+      "scope": [
+        "Implement a deterministic initial route generator for configured safe zones/corridors.",
+        "Validate frames, geometry, altitude/speed/duration bounds, resource state and telemetry freshness."
+      ],
+      "non_goals": [
+        "General obstacle avoidance or learned route planning.",
+        "Accepting arbitrary model-generated setpoints."
+      ],
+      "acceptance_criteria": [
+        "Equivalent valid inputs produce the same route and validation result.",
+        "Out-of-envelope, unknown-zone, stale-resource and invalid-frame inputs are rejected.",
+        "The compiled route and limits are available before operator approval.",
+        "Illustrative fixture geometry is not assumed flight-valid without scenario verification."
+      ],
+      "verification": [
+        "Use analytical geometry and invalid/stale-state fixtures.",
+        "Verify the generated route against the actual configured smoke scene before flying."
+      ],
+      "risks": [
+        "A rectangular example zone alone does not establish obstacle or geofence safety."
+      ],
+      "dependencies": [
+        "M1-CON01",
+        "M1-FLT01"
+      ],
+      "references": [
+        "docs/architecture.md",
+        "docs/development.md"
+      ]
+    },
+    {
+      "id": "M1-MIS02",
+      "title": "Enforce approval and durable execution dispatch",
+      "milestone": "M1",
+      "area": "missions",
+      "priority": "P0",
+      "type": "feature",
+      "goal": "Issue execution only under valid operator authorization and current conditions.",
+      "scope": [
+        "Bind approval to the expected authorization revision/hash.",
+        "Persist pending commands, scoped executor claim, unique execution identity and reconciliation state."
+      ],
+      "non_goals": [
+        "Automatic agent approval.",
+        "Blind retry with a fresh execution ID or generalized scheduling."
+      ],
+      "acceptance_criteria": [
+        "Unapproved, rejected, deferred, expired or stale-revision missions cannot dispatch.",
+        "Consequential authorization/command state is committed consistently.",
+        "Repeated delivery uses the same execution ID and never automatically creates a new flight.",
+        "Lost acknowledgement is visible as uncertain and reconciles before replacement execution."
+      ],
+      "verification": [
+        "Exercise wrong-principal, stale revision, duplicate, restart and lost-ack API tests.",
+        "Retain approval/dispatch audit records in a run export."
+      ],
+      "risks": [
+        "Network retries do not provide exactly-once physical execution; ambiguous PX4 state must be reconciled."
+      ],
+      "dependencies": [
+        "M1-MIS01",
+        "M1-VAL01",
+        "M1-AUTH01",
+        "M1-RUN01"
+      ],
+      "references": [
+        "docs/architecture.md",
+        "docs/development.md"
+      ]
+    },
+    {
+      "id": "M1-REP01",
+      "title": "Poll and normalize the controlled report feed",
+      "milestone": "M1",
+      "area": "reports",
+      "priority": "P0",
+      "type": "feature",
+      "goal": "Demonstrate automatic approved-source ingestion with reproducible inputs.",
+      "scope": [
+        "Poll a local synthetic feed within configured source/location/monitoring windows.",
+        "Normalize timestamps and predefined zone identifiers, deduplicate reports and preserve provenance."
+      ],
+      "non_goals": [
+        "Live internet scraping or arbitrary browsing.",
+        "Training or preprocessing an image dataset."
+      ],
+      "acceptance_criteria": [
+        "Eligible synthetic reports appear automatically without manual API submission.",
+        "Wrong source/location/window and duplicate items are handled deterministically.",
+        "Polling restarts do not duplicate committed reports.",
+        "Feed/model processing failure is recorded without creating executable tasks."
+      ],
+      "verification": [
+        "Use deterministic feed/clock fixtures for boundaries and retries.",
+        "Demonstrate an actual scheduled ingestion into the first run."
+      ],
+      "risks": [
+        "Report normalization must not let the model invent coordinates for an unknown place."
+      ],
+      "dependencies": [
+        "M1-CON01",
+        "M1-DB01",
+        "M1-RUN01"
+      ],
+      "references": [
+        "docs/architecture.md",
+        "docs/development.md"
+      ]
+    },
+    {
+      "id": "M1-AGT01",
+      "title": "Integrate real OpenClaw reasoning through scoped tools",
+      "milestone": "M1",
+      "area": "agent",
+      "priority": "P0",
+      "type": "feature",
+      "goal": "Obtain a real structured reconnaissance proposal from OpenClaw.",
+      "scope": [
+        "Verify the dedicated Codex/ChatGPT authentication path and OpenResponses tool loop.",
+        "Supply reports/resource/history context and execute only backend-owned read/propose functions."
+      ],
+      "non_goals": [
+        "VLM image reasoning, model training or direct flight control.",
+        "Enabling a coding-agent dispatcher or automatic merge."
+      ],
+      "acceptance_criteria": [
+        "An actual OpenClaw response produces a validated known-zone proposal with rationale and report IDs.",
+        "General execution and unnecessary built-in tools are restricted and tested.",
+        "Malformed output, refusal, timeout and provider failure remain non-executable results.",
+        "The agent has no operator credential, approval tool or PX4 interface; actual request/response records are retained."
+      ],
+      "verification": [
+        "Use controlled responses for contract/failure tests.",
+        "Run a real provider-authenticated synthetic report demonstration and retain redacted evidence."
+      ],
+      "risks": [
+        "CLI sign-in alone does not verify OpenClaw provider access or configured built-in permissions."
+      ],
+      "dependencies": [
+        "M1-REP01",
+        "M1-MIS01",
+        "M1-AUTH01",
+        "M1-FLT01",
+        "M1-RUN01"
+      ],
+      "references": [
+        "docs/architecture.md",
+        "docs/development.md"
+      ]
+    },
+    {
+      "id": "M1-EXE01",
+      "title": "Connect the ROS 2 executor to authorized tasks",
+      "milestone": "M1",
+      "area": "execution",
+      "priority": "P0",
+      "type": "feature",
+      "goal": "Execute a backend-authorized route with one real SITL UAV.",
+      "scope": [
+        "Poll scoped pending tasks, journal execution IDs, validate local conditions and drive PX4 through ROS 2.",
+        "Publish acceptance/progress/terminal state and support operator abort independently of the agent."
+      ],
+      "non_goals": [
+        "SLAM, person detection or three-UAV operation.",
+        "Claiming exactly-once actuator effects across arbitrary failures."
+      ],
+      "acceptance_criteria": [
+        "A real approved task causes takeoff, route progression and landing.",
+        "Receipt is durable and distinct from observed execution start/completion.",
+        "Duplicate task delivery or executor restart reconciles with the existing execution.",
+        "HTTP/model waits do not block the PX4 control heartbeat, and configured failures are surfaced."
+      ],
+      "verification": [
+        "Test state transitions against a controlled PX4 adapter.",
+        "Run the actual SITL route plus duplicate-delivery/reconciliation cases with retained logs."
+      ],
+      "risks": [
+        "Control-link loss is a PX4 failsafe case, distinct from ground-coordinator interruption."
+      ],
+      "dependencies": [
+        "M1-SIM01",
+        "M1-MIS02",
+        "M1-FLT01"
+      ],
+      "references": [
+        "docs/architecture.md",
+        "docs/development.md"
+      ]
+    },
+    {
+      "id": "M1-UI01",
+      "title": "Build operator review and mission supervision",
+      "milestone": "M1",
+      "area": "dashboard",
+      "priority": "P0",
+      "type": "feature",
+      "goal": "Let the operator inspect, authorize and supervise the initial real workflow.",
+      "scope": [
+        "Replace empty states with reports, proposals, route/limit review, operator actions and low-rate execution polling.",
+        "Keep readiness, uncertainty and errors explicit, with operator abort available independently of OpenClaw."
+      ],
+      "non_goals": [
+        "Interactive map, person-observation views or final visual branding.",
+        "A separate frontend authorization policy."
+      ],
+      "acceptance_criteria": [
+        "The operator can review source evidence, expected revision, route and envelope before approval.",
+        "Modify/reject/defer/approve use the same backend contract and appropriate authority.",
+        "Execution/telemetry changes appear without fabricated data or conflated backend readiness.",
+        "Keyboard/mobile interaction and loading/error/uncertain states are usable."
+      ],
+      "verification": [
+        "Exercise critical review/approval paths against controlled API responses.",
+        "Demonstrate the real first mission and capture desktop/mobile supervision states."
+      ],
+      "risks": [
+        "A polished screen must not conceal an unimplemented authorization or executor path."
+      ],
+      "dependencies": [
+        "M1-MIS02",
+        "M1-AGT01",
+        "M1-FLT01"
+      ],
+      "references": [
+        "docs/architecture.md",
+        "docs/development.md"
+      ]
+    },
+    {
+      "id": "M1-QA01",
+      "title": "Accept the real supervised single-UAV workflow",
+      "milestone": "M1",
+      "area": "verification",
+      "priority": "P0",
+      "type": "verification",
+      "goal": "Demonstrate the initial implementation with real integrations and inspectable evidence.",
+      "scope": [
+        "Run automatic synthetic ingestion through actual OpenClaw, human approval, validation and one actual SITL UAV.",
+        "Exercise rejection and duplicate delivery, then export the run and record final commits."
+      ],
+      "non_goals": [
+        "SLAM/perception, three UAVs or research conclusions.",
+        "Closing acceptance merely because unit tests pass."
+      ],
+      "acceptance_criteria": [
+        "One real mission takes off, follows its route, lands and shows telemetry/status in the dashboard.",
+        "Rejection prevents dispatch, and duplicate delivery does not create another execution.",
+        "A run export correlates reports, model response, approval, validation, execution and actual results.",
+        "Final CI and integration evidence distinguish passed, failed, deferred and mocked behavior."
+      ],
+      "verification": [
+        "Run the documented supervised smoke procedure from clean processes.",
+        "Read back durable state and inspect the final CI run and artifacts."
+      ],
+      "risks": [
+        "A controlled executor or canned model output cannot satisfy the real-integration acceptance criteria."
+      ],
+      "dependencies": [
+        "M1-EXE01",
+        "M1-UI01",
+        "M1-REP01",
+        "M1-RUN01"
+      ],
+      "references": [
+        "docs/architecture.md",
+        "docs/development.md"
+      ]
+    },
+    {
+      "id": "M2-FLD01",
+      "title": "Create the controlled static flood scenario",
+      "milestone": "M2",
+      "area": "simulation",
+      "priority": "P1",
+      "type": "feature",
+      "goal": "Provide a repeatable outdoor flood scene for perception and localization development.",
+      "scope": [
+        "Add stationary persons on roofs/raised dry surfaces, static flood geometry and configured safe search areas.",
+        "Separate evaluation-only target identities/poses from online inputs and record asset provenance."
+      ],
+      "non_goals": [
+        "Fluid simulation, moving survivors or drifting rafts.",
+        "Physical-world generalization claims."
+      ],
+      "acceptance_criteria": [
+        "Scene and target placement reproduce from versioned configuration.",
+        "Visible static structures support localization without assuming realistic water physics.",
+        "Online modules cannot query target ground-truth labels.",
+        "Target visibility and safe route/altitude assumptions are documented."
+      ],
+      "verification": [
+        "Render and inspect representative aerial viewpoints.",
+        "Repeat the scene/seed and verify evaluator-only target records."
+      ],
+      "risks": [
+        "Synthetic rendering may not reproduce real flood reflections or aerial detector behavior."
+      ],
+      "dependencies": [
+        "M1-SIM01"
+      ],
+      "references": [
+        "docs/architecture.md",
+        "docs/development.md"
+      ]
+    },
+    {
+      "id": "M2-CAM01",
+      "title": "Configure synchronized stereo RGB and IMU sensing",
+      "milestone": "M2",
+      "area": "perception",
+      "priority": "P1",
+      "type": "feature",
+      "goal": "Establish one fixed calibrated sensor stream for both SLAM pipelines.",
+      "scope": [
+        "Add/verify the stereo camera rig, IMU configuration, ROS topics, calibration, extrinsics and capture timestamps.",
+        "Record resolution/rate/noise/processing parameters and resource use."
+      ],
+      "non_goals": [
+        "Detector training or a SLAM-specific person depth procedure.",
+        "Three-camera rigs or sensor changes between candidates."
+      ],
+      "acceptance_criteria": [
+        "Stereo streams and IMU have documented synchronized simulation-time references.",
+        "Intrinsics, baseline, optical/body transforms and units pass calibration checks.",
+        "Both later pipelines receive the same available sensor streams.",
+        "No stock vehicle stereo capability is assumed without verification."
+      ],
+      "verification": [
+        "Use calibration geometry and timestamp alignment checks.",
+        "Record actual camera/IMU samples and throughput from SITL."
+      ],
+      "risks": [
+        "Incorrect stereo baseline, optical axes or asynchronous images can masquerade as SLAM error."
+      ],
+      "dependencies": [
+        "M1-SIM01",
+        "M1-CON01"
+      ],
+      "references": [
+        "docs/architecture.md",
+        "docs/development.md"
+      ]
+    },
+    {
+      "id": "M2-OBS01",
+      "title": "Define stable observation and pose-history contracts",
+      "milestone": "M2",
+      "area": "spatial-memory",
+      "priority": "P1",
+      "type": "feature",
+      "goal": "Preserve the information required to revise detections after historical pose correction.",
+      "scope": [
+        "Specify observation evidence/calibration, stable capture-pose references, map sessions and revision batches.",
+        "Define complete versus incremental updates, dependency staging and reset/culling error states."
+      ],
+      "non_goals": [
+        "Using evaluator truth to fill missing estimates.",
+        "A different memory algorithm for each SLAM adapter."
+      ],
+      "acceptance_criteria": [
+        "A detection retains run/UAV/capture time, pixel/depth evidence and a stable pose reference.",
+        "Pose revisions identify their history/session and affected references unambiguously.",
+        "Missing history/alignment is represented explicitly.",
+        "Contracts support one common projection/revision implementation for both methods."
+      ],
+      "verification": [
+        "Round-trip valid/invalid fixtures including reset, culled anchor and revision gaps.",
+        "Review consumer requirements against both SLAM candidate interfaces."
+      ],
+      "risks": [
+        "Current-pose-only outputs cannot support the required historical memory revision."
+      ],
+      "dependencies": [
+        "M1-CON01"
+      ],
+      "references": [
+        "docs/architecture.md",
+        "docs/development.md"
+      ]
+    },
+    {
+      "id": "M2-DET01",
+      "title": "Validate pretrained RGB person detection on rendered views",
+      "milestone": "M2",
+      "area": "perception",
+      "priority": "P1",
+      "type": "feature",
+      "goal": "Prove that useful person observations can be obtained without assuming synthetic-domain accuracy.",
+      "scope": [
+        "Run a pretrained detector on one stereo camera RGB stream.",
+        "Assess development-scene altitude/occlusion/size effects and record weights/preprocessing/thresholds."
+      ],
+      "non_goals": [
+        "VLM scene reasoning or immediate model fine-tuning.",
+        "Tuning on held-out study scenes or using simulator IDs as detections."
+      ],
+      "acceptance_criteria": [
+        "Actual rendered frames produce inspectable detections with image IDs, boxes and confidence.",
+        "Misses/false positives and unusable viewpoints are retained and reported.",
+        "Any adjustments use development scenes and remain versioned.",
+        "No training requirement is introduced without measured need and a separate approved scope."
+      ],
+      "verification": [
+        "Inspect annotated outputs and development-scene detection summaries.",
+        "Verify detector output satisfies the immutable observation contract."
+      ],
+      "risks": [
+        "Pretrained detection may fail on small or stylized simulated persons."
+      ],
+      "dependencies": [
+        "M2-FLD01",
+        "M2-CAM01",
+        "M2-OBS01"
+      ],
+      "references": [
+        "docs/architecture.md",
+        "docs/development.md"
+      ]
+    },
+    {
+      "id": "M2-DPT01",
+      "title": "Implement the common stereo-depth projection procedure",
+      "milestone": "M2",
+      "area": "spatial-memory",
+      "priority": "P1",
+      "type": "feature",
+      "goal": "Estimate person observation geometry independently of the selected SLAM map.",
+      "scope": [
+        "Define a fixed pixel/region depth-selection rule and calibrated camera-frame point procedure.",
+        "Reject ambiguous depth and retain height, evidence and quality flags."
+      ],
+      "non_goals": [
+        "Extracting person depth differently from each SLAM map.",
+        "Asserting calibrated uncertainty without evidence."
+      ],
+      "acceptance_criteria": [
+        "Known analytical camera/depth fixtures reconstruct expected 3D points.",
+        "Rooftop observations are not flattened onto a single water/ground plane.",
+        "Invalid disparity, background contamination and missing depth produce explicit unresolved results.",
+        "The target reference and horizontal revisit representation are documented before evaluation."
+      ],
+      "verification": [
+        "Use analytical projection/extrinsics tests and rendered development examples.",
+        "Inspect depth failures and retain original evidence for reprojection."
+      ],
+      "risks": [
+        "Pose correction cannot remove bias from an incorrect pixel or surface/depth assumption."
+      ],
+      "dependencies": [
+        "M2-CAM01",
+        "M2-OBS01",
+        "M2-DET01"
+      ],
+      "references": [
+        "docs/architecture.md",
+        "docs/development.md"
+      ]
+    },
+    {
+      "id": "M2-SLM01",
+      "title": "Integrate RTAB-Map tracking and optimized pose history",
+      "milestone": "M2",
+      "area": "slam",
+      "priority": "P1",
+      "type": "feature",
+      "goal": "Provide the first real adapter capable of historical observation correction.",
+      "scope": [
+        "Pin ROS 2 RTAB-Map settings, stereo odometry strategy and IMU preprocessing.",
+        "Translate graph/node history into consistent capture-time poses, revision batches and tracking/reset status."
+      ],
+      "non_goals": [
+        "Changing the common memory revision rule.",
+        "Declaring the candidate superior from the integration smoke test."
+      ],
+      "acceptance_criteria": [
+        "The adapter runs on actual recorded/live sensor inputs with documented versions.",
+        "A demonstrated optimization updates the correct historical capture references.",
+        "Node IDs, timestamps, culled/missing references and map resets are handled explicitly.",
+        "No latest-map-to-odom-only shortcut stands in for optimized history."
+      ],
+      "verification": [
+        "Run contract fixtures for history/revision semantics.",
+        "Record a real loop/correction example and inspect old observation pose changes."
+      ],
+      "risks": [
+        "Default IMU processing differs from tightly coupled stereo-inertial SLAM."
+      ],
+      "dependencies": [
+        "M2-CAM01",
+        "M2-OBS01"
+      ],
+      "references": [
+        "docs/architecture.md",
+        "docs/development.md"
+      ]
+    },
+    {
+      "id": "M2-OBS02",
+      "title": "Store and project immutable person observations",
+      "milestone": "M2",
+      "area": "spatial-memory",
+      "priority": "P1",
+      "type": "feature",
+      "goal": "Persist the first pose-linked 3D person observations with their evidence.",
+      "scope": [
+        "Integrate detection, common camera-frame depth and capture-time SLAM pose/alignment.",
+        "Store immutable raw evidence and versioned derived estimates with managed artifacts."
+      ],
+      "non_goals": [
+        "Automatic confirmed person identity or complete revision logic.",
+        "Replacing evidence with just the latest x/y coordinate."
+      ],
+      "acceptance_criteria": [
+        "Each estimate traces back to image/depth/calibration and capture pose references.",
+        "Valid observations retain x/y/z; tracking/depth/alignment failures remain unresolved.",
+        "Image artifacts and database records remain consistent after restart.",
+        "Online projection uses no evaluator-only person/pose labels."
+      ],
+      "verification": [
+        "Run SQLite/artifact consistency tests and analytical transform fixtures.",
+        "Capture real sensor observations from the development flood scene."
+      ],
+      "risks": [
+        "Cross-time poses or camera extrinsics can produce apparently plausible but wrong coordinates."
+      ],
+      "dependencies": [
+        "M2-DET01",
+        "M2-DPT01",
+        "M2-SLM01",
+        "M1-DB01",
+        "M1-RUN01"
+      ],
+      "references": [
+        "docs/architecture.md",
+        "docs/development.md"
+      ]
+    },
+    {
+      "id": "M2-QA01",
+      "title": "Verify first perception and SLAM observation pipeline",
+      "milestone": "M2",
+      "area": "verification",
+      "priority": "P1",
+      "type": "verification",
+      "goal": "Demonstrate usable metric observations and real historical pose access.",
+      "scope": [
+        "Run the actual sensor/detector/depth/RTAB-Map pipeline in the controlled flood scene.",
+        "Record tracking failures, depth validity and at least one actual historical correction."
+      ],
+      "non_goals": [
+        "Scientific SLAM comparison conclusions.",
+        "Substituting ideal simulator detections for real detector output."
+      ],
+      "acceptance_criteria": [
+        "An inspectable observation has complete evidence and a valid capture-time pose reference.",
+        "A real historical pose revision is available to the later memory worker.",
+        "Failure intervals and unresolved detections remain visible.",
+        "Versions, calibration, scene and recordings reproduce the demonstrated run."
+      ],
+      "verification": [
+        "Replay the captured inputs and inspect the same observation identities.",
+        "Compare evaluation-only geometry separately without feeding it online."
+      ],
+      "risks": [
+        "A simulated camera stream alone does not prove detector or projection adequacy."
+      ],
+      "dependencies": [
+        "M2-OBS02",
+        "M2-FLD01"
+      ],
+      "references": [
+        "docs/architecture.md",
+        "docs/development.md"
+      ]
+    },
+    {
+      "id": "M3-MEM01",
+      "title": "Reproject dependent observations after pose corrections",
+      "milestone": "M3",
+      "area": "spatial-memory",
+      "priority": "P1",
+      "type": "feature",
+      "goal": "Update spatial memory consistently when historical poses change.",
+      "scope": [
+        "Apply normalized pose revisions to affected observation references.",
+        "Preserve prior estimates and publish coherent versioned memory snapshots."
+      ],
+      "non_goals": [
+        "Algorithm-specific memory rules.",
+        "Erasing prior evidence or using evaluator alignment online."
+      ],
+      "acceptance_criteria": [
+        "Different historical corrections update only their dependent observations.",
+        "Older/out-of-order revisions cannot overwrite newer published estimates.",
+        "Reprocessing a batch is idempotent and survives a worker restart.",
+        "Missing history/session alignment stays unresolved rather than guessed."
+      ],
+      "verification": [
+        "Test two anchors corrected differently, stale batches, gaps and restart.",
+        "Demonstrate a real RTAB-Map correction revising stored positions."
+      ],
+      "risks": [
+        "A global rigid correction is insufficient for nonuniform optimized histories."
+      ],
+      "dependencies": [
+        "M2-OBS02",
+        "M2-SLM01"
+      ],
+      "references": [
+        "docs/architecture.md",
+        "docs/development.md"
+      ]
+    },
+    {
+      "id": "M3-ASC01",
+      "title": "Maintain tentative person hypotheses and conflicts",
+      "milestone": "M3",
+      "area": "spatial-memory",
+      "priority": "P1",
+      "type": "feature",
+      "goal": "Associate repeated sightings conservatively across time and UAVs.",
+      "scope": [
+        "Implement fixed spatial/time/quality gating over immutable observations.",
+        "Version membership and reevaluate affected associations after pose revision."
+      ],
+      "non_goals": [
+        "Guaranteed identity or confirmed stranded status.",
+        "Changing association thresholds separately for each SLAM method."
+      ],
+      "acceptance_criteria": [
+        "Repeated sightings can form a tentative hypothesis without deleting evidence.",
+        "Ambiguous overlaps and incompatible observations remain explicit conflicts.",
+        "Correction-induced split/merge changes retain traceable membership history.",
+        "Online matching uses no simulator target IDs or appearance-based re-identification."
+      ],
+      "verification": [
+        "Use nearby distinct-person, repeated-sighting and corrected-position fixtures.",
+        "Inspect hypothesis changes across a real memory revision."
+      ],
+      "risks": [
+        "Aggressive merging would distort discovery counts and suppress needed revisits."
+      ],
+      "dependencies": [
+        "M3-MEM01"
+      ],
+      "references": [
+        "docs/architecture.md",
+        "docs/development.md"
+      ]
+    },
+    {
+      "id": "M3-ORB01",
+      "title": "Admit ORB-SLAM3 through a historical-pose feasibility spike",
+      "milestone": "M3",
+      "area": "slam",
+      "priority": "P1",
+      "type": "research",
+      "goal": "Verify whether ORB-SLAM3 can serve as the second comparison candidate.",
+      "scope": [
+        "Select/pin a ROS 2 wrapper/build and document stereo-inertial configuration.",
+        "Expose consistent live historical poses, keyframe ancestry/culling, revision and map-session behavior."
+      ],
+      "non_goals": [
+        "Changing memory revision or sensor inputs to make this candidate pass.",
+        "Treating installation success as full adapter admission."
+      ],
+      "acceptance_criteria": [
+        "The selected wrapper builds/runs with the agreed platform or a documented bounded adjustment.",
+        "Actual optimized history resolves stored capture-time references after correction.",
+        "Reset/culling and snapshot-consistency cases satisfy the common contract.",
+        "An unsuccessful spike records the blocker and a candidate replacement decision before formal trials."
+      ],
+      "verification": [
+        "Run the common adapter fixtures and a real recorded correction example.",
+        "Record version/build/resource evidence and remaining unsupported cases."
+      ],
+      "risks": [
+        "Upstream ROS examples do not establish Jazzy wrapper compatibility or reliable live history export."
+      ],
+      "dependencies": [
+        "M2-CAM01",
+        "M2-OBS01"
+      ],
+      "references": [
+        "docs/architecture.md",
+        "docs/development.md"
+      ]
+    },
+    {
+      "id": "M3-CON01",
+      "title": "Verify both SLAM adapters against one revision interface",
+      "milestone": "M3",
+      "area": "verification",
+      "priority": "P1",
+      "type": "feature",
+      "goal": "Establish that the comparison changes SLAM while preserving common memory behavior.",
+      "scope": [
+        "Run the same history/reset/revision fixtures and common memory worker through both admitted adapters.",
+        "Document per-pipeline input use, odometry/IMU preprocessing and resource settings."
+      ],
+      "non_goals": [
+        "Experimental rankings or formal study conclusions.",
+        "Rewriting memory policy per adapter."
+      ],
+      "acceptance_criteria": [
+        "Both candidates resolve the required capture-time history and report failure states honestly.",
+        "The same projector, rejection rules and memory revision code consume both adapters.",
+        "No hidden per-method ground-truth alignment or benchmark special case exists.",
+        "Incomplete adapter capabilities block candidate admission rather than weakening assertions."
+      ],
+      "verification": [
+        "Run shared interface and end-to-end revision fixtures.",
+        "Inspect real correction traces for each candidate."
+      ],
+      "risks": [
+        "Identical available sensor streams do not imply identical internal IMU fusion."
+      ],
+      "dependencies": [
+        "M2-SLM01",
+        "M3-ORB01",
+        "M3-MEM01"
+      ],
+      "references": [
+        "docs/architecture.md",
+        "docs/development.md"
+      ]
+    },
+    {
+      "id": "M3-AGT01",
+      "title": "Use memory snapshots for bounded search and revisit proposals",
+      "milestone": "M3",
+      "area": "agent",
+      "priority": "P1",
+      "type": "feature",
+      "goal": "Let high-level reasoning use revised uncertainty without bypassing authorization.",
+      "scope": [
+        "Expose stable memory snapshot summaries and conflicts to permitted agent tools.",
+        "Translate requested search/revisit adaptations into validated task plans within the approved envelope."
+      ],
+      "non_goals": [
+        "Direct model setpoints or automatic expansion of mission authorization.",
+        "Comparing agentic AI against rule-based coordination."
+      ],
+      "acceptance_criteria": [
+        "Agent context identifies the memory revision and unresolved location/conflict state.",
+        "Valid adaptations stay within approved task/area/UAV/time/revisit limits.",
+        "Requests outside authorization return to operator review.",
+        "Updated target geometry never silently rewrites an already executing command."
+      ],
+      "verification": [
+        "Exercise controlled agent requests around envelope and stale-memory boundaries.",
+        "Record one actual memory-informed proposal with its model input/output."
+      ],
+      "risks": [
+        "Unchanged agent code may choose different actions when corrected memory changes its input."
+      ],
+      "dependencies": [
+        "M3-ASC01",
+        "M1-AGT01",
+        "M1-MIS02"
+      ],
+      "references": [
+        "docs/architecture.md",
+        "docs/development.md"
+      ]
+    },
+    {
+      "id": "M3-UI01",
+      "title": "Display observations, revisions and uncertain targets",
+      "milestone": "M3",
+      "area": "dashboard",
+      "priority": "P1",
+      "type": "feature",
+      "goal": "Provide spatial supervision with traceable observation evidence.",
+      "scope": [
+        "Add mission-frame map/observation views, images, age, quality and tentative associations.",
+        "Expose revised coordinates, unresolved tracking/alignment and conflict history."
+      ],
+      "non_goals": [
+        "A full GIS platform or arbitrary global-map ingestion.",
+        "VLM-generated coordinates as measured locations."
+      ],
+      "acceptance_criteria": [
+        "Operators can inspect the evidence and pose/memory revision behind a displayed estimate.",
+        "Possible-person hypotheses are distinct from confirmed unique individuals.",
+        "Stale/uncertain observations and correction changes are visible.",
+        "Different UAV origins are transformed consistently into the common display frame."
+      ],
+      "verification": [
+        "Use controlled revision/conflict fixtures and browser checks.",
+        "Inspect live observations from the development scene."
+      ],
+      "risks": [
+        "A clean map marker can hide invalid alignment or overconfident identity."
+      ],
+      "dependencies": [
+        "M3-ASC01",
+        "M1-UI01"
+      ],
+      "references": [
+        "docs/architecture.md",
+        "docs/development.md"
+      ]
+    },
+    {
+      "id": "M4-FRM01",
+      "title": "Bring up three UAVs with unique identities and aligned frames",
+      "milestone": "M4",
+      "area": "simulation",
+      "priority": "P1",
+      "type": "feature",
+      "goal": "Establish concurrent multi-UAV execution and a documented common mission frame.",
+      "scope": [
+        "Configure distinct PX4/DDS identities, ROS namespaces, runtime journals and sensor streams.",
+        "Implement the common initial alignment procedure and record alignment/resource errors."
+      ],
+      "non_goals": [
+        "Collaborative SLAM map merging.",
+        "Continuously aligning online estimates to simulator truth."
+      ],
+      "acceptance_criteria": [
+        "Three UAVs operate concurrently without topic, identity or storage collisions.",
+        "Their observations resolve into the same mission frame from documented initialization inputs.",
+        "Camera/body/ENU/NED/origin conversions pass deterministic checks.",
+        "CPU/GPU/memory use and simulation speed are measured without claiming unbenchmarked real-time performance."
+      ],
+      "verification": [
+        "Run analytical frame fixtures and actual three-UAV bringup.",
+        "Inspect cross-UAV scene geometry with evaluator truth kept separate."
+      ],
+      "risks": [
+        "The current laptop/WSL allocation may require controlled simulation speed or resource adjustments."
+      ],
+      "dependencies": [
+        "M2-CAM01",
+        "M2-SLM01",
+        "M1-EXE01"
+      ],
+      "references": [
+        "docs/architecture.md",
+        "docs/development.md"
+      ]
+    },
+    {
+      "id": "M4-COO01",
+      "title": "Coordinate sectors and bounded multi-UAV task ownership",
+      "milestone": "M4",
+      "area": "missions",
+      "priority": "P1",
+      "type": "feature",
+      "goal": "Coordinate three UAVs without introducing a swarm-navigation research project.",
+      "scope": [
+        "Add deterministic sector allocation, task reservations and configured route/altitude separation.",
+        "Validate agent-requested priorities, revisits and reassignment within authorization."
+      ],
+      "non_goals": [
+        "Learned swarms or cooperative collision avoidance.",
+        "Per-UAV independent authorization policies."
+      ],
+      "acceptance_criteria": [
+        "Each active task has one authoritative owner/execution record.",
+        "Concurrent allocation/reassignment cannot create conflicting ownership.",
+        "Configured deconfliction assumptions are verified in the actual scenario.",
+        "Operator scope expansion remains separate from bounded task adaptation."
+      ],
+      "verification": [
+        "Exercise simultaneous assignment, stale state and reassignment tests.",
+        "Run three UAVs through the configured search/revisit scene."
+      ],
+      "risks": [
+        "Fixed separation rules do not establish general collision avoidance in arbitrary shared airspace."
+      ],
+      "dependencies": [
+        "M4-FRM01",
+        "M3-AGT01"
+      ],
+      "references": [
+        "docs/architecture.md",
+        "docs/development.md"
+      ]
+    },
+    {
+      "id": "M4-SYN01",
+      "title": "Persist observation buffers and idempotent synchronization",
+      "milestone": "M4",
+      "area": "execution",
+      "priority": "P1",
+      "type": "feature",
+      "goal": "Retain observation and pose evidence across disconnection and executor restart.",
+      "scope": [
+        "Implement independent per-UAV SQLite spools, stable sequences, artifact upload and contiguous durable acknowledgements.",
+        "Stage missing pose dependencies and define storage limits/full-buffer fallback."
+      ],
+      "non_goals": [
+        "Distributed databases or conflict-free replication frameworks.",
+        "Deleting unacknowledged records to hide full-buffer failure."
+      ],
+      "acceptance_criteria": [
+        "Restart preserves unacknowledged observations, revisions and artifacts.",
+        "Repeated/out-of-order batches do not duplicate records or regress estimates.",
+        "Acknowledgements reflect durable receipt and required artifact availability.",
+        "Full storage preserves retained evidence and triggers the configured bounded fallback."
+      ],
+      "verification": [
+        "Fault-test restart, upload interruption, duplicate events, gaps and full-buffer conditions.",
+        "Read back central estimates and checksummed artifacts after resynchronization."
+      ],
+      "risks": [
+        "Acknowledging metadata before required image/history persistence can silently lose evidence."
+      ],
+      "dependencies": [
+        "M2-OBS02",
+        "M3-MEM01",
+        "M1-EXE01"
+      ],
+      "references": [
+        "docs/architecture.md",
+        "docs/development.md"
+      ]
+    },
+    {
+      "id": "M4-OUT01",
+      "title": "Exercise ground-link interruption and recovery",
+      "milestone": "M4",
+      "area": "verification",
+      "priority": "P1",
+      "type": "feature",
+      "goal": "Prove the precise interruption behavior promised by ARGUS.",
+      "scope": [
+        "Inject ground-coordinator/executor link failures while preserving local executor/PX4 control.",
+        "Verify authorized continuation limits, expiry/fallback, reconnection and execution reconciliation."
+      ],
+      "non_goals": [
+        "Claiming tolerance of every network/process failure.",
+        "Allowing disconnected scope expansion."
+      ],
+      "acceptance_criteria": [
+        "The UAV continues only its previously approved bounded work.",
+        "The local PX4 heartbeat remains independent of the failed ground link.",
+        "Reconnection synchronizes evidence and status without launching a duplicate mission.",
+        "Executor/control-link failure is recorded and tested as a distinct configured failsafe case."
+      ],
+      "verification": [
+        "Run controlled link interruption and process-restart cases.",
+        "Retain timelines, journals and final observation/execution state."
+      ],
+      "risks": [
+        "Stopping all DDS traffic would test a different failure from the approved ground-link model."
+      ],
+      "dependencies": [
+        "M4-SYN01",
+        "M4-COO01"
+      ],
+      "references": [
+        "docs/architecture.md",
+        "docs/development.md"
+      ]
+    },
+    {
+      "id": "M4-REP01",
+      "title": "Add one real approved disaster-source connector",
+      "milestone": "M4",
+      "area": "reports",
+      "priority": "P1",
+      "type": "feature",
+      "goal": "Extend the proven monitor contract to an actual approved information source.",
+      "scope": [
+        "Select/document one appropriate source and its interface, access rules and location/time fields.",
+        "Add a connector behind the existing normalization/deduplication contract while retaining synthetic experimental feeds."
+      ],
+      "non_goals": [
+        "Unbounded scraping or arbitrary model browsing.",
+        "Using changing live reports as uncontrolled experimental stimuli."
+      ],
+      "acceptance_criteria": [
+        "The selected source is explicitly configured/allowlisted and provenance is retained.",
+        "Monitoring location/window, rate limits, retries and malformed reports are handled.",
+        "Known zones/validated location resolution prevent invented mission coordinates.",
+        "Live-source verification is recorded separately from deterministic connector fixtures."
+      ],
+      "verification": [
+        "Use recorded permitted response fixtures for ordinary CI.",
+        "Run a bounded read-only live ingestion demonstration where access permits."
+      ],
+      "risks": [
+        "Source availability and location granularity are not yet established; the connector choice is part of this task."
+      ],
+      "dependencies": [
+        "M1-REP01",
+        "M1-AGT01"
+      ],
+      "references": [
+        "docs/architecture.md",
+        "docs/development.md"
+      ]
+    },
+    {
+      "id": "M4-QA01",
+      "title": "Accept three-UAV reconnaissance and recovery",
+      "milestone": "M4",
+      "area": "verification",
+      "priority": "P1",
+      "type": "verification",
+      "goal": "Demonstrate the full supervised multi-UAV application scope.",
+      "scope": [
+        "Run the controlled flood scenario with concurrent UAVs, observations, revisions and bounded adaptations.",
+        "Exercise interruption/restart recovery and inspect operator-visible outcomes."
+      ],
+      "non_goals": [
+        "Formal scientific conclusions.",
+        "Physical deployment or general collaborative SLAM."
+      ],
+      "acceptance_criteria": [
+        "Three concurrent UAVs execute centrally owned approved tasks.",
+        "Observations and corrected/conflicting hypotheses are inspectable in one frame.",
+        "The defined interruption/recovery scenario preserves evidence and avoids duplicate execution.",
+        "Actual integration evidence and remaining limitations are linked to final commits/configurations."
+      ],
+      "verification": [
+        "Run the complete real simulation acceptance procedure.",
+        "Inspect journals, memory revisions, artifacts and operator actions."
+      ],
+      "risks": [
+        "Passing offline tests alone does not establish full multi-UAV integration."
+      ],
+      "dependencies": [
+        "M4-OUT01",
+        "M3-UI01",
+        "M4-REP01"
+      ],
+      "references": [
+        "docs/architecture.md",
+        "docs/development.md"
+      ]
+    },
+    {
+      "id": "M5-REP01",
+      "title": "Record and replay common sensor inputs",
+      "milestone": "M5",
+      "area": "experiments",
+      "priority": "P1",
+      "type": "feature",
+      "goal": "Support controlled localization/memory comparisons on identical input recordings.",
+      "scope": [
+        "Record stereo/IMU/calibration/clock and required pose-history metadata with checksummed manifests.",
+        "Replay each admitted pipeline through the same observation/memory contracts."
+      ],
+      "non_goals": [
+        "Inferring closed-loop reconnaissance success from sensor replay alone.",
+        "Committing large recordings to Git."
+      ],
+      "acceptance_criteria": [
+        "One recording can be replayed independently through both configured candidates.",
+        "Capture timestamps, frame definitions and parameter versions are preserved.",
+        "Replayed memory behavior is inspectable with failures retained.",
+        "Replay outputs are not mislabeled as adaptive mission-performance evidence."
+      ],
+      "verification": [
+        "Replay a small development recording twice and compare stable identities/configuration.",
+        "Verify both adapters consume the same recorded sensor streams."
+      ],
+      "risks": [
+        "Timing/backpressure and missing calibration can make nominally identical replay inputs differ."
+      ],
+      "dependencies": [
+        "M2-QA01",
+        "M3-CON01"
+      ],
+      "references": [
+        "docs/architecture.md",
+        "docs/development.md"
+      ]
+    },
+    {
+      "id": "M5-PRO01",
+      "title": "Define and freeze the pilot-informed evaluation protocol",
+      "milestone": "M5",
+      "area": "experiments",
+      "priority": "P1",
+      "type": "research",
+      "goal": "Specify a fair study before collecting held-out comparison results.",
+      "scope": [
+        "Use pilot evidence to select thresholds, scenarios, repetitions, failure handling and operator policy.",
+        "Freeze agent/model context, detector, sensing, common projection/revision/association and coordination settings."
+      ],
+      "non_goals": [
+        "Inventing conclusions, significance or unsupported real-world performance.",
+        "Claiming model determinism from a temperature setting."
+      ],
+      "acceptance_criteria": [
+        "Person reference, discovery/revisit tolerance, completion/timeout and tracking-loss criteria are explicit.",
+        "Development and evaluation scenes/seeds are separated.",
+        "Hardware/simulation speed, actual agent outputs and approval timing are recorded or controlled.",
+        "The study compares configured SLAM pipelines and makes no agent-vs-rule or SLAM-flight-autonomy claim."
+      ],
+      "verification": [
+        "Review the protocol against each research question and accepted system assumption.",
+        "Run one complete pilot export before declaring the protocol frozen."
+      ],
+      "risks": [
+        "Changing thresholds after seeing test outcomes would compromise the comparison."
+      ],
+      "dependencies": [
+        "M3-CON01",
+        "M4-QA01",
+        "M5-REP01"
+      ],
+      "references": [
+        "docs/architecture.md",
+        "docs/development.md"
+      ]
+    },
+    {
+      "id": "M5-EVL01",
+      "title": "Implement isolated ground-truth scoring and exports",
+      "milestone": "M5",
+      "area": "experiments",
+      "priority": "P1",
+      "type": "feature",
+      "goal": "Measure localization, memory consistency and reconnaissance with traceable references.",
+      "scope": [
+        "Add evaluator-only access to simulator target/pose truth and common-frame scoring.",
+        "Export localization/reliability/processing, observation revision and live mission metrics."
+      ],
+      "non_goals": [
+        "Hiding failed runs or giving algorithms different scoring rules.",
+        "Automated claims unsupported by recorded inputs."
+      ],
+      "acceptance_criteria": [
+        "Online modules cannot import/query evaluator truth through normal interfaces.",
+        "Metrics use the frozen reference/tolerance and keep failed/missing intervals visible.",
+        "Simulation mission time is distinct from wall processing/inference duration.",
+        "Analytical known-error fixtures verify scoring and exported provenance."
+      ],
+      "verification": [
+        "Run evaluator fixtures with known trajectories, revisions and target associations.",
+        "Inspect one replay and one interactive pilot export against raw evidence."
+      ],
+      "risks": [
+        "Whole-trajectory evaluation alignment must not leak into online memory or mission decisions."
+      ],
+      "dependencies": [
+        "M5-PRO01"
+      ],
+      "references": [
+        "docs/architecture.md",
+        "docs/development.md"
+      ]
+    },
+    {
+      "id": "M5-TRI01",
+      "title": "Run repeated comparisons and report reproducibility limits",
+      "milestone": "M5",
+      "area": "experiments",
+      "priority": "P1",
+      "type": "feature",
+      "goal": "Produce evidence-based comparison results only after the system and protocol gates pass.",
+      "scope": [
+        "Execute the frozen replay and interactive trial matrix with repeated seeds/runs.",
+        "Preserve manifests, artifacts, failures and appropriately qualified summaries."
+      ],
+      "non_goals": [
+        "Conclusions during initial implementation.",
+        "Post-hoc benchmark special cases or weakening acceptance rules."
+      ],
+      "acceptance_criteria": [
+        "Both methods run the specified trials with unchanged external policies.",
+        "Every reported result traces to source/configuration and recorded evidence.",
+        "Failed runs, tracking losses and model/operator variability remain visible.",
+        "Conclusions distinguish simulated scope, pipeline differences and unverified physical behavior."
+      ],
+      "verification": [
+        "Reproduce a selected run/export from its manifest.",
+        "Audit the final trial inventory against the frozen protocol."
+      ],
+      "risks": [
+        "Resource contention and nondeterministic model behavior can affect closed-loop timing/results."
+      ],
+      "dependencies": [
+        "M5-EVL01"
+      ],
+      "references": [
+        "docs/architecture.md",
+        "docs/development.md"
+      ]
+    }
+  ]
+}

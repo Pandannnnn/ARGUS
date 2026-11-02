@@ -1,0 +1,89 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #192c25;
+  background: #f5f7f4;
+  line-height: 1.6;
+  font-synthesis: none;
+}
+
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+a {
+  color: inherit;
+  text-underline-offset: 0.2em;
+}
+a:focus-visible {
+  outline: 3px solid #165b40;
+  outline-offset: 5px;
+}
+::selection {
+  background: #c5e4d2;
+  color: #102d20;
+}
+.app-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 1.2rem clamp(1.25rem, 5vw, 5rem);
+  border-bottom: 1px solid #b7c8bc;
+}
+.wordmark {
+  font-weight: 750;
+  font-size: 1.2rem;
+  text-decoration: none;
+  letter-spacing: 0.04em;
+}
+.app-header span {
+  color: #425b4e;
+  font-size: 0.9rem;
+}
+main {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: clamp(2rem, 6vw, 5rem) clamp(1.25rem, 5vw, 5rem);
+}
+h1 {
+  margin: 0 0 0.75rem;
+  font-size: clamp(2rem, 4vw, 3rem);
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+}
+h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.2rem;
+}
+p {
+  max-width: 70ch;
+  margin: 0.5rem 0;
+}
+.introduction,
+.supporting {
+  color: #425b4e;
+}
+.connection {
+  margin: 1.8rem 0 2.5rem;
+  font-size: 0.95rem;
+}
+section {
+  padding: 1.6rem 0;
+  border-top: 1px solid #b7c8bc;
+}
+footer {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 0 clamp(1.25rem, 5vw, 5rem) 2rem;
+  font-size: 0.85rem;
+  color: #425b4e;
+}
+@media (max-width: 560px) {
+  .app-header {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+}

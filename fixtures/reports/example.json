@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "source_id": "synthetic-approved-feed",
+  "external_id": "flood-report-001",
+  "reported_at": "2026-11-03T08:00:00Z",
+  "zone_id": "demo-zone-a",
+  "text": "Synthetic exercise report: a possible stranded person is visible on a raised structure in demo zone A.",
+  "synthetic": true
+}

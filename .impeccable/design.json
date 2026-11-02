@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-02T19:54:32Z",
+  "title": "Design System: ARGUS scaffold",
+  "extensions": {
+    "breakpoints": [
+      {
+        "name": "stacked-header",
+        "value": "560px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Scaffold home link",
+      "kind": "nav",
+      "description": "Implemented text home link; provisional wordmark treatment.",
+      "html": "<a class=\"ds-home\" href=\"/\" aria-label=\"ARGUS home\">ARGUS</a>",
+      "css": ".ds-home { font-family: system-ui, sans-serif; font-size: 1.2rem; font-weight: 750; line-height: 1.6; letter-spacing: 0.04em; color: #192c25; text-decoration: none; } .ds-home:focus-visible { outline: 3px solid #165b40; outline-offset: 5px; }"
+    },
+    {
+      "name": "Scaffold content section",
+      "kind": "custom",
+      "refersTo": "content-section",
+      "description": "Implemented flat empty-state section with a heading and explanatory copy.",
+      "html": "<section class=\"ds-section\" aria-labelledby=\"ds-fleet-heading\"><h2 id=\"ds-fleet-heading\">UAV fleet</h2><p>No UAV telemetry is connected.</p><p class=\"ds-supporting\">Backend connectivity does not indicate flight readiness.</p></section>",
+      "css": ".ds-section { font-family: system-ui, sans-serif; color: #192c25; line-height: 1.6; padding: 1.6rem 0; border-top: 1px solid #b7c8bc; } .ds-section h2 { margin: 0 0 0.75rem; font-size: 1.2rem; } .ds-section p { max-width: 70ch; margin: 0.5rem 0; } .ds-supporting { color: #425b4e; }"
+    }
+  ],
+  "narrative": {
+    "overview": "This records the implemented local application shell in `apps/dashboard/src/App.tsx` and `styles.css`. It remains provisional: Phase 3 approved a repository scaffold and runnable entry point, not a final dashboard composition, brand identity or visual direction contract. No creative North Star, display type identity or imagery system has been approved.\n\nThe current shell uses a readable single column, system typography and restrained green/neutral colors. Future operational screens should be designed around their actual workflows under their dedicated issues; this record does not preapprove those screens.",
+    "keyCharacteristics": [
+      "Plain text hierarchy and separated content sections.",
+      "Responsive gutters and a stacked header on narrow screens.",
+      "Explicit backend connectivity alongside honest mission and telemetry empty states."
+    ],
+    "rules": [],
+    "dos": [
+      "Do preserve readable single-column flow and responsive gutters while this shell remains the repository entry point.",
+      "Do keep backend connectivity distinct from UAV readiness.",
+      "Do describe missing mission and telemetry connections honestly.",
+      "Do preserve visible keyboard focus and semantic heading order."
+    ],
+    "donts": [
+      "Don't present synthetic telemetry, invented missions or actionable flight controls as implemented capabilities.",
+      "Don't interpret this scaffold record as approval of final branding, dashboard composition, raster assets or a complete visual direction."
+    ]
+  }
+}
