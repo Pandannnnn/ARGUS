@@ -1,0 +1,262 @@
+{
+  "repository": "Pandannnnn/ARGUS",
+  "issues": {
+    "M0-F01": {
+      "id": 6169931749,
+      "number": 7,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/7"
+    },
+    "M0-INDEX": {
+      "id": 6169926074,
+      "number": 1,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/1"
+    },
+    "M1-AGT01": {
+      "id": 6169941453,
+      "number": 18,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/18"
+    },
+    "M1-AUTH01": {
+      "id": 6169935381,
+      "number": 11,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/11"
+    },
+    "M1-CON01": {
+      "id": 6169933628,
+      "number": 9,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/9"
+    },
+    "M1-DB01": {
+      "id": 6169934548,
+      "number": 10,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/10"
+    },
+    "M1-EXE01": {
+      "id": 6169942379,
+      "number": 19,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/19"
+    },
+    "M1-FLT01": {
+      "id": 6169937100,
+      "number": 13,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/13"
+    },
+    "M1-INDEX": {
+      "id": 6169927060,
+      "number": 2,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/2"
+    },
+    "M1-MIS01": {
+      "id": 6169937970,
+      "number": 14,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/14"
+    },
+    "M1-MIS02": {
+      "id": 6169939759,
+      "number": 16,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/16"
+    },
+    "M1-QA01": {
+      "id": 6169944167,
+      "number": 21,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/21"
+    },
+    "M1-REP01": {
+      "id": 6169940529,
+      "number": 17,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/17"
+    },
+    "M1-RUN01": {
+      "id": 6169936247,
+      "number": 12,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/12"
+    },
+    "M1-SIM01": {
+      "id": 6169932761,
+      "number": 8,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/8"
+    },
+    "M1-UI01": {
+      "id": 6169943306,
+      "number": 20,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/20"
+    },
+    "M1-VAL01": {
+      "id": 6169938920,
+      "number": 15,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/15"
+    },
+    "M2-CAM01": {
+      "id": 6169945936,
+      "number": 23,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/23"
+    },
+    "M2-DET01": {
+      "id": 6169947743,
+      "number": 25,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/25"
+    },
+    "M2-DPT01": {
+      "id": 6169948567,
+      "number": 26,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/26"
+    },
+    "M2-FLD01": {
+      "id": 6169945046,
+      "number": 22,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/22"
+    },
+    "M2-INDEX": {
+      "id": 6169928109,
+      "number": 3,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/3"
+    },
+    "M2-OBS01": {
+      "id": 6169946840,
+      "number": 24,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/24"
+    },
+    "M2-OBS02": {
+      "id": 6169950122,
+      "number": 28,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/28"
+    },
+    "M2-QA01": {
+      "id": 6169950902,
+      "number": 29,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/29"
+    },
+    "M2-SLM01": {
+      "id": 6169949292,
+      "number": 27,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/27"
+    },
+    "M3-AGT01": {
+      "id": 6169955223,
+      "number": 34,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/34"
+    },
+    "M3-ASC01": {
+      "id": 6169952587,
+      "number": 31,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/31"
+    },
+    "M3-CON01": {
+      "id": 6169954420,
+      "number": 33,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/33"
+    },
+    "M3-INDEX": {
+      "id": 6169929041,
+      "number": 4,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/4"
+    },
+    "M3-MEM01": {
+      "id": 6169951784,
+      "number": 30,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/30"
+    },
+    "M3-ORB01": {
+      "id": 6169953478,
+      "number": 32,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/32"
+    },
+    "M3-UI01": {
+      "id": 6169956148,
+      "number": 35,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/35"
+    },
+    "M4-COO01": {
+      "id": 6169958079,
+      "number": 37,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/37"
+    },
+    "M4-FRM01": {
+      "id": 6169957032,
+      "number": 36,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/36"
+    },
+    "M4-INDEX": {
+      "id": 6169929849,
+      "number": 5,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/5"
+    },
+    "M4-OUT01": {
+      "id": 6169959981,
+      "number": 39,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/39"
+    },
+    "M4-QA01": {
+      "id": 6169961781,
+      "number": 41,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/41"
+    },
+    "M4-REP01": {
+      "id": 6169960817,
+      "number": 40,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/40"
+    },
+    "M4-SYN01": {
+      "id": 6169959010,
+      "number": 38,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/38"
+    },
+    "M5-EVL01": {
+      "id": 6169964805,
+      "number": 44,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/44"
+    },
+    "M5-INDEX": {
+      "id": 6169930768,
+      "number": 6,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/6"
+    },
+    "M5-PRO01": {
+      "id": 6169963595,
+      "number": 43,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/43"
+    },
+    "M5-REP01": {
+      "id": 6169962687,
+      "number": 42,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/42"
+    },
+    "M5-TRI01": {
+      "id": 6169965589,
+      "number": 45,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/45"
+    }
+  },
+  "milestones": {
+    "M0": {
+      "number": 1,
+      "title": "M0 \u2014 Repository foundation",
+      "html_url": "https://github.com/Pandannnnn/ARGUS/milestone/1"
+    },
+    "M1": {
+      "number": 2,
+      "title": "M1 \u2014 Supervised single-UAV integration",
+      "html_url": "https://github.com/Pandannnnn/ARGUS/milestone/2"
+    },
+    "M2": {
+      "number": 3,
+      "title": "M2 \u2014 Sensing and first SLAM pipeline",
+      "html_url": "https://github.com/Pandannnnn/ARGUS/milestone/3"
+    },
+    "M3": {
+      "number": 4,
+      "title": "M3 \u2014 Spatial memory and second SLAM candidate",
+      "html_url": "https://github.com/Pandannnnn/ARGUS/milestone/4"
+    },
+    "M4": {
+      "number": 5,
+      "title": "M4 \u2014 Three-UAV coordination and recovery",
+      "html_url": "https://github.com/Pandannnnn/ARGUS/milestone/5"
+    },
+    "M5": {
+      "number": 6,
+      "title": "M5 \u2014 Reproducible experimental preparation",
+      "html_url": "https://github.com/Pandannnnn/ARGUS/milestone/6"
+    }
+  }
+}

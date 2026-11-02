@@ -96,6 +96,8 @@ The first simulation issue must establish one-UAV route execution and record wor
 
 Use the milestone index issues and [published issue links](planning/README.md). Each task has a planning ID, scope/non-goals, acceptance criteria, verification, explicit blockers and an expandable `ticket-spec/v1` JSON contract. Priorities and areas are labels; native dependency/sub-issue links supplement the readable index where supported.
 
+Start with the [M1 supervised single-UAV index](https://github.com/Pandannnnn/ARGUS/issues/2). The first critical integration gate is [M1-SIM01: prove and pin one-UAV execution](https://github.com/Pandannnnn/ARGUS/issues/8). The [complete implementation index](planning/issue-index.md) separates this target from later sensing, memory, multi-UAV and study work.
+
 The GitHub issue is the current work contract. `planning/issues.json` preserves the original publication specification; it does not automatically overwrite later issue amendments. Select a bounded issue scope before implementation. Publishing issues or setting planning labels does not launch coding agents or authorize automatic merges.
 
 ## Roadmap
