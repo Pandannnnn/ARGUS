@@ -6,7 +6,26 @@ Only `GET /api/v1/health` exists now. It returns `{ "status": "ok", "mode": "sca
 
 `argus_contracts.EventMetadata` establishes versioned event identity, run identity, producer sequence, an optional nonnegative simulation timestamp and an aware wall-clock timestamp. It confers no mission authority.
 
-The mission/report/executor endpoints and events in docs/architecture.md are planned interfaces. Their implementation issues must specify schema versions, principal permissions, expected mission revisions, rejection reasons, acknowledgement meaning and idempotency behavior before exposing them.
+## Mission, execution and principal contracts (M1-CON01)
+
+`argus_contracts` defines versioned transport contracts. They are published as backend OpenAPI components without routes; the endpoints that use them belong to later issues. Serialized valid/invalid examples live in `fixtures/contracts/`.
+
+| Contract | Producer | Consumer | Invariants |
+|---|---|---|---|
+| `MissionProposal` | Agent-tool handler | Missions | No authority, approval, revision, plan or execution fields; unknown fields are rejected. Requires source report IDs, rationale and an aware timestamp. Never dispatches. |
+| `MissionEnvelope` / `MissionRevision` | Missions | Operator review, validation | Immutable revision ≥ 1. `authorization_hash` = `sha256:` + SHA-256 of canonical envelope JSON (sorted keys, compact separators, UTF-8; UAV and task-class sets sorted). A hash that does not match the content is rejected. |
+| `ApprovalRecord` | Missions (operator session) | Dispatch | Binds mission ID, exact revision, authorization hash and operator principal. Editing the envelope creates a new revision that needs new approval. |
+| `TaskPlan` | Missions | Executor | Separate `plan_id`/`plan_version`; binds authorization revision and hash; every waypoint carries its frame. Envelope containment is validated by M1-VAL01. |
+| `ExecutionCommand` | Missions dispatch | Assigned executor | Persisted `execution_id` reused on retry. Plan mission, UAV and authorization must match the command. Wall-clock `expires_at` after `issued_at`. Contains the full plan so execution never contacts the agent. |
+| `ExecutionEvent` | Assigned executor | Missions/Fleet | `EventMetadata` with a required simulation timestamp; producer is the reporting UAV. Executors report only `received`, `started`, `completed`, `failed` (with reason) or `aborted`. |
+| `Principal` | Backend authentication (M1-AUTH01) | All handlers | Kind-limited scopes: only operators hold `mission:approve`/`execution:abort`; executors are bound to exactly one UAV. Payload claims never establish a principal. |
+| `RejectionResult` | Backend | Any caller | Enumerated reason code; a rejection never creates an executable command. |
+
+Execution states: `queued → received → started → completed | failed | aborted`. `uncertain` is entered from `queued`, `received` or `started` when an acknowledgement or progress cannot be confirmed, and leaves only through reconciliation to an executor-reported state. Terminal states have no exits and nothing re-enters `queued`; `queued` and `uncertain` are backend-derived.
+
+Frames and clocks: M1 accepts only `mission_enu` (x east, y north, z up, metres; origin at the single UAV's PX4 local-position origin). Executors convert to PX4 NED. Simulation time uses `*_sim_ns`/`*_sim_s` fields scoped by `run_id`; wall-clock values are timezone-aware datetimes or `*_wall_s` durations. Missing frame or time references are validation errors, as are unsupported `schema_version` values.
+
+The remaining report/executor endpoints and events in docs/architecture.md are planned interfaces. Their implementation issues must specify schema versions, principal permissions, expected mission revisions, rejection reasons, acknowledgement meaning and idempotency behavior before exposing them.
 
 Use HTTP and low-rate polling for application traffic. The executor's ROS/PX4 control loop remains independent of network/model waits. Slow inference belongs to supervised work with persistent status.
 

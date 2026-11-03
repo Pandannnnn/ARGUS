@@ -2,3 +2,4 @@ dist/
 coverage/
 node_modules/
 test-results/
+src/shared/api/openapi.json

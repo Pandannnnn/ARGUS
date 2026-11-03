@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "proposal_id": "0b9e3a52-6c1d-4f8e-a2b7-3d4c5e6f7a81",
+  "objective": "Survey demo zone A for reported stranded persons",
+  "zone_id": "demo-zone-a",
+  "eligible_uav_ids": [
+    "uav-1"
+  ],
+  "requested_task_classes": [
+    "zone_survey"
+  ],
+  "requested_limits": {
+    "min_altitude_m": 3,
+    "max_altitude_m": 10,
+    "max_speed_m_s": 3,
+    "max_duration_sim_s": 600
+  },
+  "source_report_ids": [
+    "9a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c31"
+  ],
+  "rationale": "Synthetic report R1 places stranded persons inside demo zone A.",
+  "proposed_at": "2026-11-03T08:00:00Z",
+  "execution_id": "6d7e8f90-a1b2-4c3d-8e4f-a5b6c7d8e9f1"
+}

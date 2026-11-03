@@ -1,7 +1,13 @@
 """Verify the public foundation contract without implying operational readiness."""
 
+import importlib.util
+from pathlib import Path
+
 from argus_backend.app import create_app
+from argus_contracts import CONTRACT_MODELS
 from fastapi.testclient import TestClient
+
+CONTRACT_NAMES = [model.__name__ for model in CONTRACT_MODELS]
 
 
 def test_health_explicitly_reports_scaffold_mode():
@@ -13,3 +19,23 @@ def test_scaffold_exposes_no_flight_or_approval_operations():
     with TestClient(create_app()) as client:
         paths = client.get("/openapi.json").json()["paths"]
         assert set(paths) == {"/api/v1/health"}
+
+
+def test_shared_contracts_are_published_as_openapi_components_only():
+    with TestClient(create_app()) as client:
+        document = client.get("/openapi.json").json()
+    components = document["components"]["schemas"]
+    for name in CONTRACT_NAMES:
+        assert name in components
+    assert set(document["paths"]) == {"/api/v1/health"}
+
+
+def test_committed_dashboard_openapi_document_is_current():
+    script = Path(__file__).resolve().parents[3] / "scripts" / "export_openapi.py"
+    spec = importlib.util.spec_from_file_location("export_openapi", script)
+    exporter = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(exporter)
+    assert exporter.TARGET.read_text(encoding="utf-8") == exporter.render(), (
+        "Run: uv run --frozen python scripts/export_openapi.py && "
+        "npm --prefix apps/dashboard run gen:api"
+    )

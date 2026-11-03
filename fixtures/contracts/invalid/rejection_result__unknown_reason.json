@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "reason": "because",
+  "detail": "Approval targeted revision 1; current revision is 2.",
+  "expected_revision": 1,
+  "actual_revision": 2
+}

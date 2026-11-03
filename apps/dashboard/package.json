@@ -11,7 +11,10 @@
     "check": "tsc --noEmit && prettier --check .",
     "format": "prettier --write .",
     "build": "vite build",
-    "preview": "vite preview --host 127.0.0.1"
+    "preview": "vite preview --host 127.0.0.1",
+    "gen:api": "tools/openapi-types/node_modules/.bin/openapi-typescript src/shared/api/openapi.json -o src/shared/api/schema.d.ts && prettier --write src/shared/api/schema.d.ts",
+    "gen:api:install": "npm --prefix tools/openapi-types ci",
+    "check:api": "tools/openapi-types/node_modules/.bin/openapi-typescript src/shared/api/openapi.json | prettier --stdin-filepath src/shared/api/schema.d.ts | diff -u src/shared/api/schema.d.ts - && echo \"API types match openapi.json\""
   },
   "dependencies": {
     "react": "19.3.1",
