@@ -2849,5 +2849,26 @@
       "grilling_record": "Original architecture interview and approved VLM revision Q1–Q22 are recorded in docs/decisions/. Reuse settled decisions; grill unresolved issue-level choices before coding.",
       "human_approval": "Planning/documentation publication approved in the owner conversation on 2026-11-03. Issue-specific runtime implementation approval: pending."
     }
+  ],
+  "slam_comparison_scope": {
+    "initial_pipeline_count": 2,
+    "permanent_upper_limit": null,
+    "extension_policy": "Additional methods may be scoped later through the same sensor, historical-pose and evaluation admission gates; none is newly committed here."
+  },
+  "active_scope": {
+    "open_milestones": [
+      "M1"
+    ],
+    "unpublished_milestones": [
+      "M2",
+      "M3",
+      "M4",
+      "M5"
+    ],
+    "reason": "Owner explicitly requested permanent deletion of M2–M5 GitHub issues after initially deferring them. Retain later task specifications locally; do not recreate them without a new explicit request."
+  },
+  "publication_scope": [
+    "M0",
+    "M1"
   ]
 }

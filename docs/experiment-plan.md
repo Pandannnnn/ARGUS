@@ -17,3 +17,5 @@ M5 is **Reproducible experiments and SLAM comparison**. Its completion includes 
 See [the approved VLM revision](decisions/vlm-plan-revision.md) for current later-milestone gates, model/data admission and the eight additional tasks.
 
 Controlled replay reuses recorded detector/VLM outputs for both SLAM methods. Interactive missions run actual inference with fixed weights, prompts, schema, precision and queue/selection policies. Preserve missing descriptions, processing/capture times and shared-compute effects. Dataset releases and model checkpoints remain conditional admission choices; qualification precedes formal evaluation.
+
+The initial SLAM comparison targets two admitted pipelines; this is a starting scope, not a permanent limit. Additional methods may be planned later through the same sensor, historical-pose and evaluation admission gates, with the same fixed external components. No additional method is committed by this revision.

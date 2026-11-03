@@ -46,3 +46,25 @@ def test_current_issue_workflow_is_present_in_readable_and_canonical_source():
         for key in ("grilling_record", "human_approval", "completion_evidence"):
             assert spec["source"][key] in body.split("## TicketSpec")[0]
         assert "docs/workflows/grill.md" in item["references"]
+
+
+def test_deleted_roadmap_issues_are_not_reintroduced_in_current_mapping_or_index(
+    tmp_path, monkeypatch
+):
+    import re
+
+    import publish_plan
+
+    plan = MODULE.current_plan()
+    mapping = MODULE.publication()["issues"]
+    assert plan["publication_scope"] == ["M0", "M1"]
+    assert len(mapping) == 17
+    assert all(key[:2] in {"M0", "M1"} for key in mapping)
+    monkeypatch.setattr(publish_plan, "ROOT", tmp_path)
+    (tmp_path / "planning").mkdir()
+    publish_plan.write_index(plan, mapping)
+    index = (tmp_path / "planning/issue-index.md").read_text()
+    numbers = {
+        int(value) for value in re.findall(r"github.com/Pandannnnn/ARGUS/issues/(\d+)", index)
+    }
+    assert numbers == {1, 2, 7, *range(8, 22)}

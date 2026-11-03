@@ -2,7 +2,7 @@
 
 Read `GLOSSARY.md` for project terms. Before changing mission authorization, flight integration, frames, spatial memory or research assumptions, read `docs/architecture.md` and the relevant records indexed in `docs/adr/README.md`. Read the selected live GitHub issue as the current work contract; `planning/issues.json` is the original publication snapshot and `planning/decision-amendment.json` records the approved ADR supplement.
 
-M1 alone is the initial implementation. M2–M5 remain later work; VLM integration and fine-tuning/evaluation are required later work. Documentation and issue updates do not authorize runtime implementation.
+M1 alone is the initial implementation. M2–M5 require later VLM integration and fine-tuning/evaluation. `planning/vlm-revision.json` is the current plan; earlier plan files remain historical snapshots. Documentation and issue updates do not authorize runtime implementation.
 
 - Implement only the selected issue's scope. The repository foundation does not implement its planned operational capabilities.
 - Keep application behavior inside its capability/use-case slice. Missions owns authorization and lifecycle; Spatial Memory owns evidence projection and revisions.

@@ -9,3 +9,5 @@ Keep observation evidence immutable, including capture-time pose references and 
 Adapters must expose consistent corrected historical-pose snapshots and explicit anchor culling/reset behavior. A latest `map → odom` transform alone cannot represent arbitrary historical pose-graph corrections. Target RTAB-Map first and ORB-SLAM3 second, with reliable history export and common-contract verification as admission gates. **The pair is provisional** until both gates pass; differences in internal IMU use must remain visible in the pipeline comparison.
 
 Source: [Q19–Q20 and Q35](../decisions/grilling-record.md); [spatial-memory contract](../spatial-memory.md).
+
+Owner clarification during publication, 2026-11-03: the two-method target is the initial comparison scope, not a permanent upper limit. Additional pipelines require the same admission gates and an explicit later task scope.

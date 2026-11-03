@@ -23,6 +23,10 @@ def main() -> None:
     parser.add_argument("--write-index", action="store_true")
     args = parser.parse_args()
     plan = current_plan()
+    if args.apply and "publication_scope" in plan:
+        allowed = set(plan["publication_scope"])
+        plan["issues"] = [item for item in plan["issues"] if item["milestone"] in allowed]
+        plan["milestones"] = [item for item in plan["milestones"] if item["id"] in allowed]
     order = validate_plan(plan)
     snapshot = publication()
     published = snapshot["issues"]
@@ -41,7 +45,9 @@ def main() -> None:
                 raise ValueError(f"Body too large: {item['id']}")
         if args.write_index:
             write_index(plan, published)
-        print(f"Validated {len(order)} tasks and six indices with current ADR/workflow references.")
+        print(
+            f"Validated {len(order)} tasks and {len(plan['milestones'])} roadmap indices with current ADR/workflow references."
+        )
         return
     base = f"repos/{plan['repository']}"
     if api("user")["login"] != plan["owner"]:
@@ -100,6 +106,8 @@ def main() -> None:
         ]
         if len(matches) > 1:
             raise ValueError(f"Duplicate planning ID {key}")
+        if matches and unchecked(matches[0]["body"]) != render(item, plan, published):
+            raise ValueError(f"Unmapped later edit to {key}; reconcile before adopting")
         created = (
             matches[0]
             if matches

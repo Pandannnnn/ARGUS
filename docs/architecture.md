@@ -6,7 +6,7 @@ Decision rationale is recorded in [ADRs 0001–0022](adr/README.md), with a [42-
 
 ARGUS will be a local, human-supervised reconnaissance application in one monorepo: a feature-organized FastAPI backend, a React dashboard, OpenClaw integration, and a ROS 2 runtime for each simulated UAV. PX4 owns flight control and failsafes. The backend owns mission authorization. The spatial-memory module owns observation projection, revisions, and tentative person associations.
 
-The first implementation milestone is one complete supervised mission through real OpenClaw and one real Gazebo/PX4 SITL UAV. The eventual thesis system still requires three concurrent UAVs, approved-source monitoring, interruption recovery, person detection, spatial-memory revision, and two SLAM comparison candidates. Those capabilities remain in the roadmap.
+The first implementation milestone is one complete supervised mission through real OpenClaw and one real Gazebo/PX4 SITL UAV. The eventual thesis system still requires three concurrent UAVs, approved-source monitoring, interruption recovery, person detection, spatial-memory revision, and initially two SLAM comparison candidates. Those capabilities remain in the roadmap.
 
 **1. Architecture and scope**
 
@@ -359,3 +359,5 @@ flowchart TD
 ```
 
 The shared VLM worker belongs to simulated vehicle-local compute and remains available during the modeled ground-link outage. Descriptions are asynchronous image claims; pose corrections revise geometry without regenerating text. Resource contention and skipped/failed outputs remain visible. See the approved VLM revision for exact milestone gates.
+
+The initial SLAM comparison targets two admitted pipelines; this is a starting scope, not a permanent limit. Additional methods may be planned later through the same sensor, historical-pose and evaluation admission gates, with the same fixed external components. No additional method is committed by this revision.

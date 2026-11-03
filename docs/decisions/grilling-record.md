@@ -53,6 +53,8 @@ The first draft round was interrupted and reframed after the owner clarified the
 
 After Q42 the owner also confirmed that no image-training dataset preprocessing is needed now. Synthetic report fixtures and predefined zones are still needed for M1. Later calibration, sensor synchronization and image preparation belong to perception integration, not an implicit VLM-training requirement.
 
+Historical later-milestone issue links below were retired at the owner’s request; their task specifications remain in the local plan. M1 links remain live.
+
 ## Open validation gates
 
 | Unresolved evidence or parameter | Where it must be resolved |

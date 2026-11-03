@@ -26,3 +26,9 @@ Owner-approved on 2026-11-03. These decisions amend the original interview; neit
 - **Q22:** Require actual M2 outputs, reproducible M3 training/qualification, M4 recovery/resource evidence and frozen M5 trials.
 
 The altitude-calibration discussion was parked. Existing flight authorization/validation remains in effect. The owner approved the concrete revised proposal and then requested the DAGDAG-style grill-first workflow. That approval authorizes planning/documentation changes only. See [the complete approved revision](vlm-plan-revision.md).
+
+Owner clarification during publication: initially compare two SLAM pipelines; the count is not a permanent upper limit. Additional pipelines remain future scoped work under the same admission gates.
+
+After approving and publishing this plan, the owner requested only M1 issues for now and agreed to defer M2–M5 rather than delete them. Later contracts remain preserved, closed as not planned rather than completed. This changes active scheduling, not the recorded long-term design.
+
+Final scheduling correction: the owner subsequently requested permanent deletion of M2–M5 GitHub issues because the closed backlog was unwanted. Those records are deleted, not completed; later task specifications remain local and require explicit authorization for republication. M1 remains the only active published implementation scope.

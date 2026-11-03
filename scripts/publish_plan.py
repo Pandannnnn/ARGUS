@@ -232,7 +232,15 @@ def write_index(plan: dict, published: dict) -> None:
         "# ARGUS implementation index",
         "GitHub issues are the current work contracts. These links preserve the original publication order; labels do not launch workers.",
     ]
+    if "active_scope" in plan:
+        lines.append(
+            "Only M1 is active/open. M2–M5 GitHub issues were deleted at the owner’s request; their unpublished task specifications remain in the local plan. Do not recreate them without explicit authorization."
+        )
     for milestone in plan["milestones"]:
+        if milestone["id"] not in plan.get(
+            "publication_scope", [m["id"] for m in plan["milestones"]]
+        ):
+            continue
         parent = published.get(milestone["index_id"])
         heading = (
             f"[{milestone['title']}]({parent['html_url']})"

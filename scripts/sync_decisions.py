@@ -1,8 +1,8 @@
-"""Apply the approved ADR supplement to existing issues; default is offline validation.
+"""Validate the current plan; --apply publishes its explicitly approved amendment.
 
-The initial plan is immutable. Live body edits that differ from both the initial
-contract and this amendment stop the operation for reconciliation. No issue state,
-labels, assignments, checkboxes or dependency relationships are changed.
+The original ADR supplement is retained by legacy_plan/legacy_items. The current
+VLM revision delegates publication to publish_vlm_revision, including its new
+tasks and dependencies. Original planning snapshots remain immutable.
 """
 
 import argparse

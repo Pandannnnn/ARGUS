@@ -1,5 +1,7 @@
 # ARGUS implementation-plan revision: required VLM perception
 
+Current scheduling: only M1 issues remain published and active. The owner requested deletion of M2–M5 GitHub issues after this plan was approved; the later task specifications below are retained as unpublished design records, not current GitHub work. See `planning/vlm-published.json` for the live mapping.
+
 Status: approved by the owner on 2026-11-03 after revision interview Q1–Q22. The owner also requested the DAGDAG-style grill-first implementation workflow. This record authorizes documentation/planning publication, not runtime implementation or training.
 
 ## Scope and responsibilities
@@ -105,3 +107,5 @@ After publication, verify document links, contract rendering, the acyclic graph,
 ## Approved authorization boundary
 
 Approval of this proposal authorizes repository documentation/planning/tooling updates and publication/amendment of GitHub issues, labels/references and dependencies needed for this revision. It does not authorize runtime implementation, dataset/model downloads, training jobs, paid compute or physical deployment. Altitude-specific redesign remains parked; existing mission authorization and flight validation continue to apply.
+
+The initial SLAM comparison targets two admitted pipelines; this is a starting scope, not a permanent limit. Additional methods may be planned later through the same sensor, historical-pose and evaluation admission gates, with the same fixed external components. No additional method is committed by this revision.

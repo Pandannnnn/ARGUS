@@ -18,7 +18,20 @@ def main() -> None:
         for item in listing(base + "/issues?state=all")
         if "pull_request" not in item
     }
-    expected_items = current_items(plan, published)
+    if "active_scope" in plan:
+        active = set(plan["active_scope"]["open_milestones"])
+        for key, mapping in published.items():
+            issue = actual[mapping["number"]]
+            if key[:2] in active:
+                assert issue["state"] == "open", f"Active issue closed: {key}"
+            elif key[:2] != "M0":
+                assert issue["state"] == "closed" and issue["state_reason"] == "not_planned", key
+                assert "status:deferred" in {label["name"] for label in issue["labels"]}, key
+    expected_items = [
+        item
+        for item in current_items(plan, published)
+        if item["milestone"] in plan.get("publication_scope", [m["id"] for m in plan["milestones"]])
+    ]
     assert len(actual) == len(expected_items), "Unexpected issue count"
     edge_count = 0
     for index, item in enumerate(expected_items, 1):
@@ -43,6 +56,8 @@ def main() -> None:
         if index % 10 == 0:
             print(f"Verified {index}/{len(expected_items)} issue contracts.", flush=True)
     for milestone in plan["milestones"]:
+        if milestone["index_id"] not in published:
+            continue
         metadata = api(base + f"/milestones/{snapshot['milestones'][milestone['id']]['number']}")
         assert metadata["title"] == milestone["title"]
         assert metadata["description"] == milestone["description"]
@@ -56,7 +71,7 @@ def main() -> None:
         assert {child["number"] for child in children} == expected
     print(
         f"Verified private repository, {len(expected_items)} issue bodies/assignments/labels, "
-        f"{len(plan['milestones'])} milestone indices and {edge_count} native dependency links.",
+        f"{sum(m['index_id'] in published for m in plan['milestones'])} published milestone indices and {edge_count} native dependency links.",
         flush=True,
     )
 

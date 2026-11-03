@@ -2,7 +2,7 @@
 
 **Agentic Reconnaissance and Guided UAV System**
 
-ARGUS is an undergraduate thesis project for human-supervised multi-UAV disaster reconnaissance. The study will compare how two SLAM pipelines affect spatial-memory accuracy and reconnaissance, with the agent, detector, common projection and memory-revision procedure held fixed.
+ARGUS is an undergraduate thesis project for human-supervised multi-UAV disaster reconnaissance. The study will initially compare how two SLAM pipelines affect spatial-memory accuracy and reconnaissance, with the agent, detector, common projection and memory-revision procedure held fixed.
 
 ## Current status
 
@@ -92,6 +92,10 @@ The approved starting candidate is Ubuntu 24.04 in WSL2, ROS 2 Jazzy, Gazebo Har
 
 The first simulation issue must establish one-UAV route execution and record working dependency revisions. Stereo/IMU calibration and three-UAV resource use have separate acceptance gates. See [dependency pins and outstanding checks](dependencies/README.md).
 
+## Active backlog
+
+Only **M1** issues are open for now. At the owner’s request, M2–M5 GitHub issues were permanently deleted. Their future task specifications and ADRs remain in the repository; publishing them again requires an explicit request. M0 remains completed.
+
 ## Issue workflow
 
 Use the milestone index issues and [published issue links](planning/README.md). Each task has a planning ID, scope/non-goals, acceptance criteria, verification, explicit blockers and an expandable `ticket-spec/v1` JSON contract. Priorities and areas are labels; native dependency/sub-issue links supplement the readable index where supported.
@@ -118,3 +122,5 @@ A license has not been selected. No third-party datasets, model weights or simul
 See [the approved VLM revision](docs/decisions/vlm-plan-revision.md) for current later-milestone gates, model/data admission and the eight additional tasks.
 
 Before implementing an issue, follow [grill-first planning and owner approval](docs/workflows/grill.md). GitHub Actions checks code and contracts; it does not conduct an interview or establish human approval.
+
+The initial SLAM comparison targets two admitted pipelines; this is a starting scope, not a permanent limit. Additional methods may be planned later through the same sensor, historical-pose and evaluation admission gates, with the same fixed external components. No additional method is committed by this revision.

@@ -27,3 +27,9 @@ Additional offline review checked 127 local Markdown links, all 42 question mapp
 ## Approved VLM/workflow revision — 2026-11-03
 
 Local full checks passed with 21 tests, both plan layers validated, Python/frontend checks and dashboard build. Three new tests preserve M1 scope/dependencies, validate eight new tasks without backward M2 training blockers, and compare readable grilling/approval fields with TicketSpec source. A local scan verified 154 Markdown references. No model, dataset, training or simulator acceptance is claimed by these checks. The issue publisher retains original snapshots and uses an additional current mapping.
+
+## Final publication and M1-only GitHub scope
+
+The VLM revision was published and read back as 53 issue contracts and 116 native prerequisite links. The owner then requested only M1 and ultimately permanent deletion of M2–M5 issues. Final read-back verified 17 retained contracts, two published indices and 35 prerequisite links: 15 M1 issues open, two completed M0 issues, and all 36 later issues absent. Every retained body and TicketSpec retains ADR references and grilling/approval records. Later task specifications remain unpublished locally; current publication scope prevents accidental recreation. Original publication snapshots are historical.
+
+Final local checks pass with 22 tests, including deleted-link/index scope coverage, both plan validators, Python/frontend checks and build. No runtime, model, dataset download, training or flight behavior was implemented or accepted by this documentation/planning work. The README now says initially two SLAM pipelines, with additional methods subject to the same future admission gates.
