@@ -51,7 +51,11 @@ sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
   ros-jazzy-ros-base ros-dev-tools ros-jazzy-ros-gz ros-jazzy-rosbag2-storage-mcap
 
 step "PX4 v1.17.0 toolchain (Tools/setup/ubuntu.sh --no-nuttx; installs gz-harmonic)"
-bash "$PX4/Tools/setup/ubuntu.sh" --no-nuttx
+# Run from a scratch directory: the installer's sudo wget writes a root-owned `wget-log`
+# into the current directory when output is not a terminal (as here, through tee).
+INSTALL_SCRATCH="$(mktemp -d)"
+(cd "$INSTALL_SCRATCH" && bash "$PX4/Tools/setup/ubuntu.sh" --no-nuttx)
+sudo rm -rf "$INSTALL_SCRATCH"
 
 step "Record installed versions"
 {
