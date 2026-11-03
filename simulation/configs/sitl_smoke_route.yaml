@@ -1,0 +1,13 @@
+# M1-SIM01 developer smoke route. Frame: mission_enu (x east, y north, z up, metres),
+# origin at the vehicle's PX4 local-position origin (its spawn point).
+# A 10 m box at 5 m above the origin; not an authorized ARGUS mission.
+frame_id: mission_enu
+takeoff_altitude_m: 5.0
+acceptance_radius_m: 0.5
+phase_timeout_s: 60.0   # simulated seconds per phase/waypoint
+waypoints:
+  - [5.0, 5.0, 5.0]
+  - [5.0, -5.0, 5.0]
+  - [-5.0, -5.0, 5.0]
+  - [-5.0, 5.0, 5.0]
+  - [0.0, 0.0, 5.0]
