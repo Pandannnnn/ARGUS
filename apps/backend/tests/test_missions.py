@@ -1,11 +1,15 @@
 """Mission proposals, manual missions and review revisions over HTTP (M1-MIS01)."""
 
+import threading
+import time
 from dataclasses import replace
 from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
 from argus_backend.app import create_app
+from argus_backend.features.missions import proposals
+from argus_backend.features.missions import review as review_module
 from argus_backend.infrastructure.auth import PrincipalStore
 from argus_contracts import MissionRevision, PrincipalKind
 from fastapi.testclient import TestClient
@@ -355,3 +359,69 @@ def test_proposed_at_is_kept_in_the_idempotency_hash(client, tokens):
     later = {**body, "proposed_at": datetime(2026, 11, 4, 9, 0, tzinfo=UTC).isoformat()}
     response = client.post("/api/v1/missions/proposals", json=later, headers=auth(tokens, "agent"))
     assert response.status_code == 409 and response.json()["reason"] == "duplicate"
+
+
+def run_concurrently(first, second, started):
+    """Run ``first``; start ``second`` once ``first`` signals ``started``."""
+
+    results = {}
+    one = threading.Thread(target=lambda: results.__setitem__("first", first()))
+    one.start()
+    assert started.wait(10)
+    two = threading.Thread(target=lambda: results.__setitem__("second", second()))
+    two.start()
+    one.join(30)
+    two.join(30)
+    return results["first"], results["second"]
+
+
+def test_concurrent_identical_proposals_return_one_mission(client, tokens, monkeypatch):
+    """An agent retry racing its in-flight original gets the same mission, not a 500."""
+
+    body = proposal()
+    started = threading.Event()
+    real_build = proposals.build_envelope
+
+    def slow_first(spec, zones):
+        if not started.is_set():
+            started.set()
+            time.sleep(0.5)  # the retry arrives while this submission is still in flight
+        return real_build(spec, zones)
+
+    monkeypatch.setattr(proposals, "build_envelope", slow_first)
+
+    def submit():
+        return client.post("/api/v1/missions/proposals", json=body, headers=auth(tokens, "agent"))
+
+    first, second = run_concurrently(submit, submit, started)
+    assert (first.status_code, second.status_code) == (201, 200), second.text
+    assert first.json()["mission_id"] == second.json()["mission_id"]
+    listed = client.get("/api/v1/missions", headers=auth(tokens, "operator")).json()
+    assert len(listed) == 1
+
+
+def test_review_losing_a_race_reports_the_actual_revision(client, tokens, monkeypatch):
+    mission = propose(client, tokens)
+    barrier = threading.Barrier(2, timeout=10)
+    real_existing = review_module.existing_mission
+
+    def both_read_revision_one(session, mission_id):
+        loaded = real_existing(session, mission_id)
+        barrier.wait()
+        return loaded
+
+    monkeypatch.setattr(review_module, "existing_mission", both_read_revision_one)
+    results = []
+
+    def act(action):
+        results.append(review(client, tokens, mission, action, expected=1))
+
+    threads = [threading.Thread(target=act, args=(action,)) for action in ("defer", "reject")]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(30)
+    loser = next(r for r in results if r.status_code == 409)
+    assert sorted(r.status_code for r in results) == [200, 409]
+    assert loser.json()["reason"] == "stale_revision"
+    assert loser.json()["actual_revision"] == 1  # defer/reject keep the revision number

@@ -102,12 +102,15 @@ def review_mission(
         .values(current_revision=revision, status=target)
     ).rowcount
     if applied != 1:
+        actual = session.scalar(
+            select(Mission.current_revision).where(Mission.mission_id == mission.mission_id)
+        )
         raise RejectionError(
             409,
             RejectionReason.STALE_REVISION,
             "the mission changed while this review was applied; reload it",
             expected_revision=body.expected_revision,
-            actual_revision=body.expected_revision + 1,
+            actual_revision=actual,
         )
     if body.action is ReviewAction.MODIFY:
         record = add_revision(

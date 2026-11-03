@@ -11,7 +11,7 @@ from argus_backend.features.missions.lifecycle import (
 from argus_backend.features.missions.models import Mission, MissionOrigin
 from argus_backend.features.missions.schemas import MissionSpec, MissionView
 from argus_backend.infrastructure.auth import require_scope
-from argus_backend.infrastructure.database import DbSession
+from argus_backend.infrastructure.database import DbSession, lock_for_write
 from argus_backend.infrastructure.rejections import RejectionError
 from argus_contracts import MissionProposal, Principal, RejectionReason, Scope
 from argus_contracts.common import sha256_digest
@@ -30,6 +30,9 @@ def submit_proposal(
 ) -> MissionView:
     """201 creates the mission. An exact repeat returns it (200); a changed one is 409."""
 
+    # Serialize with concurrent submissions (e.g. an agent retry while the first is in
+    # flight), so a repeat finds the committed mission instead of hitting the unique index.
+    lock_for_write(session)
     digest = sha256_digest(proposal)
     existing = session.scalars(
         select(Mission).where(Mission.proposal_id == proposal.proposal_id)
