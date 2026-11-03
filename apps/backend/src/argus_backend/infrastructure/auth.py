@@ -5,13 +5,17 @@ token's SHA-256 is stored, in a git-ignored JSON file. A request's identity is d
 its credential alone: payload or header claims such as ``actor`` never grant authority.
 """
 
+import fcntl
 import hashlib
 import hmac
 import json
 import os
 import secrets
+import stat
 import tempfile
-from collections.abc import Callable
+import threading
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -74,14 +78,42 @@ class StoredPrincipal:
 
 
 class PrincipalStore:
-    """Reads and atomically rewrites the credential file (owner-only permissions)."""
+    """Reads and atomically rewrites the credential file (owner-only permissions).
+
+    ``add`` and ``revoke`` hold an exclusive lock from load to save, so concurrent admin
+    commands cannot overwrite each other (a lost update could silently undo a revocation).
+    """
 
     def __init__(self, path: Path) -> None:
         self.path = path
+        self.lock_path = path.with_name(path.name + ".lock")
+
+    @contextmanager
+    def _exclusive(self) -> Iterator[None]:
+        self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        descriptor = os.open(self.lock_path, os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            fcntl.flock(descriptor, fcntl.LOCK_EX)
+            yield
+        finally:
+            os.close(descriptor)  # closing releases the lock
+
+    def _require_private(self) -> None:
+        """Refuse a store that another local user could replace or edit."""
+
+        file_stat = self.path.stat()
+        if file_stat.st_uid != os.geteuid() or file_stat.st_mode & 0o022:
+            raise PermissionError(
+                f"{self.path} must be owned by this user and not group/world-writable"
+            )
+        directory = self.path.parent.stat()
+        if directory.st_mode & 0o022 and not directory.st_mode & stat.S_ISVTX:
+            raise PermissionError(f"{self.path.parent} must not be group/world-writable")
 
     def load(self) -> list[StoredPrincipal]:
         if not self.path.exists():
             return []
+        self._require_private()
         document = json.loads(self.path.read_text(encoding="utf-8"))
         if document.get("schema_version") != STORE_SCHEMA_VERSION:
             raise ValueError(f"unsupported principal store version in {self.path}")
@@ -93,7 +125,7 @@ class PrincipalStore:
         return records
 
     def save(self, records: list[StoredPrincipal]) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         body = {
             "schema_version": STORE_SCHEMA_VERSION,
             "principals": [record.to_json() for record in records],
@@ -126,25 +158,27 @@ class PrincipalStore:
             uav_id=uav_id,
         )
         token = new_token()
-        records = self.load()
-        records.append(
-            StoredPrincipal(
-                principal=principal,
-                token_sha256=token_digest(token),
-                created_at=datetime.now(UTC),
+        with self._exclusive():
+            records = self.load()
+            records.append(
+                StoredPrincipal(
+                    principal=principal,
+                    token_sha256=token_digest(token),
+                    created_at=datetime.now(UTC),
+                )
             )
-        )
-        self.save(records)
+            self.save(records)
         return principal, token
 
     def revoke(self, principal_id: UUID) -> StoredPrincipal:
-        records = self.load()
-        for index, record in enumerate(records):
-            if record.principal.principal_id == principal_id:
-                if record.revoked_at is None:
-                    records[index] = replace(record, revoked_at=datetime.now(UTC))
-                    self.save(records)
-                return records[index]
+        with self._exclusive():
+            records = self.load()
+            for index, record in enumerate(records):
+                if record.principal.principal_id == principal_id:
+                    if record.revoked_at is None:
+                        records[index] = replace(record, revoked_at=datetime.now(UTC))
+                        self.save(records)
+                    return records[index]
         raise KeyError(f"no principal {principal_id}")
 
 
@@ -153,19 +187,27 @@ class Authenticator:
 
     def __init__(self, store: PrincipalStore) -> None:
         self._store = store
-        self._stamp: tuple[int, int] | None = None
-        self._records: list[StoredPrincipal] = []
+        # (file stamp, records) replaced together under the lock: requests run in a threadpool,
+        # and a stale record list paired with a newer stamp would keep a revoked key valid.
+        self._snapshot: tuple[tuple[int, int, int] | None, list[StoredPrincipal]] = (None, [])
+        self._lock = threading.Lock()
+
+    def refresh(self) -> int:
+        """Load the store now (raising if it is invalid); returns the active principal count."""
+
+        return sum(1 for record in self._current() if record.revoked_at is None)
 
     def _current(self) -> list[StoredPrincipal]:
-        try:
-            stat = self._store.path.stat()
-            stamp = (stat.st_mtime_ns, stat.st_size)
-        except FileNotFoundError:
-            stamp = None
-        if stamp != self._stamp:
-            self._records = self._store.load() if stamp else []
-            self._stamp = stamp
-        return self._records
+        with self._lock:
+            try:
+                file_stat = self._store.path.stat()
+                # The inode changes on every atomic replace, even if mtime and size do not.
+                stamp = (file_stat.st_ino, file_stat.st_mtime_ns, file_stat.st_size)
+            except FileNotFoundError:
+                stamp = None
+            if stamp != self._snapshot[0]:
+                self._snapshot = (stamp, self._store.load() if stamp else [])
+            return self._snapshot[1]
 
     def authenticate(self, token: str) -> Principal | None:
         digest = token_digest(token)
@@ -230,6 +272,6 @@ def require_executor_for(principal: Principal, uav_id: str) -> Principal:
         raise RejectionError(
             403,
             RejectionReason.WRONG_PRINCIPAL,
-            f"credential is not the executor for {uav_id}",
+            "credential is not the executor for the requested UAV",
         )
     return principal

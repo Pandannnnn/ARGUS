@@ -58,7 +58,7 @@ uv run --frozen argus-admin principals revoke <principal-id>
 curl -H "Authorization: Bearer <token>" http://127.0.0.1:8000/api/v1/auth/whoami
 ```
 
-Identity and scopes come only from the token; `actor`/role fields in bodies or headers grant nothing. Each kind is limited to its permitted scopes (`argus_contracts.PERMITTED_SCOPES`): only operators approve, abort or manage runs, and an executor acts only for its own UAV. Revocation applies without restarting the backend. Keep tokens out of Git, client bundles, logs and model context; a lost token is replaced by adding a new principal and revoking the old one.
+Identity and scopes come only from the token; `actor`/role fields in bodies or headers grant nothing. Each kind is limited to its permitted scopes (`argus_contracts.PERMITTED_SCOPES`): only operators approve, abort or manage runs, and an executor acts only for its own UAV. Revocation applies without restarting the backend. Admin commands lock the store while they write, so concurrent `add`/`revoke` runs cannot undo each other. A relative `ARGUS_PRINCIPALS_FILE` is resolved from the repository root. The backend refuses to start if the store is malformed, grants a kind more than its permitted scopes, or is group/world-writable or not owned by the backend user. Keep tokens out of Git, client bundles, logs and model context; a lost token is replaced by adding a new principal and revoking the old one.
 
 ## ROS 2 packages
 

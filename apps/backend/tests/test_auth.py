@@ -2,8 +2,10 @@
 
 import json
 import logging
+import os
 import stat
 import subprocess
+import threading
 from pathlib import Path
 from uuid import UUID
 
@@ -12,12 +14,17 @@ from argus_backend.app import create_app
 from argus_backend.cli import main as admin
 from argus_backend.infrastructure.auth import (
     TOKEN_PREFIX,
+    Authenticator,
     CurrentPrincipal,
     PrincipalStore,
     require_executor_for,
     require_scope,
 )
-from argus_backend.infrastructure.settings import DEFAULT_PRINCIPALS_PATH, REPOSITORY_ROOT
+from argus_backend.infrastructure.settings import (
+    DEFAULT_PRINCIPALS_PATH,
+    REPOSITORY_ROOT,
+    Settings,
+)
 from argus_contracts import PERMITTED_SCOPES, PrincipalKind, Scope
 from fastapi import Depends
 from fastapi.testclient import TestClient
@@ -224,10 +231,130 @@ def test_admin_cli_issues_lists_and_revokes(monkeypatch, capsys, principals_file
 def test_default_credential_store_is_git_ignored():
     relative = DEFAULT_PRINCIPALS_PATH.relative_to(REPOSITORY_ROOT)
     result = subprocess.run(
-        ["git", "check-ignore", "--no-index", str(relative), "data/.principals-tmp"],
+        [
+            "git",
+            "check-ignore",
+            "--no-index",
+            str(relative),
+            f"{relative}.lock",
+            "data/.principals-tmp",
+        ],
         cwd=REPOSITORY_ROOT,
         capture_output=True,
         text=True,
         check=False,
     )
-    assert result.stdout.split() == [str(relative), "data/.principals-tmp"]
+    assert result.stdout.split() == [str(relative), f"{relative}.lock", "data/.principals-tmp"]
+
+
+def test_concurrent_admin_writes_cannot_undo_a_revocation(principals_file):
+    """An add that loaded before a revoke must not save its stale copy over the revocation."""
+
+    agent, agent_token = PrincipalStore(principals_file).add(PrincipalKind.AGENT)
+    adder = PrincipalStore(principals_file)  # a second `argus-admin` process
+    loaded, resume = threading.Event(), threading.Event()
+    real_load = adder.load
+
+    def paused_load():
+        records = real_load()
+        loaded.set()
+        resume.wait(5)
+        return records
+
+    adder.load = paused_load
+    add = threading.Thread(target=adder.add, args=(PrincipalKind.OPERATOR,))
+    add.start()
+    assert loaded.wait(5)
+    revoke = threading.Thread(
+        target=PrincipalStore(principals_file).revoke, args=(agent.principal_id,)
+    )
+    revoke.start()
+    revoke.join(0.3)
+    assert revoke.is_alive(), "revoke must wait for the in-progress add"
+    resume.set()
+    add.join(5)
+    revoke.join(5)
+
+    records = PrincipalStore(principals_file).load()
+    assert [r.principal.kind for r in records] == [PrincipalKind.AGENT, PrincipalKind.OPERATOR]
+    assert Authenticator(PrincipalStore(principals_file)).authenticate(agent_token) is None
+
+
+def test_concurrent_reloads_never_pair_stale_records_with_a_newer_file(principals_file):
+    store = PrincipalStore(principals_file)
+    agent, token = store.add(PrincipalKind.AGENT)
+    slow_store = PrincipalStore(principals_file)
+    authenticator = Authenticator(slow_store)
+    loaded, resume = threading.Event(), threading.Event()
+    real_load = slow_store.load
+
+    def paused_load():
+        records = real_load()  # the pre-revocation records
+        if threading.current_thread().name == "slow":
+            loaded.set()
+            resume.wait(5)
+        return records
+
+    slow_store.load = paused_load
+    slow = threading.Thread(target=authenticator.authenticate, args=(token,), name="slow")
+    slow.start()
+    assert loaded.wait(5)
+    store.revoke(agent.principal_id)
+    fast = threading.Thread(target=authenticator.authenticate, args=(token,), name="fast")
+    fast.start()
+    fast.join(0.3)
+    assert fast.is_alive(), "a second reload must wait for the first"
+    resume.set()
+    slow.join(5)
+    fast.join(5)
+    assert authenticator.authenticate(token) is None
+
+
+def test_store_directory_is_private_and_unsafe_stores_are_refused(tmp_path):
+    previous = os.umask(0)
+    try:
+        store = PrincipalStore(tmp_path / "keys" / "principals.json")
+        store.add(PrincipalKind.OPERATOR)
+    finally:
+        os.umask(previous)
+    assert stat.S_IMODE(store.path.parent.stat().st_mode) == 0o700
+
+    store.path.chmod(0o620)
+    with pytest.raises(PermissionError, match="not group/world-writable"):
+        store.load()
+    store.path.chmod(0o600)
+    store.path.parent.chmod(0o770)
+    with pytest.raises(PermissionError, match="must not be group/world-writable"):
+        store.load()
+
+
+def test_tampered_store_stops_startup(settings, principals_file):
+    PrincipalStore(principals_file).add(PrincipalKind.AGENT)
+    document = json.loads(principals_file.read_text())
+    document["principals"][0]["principal"]["scopes"].append("mission:approve")
+    principals_file.write_text(json.dumps(document))
+    with pytest.raises(ValueError, match="cannot hold: mission:approve"):
+        with TestClient(create_app(settings)):
+            pass
+
+
+def test_relative_store_path_is_anchored_at_the_repository(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("ARGUS_PRINCIPALS_FILE", "data/elsewhere.json")
+    assert (
+        Settings.from_environment().principals_file == REPOSITORY_ROOT / "data" / "elsewhere.json"
+    )
+
+
+def test_oversized_uav_path_is_refused_not_an_error(client, tokens):
+    response = client.post(f"/test/executors/{'u' * 600}/claim", headers=bearer(tokens["executor"]))
+    assert response.status_code == 403 and response.json()["reason"] == "wrong_principal"
+
+
+def test_whoami_documents_its_rejection(client):
+    responses = client.get("/openapi.json").json()["paths"]["/api/v1/auth/whoami"]["get"][
+        "responses"
+    ]
+    assert responses["401"]["content"]["application/json"]["schema"] == {
+        "$ref": "#/components/schemas/RejectionResult"
+    }

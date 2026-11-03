@@ -22,7 +22,8 @@ class Settings:
         return cls(
             database_url=os.environ.get("ARGUS_DATABASE_URL")
             or f"sqlite:///{DEFAULT_DATABASE_PATH}",
-            principals_file=Path(
-                os.environ.get("ARGUS_PRINCIPALS_FILE") or DEFAULT_PRINCIPALS_PATH
-            ),
+            # Relative paths are anchored at the repository root, so the backend and
+            # `argus-admin` use the same store whatever directory they start from.
+            principals_file=REPOSITORY_ROOT
+            / Path(os.environ.get("ARGUS_PRINCIPALS_FILE") or DEFAULT_PRINCIPALS_PATH),
         )

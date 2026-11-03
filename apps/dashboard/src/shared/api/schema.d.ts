@@ -79,6 +79,39 @@ export interface components {
      */
     PrincipalKind: "operator" | "agent" | "executor";
     /**
+     * RejectionReason
+     * @enum {string}
+     */
+    RejectionReason:
+      | "malformed"
+      | "unsupported_version"
+      | "wrong_principal"
+      | "missing_scope"
+      | "stale_revision"
+      | "hash_mismatch"
+      | "out_of_envelope"
+      | "expired"
+      | "duplicate"
+      | "invalid_transition";
+    /**
+     * RejectionResult
+     * @description A refused request. A rejection never creates an executable command.
+     */
+    RejectionResult: {
+      /**
+       * Schema Version
+       * @constant
+       */
+      schema_version: 1;
+      reason: components["schemas"]["RejectionReason"];
+      /** Detail */
+      detail: string;
+      /** Expected Revision */
+      expected_revision?: number | null;
+      /** Actual Revision */
+      actual_revision?: number | null;
+    };
+    /**
      * Scope
      * @enum {string}
      */
@@ -396,45 +429,6 @@ export interface components {
        */
       failure_reason: string | null;
     };
-    /**
-     * RejectionReason
-     * @enum {string}
-     */
-    RejectionReason:
-      | "malformed"
-      | "unsupported_version"
-      | "wrong_principal"
-      | "missing_scope"
-      | "stale_revision"
-      | "hash_mismatch"
-      | "out_of_envelope"
-      | "expired"
-      | "duplicate"
-      | "invalid_transition";
-    /**
-     * RejectionResult
-     * @description A refused request. A rejection never creates an executable command.
-     */
-    RejectionResult: {
-      /**
-       * Schema Version
-       * @constant
-       */
-      schema_version: 1;
-      reason: components["schemas"]["RejectionReason"];
-      /** Detail */
-      detail: string;
-      /**
-       * Expected Revision
-       * @default null
-       */
-      expected_revision: number | null;
-      /**
-       * Actual Revision
-       * @default null
-       */
-      actual_revision: number | null;
-    };
   };
   responses: never;
   parameters: never;
@@ -480,6 +474,15 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Principal"];
+        };
+      };
+      /** @description Missing, unknown or revoked credential */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
         };
       };
     };

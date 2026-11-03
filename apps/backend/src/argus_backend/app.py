@@ -25,7 +25,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             require_head(database.engine)
             app.state.database = database
-            app.state.authenticator = Authenticator(PrincipalStore(settings.principals_file))
+            authenticator = Authenticator(PrincipalStore(settings.principals_file))
+            authenticator.refresh()  # an unreadable, tampered or unsafe store stops startup
+            app.state.authenticator = authenticator
             yield
         finally:
             database.dispose()
