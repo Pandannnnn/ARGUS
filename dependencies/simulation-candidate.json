@@ -1,11 +1,52 @@
 {
-  "status": "unverified_candidate",
-  "os": "Ubuntu 24.04 / WSL2",
-  "ros": "Jazzy",
-  "gazebo": "Harmonic",
-  "px4_tag": "v1.17.0",
-  "micro_xrce_dds_agent_tag": "v2.4.3",
-  "px4_msgs_commit": null,
+  "status": "verified_one_uav_sitl",
+  "verified_on": "2026-11-03",
+  "evidence": "docs/evidence/m1-sim01.md",
+  "verified_at_commit": "d5e8da269b2fd1b5e507f35bcf8359a7a579f69c",
+  "known_limit": "bridged ROS /clock can lag PX4 time by ~0.3 s during host stalls; judge freshness from PX4 timestamps",
+  "os": "Ubuntu 24.04.3 / WSL2 (kernel 6.18.54.1-microsoft-standard-WSL2)",
+  "ros": {
+    "distro": "jazzy",
+    "ros2_apt_source": "1.3.0~noble",
+    "ros-jazzy-ros-base": "0.11.0-1noble.20261006.035407",
+    "ros-jazzy-ros-gz": "1.0.24-1noble.20261006.041805",
+    "ros-jazzy-ros-gz-bridge": "1.0.24-1noble.20260920.234644",
+    "ros-jazzy-rosbag2-storage-mcap": "0.26.11-1noble.20260911.143733"
+  },
+  "gazebo": {
+    "distro": "harmonic",
+    "gz-harmonic": "1.0.0-1~noble",
+    "gz_sim": "8.15.0",
+    "gz_transport": "13.6.0",
+    "selection": "simulation/scripts/gz_harmonic_env.sh (GZ_CONFIG_PATH + GZ_DISTRO=harmonic); Gazebo Jetty also installed"
+  },
+  "px4": {
+    "tag": "v1.17.0",
+    "commit": "d6f12ad1c4f70ad3230afd7d86e971421e02fef4",
+    "target": "px4_sitl_default",
+    "vehicle": "gz_x500",
+    "world": "default",
+    "parameter_overrides": {
+      "UXRCE_DDS_SYNCT": 0,
+      "NAV_DLL_ACT": 0
+    }
+  },
+  "micro_xrce_dds_agent": {
+    "tag": "v2.4.3",
+    "commit": "73622810d984349b80bbac0ef55fc0b694d62222",
+    "transport": "udp4:8888"
+  },
+  "px4_msgs": {
+    "branch": "release/1.17",
+    "commit": "86d8239e962f6939e05c3737784f60c02fa884db",
+    "matches_px4_msg_definitions": true
+  },
+  "dds_namespace": "uav_1",
+  "commands": {
+    "host_setup": "bash simulation/scripts/setup_sitl_host.sh",
+    "px4_build": "source simulation/scripts/gz_harmonic_env.sh && make -C ~/argus-deps/PX4-Autopilot px4_sitl",
+    "smoke_run": "bash simulation/scripts/sitl_smoke.sh"
+  },
   "stereo_model_revision": null,
-  "verified_flight_evidence": null
+  "three_uav_resource_envelope": null
 }

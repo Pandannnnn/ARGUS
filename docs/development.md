@@ -45,9 +45,27 @@ Keep Python use-case tests beside the implemented features or in backend integra
 
 The current tests verify metadata validation, mission/execution/principal contract fixtures and invariants, OpenAPI/TypeScript drift, SQLite migrations, run persistence and transaction durability, and the health-only API surface. They do not prove any mission authorization or flight behavior. The planned issues define the next tests and actual integration gates.
 
+## ROS 2 packages
+
+ROS packages live in `runtime/ros2_ws/src`. Build and test them against ROS 2 Jazzy and the pinned `px4_msgs` workspace (see [the M1-SIM01 evidence](evidence/m1-sim01.md) for the one-time `px4_msgs` build):
+
+```bash
+source /opt/ros/jazzy/setup.bash
+source ~/argus-deps/ws_px4/install/setup.bash
+cd runtime/ros2_ws
+colcon build --packages-select argus_bringup
+colcon test --packages-select argus_bringup && colcon test-result --verbose
+```
+
+The CI `ros` job builds `px4_msgs` (pinned commit) and `argus_bringup` in the `ros:jazzy-ros-base` container and runs the `argus_bringup` tests. It does not test `px4_msgs` itself or run any simulator.
+
+## Simulation smoke test (manual, not CI)
+
+The one-UAV PX4/Gazebo/ROS 2 SITL stack and its exact pins are recorded in [the M1-SIM01 evidence](evidence/m1-sim01.md). After the one-time host setup and builds described there, `bash simulation/scripts/sitl_smoke.sh` runs a clean-state takeoff/box/landing and retains its artifacts under the ignored `data/runs/`. It exits 0 only when the route summary passes. It refuses to start while another PX4/Gazebo/agent stack is running or when PX4, the XRCE Agent or `px4_msgs` differ from the pinned commits, and only stops the processes it started. `ARGUS_SMOKE_TIMEOUT_S` (default 600) bounds the flight in wall-clock seconds. The smoke node has no ARGUS mission authority. CI builds `px4_msgs` and `argus_bringup` but never runs the simulator.
+
 ## Dependency handling
 
-Commit uv.lock and apps/dashboard/package-lock.json. Use matching system/Python versions for future ROS packages. Keep upstream PX4/SLAM checkouts and ROS build/install/log output out of tracked source. Record verified simulation pins only after the one-UAV smoke test.
+Commit uv.lock and apps/dashboard/package-lock.json. Use matching system/Python versions for future ROS packages. Keep upstream PX4/SLAM checkouts and ROS build/install/log output out of tracked source. Verified one-UAV simulation pins are in `dependencies/simulation-candidate.json`.
 
 ## Completion evidence
 
