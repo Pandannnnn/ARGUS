@@ -61,7 +61,7 @@ The CI `ros` job builds `px4_msgs` (pinned commit) and `argus_bringup` in the `r
 
 ## Simulation smoke test (manual, not CI)
 
-The one-UAV PX4/Gazebo/ROS 2 SITL stack and its exact pins are recorded in [the M1-SIM01 evidence](evidence/m1-sim01.md). After the one-time host setup and builds described there, `bash simulation/scripts/sitl_smoke.sh` runs a clean-state takeoff/box/landing and retains its artifacts under the ignored `data/runs/`. It exits 0 only when the route summary passes. It refuses to start while another PX4/Gazebo/agent stack is running and only stops the processes it started. The smoke node has no ARGUS mission authority. CI builds `px4_msgs` and `argus_bringup` but never runs the simulator.
+The one-UAV PX4/Gazebo/ROS 2 SITL stack and its exact pins are recorded in [the M1-SIM01 evidence](evidence/m1-sim01.md). After the one-time host setup and builds described there, `bash simulation/scripts/sitl_smoke.sh` runs a clean-state takeoff/box/landing and retains its artifacts under the ignored `data/runs/`. It exits 0 only when the route summary passes. It refuses to start while another PX4/Gazebo/agent stack is running or when PX4, the XRCE Agent or `px4_msgs` differ from the pinned commits, and only stops the processes it started. `ARGUS_SMOKE_TIMEOUT_S` (default 600) bounds the flight in wall-clock seconds. The smoke node has no ARGUS mission authority. CI builds `px4_msgs` and `argus_bringup` but never runs the simulator.
 
 ## Dependency handling
 

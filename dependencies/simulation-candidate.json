@@ -2,7 +2,7 @@
   "status": "verified_one_uav_sitl",
   "verified_on": "2026-11-03",
   "evidence": "docs/evidence/m1-sim01.md",
-  "verified_at_commit": "0cc90b0d3eda780ab8d33a088e9aa6b100f92331",
+  "verified_at_commit": "d5e8da269b2fd1b5e507f35bcf8359a7a579f69c",
   "known_limit": "bridged ROS /clock can lag PX4 time by ~0.3 s during host stalls; judge freshness from PX4 timestamps",
   "os": "Ubuntu 24.04.3 / WSL2 (kernel 6.18.54.1-microsoft-standard-WSL2)",
   "ros": {

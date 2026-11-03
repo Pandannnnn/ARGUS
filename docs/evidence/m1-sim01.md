@@ -36,13 +36,43 @@ Timestamp check: with `UXRCE_DDS_SYNCT=0`, PX4 message timestamps stay on PX4 ti
 
 Observation: PX4 lands at its current position. The vehicle still has route velocity when the land command follows the last waypoint, so it touches down about 1.9 m from that waypoint. This is within the smoke box. Later route validation and execution should account for it.
 
-Tooling behavior verified at this commit:
+Tooling behavior verified after the review fixes (the interrupt run at `d09fc31`, the others at `0cc90b0`; the only change between them is the 6-line process-group check):
 
 | Check | Result |
 |---|---|
 | Another stack is running (decoy process named `gz sim …`) | The script exits 1 before starting, lists the process and **leaves it running** |
 | SIGTERM to the script mid-landing (`sim01-20261103T121149Z`) | Exit 143. `summary.json` written as `failed`, "interrupted in landing before completion", with the milestones reached. Bag finalized with `metadata.yaml`. No leftover processes. |
 | Normal teardown | Each component runs in its own process group (verified at start). Only those groups are stopped, and no processes remain after any run. |
+
+### Re-verification after the approval-review nits (`d5e8da2`)
+
+Commit `d5e8da269b2fd1b5e507f35bcf8359a7a579f69c` makes these changes:
+- closes the run log before writing `SHA256SUMS`;
+- adds a wall-clock limit on the route flight (`ARGUS_SMOKE_TIMEOUT_S`, default 600 s);
+- refuses to run unless PX4, the XRCE Agent and `px4_msgs` match the pins in `dependencies/simulation-candidate.json`;
+- rejects non-finite route values;
+- marks staged changes as dirty.
+
+Three clean-state runs at that commit, all with a clean tree:
+
+| Run | Result | Takeoff → landed and disarmed (sim s) | Timestamp offset min / median / max (ms) | `sha256sum -c SHA256SUMS` |
+|---|---|---|---|---|
+| `sim01-20261103T131359Z` (E) | passed | 19.7 → 43.3 | 0 / 0 / 8 | all entries verify |
+| `sim01-20261103T131505Z` | failed as intended: `ARGUS_SMOKE_TIMEOUT_S=20` stopped the route after waypoint 3 | — | — | all entries verify |
+| `sim01-20261103T131557Z` (F) | passed | 15.9 → 39.6 | −4 / 4 / 16 | all entries verify |
+
+The timeout run behaved as intended:
+- `WALL_CLOCK_TIMEOUT.txt` was written.
+- `summary.json` recorded `failed`, "interrupted in route before completion", with the milestones reached.
+- The bag was finalized with `metadata.yaml`, the script exited 1 with `RESULT: failed (wall-clock timeout)`, and no processes remained.
+
+In runs before `d5e8da2`, the `sitl_smoke.log` entry in `SHA256SUMS` is stale, because the log was written after the checksums. The other entries, including the ULogs, bags and summaries quoted here, verify.
+
+| File | Run E SHA-256 | Run F SHA-256 |
+|---|---|---|
+| PX4 ULog | `32094fe998e12452c57cd5d9783b879000634fe10127f2953c9f4e5365059298` (`13_14_13.ulg`) | `18f5cb0c9d2abc7c387ff263e4d80582dba441ab67e56cac6540a15b98a36645` (`13_16_11.ulg`) |
+| `bag/bag_0.mcap` | `107ea0b49f1d171e21edd2255fbf20f85fc7d975821768a77899a31a2d4cf1bf` | `5a7e10fa2728e18c7e2d7dc9eed8f97153c371513fa13d0edce70b3bbc9daa06` |
+| `route/summary.json` | `8a673d2fa61b65551f6fd1cf9ca9b3540a2e99b37c8c4673708bb878de1d0209` | `8ee514cf8dcaa3521c3157af89043aba80bf328c08796ba1491def97ba15a74b` |
 
 ## Retained artifacts (outside Git)
 
