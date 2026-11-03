@@ -41,6 +41,8 @@ jobs:
             apps/dashboard/tools/openapi-types/package-lock.json
       - run: npm ci
         working-directory: apps/dashboard
+      - run: npm run lint
+        working-directory: apps/dashboard
       - run: npm run gen:api:install
         working-directory: apps/dashboard
       - run: npm run check:api
