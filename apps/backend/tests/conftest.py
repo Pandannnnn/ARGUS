@@ -19,5 +19,12 @@ def migrated_url(database_url: str) -> str:
 
 
 @pytest.fixture
-def settings(migrated_url: str) -> Settings:
-    return Settings(database_url=migrated_url)
+def principals_file(tmp_path: Path) -> Path:
+    """A temporary credential store; tests never touch the real ``data/principals.json``."""
+
+    return tmp_path / "principals.json"
+
+
+@pytest.fixture
+def settings(migrated_url: str, principals_file: Path) -> Settings:
+    return Settings(database_url=migrated_url, principals_file=principals_file)

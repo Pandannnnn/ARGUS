@@ -30,6 +30,8 @@ class Scope(StrEnum):
     EXECUTION_REPORT = "execution:report"
     EXECUTION_ABORT = "execution:abort"
     CONTEXT_READ = "context:read"
+    RUN_MANAGE = "run:manage"
+    """Start, end and export recorded runs (operator only)."""
 
 
 PERMITTED_SCOPES: dict[PrincipalKind, frozenset[Scope]] = {
@@ -40,6 +42,7 @@ PERMITTED_SCOPES: dict[PrincipalKind, frozenset[Scope]] = {
             Scope.MISSION_APPROVE,
             Scope.EXECUTION_ABORT,
             Scope.CONTEXT_READ,
+            Scope.RUN_MANAGE,
         }
     ),
     PrincipalKind.AGENT: frozenset(

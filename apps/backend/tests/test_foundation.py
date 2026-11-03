@@ -15,10 +15,14 @@ def test_health_explicitly_reports_scaffold_mode(settings):
         assert client.get("/api/v1/health").json() == {"status": "ok", "mode": "scaffold"}
 
 
+# Health plus credential introspection only: no mission, approval or flight operations yet.
+EXPECTED_PATHS = {"/api/v1/health": {"get"}, "/api/v1/auth/whoami": {"get"}}
+
+
 def test_scaffold_exposes_no_flight_or_approval_operations(settings):
     with TestClient(create_app(settings)) as client:
         paths = client.get("/openapi.json").json()["paths"]
-        assert set(paths) == {"/api/v1/health"}
+    assert {path: set(operations) for path, operations in paths.items()} == EXPECTED_PATHS
 
 
 def test_shared_contracts_are_published_as_openapi_components_only(settings):
@@ -27,7 +31,7 @@ def test_shared_contracts_are_published_as_openapi_components_only(settings):
     components = document["components"]["schemas"]
     for name in CONTRACT_NAMES:
         assert name in components
-    assert set(document["paths"]) == {"/api/v1/health"}
+    assert set(document["paths"]) == set(EXPECTED_PATHS)
 
 
 def test_committed_dashboard_openapi_document_is_current():

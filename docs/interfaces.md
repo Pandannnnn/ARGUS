@@ -6,6 +6,10 @@ Only `GET /api/v1/health` exists now. It returns `{ "status": "ok", "mode": "sca
 
 `argus_contracts.EventMetadata` establishes a required `schema_version`, UUIDv4 event and run identities, producer sequence, an optional nonnegative simulation timestamp and an aware wall-clock timestamp. It confers no mission authority.
 
+## Authentication (M1-AUTH01)
+
+Requests carry `Authorization: Bearer <token>` (OpenAPI security scheme `ArgusBearer`). The backend hashes the token and resolves it to a stored `Principal`; payload or header claims never establish identity. Refusals use `RejectionResult`: 401 `malformed` (no bearer credential) or `wrong_principal` (unknown or revoked token), both with `WWW-Authenticate: Bearer`; 403 `missing_scope` when the principal lacks the route's scope; 403 `wrong_principal` when an executor addresses another UAV. `GET /api/v1/auth/whoami` returns the caller's `Principal` and never the credential. `/api/v1/health` is unauthenticated.
+
 ## Mission, execution and principal contracts (M1-CON01)
 
 `argus_contracts` defines versioned transport contracts. They are published as backend OpenAPI components without routes; the endpoints that use them belong to later issues. Serialized valid/invalid examples live in `fixtures/contracts/`.
@@ -18,7 +22,7 @@ Only `GET /api/v1/health` exists now. It returns `{ "status": "ok", "mode": "sca
 | `TaskPlan` | Missions | Executor | Separate `plan_id`/`plan_version`; binds authorization revision and hash; every waypoint carries its frame. Envelope containment is validated by M1-VAL01. |
 | `ExecutionCommand` | Missions dispatch | Assigned executor | Persisted `execution_id` reused on retry. Plan mission, UAV and authorization must match the command. Wall-clock `expires_at` after `issued_at`. Contains the full plan so execution never contacts the agent. |
 | `ExecutionEvent` | Assigned executor | Missions/Fleet | `EventMetadata` with a required simulation timestamp; producer is the reporting UAV. Executors report only `received`, `started`, `completed`, `failed` (with reason) or `aborted`. |
-| `Principal` | Backend authentication (M1-AUTH01) | All handlers | Kind-limited scopes: only operators hold `mission:approve`/`execution:abort`; executors are bound to exactly one UAV. Payload claims never establish a principal. |
+| `Principal` | Backend authentication (M1-AUTH01) | All handlers | Kind-limited scopes: only operators hold `mission:approve`/`execution:abort`/`run:manage`; executors are bound to exactly one UAV. Payload claims never establish a principal. |
 | `RejectionResult` | Backend | Any caller | Enumerated reason code; `stale_revision` names the expected and actual revisions. A rejection never creates an executable command. |
 
 Execution states: `queued → received → started → completed | failed | aborted`. `uncertain` is entered from `queued`, `received` or `started` when an acknowledgement or progress cannot be confirmed, and leaves only through reconciliation to an executor-reported state. Terminal states have no exits and nothing re-enters `queued`; `queued` and `uncertain` are backend-derived.

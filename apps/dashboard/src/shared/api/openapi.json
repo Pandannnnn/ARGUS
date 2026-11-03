@@ -26,6 +26,32 @@
           }
         }
       }
+    },
+    "/api/v1/auth/whoami": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Whoami",
+        "operationId": "whoami_api_v1_auth_whoami_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Principal"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ArgusBearer": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -50,6 +76,77 @@
           "mode"
         ],
         "title": "HealthResponse"
+      },
+      "Principal": {
+        "properties": {
+          "schema_version": {
+            "type": "integer",
+            "const": 1,
+            "title": "Schema Version"
+          },
+          "principal_id": {
+            "type": "string",
+            "format": "uuid4",
+            "title": "Principal Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PrincipalKind"
+          },
+          "scopes": {
+            "items": {
+              "$ref": "#/components/schemas/Scope"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Scopes"
+          },
+          "uav_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^uav-[1-9][0-9]{0,2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uav Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schema_version",
+          "principal_id",
+          "kind",
+          "scopes"
+        ],
+        "title": "Principal"
+      },
+      "PrincipalKind": {
+        "type": "string",
+        "enum": [
+          "operator",
+          "agent",
+          "executor"
+        ],
+        "title": "PrincipalKind"
+      },
+      "Scope": {
+        "type": "string",
+        "enum": [
+          "mission:manual",
+          "mission:propose",
+          "mission:review",
+          "mission:approve",
+          "mission:adapt",
+          "execution:claim",
+          "execution:report",
+          "execution:abort",
+          "context:read",
+          "run:manage"
+        ],
+        "title": "Scope"
       },
       "OperatingLimits": {
         "additionalProperties": false,
@@ -673,77 +770,6 @@
         "title": "ExecutionEvent",
         "type": "object"
       },
-      "PrincipalKind": {
-        "enum": [
-          "operator",
-          "agent",
-          "executor"
-        ],
-        "title": "PrincipalKind",
-        "type": "string"
-      },
-      "Scope": {
-        "enum": [
-          "mission:manual",
-          "mission:propose",
-          "mission:review",
-          "mission:approve",
-          "mission:adapt",
-          "execution:claim",
-          "execution:report",
-          "execution:abort",
-          "context:read"
-        ],
-        "title": "Scope",
-        "type": "string"
-      },
-      "Principal": {
-        "additionalProperties": false,
-        "properties": {
-          "schema_version": {
-            "const": 1,
-            "title": "Schema Version",
-            "type": "integer"
-          },
-          "principal_id": {
-            "format": "uuid4",
-            "title": "Principal Id",
-            "type": "string"
-          },
-          "kind": {
-            "$ref": "#/components/schemas/PrincipalKind"
-          },
-          "scopes": {
-            "items": {
-              "$ref": "#/components/schemas/Scope"
-            },
-            "minItems": 1,
-            "title": "Scopes",
-            "type": "array"
-          },
-          "uav_id": {
-            "anyOf": [
-              {
-                "pattern": "^uav-[1-9][0-9]{0,2}$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Uav Id"
-          }
-        },
-        "required": [
-          "schema_version",
-          "principal_id",
-          "kind",
-          "scopes"
-        ],
-        "title": "Principal",
-        "type": "object"
-      },
       "RejectionReason": {
         "enum": [
           "malformed",
@@ -812,6 +838,13 @@
         ],
         "title": "RejectionResult",
         "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "ArgusBearer": {
+        "type": "http",
+        "description": "Per-principal token issued by `argus-admin principals add`.",
+        "scheme": "bearer"
       }
     }
   }
