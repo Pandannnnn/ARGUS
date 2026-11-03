@@ -4,7 +4,7 @@ GitHub issues are the current work contracts. These links preserve the original 
 
 ## [M0 — Repository foundation](https://github.com/Pandannnnn/ARGUS/issues/1)
 
-Approved starter structure, documentation, lockfiles, checks and verified GitHub planning artifacts.
+Completed repository foundation: approved scaffold, documentation, lockfiles, checks and verified planning artifacts. ADR documentation is a supplement, not a new runtime deliverable.
 
 - **P0** [M0-F01: Establish and verify the approved repository foundation](https://github.com/Pandannnnn/ARGUS/issues/7). Prerequisites: none.
 
@@ -12,7 +12,7 @@ Approved starter structure, documentation, lockfiles, checks and verified GitHub
 
 ## [M1 — Supervised single-UAV integration](https://github.com/Pandannnnn/ARGUS/issues/2)
 
-Near-term target: synthetic report → real OpenClaw proposal → operator approval → validation → real one-UAV SITL route and inspectable telemetry. No SLAM/training required.
+Initial implementation only: synthetic report → real OpenClaw proposal → operator approval → validation → one real SITL UAV route/landing → dashboard telemetry and an inspectable run. No SLAM, person detection, VLM or model-training dataset is required.
 
 - **P0** [M1-SIM01: Prove and pin one-UAV ROS 2/PX4/Gazebo execution](https://github.com/Pandannnnn/ARGUS/issues/8). Prerequisites: M0-F01.
 
@@ -46,7 +46,7 @@ Near-term target: synthetic report → real OpenClaw proposal → operator appro
 
 ## [M2 — Sensing and first SLAM pipeline](https://github.com/Pandannnnn/ARGUS/issues/3)
 
-Static flood scene, stereo/IMU calibration, pretrained person detection, common depth projection and RTAB-Map history.
+Later roadmap, beyond the M1 initial implementation. Static flood scene, stereo/IMU calibration, pretrained person detection, common depth projection and RTAB-Map history.
 
 - **P1** [M2-FLD01: Create the controlled static flood scenario](https://github.com/Pandannnnn/ARGUS/issues/22). Prerequisites: M1-SIM01.
 
@@ -68,7 +68,7 @@ Static flood scene, stereo/IMU calibration, pretrained person detection, common 
 
 ## [M3 — Spatial memory and second SLAM candidate](https://github.com/Pandannnnn/ARGUS/issues/4)
 
-Versioned historical-pose revisions, tentative associations and ORB-SLAM3 admission through a common interface.
+Later roadmap, beyond the M1 initial implementation. Versioned historical-pose revisions, tentative associations and ORB-SLAM3 admission through a common interface.
 
 - **P1** [M3-MEM01: Reproject dependent observations after pose corrections](https://github.com/Pandannnnn/ARGUS/issues/30). Prerequisites: M2-OBS02, M2-SLM01.
 
@@ -86,7 +86,7 @@ Versioned historical-pose revisions, tentative associations and ORB-SLAM3 admiss
 
 ## [M4 — Three-UAV coordination and recovery](https://github.com/Pandannnnn/ARGUS/issues/5)
 
-Concurrent UAVs, common-frame alignment, bounded coordination, real-source monitoring and durable interruption recovery.
+Later roadmap, beyond the M1 initial implementation. Concurrent UAVs, common-frame alignment, bounded coordination, real-source monitoring and durable interruption recovery.
 
 - **P1** [M4-FRM01: Bring up three UAVs with unique identities and aligned frames](https://github.com/Pandannnnn/ARGUS/issues/36). Prerequisites: M2-CAM01, M2-SLM01, M1-EXE01.
 
@@ -102,9 +102,9 @@ Concurrent UAVs, common-frame alignment, bounded coordination, real-source monit
 
 
 
-## [M5 — Reproducible experimental preparation](https://github.com/Pandannnnn/ARGUS/issues/6)
+## [M5 — Reproducible experiments and SLAM comparison](https://github.com/Pandannnnn/ARGUS/issues/6)
 
-Recorded replay, isolated ground truth, pilot-defined/frozen protocol, scoring and repeated trials; no conclusions before evidence.
+Later study work: common sensor replay, pilot-informed frozen protocol, isolated scoring and repeated interactive comparisons with traceable results and failures. Completion includes experimental evidence; thesis writing, defense and physical flight validation are separate.
 
 - **P1** [M5-REP01: Record and replay common sensor inputs](https://github.com/Pandannnnn/ARGUS/issues/42). Prerequisites: M2-QA01, M3-CON01.
 

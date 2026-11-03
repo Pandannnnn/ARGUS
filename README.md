@@ -18,11 +18,11 @@ This repository contains the **approved architecture, runnable application found
 
 The dashboard's backend connection status does not indicate UAV flight readiness. Operational routes and flight controls are intentionally absent from this scaffold.
 
-## First implementation target
+## First implementation target — M1 only
 
 Automatically ingest a synthetic disaster report → obtain a real OpenClaw mission proposal → obtain authenticated human approval → validate and dispatch → execute a route with one Gazebo/PX4 SITL UAV → display telemetry and preserve an inspectable run.
 
-Acceptance includes landing, rejection preventing dispatch, and duplicate delivery not creating another execution. SLAM, person detection, VLM image reasoning, training-data preprocessing and study conclusions are later work.
+Acceptance includes landing, rejection preventing dispatch, and duplicate delivery not creating another execution. SLAM, person detection, spatial memory, three-UAV operation and study trials belong to M2–M5. VLM image reasoning/training is optional future scope. M1 requires no image-training-dataset preprocessing or model training.
 
 ## Architecture
 
@@ -32,7 +32,7 @@ OpenClaw proposes objectives through narrowly permitted tools. Missions owns aut
 
 Immutable person observations retain their image/depth evidence, calibration and capture-time pose references. Historical pose corrections create versioned revised locations and tentative associations. Evaluator ground truth remains outside online decisions.
 
-See [the approved architecture and full diagram](docs/architecture.md), [interfaces](docs/interfaces.md), and [spatial-memory contract](docs/spatial-memory.md).
+See [the approved architecture and full diagram](docs/architecture.md), [interfaces](docs/interfaces.md), and [spatial-memory contract](docs/spatial-memory.md). The [17 ADRs](docs/adr/README.md) record the decisions and their tradeoffs; the [recovered interview](docs/decisions/grilling-record.md) maps all 42 questions and open validation gates. Project terms are defined in [GLOSSARY.md](GLOSSARY.md).
 
 ## Layout
 
@@ -44,8 +44,8 @@ runtime/ros2_ws/src/        Planned executor, perception, SLAM and bringup packa
 simulation/                Planned worlds, vehicle/sensor models and scenarios
 experiments/               Planned replay/evaluation support
 fixtures/                  Controlled report, zone and contract examples
-planning/                  Original issue publication specifications and live links
-docs/                      Architecture, development, decisions and study scope
+planning/                  Original plan, approved ADR amendment and live issue links
+docs/                      Architecture, ADRs, recovered interview and study scope
 data/                      Ignored generated run artifacts and databases
 ```
 
@@ -98,7 +98,7 @@ Use the milestone index issues and [published issue links](planning/README.md). 
 
 Start with the [M1 supervised single-UAV index](https://github.com/Pandannnnn/ARGUS/issues/2). The first critical integration gate is [M1-SIM01: prove and pin one-UAV execution](https://github.com/Pandannnnn/ARGUS/issues/8). The [complete implementation index](planning/issue-index.md) separates this target from later sensing, memory, multi-UAV and study work.
 
-The GitHub issue is the current work contract. `planning/issues.json` preserves the original publication specification; it does not automatically overwrite later issue amendments. Select a bounded issue scope before implementation. Publishing issues or setting planning labels does not launch coding agents or authorize automatic merges.
+The GitHub issue is the current work contract. `planning/issues.json` preserves the original publication specification; [decision-amendment.json](planning/decision-amendment.json) records the approved ADR supplement and scope clarifications. Neither automatically overwrites later human edits. Select a bounded issue scope before implementation. Publishing issues or setting planning labels does not launch coding agents or authorize automatic merges.
 
 ## Roadmap
 
@@ -107,9 +107,9 @@ The GitHub issue is the current work contract. `planning/issues.json` preserves 
 - **M2:** static flood scene, calibrated stereo/IMU, pretrained person detection and RTAB-Map.
 - **M3:** pose-linked memory revisions, tentative person associations and ORB-SLAM3 feasibility.
 - **M4:** three-UAV coordination, real-source adapter, interruption/restart recovery.
-- **M5:** reproducible replay, evaluation protocol and repeated study runs.
+- **M5:** reproducible experiments and SLAM comparison, including replay, a frozen evaluation protocol, repeated trials and traceable results.
 
-M1 is the near-term solo AI-assisted implementation target. Later dates and trial counts remain unset. See [the experiment plan](docs/experiment-plan.md).
+M1 alone is the initial solo AI-assisted implementation target. Later dates and trial counts remain unset. Completing M5 requires actual comparison evidence; thesis writing, defense and physical UAV validation remain separate. See [the experiment plan](docs/experiment-plan.md).
 
 ## License
 

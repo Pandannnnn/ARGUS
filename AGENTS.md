@@ -1,6 +1,8 @@
 # Working in ARGUS
 
-Read `docs/architecture.md` before changing mission authorization, flight integration, frames, spatial memory or research assumptions. Read the selected GitHub issue as the current work contract; `planning/issues.json` is the original publication snapshot.
+Read `GLOSSARY.md` for project terms. Before changing mission authorization, flight integration, frames, spatial memory or research assumptions, read `docs/architecture.md` and the relevant records indexed in `docs/adr/README.md`. Read the selected live GitHub issue as the current work contract; `planning/issues.json` is the original publication snapshot and `planning/decision-amendment.json` records the approved ADR supplement.
+
+M1 alone is the initial implementation. M2–M5 remain later work; VLM reasoning/training is optional future scope. Documentation and issue updates do not authorize runtime implementation.
 
 - Implement only the selected issue's scope. The repository foundation does not implement its planned operational capabilities.
 - Keep application behavior inside its capability/use-case slice. Missions owns authorization and lifecycle; Spatial Memory owns evidence projection and revisions.

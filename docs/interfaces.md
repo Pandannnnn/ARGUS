@@ -1,5 +1,7 @@
 # Interface ownership
 
+Read [project terms](../GLOSSARY.md), [operator authority](adr/0003-operator-authority-and-mission-envelopes.md), [OpenClaw boundaries](adr/0004-openclaw-objectives-and-scoped-tools.md) and [durable dispatch](adr/0005-durable-dispatch-and-runtime-boundary.md) for the decisions behind these contracts. M1 implements only the initial supervised one-UAV path; later observation/synchronization interfaces remain planned.
+
 Only `GET /api/v1/health` exists now. It returns `{ "status": "ok", "mode": "scaffold" }` and is unrelated to vehicle readiness.
 
 `argus_contracts.EventMetadata` establishes versioned event identity, run identity, producer sequence, an optional nonnegative simulation timestamp and an aware wall-clock timestamp. It confers no mission authority.

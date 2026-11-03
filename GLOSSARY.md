@@ -1,0 +1,75 @@
+# ARGUS reconnaissance
+
+ARGUS describes supervised disaster reconnaissance and the evidence used to revise possible-person locations. These terms distinguish authority, execution and uncertain observations.
+
+## Missions and supervision
+
+**Operator**:
+The human who reviews missions, grants authorization and supervises reconnaissance.
+_Avoid_: Agent approver
+
+**Mission proposal**:
+A suggested reconnaissance objective and requested limits that have not yet been authorized for execution.
+_Avoid_: Flight command
+
+**Mission envelope**:
+The approved area, vehicles, task classes and operating limits within which reconnaissance may proceed.
+
+**Authorization revision**:
+The exact version of a mission envelope to which an operator's approval applies.
+
+**Task plan**:
+A particular arrangement of work inside a mission envelope, subject to validation against that authorization.
+
+**Execution**:
+One identified attempt by an assigned UAV to carry out an authorized task plan.
+_Avoid_: Proposal
+
+**Ground-link interruption**:
+Loss of communication between the ground coordinator and a UAV executor while its local flight-controller connection remains available.
+
+## Person evidence and location
+
+**Observation**:
+One captured sighting of a possible person, together with the evidence and circumstances of capture.
+_Avoid_: Confirmed survivor
+
+**Observation estimate**:
+A derived person-location estimate for an observation under a particular pose and projection revision.
+
+**Person hypothesis**:
+A tentative grouping of observations believed to concern the same person, with uncertainty and conflicts retained.
+_Avoid_: Confirmed identity
+
+**Spatial memory**:
+The accumulated person observations, location estimates, tentative associations and their revision history.
+_Avoid_: Vector memory
+
+**Mission frame**:
+The common metric coordinate reference in which the fleet's observation locations can be compared.
+
+**Map session**:
+One period of SLAM map continuity, whose connection to the mission frame must be established explicitly.
+
+**Pose revision**:
+A corrected estimate of a UAV's position and orientation at an earlier observation time.
+
+**Unresolved location**:
+An observation whose available depth, pose or alignment evidence does not support a usable mission-frame location.
+
+## Study scope
+
+**Initial implementation**:
+The M1 supervised single-UAV report-to-execution workflow, distinct from the later full study.
+
+**SLAM pipeline**:
+A configured localization/mapping method and its input/adaptation choices admitted to the ARGUS comparison.
+
+**Sensor replay**:
+Evaluation of different SLAM pipelines using the same previously recorded sensor inputs.
+
+**Interactive trial**:
+A simulated reconnaissance run in which decisions affect later movement and observations.
+
+**Evaluation truth**:
+Simulator reference information reserved for measuring results independently of online reconnaissance decisions.

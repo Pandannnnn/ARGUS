@@ -2,6 +2,8 @@
 
 Status: approved by the project owner on 2026-11-03. Repository setup and DAGDAG-style issue publication are authorized. See README.md for implemented versus planned capabilities.
 
+Decision rationale is recorded in [ADRs 0001–0017](adr/README.md), with a [42-question interview map](decisions/grilling-record.md) and [project glossary](../GLOSSARY.md). These retrospective records preserve the approved direction and open evidence gates. **M1 alone is the initial implementation**; M2–M5 are later work and VLM reasoning/training remains optional future scope.
+
 ARGUS will be a local, human-supervised reconnaissance application in one monorepo: a feature-organized FastAPI backend, a React dashboard, OpenClaw integration, and a ROS 2 runtime for each simulated UAV. PX4 owns flight control and failsafes. The backend owns mission authorization. The spatial-memory module owns observation projection, revisions, and tentative person associations.
 
 The first implementation milestone is one complete supervised mission through real OpenClaw and one real Gazebo/PX4 SITL UAV. The eventual thesis system still requires three concurrent UAVs, approved-source monitoring, interruption recovery, person detection, spatial-memory revision, and two SLAM comparison candidates. Those capabilities remain in the roadmap.
@@ -57,7 +59,8 @@ ARGUS/
 │   ├── interfaces.md
 │   ├── spatial-memory.md
 │   ├── experiment-plan.md
-│   └── decisions/
+│   ├── adr/                        # decision rationale and validation caveats
+│   └── decisions/                  # recovered interview and historical summary
 ├── apps/
 │   ├── backend/
 │   │   ├── pyproject.toml
@@ -321,7 +324,7 @@ Before formal trials, specify the person-location reference, revisit tolerance, 
 | Sensing and first SLAM | Static flood scene, stereo/IMU rig, timestamps/calibration, pretrained detector, common depth projection, RTAB-Map pose/history integration | Usable rendered detections and metric observations; capture-time pose references; demonstrated historical correction |
 | Spatial memory and second candidate | Revision/association procedure, tracking/reset behavior, ORB-SLAM3 feasibility, common adapter contracts | Both candidates provide reliable historical revisions; the same memory procedure reprojects both |
 | Three-UAV operation and recovery | Unique namespaces/frames, fixed sector coordination, bounded adaptations, persistent buffers and synchronization | Three concurrent UAVs; controlled interruption/restart recovery; no duplicate execution or observation ingestion |
-| Experimental preparation and study | Replay, interactive scenarios, controlled policies, frozen settings, pilot-derived criteria, repeated trials | Reproducible exports and appropriately qualified analysis; no conclusions promised before evidence |
+| M5: reproducible experiments and SLAM comparison | Replay, interactive scenarios, controlled policies, frozen settings, pilot-derived criteria, repeated trials | Actual comparison runs, reproducible exports and appropriately qualified results; thesis writing/defense remain separate |
 
 For the remaining-week implementation, work in this order:
 

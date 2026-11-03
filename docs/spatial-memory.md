@@ -2,6 +2,8 @@
 
 This feature is not implemented in the foundation.
 
+This is M2–M3 work beyond the M1 initial implementation. The governing decisions are [metric sensing/projection](adr/0010-flood-sensing-and-metric-projection.md), [historical-pose revisions](adr/0011-historical-poses-and-versioned-memory.md) and [tentative identities/degraded locations](adr/0012-tentative-person-identity-and-degraded-poses.md). See the [glossary](../GLOSSARY.md) for observation, estimate and hypothesis definitions.
+
 Preserve immutable RGB/depth/pixel evidence, calibration, capture time, UAV/run/map-session identity and stable pose references. Store successive derived estimates rather than erasing the evidence. Keep detector confidence separate from depth quality and localization validity.
 
 The common projection uses stereo evidence to obtain a camera-frame point, then the corrected capture-time camera pose and documented map-to-mission alignment to obtain a mission-frame estimate. A latest map-to-odom transform alone cannot generally reconstruct optimized historical poses.

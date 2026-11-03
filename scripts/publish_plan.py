@@ -83,7 +83,8 @@ def spec_for(item: dict, plan: dict, published: dict) -> dict:
             f"Planning ID: {item['id']}; milestone: {item['milestone']}; priority: {item['priority']}.",
             f"Accountable owner: @{plan['owner']}. Human review; no separate reviewer is assigned.",
             "Approved ARGUS architecture and DAGDAG-style issue setup, 2026-11-03.",
-        ],
+        ]
+        + item.get("decision_context", []),
         "scope": item["scope"],
         "non_goals": item["non_goals"],
         "acceptance_criteria": item["acceptance_criteria"],
@@ -115,7 +116,8 @@ def spec_for(item: dict, plan: dict, published: dict) -> dict:
             "decisions": [
                 "Repository setup and planning only; implementation follows selected issues.",
                 POLICY,
-            ],
+            ]
+            + item.get("decision_notes", []),
         },
         "open_questions": [],
     }

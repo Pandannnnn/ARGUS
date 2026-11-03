@@ -1,0 +1,284 @@
+{
+  "schema": "argus-decision-amendment/v1",
+  "date": "2026-11-03",
+  "original_source_commit": "32075e9",
+  "authority": "Owner requested retrospective ADRs for the completed grilling session and updates to repository documentation and GitHub issues.",
+  "record": "docs/decisions/grilling-record.md",
+  "common_references": [
+    "GLOSSARY.md",
+    "docs/adr/README.md",
+    "docs/decisions/grilling-record.md"
+  ],
+  "common_context": [
+    "Architecture decisions were recovered from the completed, owner-approved interview; accepted direction is distinct from implemented or integration-tested behavior.",
+    "M1 alone is the initial implementation. M2–M5 remain later roadmap work; VLM image reasoning/training is optional future scope."
+  ],
+  "common_decisions": [
+    "Read the referenced ADRs for rationale and unresolved validation gates; use the live GitHub issue as the current implementation contract.",
+    "This ADR supplement authorizes documentation/issue updates only; it does not start implementation workers or authorize the later backlog."
+  ],
+  "milestones": {
+    "M0": {
+      "title": "M0 — Repository foundation",
+      "description": "Completed repository foundation: approved scaffold, documentation, lockfiles, checks and verified planning artifacts. ADR documentation is a supplement, not a new runtime deliverable."
+    },
+    "M1": {
+      "title": "M1 — Supervised single-UAV integration",
+      "description": "Initial implementation only: synthetic report → real OpenClaw proposal → operator approval → validation → one real SITL UAV route/landing → dashboard telemetry and an inspectable run. No SLAM, person detection, VLM or model-training dataset is required."
+    },
+    "M2": {
+      "title": "M2 — Sensing and first SLAM pipeline",
+      "description": "Later roadmap, beyond the M1 initial implementation. Static flood scene, stereo/IMU calibration, pretrained person detection, common depth projection and RTAB-Map history."
+    },
+    "M3": {
+      "title": "M3 — Spatial memory and second SLAM candidate",
+      "description": "Later roadmap, beyond the M1 initial implementation. Versioned historical-pose revisions, tentative associations and ORB-SLAM3 admission through a common interface."
+    },
+    "M4": {
+      "title": "M4 — Three-UAV coordination and recovery",
+      "description": "Later roadmap, beyond the M1 initial implementation. Concurrent UAVs, common-frame alignment, bounded coordination, real-source monitoring and durable interruption recovery."
+    },
+    "M5": {
+      "title": "M5 — Reproducible experiments and SLAM comparison",
+      "description": "Later study work: common sensor replay, pilot-informed frozen protocol, isolated scoring and repeated interactive comparisons with traceable results and failures. Completion includes experimental evidence; thesis writing, defense and physical flight validation are separate."
+    }
+  },
+  "issue_adrs": {
+    "M0-F01": [
+      "docs/adr/0001-initial-and-full-study-scope.md",
+      "docs/adr/0002-monorepo-and-vertical-slices.md",
+      "docs/adr/0016-ci-and-real-integration-evidence.md"
+    ],
+    "M1-SIM01": [
+      "docs/adr/0001-initial-and-full-study-scope.md",
+      "docs/adr/0005-durable-dispatch-and-runtime-boundary.md",
+      "docs/adr/0006-candidate-simulation-baseline.md",
+      "docs/adr/0016-ci-and-real-integration-evidence.md"
+    ],
+    "M1-CON01": [
+      "docs/adr/0002-monorepo-and-vertical-slices.md",
+      "docs/adr/0003-operator-authority-and-mission-envelopes.md",
+      "docs/adr/0005-durable-dispatch-and-runtime-boundary.md"
+    ],
+    "M1-DB01": [
+      "docs/adr/0007-sqlite-and-artifact-storage.md"
+    ],
+    "M1-AUTH01": [
+      "docs/adr/0003-operator-authority-and-mission-envelopes.md",
+      "docs/adr/0004-openclaw-objectives-and-scoped-tools.md"
+    ],
+    "M1-RUN01": [
+      "docs/adr/0005-durable-dispatch-and-runtime-boundary.md",
+      "docs/adr/0007-sqlite-and-artifact-storage.md",
+      "docs/adr/0015-replay-interactive-trials-and-frozen-policy.md",
+      "docs/adr/0016-ci-and-real-integration-evidence.md"
+    ],
+    "M1-FLT01": [
+      "docs/adr/0003-operator-authority-and-mission-envelopes.md",
+      "docs/adr/0005-durable-dispatch-and-runtime-boundary.md"
+    ],
+    "M1-MIS01": [
+      "docs/adr/0003-operator-authority-and-mission-envelopes.md",
+      "docs/adr/0004-openclaw-objectives-and-scoped-tools.md"
+    ],
+    "M1-VAL01": [
+      "docs/adr/0003-operator-authority-and-mission-envelopes.md",
+      "docs/adr/0004-openclaw-objectives-and-scoped-tools.md",
+      "docs/adr/0005-durable-dispatch-and-runtime-boundary.md"
+    ],
+    "M1-MIS02": [
+      "docs/adr/0003-operator-authority-and-mission-envelopes.md",
+      "docs/adr/0005-durable-dispatch-and-runtime-boundary.md"
+    ],
+    "M1-REP01": [
+      "docs/adr/0017-controlled-reports-before-real-connectors.md"
+    ],
+    "M1-AGT01": [
+      "docs/adr/0003-operator-authority-and-mission-envelopes.md",
+      "docs/adr/0004-openclaw-objectives-and-scoped-tools.md",
+      "docs/adr/0013-pretrained-perception-and-deferred-vlm.md",
+      "docs/adr/0017-controlled-reports-before-real-connectors.md"
+    ],
+    "M1-EXE01": [
+      "docs/adr/0003-operator-authority-and-mission-envelopes.md",
+      "docs/adr/0005-durable-dispatch-and-runtime-boundary.md",
+      "docs/adr/0006-candidate-simulation-baseline.md",
+      "docs/adr/0014-ground-link-recovery-and-durable-sync.md"
+    ],
+    "M1-UI01": [
+      "docs/adr/0002-monorepo-and-vertical-slices.md",
+      "docs/adr/0003-operator-authority-and-mission-envelopes.md",
+      "docs/adr/0016-ci-and-real-integration-evidence.md"
+    ],
+    "M1-QA01": [
+      "docs/adr/0001-initial-and-full-study-scope.md",
+      "docs/adr/0003-operator-authority-and-mission-envelopes.md",
+      "docs/adr/0005-durable-dispatch-and-runtime-boundary.md",
+      "docs/adr/0016-ci-and-real-integration-evidence.md"
+    ],
+    "M2-FLD01": [
+      "docs/adr/0010-flood-sensing-and-metric-projection.md"
+    ],
+    "M2-CAM01": [
+      "docs/adr/0006-candidate-simulation-baseline.md",
+      "docs/adr/0010-flood-sensing-and-metric-projection.md"
+    ],
+    "M2-OBS01": [
+      "docs/adr/0010-flood-sensing-and-metric-projection.md",
+      "docs/adr/0011-historical-poses-and-versioned-memory.md",
+      "docs/adr/0012-tentative-person-identity-and-degraded-poses.md"
+    ],
+    "M2-DET01": [
+      "docs/adr/0010-flood-sensing-and-metric-projection.md",
+      "docs/adr/0013-pretrained-perception-and-deferred-vlm.md"
+    ],
+    "M2-DPT01": [
+      "docs/adr/0008-slam-study-and-flight-localization.md",
+      "docs/adr/0010-flood-sensing-and-metric-projection.md",
+      "docs/adr/0011-historical-poses-and-versioned-memory.md"
+    ],
+    "M2-SLM01": [
+      "docs/adr/0008-slam-study-and-flight-localization.md",
+      "docs/adr/0010-flood-sensing-and-metric-projection.md",
+      "docs/adr/0011-historical-poses-and-versioned-memory.md"
+    ],
+    "M2-OBS02": [
+      "docs/adr/0007-sqlite-and-artifact-storage.md",
+      "docs/adr/0010-flood-sensing-and-metric-projection.md",
+      "docs/adr/0011-historical-poses-and-versioned-memory.md",
+      "docs/adr/0012-tentative-person-identity-and-degraded-poses.md"
+    ],
+    "M2-QA01": [
+      "docs/adr/0010-flood-sensing-and-metric-projection.md",
+      "docs/adr/0011-historical-poses-and-versioned-memory.md",
+      "docs/adr/0013-pretrained-perception-and-deferred-vlm.md",
+      "docs/adr/0016-ci-and-real-integration-evidence.md"
+    ],
+    "M3-MEM01": [
+      "docs/adr/0011-historical-poses-and-versioned-memory.md",
+      "docs/adr/0012-tentative-person-identity-and-degraded-poses.md"
+    ],
+    "M3-ASC01": [
+      "docs/adr/0011-historical-poses-and-versioned-memory.md",
+      "docs/adr/0012-tentative-person-identity-and-degraded-poses.md"
+    ],
+    "M3-ORB01": [
+      "docs/adr/0008-slam-study-and-flight-localization.md",
+      "docs/adr/0010-flood-sensing-and-metric-projection.md",
+      "docs/adr/0011-historical-poses-and-versioned-memory.md"
+    ],
+    "M3-CON01": [
+      "docs/adr/0008-slam-study-and-flight-localization.md",
+      "docs/adr/0011-historical-poses-and-versioned-memory.md",
+      "docs/adr/0015-replay-interactive-trials-and-frozen-policy.md"
+    ],
+    "M3-AGT01": [
+      "docs/adr/0003-operator-authority-and-mission-envelopes.md",
+      "docs/adr/0004-openclaw-objectives-and-scoped-tools.md",
+      "docs/adr/0008-slam-study-and-flight-localization.md",
+      "docs/adr/0012-tentative-person-identity-and-degraded-poses.md"
+    ],
+    "M3-UI01": [
+      "docs/adr/0002-monorepo-and-vertical-slices.md",
+      "docs/adr/0011-historical-poses-and-versioned-memory.md",
+      "docs/adr/0012-tentative-person-identity-and-degraded-poses.md",
+      "docs/adr/0013-pretrained-perception-and-deferred-vlm.md"
+    ],
+    "M4-FRM01": [
+      "docs/adr/0006-candidate-simulation-baseline.md",
+      "docs/adr/0008-slam-study-and-flight-localization.md",
+      "docs/adr/0009-independent-slam-and-bounded-coordination.md",
+      "docs/adr/0010-flood-sensing-and-metric-projection.md"
+    ],
+    "M4-COO01": [
+      "docs/adr/0003-operator-authority-and-mission-envelopes.md",
+      "docs/adr/0009-independent-slam-and-bounded-coordination.md"
+    ],
+    "M4-SYN01": [
+      "docs/adr/0007-sqlite-and-artifact-storage.md",
+      "docs/adr/0011-historical-poses-and-versioned-memory.md",
+      "docs/adr/0014-ground-link-recovery-and-durable-sync.md"
+    ],
+    "M4-OUT01": [
+      "docs/adr/0005-durable-dispatch-and-runtime-boundary.md",
+      "docs/adr/0014-ground-link-recovery-and-durable-sync.md"
+    ],
+    "M4-REP01": [
+      "docs/adr/0004-openclaw-objectives-and-scoped-tools.md",
+      "docs/adr/0017-controlled-reports-before-real-connectors.md"
+    ],
+    "M4-QA01": [
+      "docs/adr/0009-independent-slam-and-bounded-coordination.md",
+      "docs/adr/0014-ground-link-recovery-and-durable-sync.md",
+      "docs/adr/0016-ci-and-real-integration-evidence.md",
+      "docs/adr/0017-controlled-reports-before-real-connectors.md"
+    ],
+    "M5-REP01": [
+      "docs/adr/0008-slam-study-and-flight-localization.md",
+      "docs/adr/0011-historical-poses-and-versioned-memory.md",
+      "docs/adr/0015-replay-interactive-trials-and-frozen-policy.md"
+    ],
+    "M5-PRO01": [
+      "docs/adr/0008-slam-study-and-flight-localization.md",
+      "docs/adr/0010-flood-sensing-and-metric-projection.md",
+      "docs/adr/0013-pretrained-perception-and-deferred-vlm.md",
+      "docs/adr/0015-replay-interactive-trials-and-frozen-policy.md"
+    ],
+    "M5-EVL01": [
+      "docs/adr/0008-slam-study-and-flight-localization.md",
+      "docs/adr/0011-historical-poses-and-versioned-memory.md",
+      "docs/adr/0012-tentative-person-identity-and-degraded-poses.md",
+      "docs/adr/0015-replay-interactive-trials-and-frozen-policy.md"
+    ],
+    "M5-TRI01": [
+      "docs/adr/0001-initial-and-full-study-scope.md",
+      "docs/adr/0008-slam-study-and-flight-localization.md",
+      "docs/adr/0015-replay-interactive-trials-and-frozen-policy.md",
+      "docs/adr/0016-ci-and-real-integration-evidence.md"
+    ],
+    "M0-INDEX": [
+      "docs/adr/0001-initial-and-full-study-scope.md",
+      "docs/adr/0002-monorepo-and-vertical-slices.md",
+      "docs/adr/0016-ci-and-real-integration-evidence.md"
+    ],
+    "M1-INDEX": [
+      "docs/adr/0001-initial-and-full-study-scope.md",
+      "docs/adr/0002-monorepo-and-vertical-slices.md",
+      "docs/adr/0003-operator-authority-and-mission-envelopes.md",
+      "docs/adr/0004-openclaw-objectives-and-scoped-tools.md",
+      "docs/adr/0005-durable-dispatch-and-runtime-boundary.md",
+      "docs/adr/0006-candidate-simulation-baseline.md",
+      "docs/adr/0007-sqlite-and-artifact-storage.md",
+      "docs/adr/0013-pretrained-perception-and-deferred-vlm.md",
+      "docs/adr/0016-ci-and-real-integration-evidence.md",
+      "docs/adr/0017-controlled-reports-before-real-connectors.md"
+    ],
+    "M2-INDEX": [
+      "docs/adr/0008-slam-study-and-flight-localization.md",
+      "docs/adr/0010-flood-sensing-and-metric-projection.md",
+      "docs/adr/0011-historical-poses-and-versioned-memory.md",
+      "docs/adr/0013-pretrained-perception-and-deferred-vlm.md",
+      "docs/adr/0016-ci-and-real-integration-evidence.md"
+    ],
+    "M3-INDEX": [
+      "docs/adr/0008-slam-study-and-flight-localization.md",
+      "docs/adr/0009-independent-slam-and-bounded-coordination.md",
+      "docs/adr/0011-historical-poses-and-versioned-memory.md",
+      "docs/adr/0012-tentative-person-identity-and-degraded-poses.md",
+      "docs/adr/0013-pretrained-perception-and-deferred-vlm.md"
+    ],
+    "M4-INDEX": [
+      "docs/adr/0003-operator-authority-and-mission-envelopes.md",
+      "docs/adr/0009-independent-slam-and-bounded-coordination.md",
+      "docs/adr/0014-ground-link-recovery-and-durable-sync.md",
+      "docs/adr/0017-controlled-reports-before-real-connectors.md"
+    ],
+    "M5-INDEX": [
+      "docs/adr/0001-initial-and-full-study-scope.md",
+      "docs/adr/0008-slam-study-and-flight-localization.md",
+      "docs/adr/0013-pretrained-perception-and-deferred-vlm.md",
+      "docs/adr/0015-replay-interactive-trials-and-frozen-policy.md",
+      "docs/adr/0016-ci-and-real-integration-evidence.md"
+    ]
+  }
+}

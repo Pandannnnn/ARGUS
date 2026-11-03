@@ -1,0 +1,11 @@
+---
+status: accepted
+---
+
+# Revise derived locations from corrected historical poses
+
+Keep observation evidence immutable, including capture-time pose references and map-session identity. Corrected historical poses create versioned location estimates and membership changes; retain prior results and the reason for revision. One common memory-revision procedure handles every admitted SLAM pipeline. This auditability is needed to measure correction behavior without introducing a full event-sourcing framework.
+
+Adapters must expose consistent corrected historical-pose snapshots and explicit anchor culling/reset behavior. A latest `map → odom` transform alone cannot represent arbitrary historical pose-graph corrections. Target RTAB-Map first and ORB-SLAM3 second, with reliable history export and common-contract verification as admission gates. **The pair is provisional** until both gates pass; differences in internal IMU use must remain visible in the pipeline comparison.
+
+Source: [Q19–Q20 and Q35](../decisions/grilling-record.md); [spatial-memory contract](../spatial-memory.md).

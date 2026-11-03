@@ -1,5 +1,7 @@
 # Experiment preparation — later milestones
 
+M1 alone is the initial implementation. The later study is governed by [fixed flight localization and isolated truth](adr/0008-slam-study-and-flight-localization.md), [pretrained perception and deferred VLM work](adr/0013-pretrained-perception-and-deferred-vlm.md), and [the two evaluation modes/frozen policies](adr/0015-replay-interactive-trials-and-frozen-policy.md).
+
 The first implementation needs no experimental conclusions or training dataset. It needs one inspectable supervised mission.
 
 The later question is how SLAM pipelines affect localization, pose-linked person memory and reconnaissance while external policies remain fixed. RTAB-Map and ORB-SLAM3 are provisional candidates, conditional on reliable historical-pose access. Their internal IMU processing is not identical and must be described as part of the pipeline comparison.
@@ -9,3 +11,5 @@ Two modes are planned: sensor replay for controlled localization/memory comparis
 Before formal trials, complete pilot gates for stereo/IMU calibration, rendered-person detector performance, depth rejection, both pose-history adapters, common-frame alignment and three-UAV resources. Select exact configurations and freeze detector, projection, memory, agent and task policies using development scenes, then use separate evaluation scenes/seeds.
 
 Record versions, assets, calibration, seeds/noise, timestamps, hardware use, actual model inputs/outputs, operator actions, failed runs and tracking losses. Specify person reference point, discovery/revisit tolerances, completion/timeout rules, approval timing and repetitions before evaluation. Preserve simulation time separately from wall processing/inference time. No trial counts, statistical conclusions or GNSS-denied flight claims are established by the scaffold.
+
+M5 is **Reproducible experiments and SLAM comparison**. Its completion includes executing the frozen repeated replay/interactive trial matrix, exporting traceable results and reporting failures and reproducibility limits. A prepared runner alone does not complete it. Thesis writing and defense, and any physical UAV deployment, are separate from these milestone contracts.

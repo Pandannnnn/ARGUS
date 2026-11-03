@@ -11,6 +11,7 @@ uv run --frozen ruff format --check .
 uv run --frozen ruff check .
 uv run --frozen pytest
 uv run --frozen python scripts/validate_plan.py
+uv run --frozen python scripts/sync_decisions.py
 npm --prefix apps/dashboard run check
 npm --prefix apps/dashboard run build
 ```
@@ -26,5 +27,7 @@ The current tests verify metadata validation and the health-only API surface. Th
 Commit uv.lock and apps/dashboard/package-lock.json. Use matching system/Python versions for future ROS packages. Keep upstream PX4/SLAM checkouts and ROS build/install/log output out of tracked source. Record verified simulation pins only after the one-UAV smoke test.
 
 ## Completion evidence
+
+Before implementation, read the selected live issue, [project glossary](../GLOSSARY.md) and referenced [ADRs](adr/README.md). M1 alone is the initial implementation. The [planning workflow](../planning/README.md) explains the immutable original plan, the approved ADR supplement and read-before-write issue synchronization.
 
 For an implemented issue, record the final commit, exact checks, CI URL and acceptance evidence in the PR. Distinguish controlled-adapter results from actual OpenClaw/PX4/Gazebo results. Preserve failures and unmet criteria explicitly. Issue creation and scaffold CI do not authorize implementation of the whole backlog.

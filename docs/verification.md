@@ -12,6 +12,14 @@ Verified locally on 2026-11-03 with Python 3.12.3, Node 24.16.0 and uv 0.12.21.
 
 The initial published commit `80cad2d` passed both jobs in [GitHub Actions run 41514570272](https://github.com/Pandannnnn/ARGUS/actions/runs/41514570272). This is remote foundation evidence; later commits have their own CI runs.
 
-Initial publication read-back verified the private repository, 45 complete issue contracts (39 tasks plus six indices), owner assignments, priority/area/type labels, six milestones, 39 native child relationships and 89 native prerequisite relationships. `planning/published.json` records the actual IDs/URLs; `scripts/verify_publication.py` performs the read-only audit against the publication snapshot.
+Initial publication read-back verified the private repository, 45 complete issue contracts (39 tasks plus six indices), owner assignments, priority/area/type labels, six milestones, 39 native child relationships and 89 native prerequisite relationships. `planning/published.json` records the actual IDs/URLs; `scripts/verify_publication.py` now audits that publication plus the approved decision-record supplement.
 
 No actual OpenClaw, ROS 2, PX4, Gazebo, sensor or flight integration was executed. Generated screenshots and local dependency caches remain outside Git.
+
+## Decision-record supplement — 2026-11-03
+
+Recovered the completed interview into 17 ADRs, all 42 final question outcomes, a project glossary and explicit unresolved validation gates. M1 remains the sole initial implementation target; M5's name now reflects its existing repeated-trial/results requirements.
+
+Local `bash scripts/check` passed with 18 tests, including four amendment checks covering preservation of completed criteria, idempotent rendering and rejection of later title/body edits or removed completed criteria. Ruff, both plan validators, TypeScript/Prettier and the dashboard build passed. The existing Starlette/httpx warning remains. No application behavior changed, so browser and real flight/model checks were not repeated.
+
+Additional offline review checked 127 local Markdown links, all 42 question mappings and previews of all 45 live-body amendments. Readable references match canonical TicketSpec JSON, checked criteria and dependency IDs are preserved, and the original `planning/issues.json` and `planning/published.json` remain unchanged. The [planning workflow](../planning/README.md) provides the external read-back command for amended bodies, six milestones and native relationships; offline validation alone does not establish that a GitHub write succeeded.

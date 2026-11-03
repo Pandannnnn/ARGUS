@@ -35,7 +35,7 @@ body:
     id: dependencies
     attributes:
       label: Dependencies, risks and references
-      description: Link actual prerequisite issues and approved architecture decisions.
+      description: Link prerequisite issues and relevant docs/adr records; use GLOSSARY.md terms. Identify M1 initial scope versus M2–M5 later work, and any unresolved feasibility gate.
     validations:
       required: true
   - type: dropdown

@@ -27,6 +27,7 @@ jobs:
       - run: uv run --frozen ruff check .
       - run: uv run --frozen pytest
       - run: uv run --frozen python scripts/validate_plan.py
+      - run: uv run --frozen python scripts/sync_decisions.py
   dashboard:
     runs-on: ubuntu-24.04
     steps:
