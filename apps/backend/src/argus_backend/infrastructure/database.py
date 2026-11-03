@@ -6,8 +6,9 @@ One backend process owns central writes. UAV runtimes never open this database.
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
-from typing import Any
+from typing import Annotated, Any
 
+from fastapi import Depends, Request
 from sqlalchemy import DateTime, Engine, MetaData, create_engine, event
 from sqlalchemy.engine.interfaces import Dialect
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
@@ -78,3 +79,13 @@ class Database:
 
     def dispose(self) -> None:
         self.engine.dispose()
+
+
+def request_session(request: Request) -> Iterator[Session]:
+    """FastAPI dependency: one unit of work per request (commit on success, else rollback)."""
+
+    with request.app.state.database.unit_of_work() as session:
+        yield session
+
+
+DbSession = Annotated[Session, Depends(request_session)]

@@ -33,7 +33,14 @@ NOW = datetime(2026, 11, 3, 8, 0, tzinfo=UTC)
 
 
 def new_run(session, **overrides):
-    values = {"run_id": uuid4(), "clock_kind": ClockKind.SIMULATION, "created_at": NOW}
+    """An already-ended run, so storage tests are independent of the one-active-run rule."""
+
+    values = {
+        "run_id": uuid4(),
+        "clock_kind": ClockKind.SIMULATION,
+        "created_at": NOW,
+        "ended_at": NOW,
+    }
     return add_run(session, **{**values, **overrides})
 
 
@@ -42,11 +49,17 @@ def test_new_database_upgrades_to_the_single_head(database_url):
     try:
         assert current_revision(database.engine) is None
         upgrade_to_head(database_url)
-        assert current_revision(database.engine) == head_revision() == "0001_runs"
+        assert current_revision(database.engine) == head_revision() == "0002_run_records"
         require_head(database.engine)
         with database.engine.connect() as connection:
             tables = connection.execute(text("SELECT name FROM sqlite_master WHERE type='table'"))
-            assert {row[0] for row in tables} == {"alembic_version", "runs"}
+            assert {row[0] for row in tables} == {
+                "alembic_version",
+                "runs",
+                "run_events",
+                "model_exchanges",
+                "artifacts",
+            }
     finally:
         database.dispose()
 
@@ -146,7 +159,10 @@ def test_invalid_clock_kind_is_rejected_by_the_schema(migrated_url):
     try:
         with pytest.raises(Exception, match="CHECK constraint"), database.unit_of_work() as s:
             s.execute(
-                text("INSERT INTO runs VALUES (:id, 'gps', NULL, '2026-11-03 08:00:00')"),
+                text(
+                    "INSERT INTO runs (run_id, clock_kind, created_at) "
+                    "VALUES (:id, 'gps', '2026-11-03 08:00:00')"
+                ),
                 {"id": uuid4().hex},
             )
     finally:
@@ -215,7 +231,7 @@ def test_process_killed_mid_transaction_keeps_only_committed_state(migrated_url)
         now = datetime.now(UTC)
         with database.unit_of_work() as session:
             add_run(session, run_id=UUID({str(committed)!r}),
-                    clock_kind=ClockKind.WALL, created_at=now)
+                    clock_kind=ClockKind.WALL, created_at=now, ended_at=now)
         with database.unit_of_work() as session:
             add_run(session, run_id=UUID({str(interrupted)!r}),
                     clock_kind=ClockKind.WALL, created_at=now)

@@ -23,10 +23,24 @@ def add_run(
     clock_kind: ClockKind,
     created_at: datetime,
     label: str | None = None,
+    started_by: UUID | None = None,
+    manifest_json: str | None = None,
+    ended_at: datetime | None = None,
 ) -> Run:
-    """Insert a run; a reused ``run_id`` is rejected, never overwritten."""
+    """Insert a run; a reused ``run_id`` is rejected, never overwritten.
 
-    run = Run(run_id=run_id, clock_kind=clock_kind, label=label, created_at=created_at)
+    At most one run may be active (``ended_at`` unset); the database enforces this.
+    """
+
+    run = Run(
+        run_id=run_id,
+        clock_kind=clock_kind,
+        label=label,
+        created_at=created_at,
+        started_by=started_by,
+        manifest_json=manifest_json,
+        ended_at=ended_at,
+    )
     session.add(run)
     try:
         session.flush()

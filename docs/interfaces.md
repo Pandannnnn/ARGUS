@@ -10,6 +10,17 @@ Only `GET /api/v1/health` exists now. It returns `{ "status": "ok", "mode": "sca
 
 Requests carry `Authorization: Bearer <token>` (OpenAPI security scheme `ArgusBearer`). The backend hashes the token and resolves it to a stored `Principal`; payload or header claims never establish identity. Refusals use `RejectionResult`: 401 `malformed` (no bearer credential) or `wrong_principal` (unknown or revoked token), both with `WWW-Authenticate: Bearer`; 403 `missing_scope` when the principal lacks the route's scope; 403 `wrong_principal` when an executor addresses another UAV. `GET /api/v1/auth/whoami` returns the caller's `Principal` and never the credential. `/api/v1/health` is unauthenticated.
 
+## Runs (M1-RUN01)
+
+| Endpoint | Scope | Behavior |
+|---|---|---|
+| `POST /api/v1/runs` | `run:manage` | Starts the single active run (201) and records its manifest and a `RunStarted` event; 409 `invalid_transition` if one is active |
+| `POST /api/v1/runs/{id}/end` | `run:manage` | Ends the run (`RunEnded`); 409 if already ended; 404 `not_found` |
+| `GET /api/v1/runs/active` | `context:read` | The active run, or 404 `no_active_run` |
+| `GET /api/v1/runs/{id}/export` | `run:manage` | `RunExport`: manifest, events, model exchanges, artifacts and mission correlation |
+
+Slices record through `features/runs/recording.py` (`record_event`, `record_model_exchange`, `register_artifact`) inside their own unit of work, so a state change and its event commit together. Without an active run these refuse with 409 `no_active_run`. Events are append-only with a per-run `sequence`. Recorded payloads, model requests/responses and errors pass through credential redaction (credential field names, bearer values, `argus_…` and `sk-…` keys).
+
 ## Mission, execution and principal contracts (M1-CON01)
 
 `argus_contracts` defines versioned transport contracts. They are published as backend OpenAPI components without routes; the endpoints that use them belong to later issues. Serialized valid/invalid examples live in `fixtures/contracts/`.

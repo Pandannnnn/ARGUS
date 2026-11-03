@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from fastapi.openapi.utils import get_openapi
 
 from argus_backend.features.auth import whoami
+from argus_backend.features.runs import api as runs_api
 from argus_backend.infrastructure.auth import Authenticator, PrincipalStore
 from argus_backend.infrastructure.database import Database
 from argus_backend.infrastructure.migrations import require_head
@@ -25,6 +26,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             require_head(database.engine)
             app.state.database = database
+            app.state.settings = settings
             authenticator = Authenticator(PrincipalStore(settings.principals_file))
             authenticator.refresh()  # an unreadable, tampered or unsafe store stops startup
             app.state.authenticator = authenticator
@@ -45,6 +47,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     install_rejection_handler(app)
     app.include_router(whoami.router)
+    app.include_router(runs_api.router)
     _publish_contract_schemas(app)
     return app
 
