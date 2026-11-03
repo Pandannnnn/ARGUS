@@ -6,15 +6,16 @@ ARGUS is an undergraduate thesis project for human-supervised multi-UAV disaster
 
 ## Current status
 
-This repository contains the **approved architecture, runnable application foundation and implementation backlog**. It does not yet execute missions or connect to OpenClaw, ROS 2, PX4, Gazebo, cameras or SLAM.
+This repository contains the **approved architecture, runnable application foundation and implementation backlog**. It does not yet execute missions or connect to OpenClaw, cameras or SLAM. A developer smoke test flies one simulated PX4/Gazebo UAV over ROS 2, without ARGUS mission authority.
 
 | Available now | Planned through the issues |
 |---|---|
 | FastAPI health endpoint and OpenAPI | Report monitoring and real OpenClaw proposals |
 | Separate operator, agent and executor credentials (hashed keys, scope checks, `whoami`) | Mission review, approval and dispatch endpoints that use them |
 | React/TypeScript dashboard shell | Operator approval, validation and durable dispatch |
-| Versioned event metadata plus mission, execution and principal contracts (data only, no endpoints or enforcement) | ROS 2/PX4 executor and real SITL flight |
+| Versioned event metadata plus mission, execution and principal contracts (data only, no endpoints or enforcement) | ROS 2/PX4 executor flying authorized missions in SITL |
 | SQLite persistence with Alembic migrations (run identity table only) | Mission, execution and spatial-memory tables |
+| Verified one-UAV PX4/Gazebo SITL smoke flight (developer tool, no mission authority) | |
 | Python/frontend checks and lockfiles | Stereo/IMU perception, SLAM and spatial-memory revisions |
 | Architecture and dependency-ordered issue contracts | Three-UAV coordination, interruption recovery and experiments |
 
@@ -87,7 +88,7 @@ bash scripts/check
 
 This runs Ruff formatting/lint, pytest, issue-plan validation, TypeScript/format checks and a dashboard build. GitHub Actions runs the same foundation checks without model credentials, ROS or a GPU. No passing foundation check constitutes real flight, model or perception acceptance.
 
-See [development commands and verification limits](docs/development.md). Formal ROS/SITL smoke commands will be documented when the relevant integration is actually implemented.
+See [development commands and verification limits](docs/development.md). The manual one-UAV SITL smoke test and its verified pins are in [the M1-SIM01 evidence](docs/evidence/m1-sim01.md).
 
 ## Simulation candidate
 

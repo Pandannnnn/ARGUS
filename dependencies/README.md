@@ -1,9 +1,7 @@
-# External dependency candidate
+# External simulation dependencies
 
-The approved integration candidate is Ubuntu 24.04 / ROS 2 Jazzy / Gazebo Harmonic / PX4 v1.17.0 / Micro-XRCE-DDS-Agent v2.4.3 with matching `px4_msgs`.
+The one-UAV integration stack is **verified for M1-SIM01**: Ubuntu 24.04 (WSL2), ROS 2 Jazzy, Gazebo Harmonic, PX4 v1.17.0, Micro-XRCE-DDS-Agent v2.4.3 and `px4_msgs` at the commit matching PX4 v1.17.0. [`simulation-candidate.json`](simulation-candidate.json) pins exact revisions and package versions, and [the evidence](../docs/evidence/m1-sim01.md) records commands, results, deviations and artifact checksums. [ADR 0006](../docs/adr/0006-candidate-simulation-baseline.md) records the rationale.
 
-[ADR 0006](../docs/adr/0006-candidate-simulation-baseline.md) records the rationale and validation boundary. Acceptance of a candidate is distinct from installation or successful integration.
+External checkouts live outside the repository (default `~/argus-deps`, override with `ARGUS_DEPS`). Install host packages with `simulation/scripts/setup_sitl_host.sh` (your user; it prompts for sudo). Gazebo Jetty may coexist; source `simulation/scripts/gz_harmonic_env.sh` to select Harmonic. Keep external repositories, model weights and generated artifacts outside tracked source. Pin rather than using moving `main`/`latest` references.
 
-The JSON manifest records candidates, not a verified installation. The first SITL issue must record actual source commits/package versions, vehicle and scene, build/launch commands, bridge settings and flight evidence. Resolve the versioned PX4 general-guide/DDS-guide differences through that integration gate.
-
-Keep external repositories, model weights and generated artifacts outside tracked application source. Pin rather than using moving `main`/`latest` references. The later stereo rig and SLAM wrapper revisions have separate feasibility gates.
+Verification covers one simulated UAV only. The stereo rig, SLAM wrapper revisions and the three-UAV resource envelope have separate later gates.

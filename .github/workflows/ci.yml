@@ -51,3 +51,33 @@ jobs:
         working-directory: apps/dashboard
       - run: npm run build
         working-directory: apps/dashboard
+  ros:
+    # Build check only (ADR 0016): no simulator, PX4 or flight runs in CI.
+    runs-on: ubuntu-24.04
+    # Pinned digest (the image CI used for the verified M1-SIM01 build); update deliberately.
+    container: ros:jazzy-ros-base@sha256:8eed0a4669bbf43ee331878a4c39bd8ebddea8e3312a58b4fae8edb14526b617
+    env:
+      PX4_MSGS_COMMIT: 86d8239e962f6939e05c3737784f60c02fa884db # matches PX4 v1.17.0 msg/
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch pinned px4_msgs
+        run: |
+          git init -q /tmp/px4_ws/src/px4_msgs
+          cd /tmp/px4_ws/src/px4_msgs
+          git fetch -q --depth 1 https://github.com/PX4/px4_msgs.git "$PX4_MSGS_COMMIT"
+          git checkout -q FETCH_HEAD
+      - name: Build px4_msgs and argus_bringup
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          colcon build --base-paths /tmp/px4_ws/src runtime/ros2_ws/src/argus_bringup \
+            --packages-select px4_msgs argus_bringup --event-handlers console_cohesion-
+      - name: Test argus_bringup
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          source install/setup.bash
+          python3 -c "import argus_bringup.sitl_smoke_route"
+          colcon test --base-paths runtime/ros2_ws/src/argus_bringup --packages-select argus_bringup
+          colcon test-result --verbose
