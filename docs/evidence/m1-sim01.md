@@ -4,45 +4,55 @@ Issue: [#8](https://github.com/Pandannnnn/ARGUS/issues/8). Recorded 2026-11-03 o
 
 ## Result
 
-Two consecutive runs of `simulation/scripts/sitl_smoke.sh` from a clean process state at commit `a05eb19daf1449588e8aa32a975b80f48129c8ed` both **passed**. Each run took off to 5 m, flew the configured 10 m box in `mission_enu`, landed and disarmed. ROS 2 telemetry and the Gazebo clock stayed on one simulation time base.
+At commit `0cc90b0d3eda780ab8d33a088e9aa6b100f92331`, three clean-state runs of `simulation/scripts/sitl_smoke.sh` all flew the full route. Each took off to 5 m, flew the configured 10 m box in `mission_enu`, landed and disarmed. **Two passed every check (runs C and D, consecutive).** One, run `sim01-20261103T121241Z`, **failed the strict timestamp check** on a single transient outlier, described below.
 
-| | Run A `sim01-20261103T112418Z` | Run B `sim01-20261103T112511Z` |
+| | Run C `sim01-20261103T121333Z` | Run D `sim01-20261103T121535Z` |
 |---|---|---|
 | Result | passed | passed |
-| Takeoff reached (sim s) | 16.3 | 15.5 |
-| Landed and disarmed (sim s) | 39.9 | 39.1 |
-| Maximum altitude (m) | 5.21 | 5.21 |
-| PX4 `VehicleLocalPosition` samples | 1586 | 1612 |
-| Receipt sim time − PX4 `timestamp`, min / median / max (ms) | 0 / 4 / 8 | −4 / 4 / 12 |
+| Takeoff reached (sim s) | 15.1 | 17.0 |
+| Landed and disarmed (sim s) | 39.0 | 40.6 |
+| Maximum altitude (m) | 5.25 | 5.21 |
+| PX4 `VehicleLocalPosition` samples | 1606 | 1614 |
+| Receipt sim time − PX4 `timestamp`, min / median / max (ms) | 0 / 4 / 8 | 0 / 4 / 8 |
 | Non-monotonic PX4 or `/clock` samples | 0 / 0 | 0 / 0 |
-| Bag duration / messages | 35.3 s / 10202 | 36.7 s / 10424 |
-| Wall time, bringup to teardown | 50 s | 51 s |
+| Bag duration / messages | 36.3 s / 10385 | 36.7 s / 10488 |
+| Wall time, bringup to teardown | 49 s | 52 s |
 
 Route milestones in `mission_enu` (east, north, up in m; acceptance radius 0.5 m):
 
-| Milestone | Target | Run A position | Run B position |
+| Milestone | Target | Run C position | Run D position |
 |---|---|---|---|
-| takeoff | 0, 0, 5 | 0.02, −0.01, 4.50 | 0.01, 0.05, 4.50 |
-| waypoint 0 | 5, 5, 5 | 4.71, 4.79, 4.89 | 4.65, 4.72, 4.92 |
-| waypoint 1 | 5, −5, 5 | 5.06, −4.53, 4.98 | 5.08, −4.60, 4.99 |
-| waypoint 2 | −5, −5, 5 | −4.52, −5.09, 5.02 | −4.51, −5.03, 5.03 |
-| waypoint 3 | −5, 5, 5 | −5.07, 4.57, 5.04 | −5.04, 4.52, 5.04 |
-| waypoint 4 | 0, 0, 5 | −0.17, 0.37, 5.03 | −0.21, 0.38, 5.03 |
-| landed and disarmed | — | 1.32, −1.28, −0.08 | 1.38, −1.37, −0.03 |
+| takeoff | 0, 0, 5 | 0.02, 0.03, 4.54 | 0.00, −0.06, 4.50 |
+| waypoint 0 | 5, 5, 5 | 4.69, 4.77, 4.98 | 4.67, 4.78, 4.91 |
+| waypoint 1 | 5, −5, 5 | 5.08, −4.59, 5.04 | 5.10, −4.55, 5.00 |
+| waypoint 2 | −5, −5, 5 | −4.66, −5.07, 5.06 | −4.54, −5.08, 5.01 |
+| waypoint 3 | −5, 5, 5 | −5.08, 4.55, 5.06 | −5.09, 4.59, 5.03 |
+| waypoint 4 | 0, 0, 5 | −0.21, 0.40, 5.04 | −0.15, 0.41, 5.01 |
+| landed and disarmed | — | 1.39, −1.35, −0.03 | 1.40, −1.38, −0.07 |
 
-Timestamp check: with `UXRCE_DDS_SYNCT=0`, PX4 message timestamps stay on PX4 time, which PX4 SITL locks to the Gazebo clock. The smoke node runs with `use_sim_time` on the bridged `/clock`. It compares its receipt time with each `VehicleLocalPosition.timestamp` and accepts the run when every offset is within ±100 ms and both clocks are monotonic. The small negative offsets are the bridged `/clock` lagging PX4 by one or two clock messages.
+Timestamp check: with `UXRCE_DDS_SYNCT=0`, PX4 message timestamps stay on PX4 time, which PX4 SITL locks to the Gazebo clock. The smoke node runs with `use_sim_time` on the bridged `/clock`. It compares its receipt time with each `VehicleLocalPosition.timestamp` and accepts the run only when **every** offset is within ±100 ms and both clocks are monotonic.
+
+**Timestamp finding (run `sim01-20261103T121241Z`, flight completed, check failed).** One sample had PX4 time 316 ms ahead of the bridged ROS `/clock`. All other samples were within 0–8 ms (median 4 ms, p99 8 ms). The bag recorder, a separate process, observed the same −316 ms outlier at the same moment, so it is not an artifact of the smoke node. The bagged `/clock` shows two wall-time delivery stalls of 334 ms and 941 ms, during which simulation time advanced only 4 ms. This 4-CPU WSL2 host briefly stalls the lockstep simulation, and during such a stall the bridged ROS `/clock` can lag PX4's own DDS stream by about 0.3 s. The time base is shared and monotonic, but **ROS `/clock` is not a sub-second freshness reference under load**. M1-EXE01 and M1-FLT01 should judge telemetry freshness from PX4 message timestamps, not from the bridged ROS clock. The strict check was kept unchanged.
 
 Observation: PX4 lands at its current position. The vehicle still has route velocity when the land command follows the last waypoint, so it touches down about 1.9 m from that waypoint. This is within the smoke box. Later route validation and execution should account for it.
 
+Tooling behavior verified at this commit:
+
+| Check | Result |
+|---|---|
+| Another stack is running (decoy process named `gz sim …`) | The script exits 1 before starting, lists the process and **leaves it running** |
+| SIGTERM to the script mid-landing (`sim01-20261103T121149Z`) | Exit 143. `summary.json` written as `failed`, "interrupted in landing before completion", with the milestones reached. Bag finalized with `metadata.yaml`. No leftover processes. |
+| Normal teardown | Each component runs in its own process group (verified at start). Only those groups are stopped, and no processes remain after any run. |
+
 ## Retained artifacts (outside Git)
 
-Each run directory `data/runs/sim01-<UTC>/` is git-ignored. It contains `env.txt` (versions and resources), `px4-params.txt`, `px4.log`, `agent.log`, `sitl_smoke.log`, the PX4 ULog, the MCAP bag (`/clock`, PX4 status, local position, land detection and the commands sent), `route/{telemetry,events}.jsonl`, `route/summary.json` and `SHA256SUMS`.
+Each run directory `data/runs/sim01-<UTC>/` is git-ignored. It contains `env.txt` (versions and resources), `px4-params.txt`, `px4.log`, `agent.log`, `launch.log`, `sitl_smoke.log`, the PX4 ULog, the MCAP bag with `metadata.yaml` and `bag-info.txt` (`/clock`, PX4 status, local position, land detection and the commands sent), `route/{telemetry,events}.jsonl`, `route/summary.json` and `SHA256SUMS`.
 
-| File | Run A SHA-256 | Run B SHA-256 |
+| File | Run C SHA-256 | Run D SHA-256 |
 |---|---|---|
-| PX4 ULog | `48436c98cb9f82624bfc173bba891e49a098299add281e25bdf1e6d2a54a734e` (`11_24_31.ulg`) | `fffe17f5304020f91dff2f9fb201677dc7277ede9e1fb76eac79f10ae0b84c72` (`11_25_26.ulg`) |
-| `bag/bag_0.mcap` | `77502ea20cd73d07bc2d37119458f6a53d980e4002a9f2e12973b6758378ec4f` | `78e58e104045d6913de2dc3c36aa9a8119b0eafa007a987c2acf776717d1af95` |
-| `route/summary.json` | `7733d486d3a345e127fbc8f72ddb9de4feab470873e7049af1693b329337a48e` | `4ef09f0c5d33c335f68e256bf68b4c7f324b855e0a5b5c9d1226fd0210ac5308` |
+| PX4 ULog | `ae210aca044594d80d0cb0a3c7a44a18d25b90fe99cb4bd251b4675d773d0fa8` (`12_13_47.ulg`) | `6c8b2e5fefd92c9955bca70b8dc71413b6dff18f80de1571fe0a570e65c2cf2c` (`12_15_48.ulg`) |
+| `bag/bag_0.mcap` | `220674a9f6ba5714ff534ed924314fd183087f42246a979fa783fa6e02449d9d` | `b64a92c8b0d65e7c95b5530e323648302232c85d6af5b57308547a9fdd16af85` |
+| `route/summary.json` | `9132dc14c8010610bd4da660a1bb8b4bb085831c52a70848480f83d7dc48f4c9` | `27af129569985f052a2f61b7081880f07c6b1b75a5ce78999f98c12b6ab9b150` |
 
 ## Verified stack
 
@@ -76,7 +86,11 @@ Each run directory `data/runs/sim01-<UTC>/` is git-ignored. It contains `env.txt
 | `sim01-20261103T111127Z` | Flight passed, but the over-broad process pattern killed the launching shell; teardown and checksums never ran (`INTERRUPTED.txt`) | Patterns anchored to the stack's executables |
 | `sim01-20261103T111243Z` | Never ready: the override raced the airframe defaults | Override applied only after "Startup script returned successfully" |
 | `sim01-20261103T111450Z`, `…111600Z`, `…111745Z`, `…111951Z` | Flights passed; bag lacked `metadata.yaml` because background jobs ignore SIGINT and the recorder was force-killed | Recorder stopped first with SIGTERM; the run fails if bag metadata is missing |
-| `sim01-20261103T112211Z`, `…112303Z` | Passed from an uncommitted tree | Repeated at commit `a05eb19` (runs A and B above) |
+| `sim01-20261103T112211Z`, `…112303Z` | Passed from an uncommitted tree | Repeated at commit `a05eb19` |
+| `sim01-20261103T112418Z`, `…112511Z` | Both passed at `a05eb19` (timestamp offsets 0–8 and −4–12 ms) | Superseded after the PR #57 review changed the node and process handling |
+| `sim01-20261103T121135Z` | Deliberate: refused to start beside a decoy `gz sim` process | Expected behavior |
+| `sim01-20261103T121149Z` | Deliberate: SIGTERM mid-landing | Failure summary and finalized bag (see above) |
+| `sim01-20261103T121241Z` | Flight completed; strict timestamp check failed (−316 ms transient `/clock` lag) | Diagnosed above and kept as a finding; the check was not relaxed |
 
 ## Reproduce
 
