@@ -6,17 +6,24 @@ from pathlib import Path
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[5]
 DEFAULT_DATABASE_PATH = REPOSITORY_ROOT / "data" / "argus.db"
+DEFAULT_PRINCIPALS_PATH = REPOSITORY_ROOT / "data" / "principals.json"
 
 
 @dataclass(frozen=True)
 class Settings:
     database_url: str
+    principals_file: Path = DEFAULT_PRINCIPALS_PATH
+    """Credential store holding only token hashes (git-ignored ``data/``)."""
 
     @classmethod
     def from_environment(cls) -> "Settings":
-        """``ARGUS_DATABASE_URL`` or the git-ignored ``data/argus.db``."""
+        """``ARGUS_DATABASE_URL`` and ``ARGUS_PRINCIPALS_FILE``, defaulting under ``data/``."""
 
         return cls(
             database_url=os.environ.get("ARGUS_DATABASE_URL")
-            or f"sqlite:///{DEFAULT_DATABASE_PATH}"
+            or f"sqlite:///{DEFAULT_DATABASE_PATH}",
+            # Relative paths are anchored at the repository root, so the backend and
+            # `argus-admin` use the same store whatever directory they start from.
+            principals_file=REPOSITORY_ROOT
+            / Path(os.environ.get("ARGUS_PRINCIPALS_FILE") or DEFAULT_PRINCIPALS_PATH).expanduser(),
         )

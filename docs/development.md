@@ -45,6 +45,21 @@ Keep Python use-case tests beside the implemented features or in backend integra
 
 The current tests verify metadata validation, mission/execution/principal contract fixtures and invariants, OpenAPI/TypeScript drift, SQLite migrations, run persistence and transaction durability, and the health-only API surface. They do not prove any mission authorization or flight behavior. The planned issues define the next tests and actual integration gates.
 
+## Credentials (operator, agent, executors)
+
+Every API call except `/api/v1/health` needs a per-principal bearer token. Create them with the admin command; each token is printed **once** and only its SHA-256 is stored, in `ARGUS_PRINCIPALS_FILE` (default git-ignored `data/principals.json`, owner-only permissions):
+
+```bash
+uv run --frozen argus-admin principals add --kind operator
+uv run --frozen argus-admin principals add --kind agent
+uv run --frozen argus-admin principals add --kind executor --uav uav-1
+uv run --frozen argus-admin principals list          # no secrets
+uv run --frozen argus-admin principals revoke <principal-id>
+curl -H "Authorization: Bearer <token>" http://127.0.0.1:8000/api/v1/auth/whoami
+```
+
+Identity and scopes come only from the token; `actor`/role fields in bodies or headers grant nothing. Each kind is limited to its permitted scopes (`argus_contracts.PERMITTED_SCOPES`): only operators approve, abort or manage runs, and an executor acts only for its own UAV. Revocation applies without restarting the backend. Admin commands lock the store while they write, so concurrent `add`/`revoke` runs cannot undo each other. A relative `ARGUS_PRINCIPALS_FILE` is resolved from the repository root. The backend refuses to start if the store is malformed, grants a kind more than its permitted scopes, is not owned by the backend user, or could be replaced by another user (a group/world-writable file, or a directory writable by others; group write through the user's own private group, the Ubuntu/Debian umask-002 default, is accepted). An unsafe directory is refused before any token is issued. Keep tokens out of Git, client bundles, logs and model context; a lost token is replaced by adding a new principal and revoking the old one.
+
 ## ROS 2 packages
 
 ROS packages live in `runtime/ros2_ws/src`. Build and test them against ROS 2 Jazzy and the pinned `px4_msgs` workspace (see [the M1-SIM01 evidence](evidence/m1-sim01.md) for the one-time `px4_msgs` build):

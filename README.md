@@ -11,8 +11,9 @@ This repository contains the **approved architecture, runnable application found
 | Available now | Planned through the issues |
 |---|---|
 | FastAPI health endpoint and OpenAPI | Report monitoring and real OpenClaw proposals |
+| Separate operator, agent and executor credentials (hashed keys, scope checks, `whoami`) | Mission review, approval and dispatch endpoints that use them |
 | React/TypeScript dashboard shell | Operator approval, validation and durable dispatch |
-| Versioned event metadata plus mission, execution and principal contracts (data only, no endpoints or enforcement) | ROS 2/PX4 executor flying authorized missions in SITL |
+| Versioned event metadata plus mission, execution and principal contracts (mission and execution contracts have no endpoints yet) | ROS 2/PX4 executor flying authorized missions in SITL |
 | SQLite persistence with Alembic migrations (run identity table only) | Mission, execution and spatial-memory tables |
 | Verified one-UAV PX4/Gazebo SITL smoke flight (developer tool, no mission authority) | |
 | Python/frontend checks and lockfiles | Stereo/IMU perception, SLAM and spatial-memory revisions |

@@ -7,6 +7,7 @@
     "execution:abort",
     "mission:approve",
     "mission:manual",
-    "mission:review"
+    "mission:review",
+    "run:manage"
   ]
 }

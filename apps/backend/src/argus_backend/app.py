@@ -8,8 +8,11 @@ from argus_contracts import CONTRACT_MODELS, HealthResponse
 from fastapi import FastAPI
 from fastapi.openapi.utils import get_openapi
 
+from argus_backend.features.auth import whoami
+from argus_backend.infrastructure.auth import Authenticator, PrincipalStore
 from argus_backend.infrastructure.database import Database
 from argus_backend.infrastructure.migrations import require_head
+from argus_backend.infrastructure.rejections import install_rejection_handler
 from argus_backend.infrastructure.settings import Settings
 
 
@@ -22,6 +25,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             require_head(database.engine)
             app.state.database = database
+            authenticator = Authenticator(PrincipalStore(settings.principals_file))
+            authenticator.refresh()  # an unreadable, tampered or unsafe store stops startup
+            app.state.authenticator = authenticator
             yield
         finally:
             database.dispose()
@@ -37,6 +43,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def health() -> HealthResponse:
         return HealthResponse(status="ok", mode="scaffold")
 
+    install_rejection_handler(app)
+    app.include_router(whoami.router)
     _publish_contract_schemas(app)
     return app
 
@@ -63,9 +71,24 @@ def _publish_contract_schemas(app: FastAPI) -> None:
                 )
                 definitions = model_schema.pop("$defs", {})
                 for name, definition in {**definitions, model.__name__: model_schema}.items():
-                    if components.setdefault(name, definition) != definition:
+                    existing = components.setdefault(name, definition)
+                    # A route may already have emitted this contract; FastAPI omits
+                    # ``"default": null``. Any other difference is a real conflict.
+                    if _without_null_defaults(existing) != _without_null_defaults(definition):
                         raise RuntimeError(f"conflicting OpenAPI component schema: {name}")
             app.openapi_schema = schema
         return app.openapi_schema
 
     app.openapi = openapi  # type: ignore[method-assign]
+
+
+def _without_null_defaults(schema: Any) -> Any:
+    if isinstance(schema, dict):
+        return {
+            key: _without_null_defaults(value)
+            for key, value in schema.items()
+            if not (key == "default" and value is None)
+        }
+    if isinstance(schema, list):
+        return [_without_null_defaults(item) for item in schema]
+    return schema

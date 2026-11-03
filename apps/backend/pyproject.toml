@@ -11,6 +11,9 @@ dependencies = [
   "alembic>=1.14,<2",
 ]
 
+[project.scripts]
+argus-admin = "argus_backend.cli:main"
+
 [tool.uv.sources]
 argus-contracts = { workspace = true }
 
