@@ -96,6 +96,8 @@ if pgrep -fa "$PROCESS_PATTERN"; then
   exit 1
 fi
 trap finish EXIT
+trap 'echo "[smoke] interrupted"; exit 130' INT
+trap 'echo "[smoke] terminated"; exit 143' TERM
 
 # --- environment --------------------------------------------------------------------------
 set +u
