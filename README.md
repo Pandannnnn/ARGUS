@@ -2,7 +2,7 @@
 
 **Agentic Reconnaissance and Guided UAV System**
 
-ARGUS is an undergraduate thesis project for human-supervised multi-UAV disaster reconnaissance. The study will initially compare how two SLAM pipelines affect spatial-memory accuracy and reconnaissance, with the agent, detector, common projection and memory-revision procedure held fixed.
+ARGUS is an undergraduate thesis project for human-supervised multi-UAV disaster reconnaissance. The study will compare how different SLAM pipelines affect spatial-memory accuracy and reconnaissance performance, while keeping the agent, detector, VLM, projection procedure and memory-revision method unchanged across comparisons.
 
 ## Current status
 
