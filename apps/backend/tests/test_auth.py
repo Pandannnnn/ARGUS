@@ -7,11 +7,13 @@ import stat
 import subprocess
 import threading
 from pathlib import Path
+from types import SimpleNamespace
 from uuid import UUID
 
 import pytest
 from argus_backend.app import create_app
 from argus_backend.cli import main as admin
+from argus_backend.infrastructure import auth
 from argus_backend.infrastructure.auth import (
     TOKEN_PREFIX,
     Authenticator,
@@ -310,7 +312,7 @@ def test_concurrent_reloads_never_pair_stale_records_with_a_newer_file(principal
     assert authenticator.authenticate(token) is None
 
 
-def test_store_directory_is_private_and_unsafe_stores_are_refused(tmp_path):
+def test_store_directory_is_private_and_unsafe_stores_are_refused(tmp_path, monkeypatch):
     previous = os.umask(0)
     try:
         store = PrincipalStore(tmp_path / "keys" / "principals.json")
@@ -323,9 +325,84 @@ def test_store_directory_is_private_and_unsafe_stores_are_refused(tmp_path):
     with pytest.raises(PermissionError, match="not group/world-writable"):
         store.load()
     store.path.chmod(0o600)
-    store.path.parent.chmod(0o770)
-    with pytest.raises(PermissionError, match="must not be group/world-writable"):
+
+    monkeypatch.setattr(auth, "_is_private_group", lambda gid: False)
+    for mode in (0o770, 0o777, 0o2770):
+        store.path.parent.chmod(mode)
+        with pytest.raises(PermissionError, match="must not be writable by other users"):
+            store.load()
+    for mode in (0o700, 0o755, 0o1777):
+        store.path.parent.chmod(mode)
+        assert len(store.load()) == 1
+
+
+def test_group_writable_directory_is_accepted_only_for_a_private_group(tmp_path, monkeypatch):
+    """Ubuntu/Debian umask 002 checks `data/` out as 0775 under the user's private group."""
+
+    store = PrincipalStore(tmp_path / "principals.json")
+    store.add(PrincipalKind.OPERATOR)
+    tmp_path.chmod(0o775)
+    monkeypatch.setattr(auth, "_is_private_group", lambda gid: True)
+    assert len(store.load()) == 1
+    store.add(PrincipalKind.AGENT)
+    tmp_path.chmod(0o777)  # world-writable is never accepted
+    with pytest.raises(PermissionError, match="must not be writable by other users"):
         store.load()
+
+
+def test_private_group_requires_the_users_own_unshared_group(monkeypatch):
+    me = SimpleNamespace(pw_name="pilot", pw_uid=1000, pw_gid=1000)
+    other = SimpleNamespace(pw_name="guest", pw_uid=1001, pw_gid=1001)
+    groups = {
+        1000: SimpleNamespace(gr_name="pilot", gr_mem=[]),
+        1001: SimpleNamespace(gr_name="guest", gr_mem=[]),
+        100: SimpleNamespace(gr_name="users", gr_mem=["pilot", "guest"]),
+        1002: SimpleNamespace(gr_name="pilot", gr_mem=["guest"]),
+    }
+    users = [me, other]
+    monkeypatch.setattr(auth.os, "geteuid", lambda: 1000)
+    monkeypatch.setattr(auth.pwd, "getpwuid", lambda uid: {1000: me, 1001: other}[uid])
+    monkeypatch.setattr(auth.pwd, "getpwall", lambda: users)
+    monkeypatch.setattr(auth.grp, "getgrgid", lambda gid: groups[gid])
+    assert auth._is_private_group(1000) is True
+    assert auth._is_private_group(1001) is False  # someone else's group
+    assert auth._is_private_group(100) is False  # shared group
+    assert auth._is_private_group(4242) is False  # unknown group
+    groups[1000] = SimpleNamespace(gr_name="pilot", gr_mem=["guest"])
+    assert auth._is_private_group(1000) is False  # another member
+    groups[1000] = SimpleNamespace(gr_name="pilot", gr_mem=[])
+    users.append(SimpleNamespace(pw_name="intruder", pw_uid=1003, pw_gid=1000))
+    assert auth._is_private_group(1000) is False  # another user's primary group
+
+
+def test_unsafe_directory_is_refused_before_a_token_is_issued(tmp_path, monkeypatch, capsys):
+    unsafe = tmp_path / "shared"
+    unsafe.mkdir()
+    unsafe.chmod(0o777)
+    principals_file = unsafe / "principals.json"
+    monkeypatch.setenv("ARGUS_PRINCIPALS_FILE", str(principals_file))
+    assert admin(["principals", "add", "--kind", "operator"]) == 2
+    output = capsys.readouterr()
+    assert "token" not in output.out and TOKEN_PREFIX not in output.out
+    assert output.err.startswith("error: ") and "must not be writable by other users" in output.err
+    assert not principals_file.exists()
+
+
+def test_admin_cli_reports_store_errors_without_a_traceback(monkeypatch, capsys, principals_file):
+    monkeypatch.setenv("ARGUS_PRINCIPALS_FILE", str(principals_file))
+    principals_file.write_text('{"schema_version": 1, "princ')
+    principals_file.chmod(0o600)
+    assert admin(["principals", "list"]) == 2
+    assert capsys.readouterr().err.startswith("error: ")
+    principals_file.chmod(0o660)
+    assert admin(["principals", "add", "--kind", "agent"]) == 2
+    assert "not group/world-writable" in capsys.readouterr().err
+
+
+def test_store_path_expands_the_home_directory(monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("ARGUS_PRINCIPALS_FILE", "~/argus/principals.json")
+    assert Settings.from_environment().principals_file == tmp_path / "argus" / "principals.json"
 
 
 def test_tampered_store_stops_startup(settings, principals_file):

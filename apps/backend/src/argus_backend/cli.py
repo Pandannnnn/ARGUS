@@ -40,13 +40,19 @@ def _parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     store = PrincipalStore(Settings.from_environment().principals_file)
+    try:
+        return _run(args, store)
+    except KeyError as error:
+        print(f"error: {error.args[0]}", file=sys.stderr)
+        return 1
+    except (ValueError, OSError) as error:  # invalid input, malformed or unsafe store
+        print(f"error: {error}", file=sys.stderr)
+        return 2
 
+
+def _run(args: argparse.Namespace, store: PrincipalStore) -> int:
     if args.command == "add":
-        try:
-            principal, token = store.add(PrincipalKind(args.kind), uav_id=args.uav)
-        except ValueError as error:
-            print(f"error: {error}", file=sys.stderr)
-            return 2
+        principal, token = store.add(PrincipalKind(args.kind), uav_id=args.uav)
         print(f"principal_id: {principal.principal_id}")
         print(f"kind:         {principal.kind.value}")
         if principal.uav_id:
@@ -71,11 +77,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "revoke":
-        try:
-            record = store.revoke(args.principal_id)
-        except KeyError as error:
-            print(f"error: {error.args[0]}", file=sys.stderr)
-            return 1
+        record = store.revoke(args.principal_id)
         print(f"revoked {record.principal.principal_id} at {record.revoked_at.isoformat()}")
         return 0
     return 2

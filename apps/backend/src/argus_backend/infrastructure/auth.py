@@ -6,10 +6,12 @@ its credential alone: payload or header claims such as ``actor`` never grant aut
 """
 
 import fcntl
+import grp
 import hashlib
 import hmac
 import json
 import os
+import pwd
 import secrets
 import stat
 import tempfile
@@ -77,6 +79,25 @@ class StoredPrincipal:
         )
 
 
+def _is_private_group(gid: int) -> bool:
+    """True for a user-private group: the effective user's own group with no other member.
+
+    Ubuntu/Debian (``USERGROUPS_ENAB``) give each user such a group and a umask of 002, so a
+    checkout's ``data/`` is group-writable, yet no other user can write through that group.
+    """
+
+    try:
+        user = pwd.getpwuid(os.geteuid())
+        group = grp.getgrgid(gid)
+    except KeyError:
+        return False
+    if gid != user.pw_gid or group.gr_name != user.pw_name:
+        return False
+    if any(member != user.pw_name for member in group.gr_mem):
+        return False
+    return all(entry.pw_gid != gid or entry.pw_uid == user.pw_uid for entry in pwd.getpwall())
+
+
 class PrincipalStore:
     """Reads and atomically rewrites the credential file (owner-only permissions).
 
@@ -91,6 +112,9 @@ class PrincipalStore:
     @contextmanager
     def _exclusive(self) -> Iterator[None]:
         self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        # Refuse an unsafe directory before issuing anything: a token printed into a store
+        # that later fails to load could never be used.
+        self._require_private_directory()
         descriptor = os.open(self.lock_path, os.O_RDWR | os.O_CREAT, 0o600)
         try:
             fcntl.flock(descriptor, fcntl.LOCK_EX)
@@ -106,9 +130,25 @@ class PrincipalStore:
             raise PermissionError(
                 f"{self.path} must be owned by this user and not group/world-writable"
             )
+        self._require_private_directory()
+
+    def _require_private_directory(self) -> None:
+        """Only this user may replace files in the store's directory.
+
+        Accepted: no group/world write, a sticky directory, or group write through the
+        user's own private group (the Ubuntu/Debian umask-002 default).
+        """
+
         directory = self.path.parent.stat()
-        if directory.st_mode & 0o022 and not directory.st_mode & stat.S_ISVTX:
-            raise PermissionError(f"{self.path.parent} must not be group/world-writable")
+        if directory.st_mode & stat.S_ISVTX:
+            return
+        if directory.st_mode & 0o002 or (
+            directory.st_mode & 0o020 and not _is_private_group(directory.st_gid)
+        ):
+            raise PermissionError(
+                f"{self.path.parent} must not be writable by other users "
+                f"(run: chmod go-w {self.path.parent})"
+            )
 
     def load(self) -> list[StoredPrincipal]:
         if not self.path.exists():
