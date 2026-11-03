@@ -12,15 +12,38 @@ uv run --frozen ruff check .
 uv run --frozen pytest
 uv run --frozen python scripts/validate_plan.py
 uv run --frozen python scripts/sync_decisions.py
+npm --prefix apps/dashboard run gen:api:install
+npm --prefix apps/dashboard run check:api
+npm --prefix apps/dashboard run lint
 npm --prefix apps/dashboard run check
 npm --prefix apps/dashboard run build
 ```
 
-`bash scripts/check` runs the complete list. To format changed source, use `uv run ruff format .`, `uv run ruff check --fix .`, and `npm --prefix apps/dashboard run format`.
+`bash scripts/check` runs the complete list. Python is linted by Ruff; the dashboard is linted by [oxlint](https://oxc.rs/docs/guide/usage/linter) (`apps/dashboard/.oxlintrc.json`: correctness and suspicious rules as errors, React hooks, TypeScript, accessibility and import rules). oxlint is used instead of ESLint with typescript-eslint because the latter requires TypeScript < 6.1 and the dashboard uses TypeScript 7. To format changed source, use `uv run ruff format .`, `uv run ruff check --fix .`, and `npm --prefix apps/dashboard run format`.
 
-Keep Python use-case tests beside the implemented features or in backend integration tests; shared metadata tests belong to packages/contracts. Temporary SQLite databases and controlled executor/model adapters should exercise meaningful contracts. Keep real model credentials and simulator requirements out of ordinary CI.
+## Database and migrations
 
-The current tests verify metadata validation and the health-only API surface. They do not prove any mission authorization or flight behavior. The planned issues define the next tests and actual integration gates.
+The backend owns one SQLite database (`ARGUS_DATABASE_URL`, default git-ignored `data/argus.db`). Apply migrations explicitly; the application checks the revision at startup and refuses an uninitialized, older or unknown schema:
+
+```bash
+uv run --frozen alembic -c apps/backend/alembic.ini upgrade head
+uv run --frozen alembic -c apps/backend/alembic.ini revision -m "<change>" --autogenerate  # new migration
+```
+
+Connections enable foreign keys, WAL, `synchronous=FULL` and a 5 s busy timeout. Use `Database.unit_of_work()` for one bounded transaction per use case; it commits on success and rolls back on any exception. Slices own their tables and explicit repository functions; there is no generic repository framework. Add tables only with the issue that defines their contract. `apps/backend/tests/test_persistence.py` keeps migrations and models in sync.
+
+After changing a shared contract or backend route, regenerate the committed OpenAPI document and dashboard types, then commit both:
+
+```bash
+uv run --frozen python scripts/export_openapi.py
+npm --prefix apps/dashboard run gen:api
+```
+
+A backend test fails when `apps/dashboard/src/shared/api/openapi.json` is stale, and `check:api` fails when `schema.d.ts` differs from it. Type generation uses an isolated tool package (`apps/dashboard/tools/openapi-types`, its own lockfile) because `openapi-typescript` 7 needs the TypeScript 5 compiler API, which the dashboard's TypeScript 7 does not provide.
+
+Keep Python use-case tests beside the implemented features or in backend integration tests; shared metadata and contract tests belong to packages/contracts. Temporary SQLite databases and controlled executor/model adapters should exercise meaningful contracts. Keep real model credentials and simulator requirements out of ordinary CI.
+
+The current tests verify metadata validation, mission/execution/principal contract fixtures and invariants, OpenAPI/TypeScript drift, SQLite migrations, run persistence and transaction durability, and the health-only API surface. They do not prove any mission authorization or flight behavior. The planned issues define the next tests and actual integration gates.
 
 ## ROS 2 packages
 
