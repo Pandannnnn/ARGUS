@@ -3,6 +3,7 @@
 from logging.config import fileConfig
 
 from alembic import context
+from argus_backend.features.missions import models as _missions  # noqa: F401  (registers tables)
 from argus_backend.features.runs import models as _runs  # noqa: F401  (registers tables)
 from argus_backend.infrastructure.database import Base, make_engine
 from argus_backend.infrastructure.settings import Settings

@@ -8,6 +8,7 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[5]
 DEFAULT_DATABASE_PATH = REPOSITORY_ROOT / "data" / "argus.db"
 DEFAULT_PRINCIPALS_PATH = REPOSITORY_ROOT / "data" / "principals.json"
 DEFAULT_DATA_DIR = REPOSITORY_ROOT / "data"
+DEFAULT_ZONES_DIR = REPOSITORY_ROOT / "config" / "zones"
 
 
 @dataclass(frozen=True)
@@ -17,6 +18,8 @@ class Settings:
     """Credential store holding only token hashes (git-ignored ``data/``)."""
     data_dir: Path = DEFAULT_DATA_DIR
     """Root for file-backed run artifacts (git-ignored); artifacts are referenced relative to it."""
+    zones_dir: Path = DEFAULT_ZONES_DIR
+    """Reviewed zone catalog (one JSON file per zone)."""
 
     @classmethod
     def from_environment(cls) -> "Settings":
@@ -31,4 +34,6 @@ class Settings:
             / Path(os.environ.get("ARGUS_PRINCIPALS_FILE") or DEFAULT_PRINCIPALS_PATH).expanduser(),
             data_dir=REPOSITORY_ROOT
             / Path(os.environ.get("ARGUS_DATA_DIR") or DEFAULT_DATA_DIR).expanduser(),
+            zones_dir=REPOSITORY_ROOT
+            / Path(os.environ.get("ARGUS_ZONES_DIR") or DEFAULT_ZONES_DIR).expanduser(),
         )

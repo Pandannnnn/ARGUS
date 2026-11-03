@@ -135,6 +135,8 @@ def start_run(
     if active_run(session) is not None:
         raise RejectionError(409, RejectionReason.INVALID_TRANSITION, "a run is already active")
     manifest = build_manifest(request.app.state.settings)
+    zones = getattr(request.app.state, "zones", None)
+    manifest["zone_catalog"] = zones.digest if zones is not None else None
     try:
         run = add_run(
             session,

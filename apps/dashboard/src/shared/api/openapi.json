@@ -392,6 +392,405 @@
           }
         }
       }
+    },
+    "/api/v1/missions/proposals": {
+      "post": {
+        "tags": [
+          "missions"
+        ],
+        "summary": "Submit an agent proposal for operator review",
+        "description": "201 creates the mission. An exact repeat returns it (200); a changed one is 409.",
+        "operationId": "submit_proposal_api_v1_missions_proposals_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MissionProposal"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissionView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Exact repeat",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissionView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ArgusBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/missions/manual": {
+      "post": {
+        "tags": [
+          "missions"
+        ],
+        "summary": "Create an operator mission for review",
+        "operationId": "create_manual_mission_api_v1_missions_manual_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualMissionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissionView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ArgusBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/missions/{mission_id}/review": {
+      "post": {
+        "tags": [
+          "missions"
+        ],
+        "summary": "Modify, defer, reopen or reject a mission",
+        "operationId": "review_mission_api_v1_missions__mission_id__review_post",
+        "security": [
+          {
+            "ArgusBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "mission_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Mission Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissionView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/api/v1/missions": {
+      "get": {
+        "tags": [
+          "missions"
+        ],
+        "summary": "List Missions",
+        "operationId": "list_missions_api_v1_missions_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MissionSummary"
+                  },
+                  "type": "array",
+                  "title": "Response List Missions Api V1 Missions Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ArgusBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/missions/{mission_id}": {
+      "get": {
+        "tags": [
+          "missions"
+        ],
+        "summary": "Read Mission",
+        "operationId": "read_mission_api_v1_missions__mission_id__get",
+        "security": [
+          {
+            "ArgusBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "mission_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Mission Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissionView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -444,6 +843,57 @@
           "wall"
         ],
         "title": "ClockKind"
+      },
+      "DecisionView": {
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/ReviewAction"
+          },
+          "expected_revision": {
+            "type": "integer",
+            "title": "Expected Revision"
+          },
+          "resulting_revision": {
+            "type": "integer",
+            "title": "Resulting Revision"
+          },
+          "resulting_status": {
+            "$ref": "#/components/schemas/MissionStatus"
+          },
+          "principal_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Principal Id"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "decided_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Decided At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "action",
+          "expected_revision",
+          "resulting_revision",
+          "resulting_status",
+          "principal_id",
+          "note",
+          "decided_at"
+        ],
+        "title": "DecisionView"
       },
       "EventView": {
         "properties": {
@@ -630,6 +1080,86 @@
         ],
         "title": "HealthResponse"
       },
+      "InterruptionPolicy": {
+        "type": "string",
+        "enum": [
+          "complete_approved_route",
+          "return_to_launch"
+        ],
+        "title": "InterruptionPolicy",
+        "description": "What the executor does after losing the ground link (PX4 failsafes are separate)."
+      },
+      "ManualMissionRequest": {
+        "properties": {
+          "objective": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Objective"
+          },
+          "zone_id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+            "title": "Zone Id"
+          },
+          "uav_ids": {
+            "items": {
+              "type": "string",
+              "pattern": "^uav-[1-9][0-9]{0,2}$"
+            },
+            "type": "array",
+            "maxItems": 1,
+            "minItems": 1,
+            "title": "Uav Ids"
+          },
+          "task_classes": {
+            "items": {
+              "$ref": "#/components/schemas/TaskClass"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Task Classes"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/OperatingLimits"
+          },
+          "interruption_policy": {
+            "$ref": "#/components/schemas/InterruptionPolicy",
+            "default": "complete_approved_route"
+          },
+          "source_report_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Source Report Ids",
+            "default": []
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "objective",
+          "zone_id",
+          "uav_ids",
+          "task_classes",
+          "limits"
+        ],
+        "title": "ManualMissionRequest"
+      },
       "MissionCorrelation": {
         "properties": {
           "proposal_ids": {
@@ -690,6 +1220,345 @@
           "event_sequences"
         ],
         "title": "MissionCorrelation"
+      },
+      "MissionEnvelope": {
+        "properties": {
+          "objective": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Objective"
+          },
+          "zone": {
+            "$ref": "#/components/schemas/Zone"
+          },
+          "uav_ids": {
+            "items": {
+              "type": "string",
+              "pattern": "^uav-[1-9][0-9]{0,2}$"
+            },
+            "type": "array",
+            "maxItems": 1,
+            "minItems": 1,
+            "title": "Uav Ids"
+          },
+          "task_classes": {
+            "items": {
+              "$ref": "#/components/schemas/TaskClass"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Task Classes"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/OperatingLimits"
+          },
+          "interruption_policy": {
+            "$ref": "#/components/schemas/InterruptionPolicy"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "objective",
+          "zone",
+          "uav_ids",
+          "task_classes",
+          "limits",
+          "interruption_policy"
+        ],
+        "title": "MissionEnvelope",
+        "description": "Everything an operator authorizes. Its canonical hash is what approval binds."
+      },
+      "MissionOrigin": {
+        "type": "string",
+        "enum": [
+          "agent",
+          "manual"
+        ],
+        "title": "MissionOrigin"
+      },
+      "MissionProposal": {
+        "properties": {
+          "schema_version": {
+            "type": "integer",
+            "const": 1,
+            "title": "Schema Version"
+          },
+          "proposal_id": {
+            "type": "string",
+            "format": "uuid4",
+            "title": "Proposal Id"
+          },
+          "objective": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Objective"
+          },
+          "zone_id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+            "title": "Zone Id"
+          },
+          "eligible_uav_ids": {
+            "items": {
+              "type": "string",
+              "pattern": "^uav-[1-9][0-9]{0,2}$"
+            },
+            "type": "array",
+            "maxItems": 1,
+            "minItems": 1,
+            "title": "Eligible Uav Ids"
+          },
+          "requested_task_classes": {
+            "items": {
+              "$ref": "#/components/schemas/TaskClass"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Requested Task Classes"
+          },
+          "requested_limits": {
+            "$ref": "#/components/schemas/OperatingLimits"
+          },
+          "source_report_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid4"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Source Report Ids"
+          },
+          "rationale": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Rationale"
+          },
+          "proposed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Proposed At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schema_version",
+          "proposal_id",
+          "objective",
+          "zone_id",
+          "eligible_uav_ids",
+          "requested_task_classes",
+          "requested_limits",
+          "source_report_ids",
+          "rationale",
+          "proposed_at"
+        ],
+        "title": "MissionProposal",
+        "description": "An agent's structured request for operator review. Never grants flight authority."
+      },
+      "MissionSpec": {
+        "properties": {
+          "objective": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Objective"
+          },
+          "zone_id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+            "title": "Zone Id"
+          },
+          "uav_ids": {
+            "items": {
+              "type": "string",
+              "pattern": "^uav-[1-9][0-9]{0,2}$"
+            },
+            "type": "array",
+            "maxItems": 1,
+            "minItems": 1,
+            "title": "Uav Ids"
+          },
+          "task_classes": {
+            "items": {
+              "$ref": "#/components/schemas/TaskClass"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Task Classes"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/OperatingLimits"
+          },
+          "interruption_policy": {
+            "$ref": "#/components/schemas/InterruptionPolicy",
+            "default": "complete_approved_route"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "objective",
+          "zone_id",
+          "uav_ids",
+          "task_classes",
+          "limits"
+        ],
+        "title": "MissionSpec",
+        "description": "Everything the operator can set; the backend resolves the zone from the catalog."
+      },
+      "MissionStatus": {
+        "type": "string",
+        "enum": [
+          "pending_review",
+          "deferred",
+          "rejected"
+        ],
+        "title": "MissionStatus"
+      },
+      "MissionSummary": {
+        "properties": {
+          "mission_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Mission Id"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/MissionOrigin"
+          },
+          "status": {
+            "$ref": "#/components/schemas/MissionStatus"
+          },
+          "current_revision": {
+            "type": "integer",
+            "title": "Current Revision"
+          },
+          "objective": {
+            "type": "string",
+            "title": "Objective"
+          },
+          "zone_id": {
+            "type": "string",
+            "title": "Zone Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mission_id",
+          "origin",
+          "status",
+          "current_revision",
+          "objective",
+          "zone_id",
+          "created_at"
+        ],
+        "title": "MissionSummary"
+      },
+      "MissionView": {
+        "properties": {
+          "mission_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Mission Id"
+          },
+          "run_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Run Id"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/MissionOrigin"
+          },
+          "status": {
+            "$ref": "#/components/schemas/MissionStatus"
+          },
+          "current_revision": {
+            "type": "integer",
+            "title": "Current Revision"
+          },
+          "proposal_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposal Id"
+          },
+          "rationale": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rationale"
+          },
+          "source_report_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Source Report Ids"
+          },
+          "created_by": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Created By"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "revisions": {
+            "items": {
+              "$ref": "#/components/schemas/RevisionView"
+            },
+            "type": "array",
+            "title": "Revisions"
+          },
+          "decisions": {
+            "items": {
+              "$ref": "#/components/schemas/DecisionView"
+            },
+            "type": "array",
+            "title": "Decisions"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mission_id",
+          "run_id",
+          "origin",
+          "status",
+          "current_revision",
+          "proposal_id",
+          "rationale",
+          "source_report_ids",
+          "created_by",
+          "created_at",
+          "revisions",
+          "decisions"
+        ],
+        "title": "MissionView"
       },
       "ModelExchangeView": {
         "properties": {
@@ -759,6 +1628,43 @@
           "duration_wall_ms"
         ],
         "title": "ModelExchangeView"
+      },
+      "OperatingLimits": {
+        "properties": {
+          "min_altitude_m": {
+            "type": "number",
+            "maximum": 120.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Min Altitude M"
+          },
+          "max_altitude_m": {
+            "type": "number",
+            "maximum": 120.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Max Altitude M"
+          },
+          "max_speed_m_s": {
+            "type": "number",
+            "maximum": 20.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Max Speed M S"
+          },
+          "max_duration_sim_s": {
+            "type": "number",
+            "maximum": 7200.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Max Duration Sim S"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "min_altitude_m",
+          "max_altitude_m",
+          "max_speed_m_s",
+          "max_duration_sim_s"
+        ],
+        "title": "OperatingLimits"
       },
       "Principal": {
         "properties": {
@@ -883,6 +1789,98 @@
         ],
         "title": "RejectionResult",
         "description": "A refused request. A rejection never creates an executable command."
+      },
+      "ReviewAction": {
+        "type": "string",
+        "enum": [
+          "modify",
+          "defer",
+          "reopen",
+          "reject"
+        ],
+        "title": "ReviewAction"
+      },
+      "ReviewRequest": {
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/ReviewAction"
+          },
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expected Revision"
+          },
+          "mission": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MissionSpec"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "action",
+          "expected_revision"
+        ],
+        "title": "ReviewRequest"
+      },
+      "RevisionView": {
+        "properties": {
+          "revision_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Revision Id"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "envelope": {
+            "$ref": "#/components/schemas/MissionEnvelope"
+          },
+          "authorization_hash": {
+            "type": "string",
+            "title": "Authorization Hash"
+          },
+          "created_by": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Created By"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "revision_id",
+          "revision",
+          "envelope",
+          "authorization_hash",
+          "created_by",
+          "created_at"
+        ],
+        "title": "RevisionView"
       },
       "RunExport": {
         "properties": {
@@ -1060,6 +2058,13 @@
         "type": "object",
         "title": "StartRunRequest"
       },
+      "TaskClass": {
+        "type": "string",
+        "enum": [
+          "zone_survey"
+        ],
+        "title": "TaskClass"
+      },
       "ValidationError": {
         "properties": {
           "loc": {
@@ -1100,207 +2105,20 @@
         ],
         "title": "ValidationError"
       },
-      "OperatingLimits": {
-        "additionalProperties": false,
-        "properties": {
-          "min_altitude_m": {
-            "exclusiveMinimum": 0,
-            "maximum": 120,
-            "title": "Min Altitude M",
-            "type": "number"
-          },
-          "max_altitude_m": {
-            "exclusiveMinimum": 0,
-            "maximum": 120,
-            "title": "Max Altitude M",
-            "type": "number"
-          },
-          "max_speed_m_s": {
-            "exclusiveMinimum": 0,
-            "maximum": 20,
-            "title": "Max Speed M S",
-            "type": "number"
-          },
-          "max_duration_sim_s": {
-            "exclusiveMinimum": 0,
-            "maximum": 7200,
-            "title": "Max Duration Sim S",
-            "type": "number"
-          }
-        },
-        "required": [
-          "min_altitude_m",
-          "max_altitude_m",
-          "max_speed_m_s",
-          "max_duration_sim_s"
-        ],
-        "title": "OperatingLimits",
-        "type": "object"
-      },
-      "TaskClass": {
-        "enum": [
-          "zone_survey"
-        ],
-        "title": "TaskClass",
-        "type": "string"
-      },
-      "MissionProposal": {
-        "additionalProperties": false,
-        "description": "An agent's structured request for operator review. Never grants flight authority.",
-        "properties": {
-          "schema_version": {
-            "const": 1,
-            "title": "Schema Version",
-            "type": "integer"
-          },
-          "proposal_id": {
-            "format": "uuid4",
-            "title": "Proposal Id",
-            "type": "string"
-          },
-          "objective": {
-            "maxLength": 500,
-            "minLength": 1,
-            "title": "Objective",
-            "type": "string"
-          },
-          "zone_id": {
-            "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
-            "title": "Zone Id",
-            "type": "string"
-          },
-          "eligible_uav_ids": {
-            "items": {
-              "pattern": "^uav-[1-9][0-9]{0,2}$",
-              "type": "string"
-            },
-            "maxItems": 1,
-            "minItems": 1,
-            "title": "Eligible Uav Ids",
-            "type": "array"
-          },
-          "requested_task_classes": {
-            "items": {
-              "$ref": "#/components/schemas/TaskClass"
-            },
-            "minItems": 1,
-            "title": "Requested Task Classes",
-            "type": "array"
-          },
-          "requested_limits": {
-            "$ref": "#/components/schemas/OperatingLimits"
-          },
-          "source_report_ids": {
-            "items": {
-              "format": "uuid4",
-              "type": "string"
-            },
-            "minItems": 1,
-            "title": "Source Report Ids",
-            "type": "array"
-          },
-          "rationale": {
-            "maxLength": 2000,
-            "minLength": 1,
-            "title": "Rationale",
-            "type": "string"
-          },
-          "proposed_at": {
-            "format": "date-time",
-            "title": "Proposed At",
-            "type": "string"
-          }
-        },
-        "required": [
-          "schema_version",
-          "proposal_id",
-          "objective",
-          "zone_id",
-          "eligible_uav_ids",
-          "requested_task_classes",
-          "requested_limits",
-          "source_report_ids",
-          "rationale",
-          "proposed_at"
-        ],
-        "title": "MissionProposal",
-        "type": "object"
-      },
-      "InterruptionPolicy": {
-        "description": "What the executor does after losing the ground link (PX4 failsafes are separate).",
-        "enum": [
-          "complete_approved_route",
-          "return_to_launch"
-        ],
-        "title": "InterruptionPolicy",
-        "type": "string"
-      },
-      "MissionEnvelope": {
-        "additionalProperties": false,
-        "description": "Everything an operator authorizes. Its canonical hash is what approval binds.",
-        "properties": {
-          "objective": {
-            "maxLength": 500,
-            "minLength": 1,
-            "title": "Objective",
-            "type": "string"
-          },
-          "zone": {
-            "$ref": "#/components/schemas/Zone"
-          },
-          "uav_ids": {
-            "items": {
-              "pattern": "^uav-[1-9][0-9]{0,2}$",
-              "type": "string"
-            },
-            "maxItems": 1,
-            "minItems": 1,
-            "title": "Uav Ids",
-            "type": "array"
-          },
-          "task_classes": {
-            "items": {
-              "$ref": "#/components/schemas/TaskClass"
-            },
-            "minItems": 1,
-            "title": "Task Classes",
-            "type": "array"
-          },
-          "limits": {
-            "$ref": "#/components/schemas/OperatingLimits"
-          },
-          "interruption_policy": {
-            "$ref": "#/components/schemas/InterruptionPolicy"
-          }
-        },
-        "required": [
-          "objective",
-          "zone",
-          "uav_ids",
-          "task_classes",
-          "limits",
-          "interruption_policy"
-        ],
-        "title": "MissionEnvelope",
-        "type": "object"
-      },
       "Zone": {
-        "additionalProperties": false,
         "properties": {
           "zone_id": {
+            "type": "string",
             "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
-            "title": "Zone Id",
-            "type": "string"
+            "title": "Zone Id"
           },
           "frame_id": {
+            "type": "string",
             "const": "mission_enu",
-            "title": "Frame Id",
-            "type": "string"
+            "title": "Frame Id"
           },
           "polygon_m": {
             "items": {
-              "maxItems": 2,
-              "minItems": 2,
               "prefixItems": [
                 {
                   "type": "number"
@@ -1309,21 +2127,24 @@
                   "type": "number"
                 }
               ],
-              "type": "array"
+              "type": "array",
+              "maxItems": 2,
+              "minItems": 2
             },
+            "type": "array",
             "maxItems": 64,
             "minItems": 3,
-            "title": "Polygon M",
-            "type": "array"
+            "title": "Polygon M"
           }
         },
+        "additionalProperties": false,
+        "type": "object",
         "required": [
           "zone_id",
           "frame_id",
           "polygon_m"
         ],
-        "title": "Zone",
-        "type": "object"
+        "title": "Zone"
       },
       "MissionRevision": {
         "additionalProperties": false,

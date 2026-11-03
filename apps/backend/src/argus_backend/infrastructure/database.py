@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import Depends, Request
-from sqlalchemy import DateTime, Engine, MetaData, create_engine, event
+from sqlalchemy import DateTime, Engine, MetaData, create_engine, event, text
 from sqlalchemy.engine.interfaces import Dialect
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 from sqlalchemy.types import TypeDecorator
@@ -79,6 +79,17 @@ class Database:
 
     def dispose(self) -> None:
         self.engine.dispose()
+
+
+def lock_for_write(session: Session) -> None:
+    """Take the database write lock now, like ``BEGIN IMMEDIATE``.
+
+    Call it first in a unit of work that checks something and then writes based on it:
+    a concurrent writer then waits (busy timeout) and sees this one's committed result,
+    instead of passing the same check. The no-op UPDATE opens SQLite's write transaction.
+    """
+
+    session.execute(text("UPDATE alembic_version SET version_num = version_num WHERE 0"))
 
 
 def request_session(request: Request) -> Iterator[Session]:
