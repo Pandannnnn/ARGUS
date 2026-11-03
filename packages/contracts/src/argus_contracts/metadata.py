@@ -1,9 +1,8 @@
 """Foundation DTOs: health status and common event identity/clock metadata."""
 
 from typing import Literal
-from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import UUID4, AwareDatetime, BaseModel, ConfigDict, Field
 
 
 class HealthResponse(BaseModel):
@@ -18,9 +17,9 @@ class EventMetadata(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    schema_version: Literal[1] = 1
-    event_id: UUID
-    run_id: UUID
+    schema_version: Literal[1]
+    event_id: UUID4
+    run_id: UUID4
     producer_id: str = Field(min_length=1, max_length=128)
     sequence: int = Field(ge=0)
     simulation_time_ns: int | None = Field(default=None, ge=0)

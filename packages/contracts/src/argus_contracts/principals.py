@@ -9,7 +9,7 @@ from typing import Annotated, Self
 
 from pydantic import UUID4, Field, field_validator, model_validator
 
-from argus_contracts.common import ContractModel, SchemaVersion, UavId
+from argus_contracts.common import ContractModel, SchemaVersion, UavId, unique_sorted
 
 
 class PrincipalKind(StrEnum):
@@ -32,7 +32,7 @@ class Scope(StrEnum):
     CONTEXT_READ = "context:read"
 
 
-DEFAULT_SCOPES: dict[PrincipalKind, frozenset[Scope]] = {
+PERMITTED_SCOPES: dict[PrincipalKind, frozenset[Scope]] = {
     PrincipalKind.OPERATOR: frozenset(
         {
             Scope.MISSION_MANUAL,
@@ -59,14 +59,12 @@ class Principal(ContractModel):
 
     @field_validator("scopes")
     @classmethod
-    def _unique_sorted(cls, scopes: tuple[Scope, ...]) -> tuple[Scope, ...]:
-        if len(set(scopes)) != len(scopes):
-            raise ValueError("scopes must be unique")
-        return tuple(sorted(scopes))
+    def _canonical_scopes(cls, scopes: tuple[Scope, ...]) -> tuple[Scope, ...]:
+        return unique_sorted(scopes)
 
     @model_validator(mode="after")
     def _permitted(self) -> Self:
-        excess = set(self.scopes) - DEFAULT_SCOPES[self.kind]
+        excess = set(self.scopes) - PERMITTED_SCOPES[self.kind]
         if excess:
             names = ", ".join(sorted(s.value for s in excess))
             raise ValueError(f"{self.kind.value} principals cannot hold: {names}")
@@ -96,3 +94,11 @@ class RejectionResult(ContractModel):
     detail: Annotated[str, Field(min_length=1, max_length=500)]
     expected_revision: Annotated[int, Field(ge=1)] | None = None
     actual_revision: Annotated[int, Field(ge=1)] | None = None
+
+    @model_validator(mode="after")
+    def _stale_names_revisions(self) -> Self:
+        if self.reason is RejectionReason.STALE_REVISION and (
+            self.expected_revision is None or self.actual_revision is None
+        ):
+            raise ValueError("stale_revision rejections require expected and actual revisions")
+        return self

@@ -1,6 +1,7 @@
 {
   "schema_version": 1,
   "mission_id": "5f0c6c1e-8a43-4b7e-9d0a-2f6a1c3e9b01",
+  "revision_id": "3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a01",
   "revision": 1,
   "envelope": {
     "objective": "Survey demo zone A for reported stranded persons",
@@ -14,20 +15,19 @@
         ],
         [
           20,
-          0
+          20
         ],
         [
           20,
-          20
+          0
         ],
         [
           0,
-          20
+          10
         ]
       ]
     },
     "uav_ids": [
-      "uav-1",
       "uav-1"
     ],
     "task_classes": [
@@ -41,5 +41,5 @@
     },
     "interruption_policy": "return_to_launch"
   },
-  "authorization_hash": "sha256:87528fe2cffc5199306a9fac354be1c3475eb76f76929055832557a0cb405211"
+  "authorization_hash": "sha256:2e130f38857dd83ae602890b96a71d34cee833ba615f7e6ac124a703f1609011"
 }

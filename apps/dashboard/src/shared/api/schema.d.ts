@@ -133,6 +133,11 @@ export interface components {
        * Format: uuid4
        */
       mission_id: string;
+      /**
+       * Revision Id
+       * Format: uuid4
+       */
+      revision_id: string;
       /** Revision */
       revision: number;
       envelope: components["schemas"]["MissionEnvelope"];
@@ -276,18 +281,17 @@ export interface components {
     EventMetadata: {
       /**
        * Schema Version
-       * @default 1
        * @constant
        */
       schema_version: 1;
       /**
        * Event Id
-       * Format: uuid
+       * Format: uuid4
        */
       event_id: string;
       /**
        * Run Id
-       * Format: uuid
+       * Format: uuid4
        */
       run_id: string;
       /** Producer Id */

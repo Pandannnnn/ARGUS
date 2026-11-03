@@ -19,6 +19,7 @@ from argus_contracts.common import (
     UavId,
     ZoneId,
     sha256_digest,
+    unique_sorted,
 )
 
 
@@ -36,6 +37,50 @@ class InterruptionPolicy(StrEnum):
 Vertex = tuple[FiniteFloat, FiniteFloat]
 
 
+def _orientation(a: Vertex, b: Vertex, c: Vertex) -> float:
+    return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+
+
+def _within_box(a: Vertex, b: Vertex, p: Vertex) -> bool:
+    return min(a[0], b[0]) <= p[0] <= max(a[0], b[0]) and min(a[1], b[1]) <= p[1] <= max(a[1], b[1])
+
+
+def _on_segment(a: Vertex, b: Vertex, p: Vertex) -> bool:
+    return _orientation(a, b, p) == 0 and _within_box(a, b, p)
+
+
+def _segments_touch(a: Vertex, b: Vertex, c: Vertex, d: Vertex) -> bool:
+    o1, o2 = _orientation(a, b, c), _orientation(a, b, d)
+    o3, o4 = _orientation(c, d, a), _orientation(c, d, b)
+    if ((o1 > 0 > o2) or (o1 < 0 < o2)) and ((o3 > 0 > o4) or (o3 < 0 < o4)):
+        return True
+    return any(
+        (_on_segment(a, b, c), _on_segment(a, b, d), _on_segment(c, d, a), _on_segment(c, d, b))
+    )
+
+
+def _is_simple(polygon: tuple[Vertex, ...]) -> bool:
+    """True when edges meet only at shared vertices of consecutive edges."""
+
+    n = len(polygon)
+    edges = [(polygon[i], polygon[(i + 1) % n]) for i in range(n)]
+    for i, (a, b) in enumerate(edges):
+        if a == b:
+            return False
+        for j in range(i + 1, n):
+            c, d = edges[j]
+            if j == i + 1 or (i == 0 and j == n - 1):
+                # Consecutive edges share one vertex; they must not fold back onto each other.
+                shared, far_i, far_j = (b, a, d) if j == i + 1 else (a, b, c)
+                if _orientation(shared, far_i, far_j) == 0 and (
+                    _within_box(shared, far_i, far_j) or _within_box(shared, far_j, far_i)
+                ):
+                    return False
+            elif _segments_touch(a, b, c, d):
+                return False
+    return True
+
+
 class Zone(ContractModel):
     zone_id: ZoneId
     frame_id: MissionFrameId
@@ -51,6 +96,8 @@ class Zone(ContractModel):
         )
         if abs(doubled_area) < 1e-9:
             raise ValueError("zone polygon must enclose a non-zero area")
+        if not _is_simple(polygon):
+            raise ValueError("zone polygon must be simple: edges may not cross or overlap")
         return polygon
 
 
@@ -68,18 +115,13 @@ class OperatingLimits(ContractModel):
         return self
 
 
-def _unique_sorted[T: str](values: tuple[T, ...]) -> tuple[T, ...]:
-    if len(set(values)) != len(values):
-        raise ValueError("values must be unique")
-    return tuple(sorted(values))
-
-
 class MissionEnvelope(ContractModel):
     """Everything an operator authorizes. Its canonical hash is what approval binds."""
 
     objective: Annotated[str, Field(min_length=1, max_length=500)]
     zone: Zone
-    uav_ids: Annotated[tuple[UavId, ...], Field(min_length=1, max_length=3)]
+    uav_ids: Annotated[tuple[UavId, ...], Field(min_length=1, max_length=1)]
+    """M1 authorizes exactly one UAV, whose PX4 local origin defines ``mission_enu``."""
     task_classes: Annotated[tuple[TaskClass, ...], Field(min_length=1)]
     limits: OperatingLimits
     interruption_policy: InterruptionPolicy
@@ -87,7 +129,7 @@ class MissionEnvelope(ContractModel):
     @field_validator("uav_ids", "task_classes")
     @classmethod
     def _canonical_sets[T: str](cls, values: tuple[T, ...]) -> tuple[T, ...]:
-        return _unique_sorted(values)
+        return unique_sorted(values)
 
 
 def authorization_hash(envelope: MissionEnvelope) -> str:
@@ -99,6 +141,8 @@ def authorization_hash(envelope: MissionEnvelope) -> str:
 class MissionRevision(ContractModel):
     schema_version: SchemaVersion
     mission_id: UUID4
+    revision_id: UUID4
+    """Identity of this immutable revision; ``revision`` is its order within the mission."""
     revision: Annotated[int, Field(ge=1)]
     envelope: MissionEnvelope
     authorization_hash: AuthorizationHash
@@ -117,7 +161,7 @@ class MissionProposal(ContractModel):
     proposal_id: UUID4
     objective: Annotated[str, Field(min_length=1, max_length=500)]
     zone_id: ZoneId
-    eligible_uav_ids: Annotated[tuple[UavId, ...], Field(min_length=1, max_length=3)]
+    eligible_uav_ids: Annotated[tuple[UavId, ...], Field(min_length=1, max_length=1)]
     requested_task_classes: Annotated[tuple[TaskClass, ...], Field(min_length=1)]
     requested_limits: OperatingLimits
     source_report_ids: Annotated[tuple[UUID4, ...], Field(min_length=1)]
@@ -127,7 +171,7 @@ class MissionProposal(ContractModel):
     @field_validator("eligible_uav_ids", "requested_task_classes")
     @classmethod
     def _canonical_sets[T: str](cls, values: tuple[T, ...]) -> tuple[T, ...]:
-        return _unique_sorted(values)
+        return unique_sorted(values)
 
 
 class ApprovalRecord(ContractModel):

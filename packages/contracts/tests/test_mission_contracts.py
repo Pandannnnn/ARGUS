@@ -1,12 +1,13 @@
 """Serialized fixtures and invariants for mission, execution and principal contracts."""
 
 import json
+import struct
 from pathlib import Path
 
 import pytest
 from argus_contracts import (
     ALLOWED_TRANSITIONS,
-    DEFAULT_SCOPES,
+    PERMITTED_SCOPES,
     TERMINAL_STATES,
     ApprovalRecord,
     ExecutionCommand,
@@ -15,6 +16,7 @@ from argus_contracts import (
     MissionEnvelope,
     MissionProposal,
     MissionRevision,
+    Position,
     Principal,
     PrincipalKind,
     RejectionResult,
@@ -22,7 +24,9 @@ from argus_contracts import (
     TaskPlan,
     authorization_hash,
     can_transition,
+    canonical_json,
 )
+from argus_contracts.common import unique_sorted
 from pydantic import ValidationError
 
 FIXTURES = Path(__file__).resolve().parents[3] / "fixtures" / "contracts"
@@ -67,7 +71,9 @@ EXPECTED_REJECTIONS = {
     "execution_command__plan_authorization_mismatch": "bound to a different authorization",
     "execution_command__plan_for_other_uav": "assigned to a different UAV",
     "execution_event__failed_without_reason": "failure_reason is required",
+    "execution_event__missing_schema_version": "metadata.schema_version\n  Field required",
     "execution_event__missing_simulation_time": "require a simulation timestamp",
+    "execution_event__nil_event_id": "UUID version 4 expected",
     "execution_event__producer_mismatch": "producer_id must be the reporting UAV",
     "execution_event__reports_queued": "cannot report state 'queued'",
     "execution_event__reports_uncertain": "cannot report state 'uncertain'",
@@ -79,18 +85,21 @@ EXPECTED_REJECTIONS = {
     "mission_proposal__naive_timestamp": "timezone info",
     "mission_proposal__no_source_reports": "at least 1 item",
     "mission_revision__degenerate_zone": "non-zero area",
-    "mission_revision__duplicate_uav": "values must be unique",
     "mission_revision__hash_mismatch": "does not match the envelope content",
     "mission_revision__inverted_altitude_limits": "must not exceed max_altitude_m",
     "mission_revision__malformed_mission_id": "valid UUID",
-    "mission_revision__missing_schema_version": "Field required",
+    "mission_revision__multiple_uavs": "at most 1 item",
+    "mission_revision__missing_revision_id": "revision_id\n  Field required",
+    "mission_revision__missing_schema_version": "schema_version\n  Field required",
     "mission_revision__missing_zone_frame": "Field required",
+    "mission_revision__self_intersecting_zone": "zone polygon must be simple",
     "mission_revision__unsupported_frame": "Input should be 'mission_enu'",
     "mission_revision__unsupported_version": "Input should be 1",
     "principal__agent_with_abort": "cannot hold: execution:abort",
     "principal__agent_with_approve": "cannot hold: mission:approve",
     "principal__executor_without_uav": "uav_id is required",
     "principal__operator_with_uav": "uav_id is required",
+    "rejection_result__stale_without_revisions": "require expected and actual revisions",
     "rejection_result__unknown_reason": "Input should be 'malformed'",
     "task_plan__missing_authorization_hash": "Field required",
     "task_plan__nil_plan_id": "UUID version 4 expected",
@@ -126,12 +135,48 @@ def test_authorization_hash_is_canonical_and_content_sensitive():
     assert authorization_hash(MissionEnvelope.model_validate(widened)) != base
 
 
-def test_set_valued_authorization_fields_hash_independently_of_order():
+def test_authorization_hash_ignores_integral_float_spelling():
     envelope = load("mission_revision__zone_survey")["envelope"]
-    two = {**envelope, "uav_ids": ["uav-2", "uav-1"]}
-    same = {**envelope, "uav_ids": ["uav-1", "uav-2"]}
-    assert authorization_hash(MissionEnvelope.model_validate(two)) == authorization_hash(
-        MissionEnvelope.model_validate(same)
+    as_float = {**envelope, "limits": {**envelope["limits"], "max_altitude_m": 10.0}}
+    assert envelope["limits"]["max_altitude_m"] == 10
+    assert authorization_hash(MissionEnvelope.model_validate(as_float)) == authorization_hash(
+        MissionEnvelope.model_validate(envelope)
+    )
+
+
+def test_set_valued_fields_are_sorted_and_reject_duplicates():
+    assert unique_sorted(("uav-2", "uav-1")) == ("uav-1", "uav-2")
+    with pytest.raises(ValueError, match="unique"):
+        unique_sorted(("uav-1", "uav-1"))
+
+
+# RFC 8785 appendix B number vectors (IEEE 754 bit patterns → ECMAScript text).
+@pytest.mark.parametrize(
+    ("bits", "text"),
+    [
+        ("0000000000000000", "0"),
+        ("8000000000000000", "0"),
+        ("0000000000000001", "5e-324"),
+        ("8000000000000001", "-5e-324"),
+        ("7fefffffffffffff", "1.7976931348623157e+308"),
+        ("4340000000000000", "9007199254740992"),
+        ("4430000000000000", "295147905179352830000"),
+        ("44b52d02c7e14af5", "9.999999999999997e+22"),
+        ("44b52d02c7e14af6", "1e+23"),
+        ("444b1ae4d6e2ef50", "1e+21"),
+        ("444b1ae4d6e2ef4f", "999999999999999900000"),
+        ("3eb0c6f7a0b5ed8c", "9.999999999999997e-7"),
+        ("3eb0c6f7a0b5ed8d", "0.000001"),
+        ("41b3de4355555554", "333333333.33333325"),
+        ("becbf647612f3696", "-0.0000033333333333333333"),
+        ("43143ff3c1cb0959", "1424953923781206.2"),
+    ],
+)
+def test_canonical_numbers_follow_rfc_8785(bits, text):
+    (value,) = struct.unpack(">d", bytes.fromhex(bits))
+    position = Position(frame_id="mission_enu", east_m=value, north_m=0, up_m=0)
+    assert canonical_json(position) == (
+        f'{{"east_m":{text},"frame_id":"mission_enu","north_m":0,"up_m":0}}'.encode()
     )
 
 
@@ -150,8 +195,15 @@ def test_proposal_approval_and_execution_identities_are_distinct_fields():
 
     assert approval.mission_id == revision.mission_id == command.mission_id
     assert approval.authorization_hash == revision.authorization_hash == command.authorization_hash
-    ids = {proposal.proposal_id, approval.approval_id, command.execution_id, revision.mission_id}
-    assert len(ids) == 4
+    ids = {
+        proposal.proposal_id,
+        approval.approval_id,
+        command.execution_id,
+        revision.mission_id,
+        revision.revision_id,
+        command.plan.plan_id,
+    }
+    assert len(ids) == 6
 
 
 def test_receipt_start_and_terminal_states_are_distinct():
@@ -192,7 +244,7 @@ def test_terminal_states_have_no_exits_and_queued_is_never_reentered():
 
 
 def test_only_operators_may_approve_or_abort():
-    for kind, scopes in DEFAULT_SCOPES.items():
+    for kind, scopes in PERMITTED_SCOPES.items():
         holds = {Scope.MISSION_APPROVE, Scope.EXECUTION_ABORT} & scopes
         assert bool(holds) is (kind is PrincipalKind.OPERATOR)
-    assert Scope.EXECUTION_CLAIM in DEFAULT_SCOPES[PrincipalKind.EXECUTOR]
+    assert Scope.EXECUTION_CLAIM in PERMITTED_SCOPES[PrincipalKind.EXECUTOR]

@@ -125,7 +125,7 @@
               "pattern": "^uav-[1-9][0-9]{0,2}$",
               "type": "string"
             },
-            "maxItems": 3,
+            "maxItems": 1,
             "minItems": 1,
             "title": "Eligible Uav Ids",
             "type": "array"
@@ -204,7 +204,7 @@
               "pattern": "^uav-[1-9][0-9]{0,2}$",
               "type": "string"
             },
-            "maxItems": 3,
+            "maxItems": 1,
             "minItems": 1,
             "title": "Uav Ids",
             "type": "array"
@@ -289,6 +289,11 @@
             "title": "Mission Id",
             "type": "string"
           },
+          "revision_id": {
+            "format": "uuid4",
+            "title": "Revision Id",
+            "type": "string"
+          },
           "revision": {
             "minimum": 1,
             "title": "Revision",
@@ -306,6 +311,7 @@
         "required": [
           "schema_version",
           "mission_id",
+          "revision_id",
           "revision",
           "envelope",
           "authorization_hash"
@@ -556,17 +562,16 @@
         "properties": {
           "schema_version": {
             "const": 1,
-            "default": 1,
             "title": "Schema Version",
             "type": "integer"
           },
           "event_id": {
-            "format": "uuid",
+            "format": "uuid4",
             "title": "Event Id",
             "type": "string"
           },
           "run_id": {
-            "format": "uuid",
+            "format": "uuid4",
             "title": "Run Id",
             "type": "string"
           },
@@ -601,6 +606,7 @@
           }
         },
         "required": [
+          "schema_version",
           "event_id",
           "run_id",
           "producer_id",

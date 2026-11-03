@@ -5,7 +5,6 @@ authentication and an operator approval bound to an exact mission revision and h
 """
 
 from argus_contracts.common import (
-    SCHEMA_VERSION,
     AuthorizationHash,
     MissionFrameId,
     Position,
@@ -37,7 +36,7 @@ from argus_contracts.missions import (
     authorization_hash,
 )
 from argus_contracts.principals import (
-    DEFAULT_SCOPES,
+    PERMITTED_SCOPES,
     Principal,
     PrincipalKind,
     RejectionReason,
@@ -60,9 +59,8 @@ CONTRACT_MODELS = (
 __all__ = [
     "ALLOWED_TRANSITIONS",
     "CONTRACT_MODELS",
-    "DEFAULT_SCOPES",
     "EXECUTOR_REPORTED_STATES",
-    "SCHEMA_VERSION",
+    "PERMITTED_SCOPES",
     "TERMINAL_STATES",
     "ApprovalRecord",
     "AuthorizationHash",
