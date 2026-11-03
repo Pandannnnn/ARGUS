@@ -12,11 +12,12 @@ uv run --frozen ruff check .
 uv run --frozen pytest
 uv run --frozen python scripts/validate_plan.py
 uv run --frozen python scripts/sync_decisions.py
+npm --prefix apps/dashboard run lint
 npm --prefix apps/dashboard run check
 npm --prefix apps/dashboard run build
 ```
 
-`bash scripts/check` runs the complete list. To format changed source, use `uv run ruff format .`, `uv run ruff check --fix .`, and `npm --prefix apps/dashboard run format`.
+`bash scripts/check` runs the complete list. Python is linted by Ruff; the dashboard is linted by [oxlint](https://oxc.rs/docs/guide/usage/linter) (`apps/dashboard/.oxlintrc.json`: correctness and suspicious rules as errors, React hooks, TypeScript, accessibility and import rules). oxlint is used instead of ESLint with typescript-eslint because the latter requires TypeScript < 6.1 and the dashboard uses TypeScript 7. To format changed source, use `uv run ruff format .`, `uv run ruff check --fix .`, and `npm --prefix apps/dashboard run format`.
 
 Keep Python use-case tests beside the implemented features or in backend integration tests; shared metadata tests belong to packages/contracts. Temporary SQLite databases and controlled executor/model adapters should exercise meaningful contracts. Keep real model credentials and simulator requirements out of ordinary CI.
 
