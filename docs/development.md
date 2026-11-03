@@ -31,7 +31,7 @@ Connections enable foreign keys, WAL, `synchronous=FULL` and a 5 s busy timeout.
 
 Keep Python use-case tests beside the implemented features or in backend integration tests; shared metadata tests belong to packages/contracts. Temporary SQLite databases and controlled executor/model adapters should exercise meaningful contracts. Keep real model credentials and simulator requirements out of ordinary CI.
 
-The current tests verify metadata validation and the health-only API surface. They do not prove any mission authorization or flight behavior. The planned issues define the next tests and actual integration gates.
+The current tests verify metadata validation, SQLite migrations, run persistence and transaction durability, and the health-only API surface. They do not prove any mission authorization or flight behavior. The planned issues define the next tests and actual integration gates.
 
 ## Dependency handling
 

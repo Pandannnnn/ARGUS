@@ -13,7 +13,7 @@ This repository contains the **approved architecture, runnable application found
 | FastAPI health endpoint and OpenAPI | Report monitoring and real OpenClaw proposals |
 | React/TypeScript dashboard shell | Operator approval, validation and durable dispatch |
 | Versioned event-metadata foundation | ROS 2/PX4 executor and real SITL flight |
-| SQLite persistence with Alembic migrations (run identity table only) |
+| SQLite persistence with Alembic migrations (run identity table only) | Mission, execution and spatial-memory tables |
 | Python/frontend checks and lockfiles | Stereo/IMU perception, SLAM and spatial-memory revisions |
 | Architecture and dependency-ordered issue contracts | Three-UAV coordination, interruption recovery and experiments |
 

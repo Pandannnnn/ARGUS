@@ -20,10 +20,20 @@ def upgrade() -> None:
     op.create_table(
         "runs",
         sa.Column("run_id", sa.Uuid(), nullable=False),
-        sa.Column("clock_kind", sa.String(length=16), nullable=False),
+        sa.Column(
+            "clock_kind",
+            sa.Enum(
+                "simulation",
+                "wall",
+                name="clock_kind",
+                native_enum=False,
+                create_constraint=True,
+                length=16,
+            ),
+            nullable=False,
+        ),
         sa.Column("label", sa.String(length=200), nullable=True),
         sa.Column("created_at", sa.DateTime(), nullable=False),
-        sa.CheckConstraint("clock_kind IN ('simulation', 'wall')", name=op.f("ck_runs_clock_kind")),
         sa.PrimaryKeyConstraint("run_id", name=op.f("pk_runs")),
     )
 

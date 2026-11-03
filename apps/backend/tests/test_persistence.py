@@ -26,6 +26,7 @@ from argus_backend.infrastructure.migrations import (
 from argus_backend.infrastructure.settings import DEFAULT_DATABASE_PATH, Settings
 from fastapi.testclient import TestClient
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 NOW = datetime(2026, 11, 3, 8, 0, tzinfo=UTC)
@@ -116,6 +117,30 @@ def test_duplicate_run_id_is_rejected_not_overwritten(migrated_url):
         database.dispose()
 
 
+def test_duplicate_run_id_within_one_unit_of_work_is_rejected(migrated_url):
+    database = Database(migrated_url)
+    run_id = uuid4()
+    try:
+        with pytest.raises(DuplicateRunError), database.unit_of_work() as session:
+            new_run(session, run_id=run_id)
+            new_run(session, run_id=run_id)
+        with database.unit_of_work() as session:
+            assert get_run(session, run_id) is None
+    finally:
+        database.dispose()
+
+
+def test_other_integrity_failures_are_not_reported_as_duplicates(migrated_url):
+    database = Database(migrated_url)
+    try:
+        with pytest.raises(IntegrityError, match="CHECK constraint") as raised:
+            with database.unit_of_work() as session:
+                new_run(session, clock_kind="gps")
+        assert not isinstance(raised.value, DuplicateRunError)
+    finally:
+        database.dispose()
+
+
 def test_invalid_clock_kind_is_rejected_by_the_schema(migrated_url):
     database = Database(migrated_url)
     try:
@@ -155,6 +180,7 @@ def test_committed_state_survives_engine_restart(migrated_url):
         with reopened.unit_of_work() as session:
             run = get_run(session, run_id)
             assert (run.label, run.clock_kind, run.created_at) == ("persisted", "simulation", NOW)
+            assert type(run.clock_kind) is ClockKind
     finally:
         reopened.dispose()
 
@@ -213,6 +239,22 @@ def test_process_killed_mid_transaction_keeps_only_committed_state(migrated_url)
 def test_application_refuses_an_uninitialized_database(database_url):
     with pytest.raises(SchemaVersionError, match="not initialized"):
         with TestClient(create_app(Settings(database_url=database_url))):
+            pass
+    assert not Path(database_url.removeprefix("sqlite:///")).exists()
+
+
+def test_application_refuses_a_database_in_a_missing_directory(tmp_path):
+    url = f"sqlite:///{tmp_path / 'absent' / 'argus.db'}"
+    with pytest.raises(SchemaVersionError, match="not initialized"):
+        with TestClient(create_app(Settings(database_url=url))):
+            pass
+
+
+def test_application_refuses_an_empty_database_file(migrated_url):
+    config = alembic_config(migrated_url)
+    command.downgrade(config, "base")
+    with pytest.raises(SchemaVersionError, match="not initialized"):
+        with TestClient(create_app(Settings(database_url=migrated_url))):
             pass
 
 

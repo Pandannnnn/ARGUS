@@ -8,6 +8,7 @@ from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from alembic.util import CommandError
 from sqlalchemy import Engine
+from sqlalchemy.engine import URL
 
 MIGRATIONS_DIRECTORY = Path(__file__).resolve().parents[3] / "migrations"
 UPGRADE_COMMAND = "uv run --frozen alembic -c apps/backend/alembic.ini upgrade head"
@@ -28,8 +29,16 @@ def upgrade_to_head(url: str) -> None:
     command.upgrade(alembic_config(url), "head")
 
 
+def _scripts() -> ScriptDirectory:
+    """The migration scripts; reading them needs no database connection."""
+
+    config = Config()
+    config.set_main_option("script_location", str(MIGRATIONS_DIRECTORY))
+    return ScriptDirectory.from_config(config)
+
+
 def head_revision() -> str:
-    heads = ScriptDirectory.from_config(alembic_config("")).get_heads()
+    heads = _scripts().get_heads()
     if len(heads) != 1:
         raise SchemaVersionError(f"expected one migration head, found {heads}")
     return heads[0]
@@ -44,7 +53,8 @@ def require_head(engine: Engine) -> None:
     """Refuse to serve a database that is unmigrated, behind, or from unknown code."""
 
     head = head_revision()
-    current = current_revision(engine)
+    # Connecting would create an empty SQLite file; report it as uninitialized instead.
+    current = None if _sqlite_file_missing(engine.url) else current_revision(engine)
     if current == head:
         return
     if current is None:
@@ -60,6 +70,13 @@ def require_head(engine: Engine) -> None:
 
 def _is_known(revision: str) -> bool:
     try:
-        return ScriptDirectory.from_config(alembic_config("")).get_revision(revision) is not None
+        return _scripts().get_revision(revision) is not None
     except CommandError:
         return False
+
+
+def _sqlite_file_missing(url: URL) -> bool:
+    path = url.database
+    if url.get_backend_name() != "sqlite" or not path or path == ":memory:":
+        return False
+    return not path.startswith("file:") and not Path(path).exists()

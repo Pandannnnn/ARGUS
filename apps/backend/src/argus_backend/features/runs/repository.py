@@ -7,6 +7,8 @@ from argus_backend.features.runs.models import ClockKind, Run
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+_PRIMARY_KEY_VIOLATION = "SQLITE_CONSTRAINT_PRIMARYKEY"
+
 
 class DuplicateRunError(Exception):
     def __init__(self, run_id: UUID) -> None:
@@ -29,7 +31,10 @@ def add_run(
     try:
         session.flush()
     except IntegrityError as error:
-        raise DuplicateRunError(run_id) from error
+        # Only a reused run_id is a duplicate; CHECK/NOT NULL failures propagate unchanged.
+        if getattr(error.orig, "sqlite_errorname", None) == _PRIMARY_KEY_VIOLATION:
+            raise DuplicateRunError(run_id) from error
+        raise
     return run
 
 
