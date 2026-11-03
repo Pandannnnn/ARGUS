@@ -87,6 +87,8 @@ class RejectionReason(StrEnum):
     EXPIRED = "expired"
     DUPLICATE = "duplicate"
     INVALID_TRANSITION = "invalid_transition"
+    NO_ACTIVE_RUN = "no_active_run"
+    NOT_FOUND = "not_found"
 
 
 class RejectionResult(ContractModel):

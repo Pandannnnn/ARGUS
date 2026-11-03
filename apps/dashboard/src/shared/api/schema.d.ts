@@ -38,10 +38,154 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/runs": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Start Run
+     * @description Start the single active run and snapshot configuration and versions.
+     */
+    post: operations["start_run_api_v1_runs_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/runs/{run_id}/end": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** End Run */
+    post: operations["end_run_api_v1_runs__run_id__end_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/runs/active": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read Active Run */
+    get: operations["read_active_run_api_v1_runs_active_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/runs/{run_id}/export": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Export Run
+     * @description Everything recorded for one run, with mission-level ID correlation.
+     */
+    get: operations["export_run_api_v1_runs__run_id__export_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    /** ArtifactView */
+    ArtifactView: {
+      /**
+       * Artifact Id
+       * Format: uuid
+       */
+      artifact_id: string;
+      /** Path */
+      path: string;
+      /** Sha256 */
+      sha256: string;
+      /** Size Bytes */
+      size_bytes: number;
+      /** Media Type */
+      media_type: string;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+    };
+    /**
+     * ClockKind
+     * @enum {string}
+     */
+    ClockKind: "simulation" | "wall";
+    /** EventView */
+    EventView: {
+      /**
+       * Event Id
+       * Format: uuid
+       */
+      event_id: string;
+      /** Sequence */
+      sequence: number;
+      /** Event Type */
+      event_type: string;
+      /** Proposal Id */
+      proposal_id: string | null;
+      /** Mission Id */
+      mission_id: string | null;
+      /** Revision */
+      revision: number | null;
+      /** Approval Id */
+      approval_id: string | null;
+      /** Execution Id */
+      execution_id: string | null;
+      /** Plan Id */
+      plan_id: string | null;
+      /** Principal Id */
+      principal_id: string | null;
+      /** Sim Time Ns */
+      sim_time_ns: number | null;
+      /**
+       * Recorded At
+       * Format: date-time
+       */
+      recorded_at: string;
+      /** Duration Wall Ms */
+      duration_wall_ms: number | null;
+      /** Payload */
+      payload: {
+        [key: string]: unknown;
+      };
+    };
+    /** HTTPValidationError */
+    HTTPValidationError: {
+      /** Detail */
+      detail?: components["schemas"]["ValidationError"][];
+    };
     /** HealthResponse */
     HealthResponse: {
       /**
@@ -54,6 +198,46 @@ export interface components {
        * @constant
        */
       mode: "scaffold";
+    };
+    /** MissionCorrelation */
+    MissionCorrelation: {
+      /** Proposal Ids */
+      proposal_ids: string[];
+      /** Revisions */
+      revisions: number[];
+      /** Approval Ids */
+      approval_ids: string[];
+      /** Execution Ids */
+      execution_ids: string[];
+      /** Plan Ids */
+      plan_ids: string[];
+      /** Event Sequences */
+      event_sequences: number[];
+    };
+    /** ModelExchangeView */
+    ModelExchangeView: {
+      /**
+       * Exchange Id
+       * Format: uuid
+       */
+      exchange_id: string;
+      /** Provider */
+      provider: string;
+      /** Model */
+      model: string;
+      /** Request */
+      request: unknown;
+      /** Response */
+      response: unknown | null;
+      /** Error */
+      error: string | null;
+      /**
+       * Started At
+       * Format: date-time
+       */
+      started_at: string;
+      /** Duration Wall Ms */
+      duration_wall_ms: number | null;
     };
     /** Principal */
     Principal: {
@@ -92,7 +276,9 @@ export interface components {
       | "out_of_envelope"
       | "expired"
       | "duplicate"
-      | "invalid_transition";
+      | "invalid_transition"
+      | "no_active_run"
+      | "not_found";
     /**
      * RejectionResult
      * @description A refused request. A rejection never creates an executable command.
@@ -111,6 +297,55 @@ export interface components {
       /** Actual Revision */
       actual_revision?: number | null;
     };
+    /** RunExport */
+    RunExport: {
+      /**
+       * Schema Version
+       * @default 1
+       * @constant
+       */
+      schema_version: 1;
+      run: components["schemas"]["RunView"];
+      /** Manifest */
+      manifest: {
+        [key: string]: unknown;
+      } | null;
+      /** Events */
+      events: components["schemas"]["EventView"][];
+      /** Model Exchanges */
+      model_exchanges: components["schemas"]["ModelExchangeView"][];
+      /** Artifacts */
+      artifacts: components["schemas"]["ArtifactView"][];
+      /** Missions */
+      missions: {
+        [key: string]: components["schemas"]["MissionCorrelation"];
+      };
+    };
+    /** RunView */
+    RunView: {
+      /**
+       * Run Id
+       * Format: uuid
+       */
+      run_id: string;
+      /** Label */
+      label: string | null;
+      clock_kind: components["schemas"]["ClockKind"];
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: "active" | "ended";
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Ended At */
+      ended_at: string | null;
+      /** Started By */
+      started_by: string | null;
+    };
     /**
      * Scope
      * @enum {string}
@@ -126,6 +361,26 @@ export interface components {
       | "execution:abort"
       | "context:read"
       | "run:manage";
+    /** StartRunRequest */
+    StartRunRequest: {
+      /** Label */
+      label?: string | null;
+      /** @default simulation */
+      clock_kind: components["schemas"]["ClockKind"];
+    };
+    /** ValidationError */
+    ValidationError: {
+      /** Location */
+      loc: (string | number)[];
+      /** Message */
+      msg: string;
+      /** Error Type */
+      type: string;
+      /** Input */
+      input?: unknown;
+      /** Context */
+      ctx?: Record<string, never>;
+    };
     /** OperatingLimits */
     OperatingLimits: {
       /** Min Altitude M */
@@ -483,6 +738,265 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+    };
+  };
+  start_run_api_v1_runs_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["StartRunRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RunView"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  end_run_api_v1_runs__run_id__end_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        run_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RunView"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  read_active_run_api_v1_runs_active_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RunView"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+    };
+  };
+  export_run_api_v1_runs__run_id__export_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        run_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RunExport"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
         };
       };
     };

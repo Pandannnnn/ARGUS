@@ -7,6 +7,7 @@ from pathlib import Path
 REPOSITORY_ROOT = Path(__file__).resolve().parents[5]
 DEFAULT_DATABASE_PATH = REPOSITORY_ROOT / "data" / "argus.db"
 DEFAULT_PRINCIPALS_PATH = REPOSITORY_ROOT / "data" / "principals.json"
+DEFAULT_DATA_DIR = REPOSITORY_ROOT / "data"
 
 
 @dataclass(frozen=True)
@@ -14,6 +15,8 @@ class Settings:
     database_url: str
     principals_file: Path = DEFAULT_PRINCIPALS_PATH
     """Credential store holding only token hashes (git-ignored ``data/``)."""
+    data_dir: Path = DEFAULT_DATA_DIR
+    """Root for file-backed run artifacts (git-ignored); artifacts are referenced relative to it."""
 
     @classmethod
     def from_environment(cls) -> "Settings":
@@ -26,4 +29,6 @@ class Settings:
             # `argus-admin` use the same store whatever directory they start from.
             principals_file=REPOSITORY_ROOT
             / Path(os.environ.get("ARGUS_PRINCIPALS_FILE") or DEFAULT_PRINCIPALS_PATH).expanduser(),
+            data_dir=REPOSITORY_ROOT
+            / Path(os.environ.get("ARGUS_DATA_DIR") or DEFAULT_DATA_DIR).expanduser(),
         )

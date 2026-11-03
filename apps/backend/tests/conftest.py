@@ -26,5 +26,9 @@ def principals_file(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def settings(migrated_url: str, principals_file: Path) -> Settings:
-    return Settings(database_url=migrated_url, principals_file=principals_file)
+def settings(migrated_url: str, principals_file: Path, tmp_path: Path) -> Settings:
+    return Settings(
+        database_url=migrated_url,
+        principals_file=principals_file,
+        data_dir=tmp_path / "data",
+    )

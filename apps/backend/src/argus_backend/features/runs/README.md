@@ -1,6 +1,9 @@
 # Runs
 
-Status: run identity persisted (M1-DB01). Manifests, consequential events, model requests/responses, artifact metadata and exports are planned (M1-RUN01 and later).
+Status: implemented for M1-RUN01 (model exchanges are exercised with controlled data until M1-AGT01 connects OpenClaw).
 
-- `models.py`: `runs` table — unique `run_id`, `clock_kind` (`simulation` or `wall`), optional label, UTC `created_at`. A simulation reset starts a new run.
-- `repository.py`: `add_run` (rejects a reused ID with `DuplicateRunError`) and `get_run`, using the caller's unit-of-work session.
+- `models.py`: `runs` (identity, clock kind, starter, manifest, end time; at most one active), append-only `run_events`, `model_exchanges`, file-backed `artifacts`.
+- `api.py`: start, end, read the active run, export (`RunExport`).
+- `recording.py`: `record_event`, `record_model_exchange`, `register_artifact`, `require_active_run` for other slices, inside their unit of work.
+- `manifest.py`: configuration/version snapshot at run start; `redaction.py`: credential removal before storage.
+- `repository.py`: low-level `add_run` / `get_run`.
