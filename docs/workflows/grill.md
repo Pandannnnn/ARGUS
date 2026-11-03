@@ -6,4 +6,6 @@ Keep the interview conversational. After shared understanding and authorization 
 
 Architecture/backlog approval authorizes planning only. Current open implementation tasks still require issue-specific scope confirmation and implementation authorization. Re-grill material changes and obtain renewed approval for affected scope; resolve routine implementation choices autonomously.
 
+After approval, follow [the one-issue/one-branch/one-PR rule](../../CONTRIBUTING.md). Split oversized work into agreed issue contracts before coding; each implementation PR targets exactly one issue, with review fixes kept in that PR.
+
 After implementation, record final commit, exact checks, real-integration limits, review and merge/acceptance evidence. Keep the issue open until merged work satisfies acceptance. Neither this process nor CI starts workers or automatically merges. GitHub Actions checks code/contracts; it does not automatically verify that a human interview occurred.

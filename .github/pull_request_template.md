@@ -1,6 +1,8 @@
 ## Result and scope
 
-Link the issue and describe the resulting behavior. Identify any approved scope changes.
+Implementation issue: #
+
+Target exactly one implementation issue and describe the resulting behavior. Identify approved scope changes and reference prerequisites separately. Keep review fixes in this PR; see [the contribution workflow](../CONTRIBUTING.md).
 
 ## Grilling and owner approval
 

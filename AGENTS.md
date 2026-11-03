@@ -5,6 +5,7 @@ Read `GLOSSARY.md` for project terms. Before changing mission authorization, fli
 M1 alone is the initial implementation. M2–M5 require later VLM integration and fine-tuning/evaluation. `planning/vlm-revision.json` is the current plan; earlier plan files remain historical snapshots. Documentation and issue updates do not authorize runtime implementation.
 
 - Implement only the selected issue's scope. The repository foundation does not implement its planned operational capabilities.
+- Use one implementation issue, one scoped branch and one PR; keep review fixes in that PR. See `CONTRIBUTING.md` for the issue/branch contract.
 - Keep application behavior inside its capability/use-case slice. Missions owns authorization and lifecycle; Spatial Memory owns evidence projection and revisions.
 - OpenClaw submits proposals through permitted tools. Operator approval and backend validation precede flight dispatch; PX4 owns flight control/failsafes.
 - Preserve observation evidence and stable pose references. Keep evaluator-only ground truth outside online decisions.
