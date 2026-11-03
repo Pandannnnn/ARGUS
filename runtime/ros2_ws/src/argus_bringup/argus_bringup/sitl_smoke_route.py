@@ -40,6 +40,9 @@ TICK_S = 0.1
 PRIME_TICKS = 15
 COMMAND_RETRY_S = 1.0
 TIMESTAMP_TOLERANCE_NS = 100_000_000
+# VEHICLE_CMD_DO_SET_MODE parameters selecting PX4's offboard mode.
+MAV_MODE_FLAG_CUSTOM_MODE_ENABLED = 1.0
+PX4_CUSTOM_MAIN_MODE_OFFBOARD = 6.0
 
 
 class Phase(StrEnum):
@@ -57,8 +60,12 @@ class SitlSmokeRoute(Node):
     def __init__(self) -> None:
         super().__init__("sitl_smoke_route")
         ns = self.declare_parameter("px4_namespace", "/uav_1").value.rstrip("/")
-        self.route = load_route(self.declare_parameter("route_file", "").value)
-        self.run_dir = Path(self.declare_parameter("run_dir", ".").value)
+        route_file = self.declare_parameter("route_file", "").value
+        run_dir = self.declare_parameter("run_dir", "").value
+        if not route_file or not run_dir:
+            raise ValueError("route_file and run_dir parameters are required")
+        self.route = load_route(route_file)
+        self.run_dir = Path(run_dir)
         self.run_dir.mkdir(parents=True, exist_ok=True)
         self.target_system = int(self.declare_parameter("target_system", 1).value)
 
@@ -72,6 +79,8 @@ class SitlSmokeRoute(Node):
         self.non_monotonic_sim = 0
 
         self.phase = Phase.WAIT_READY
+        self.climb_target: Enu | None = None
+        self.result: str | None = None
         self.phase_started_ns = 0
         self.prime_ticks = 0
         self.waypoint_index = 0
@@ -174,6 +183,22 @@ class SitlSmokeRoute(Node):
         )
         self.last_command_ns = self._sim_ns()
 
+    def _request_offboard_and_arm(self) -> None:
+        self._command(
+            VehicleCommand.VEHICLE_CMD_DO_SET_MODE,
+            MAV_MODE_FLAG_CUSTOM_MODE_ENABLED,
+            PX4_CUSTOM_MAIN_MODE_OFFBOARD,
+        )
+        self._command(VehicleCommand.VEHICLE_CMD_COMPONENT_ARM_DISARM, 1.0)
+
+    def _landed_and_disarmed(self, s: VehicleStatus | None) -> bool:
+        return (
+            s is not None
+            and self.landed is not None
+            and bool(self.landed.landed)
+            and s.arming_state == VehicleStatus.ARMING_STATE_DISARMED
+        )
+
     def _retry_due(self) -> bool:
         return self._sim_ns() - self.last_command_ns >= COMMAND_RETRY_S * 1e9
 
@@ -228,8 +253,7 @@ class SitlSmokeRoute(Node):
         self._stream_setpoint(self.climb_target)
         self.prime_ticks += 1
         if self.prime_ticks >= PRIME_TICKS:
-            self._command(VehicleCommand.VEHICLE_CMD_DO_SET_MODE, 1.0, 6.0)
-            self._command(VehicleCommand.VEHICLE_CMD_COMPONENT_ARM_DISARM, 1.0)
+            self._request_offboard_and_arm()
             self._enter(Phase.ARMING)
 
     def _tick_arming(self, now, here, s) -> None:
@@ -239,8 +263,7 @@ class SitlSmokeRoute(Node):
         if offboard and armed:
             self._enter(Phase.TAKEOFF)
         elif self._retry_due():
-            self._command(VehicleCommand.VEHICLE_CMD_DO_SET_MODE, 1.0, 6.0)
-            self._command(VehicleCommand.VEHICLE_CMD_COMPONENT_ARM_DISARM, 1.0)
+            self._request_offboard_and_arm()
 
     def _check_in_flight(self, s) -> bool:
         if s.arming_state != VehicleStatus.ARMING_STATE_ARMED:
@@ -274,8 +297,7 @@ class SitlSmokeRoute(Node):
                 self.phase_started_ns = now
 
     def _tick_landing(self, now, here, s) -> None:
-        landed = self.landed is not None and self.landed.landed
-        if landed and s.arming_state == VehicleStatus.ARMING_STATE_DISARMED:
+        if self._landed_and_disarmed(s):
             self._reach("landed_disarmed", here)
             self._enter(Phase.DONE)
             self._finish()
@@ -286,19 +308,23 @@ class SitlSmokeRoute(Node):
         self._finish()
 
     def _tick_failed(self, now, here, s) -> None:
-        landed = self.landed is not None and self.landed.landed
-        if (landed and s.arming_state == VehicleStatus.ARMING_STATE_DISARMED) or (
-            (now - self.phase_started_ns) / 1e9 > self.route.phase_timeout_s
-        ):
+        # Status may never have arrived (e.g. a topic/QoS mismatch); still record the failure.
+        if s is None or self._landed_and_disarmed(s):
             self._finish()
+        elif (now - self.phase_started_ns) / 1e9 > self.route.phase_timeout_s:
+            self._finish()
+        elif s.arming_state == VehicleStatus.ARMING_STATE_ARMED and self._retry_due():
+            self._command(VehicleCommand.VEHICLE_CMD_NAV_LAND)
 
     def _reach(self, label: str, here: Enu | None) -> None:
         position = [here.east_m, here.north_m, here.up_m] if here else None
         self.reached.append({"label": label, "sim_time_ns": self._sim_ns(), "enu_m": position})
 
-    def _finish(self) -> None:
+    def _finish(self, interrupted: bool = False) -> None:
         if self.finished:
             return
+        if interrupted and self.phase is not Phase.DONE and self.failure is None:
+            self.failure = f"interrupted in {self.phase.value} before completion"
         offsets = self.offsets_ns
         timestamps = {
             "samples": len(offsets),
@@ -330,6 +356,7 @@ class SitlSmokeRoute(Node):
             "authority": "developer smoke tool; no ARGUS mission authority",
         }
         (self.run_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+        self.result = summary["result"]
         self.telemetry.close()
         self.events.close()
         self.finished = True
@@ -344,14 +371,15 @@ def main() -> None:
     try:
         while rclpy.ok() and not node.finished:
             rclpy.spin_once(node, timeout_sec=0.1)
-        passed = json.loads((node.run_dir / "summary.json").read_text())["result"] == "passed"
     except KeyboardInterrupt:
-        passed = False
+        pass
     finally:
+        # Launch shutdown or Ctrl-C before completion still leaves a failure summary.
+        node._finish(interrupted=True)
         node.destroy_node()
         if rclpy.ok():
             rclpy.shutdown()
-    sys.exit(0 if passed else 1)
+    sys.exit(0 if node.result == "passed" else 1)
 
 
 if __name__ == "__main__":

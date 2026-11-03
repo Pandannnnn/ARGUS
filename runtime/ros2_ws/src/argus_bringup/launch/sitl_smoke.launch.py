@@ -9,11 +9,10 @@ from launch_ros.actions import Node
 
 
 def generate_launch_description() -> LaunchDescription:
-    arguments = {
+    required = {
         "route_file": "mission_enu smoke route YAML",
         "bridge_config": "ros_gz_bridge YAML bridging the Gazebo /clock",
         "run_dir": "directory for telemetry.jsonl, events.jsonl and summary.json",
-        "px4_namespace": "PX4 uXRCE-DDS namespace (PX4_UXRCE_DDS_NS)",
     }
     clock_bridge = Node(
         package="ros_gz_bridge",
@@ -31,14 +30,19 @@ def generate_launch_description() -> LaunchDescription:
                 "use_sim_time": True,
                 "route_file": LaunchConfiguration("route_file"),
                 "run_dir": LaunchConfiguration("run_dir"),
-                "px4_namespace": LaunchConfiguration("px4_namespace", default="/uav_1"),
+                "px4_namespace": LaunchConfiguration("px4_namespace"),
             }
         ],
         output="screen",
     )
     return LaunchDescription(
         [
-            *(DeclareLaunchArgument(name, description=text) for name, text in arguments.items()),
+            *(DeclareLaunchArgument(name, description=text) for name, text in required.items()),
+            DeclareLaunchArgument(
+                "px4_namespace",
+                default_value="/uav_1",
+                description="PX4 uXRCE-DDS namespace (PX4_UXRCE_DDS_NS)",
+            ),
             clock_bridge,
             smoke_route,
             RegisterEventHandler(

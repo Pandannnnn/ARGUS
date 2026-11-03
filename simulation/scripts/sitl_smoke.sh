@@ -23,24 +23,49 @@ AGENT="$DEPS/xrce-install/bin/MicroXRCEAgent"
 NAMESPACE="uav_1"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 RUN="${ARGUS_RUN_DIR:-$ROOT/data/runs/sim01-$STAMP}"
-# Anchored to the executables this stack starts, so unrelated processes (including a shell
-# whose command line merely mentions them) are never matched.
+# Used only to detect a conflicting simulator stack before starting; this script never kills
+# processes it did not start. Anchored so a shell merely mentioning these names never matches.
 PROCESS_PATTERN='^([^ ]*/)?(MicroXRCEAgent|px4|parameter_bridge) |^(ruby [^ ]*/)?gz sim |^[^ ]*python3 [^ ]*/(sitl_smoke_route|ros2 (bag record|launch argus_bringup))'
 
 mkdir -p "$RUN/px4-rootfs"
 exec > >(tee -a "$RUN/sitl_smoke.log") 2>&1
 echo "[smoke] run directory: $RUN"
 
-stop_stack() {
-  pkill -TERM -f "$PROCESS_PATTERN" 2>/dev/null || true
-  for _ in $(seq 1 20); do
-    pgrep -f "$PROCESS_PATTERN" >/dev/null || return 0
-    sleep 0.5
-  done
-  pkill -KILL -f "$PROCESS_PATTERN" 2>/dev/null || true
+# Every component starts in its own process group (setsid), so teardown signals exactly the
+# processes this run started, including children such as the Gazebo server spawned by PX4.
+STARTED_GROUPS=()
+BAG_PID=""
+
+start_group() { # start_group <log file> <command...>
+  local log="$1"
+  shift
+  setsid "$@" > "$log" 2>&1 &
+  STARTED_GROUPS+=("$!")
+  LAST_GROUP=$!
 }
 
-BAG_PID=""
+group_alive() { kill -0 -- "-$1" 2>/dev/null; }
+
+stop_stack() {
+  local group
+  for group in "${STARTED_GROUPS[@]}"; do
+    kill -TERM -- "-$group" 2>/dev/null || true
+  done
+  for _ in $(seq 1 20); do
+    local alive=0
+    for group in "${STARTED_GROUPS[@]}"; do
+      group_alive "$group" && alive=1
+    done
+    [[ $alive -eq 0 ]] && return 0
+    sleep 0.5
+  done
+  for group in "${STARTED_GROUPS[@]}"; do
+    if group_alive "$group"; then
+      echo "[smoke] WARNING: process group $group ignored SIGTERM; sending SIGKILL" >&2
+      kill -KILL -- "-$group" 2>/dev/null || true
+    fi
+  done
+}
 
 stop_bag() {
   # Stop the recorder first and let it write the MCAP footer and metadata.yaml.
@@ -66,11 +91,8 @@ finish() {
 
 # --- clean process state ------------------------------------------------------------------
 if pgrep -fa "$PROCESS_PATTERN"; then
-  echo "[smoke] stopping stale simulator processes listed above"
-fi
-stop_stack
-if pgrep -f "$PROCESS_PATTERN" >/dev/null; then
-  echo "[smoke] stale processes survived; refusing to start" >&2
+  echo "[smoke] refusing to start: the simulator processes listed above are already running." >&2
+  echo "[smoke] Stop them yourself (they may belong to another session) and retry." >&2
   exit 1
 fi
 trap finish EXIT
@@ -103,9 +125,10 @@ export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-0}"
 cat "$RUN/env.txt"
 
 # --- bring up -----------------------------------------------------------------------------
-LD_LIBRARY_PATH="$DEPS/xrce-install/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
-  "$AGENT" udp4 -p 8888 > "$RUN/agent.log" 2>&1 &
-echo "[smoke] agent pid $!"
+start_group "$RUN/agent.log" env \
+  LD_LIBRARY_PATH="$DEPS/xrce-install/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+  "$AGENT" udp4 -p 8888
+echo "[smoke] agent process group $LAST_GROUP"
 
 # Parameter deviations from the gz_x500 airframe defaults (recorded in the evidence):
 #   UXRCE_DDS_SYNCT=0  keep PX4 message timestamps on the simulation clock.
@@ -117,13 +140,11 @@ echo "[smoke] agent pid $!"
 # A fresh working directory per run gives clean parameters; PX4 sources gz_env.sh from it
 # for the Gazebo world, model and plugin paths of this build.
 cp "$PX4_BUILD/rootfs/gz_env.sh" "$RUN/px4-rootfs/gz_env.sh"
-(
-  cd "$RUN/px4-rootfs"
-  env PX4_SIM_MODEL=gz_x500 GZ_IP=127.0.0.1 HEADLESS=1 \
-    PX4_UXRCE_DDS_NS="$NAMESPACE" PX4_PARAM_UXRCE_DDS_SYNCT=0 \
-    "$PX4_BUILD/bin/px4" -d -w "$RUN/px4-rootfs" "$PX4_BUILD/etc"
-) > "$RUN/px4.log" 2>&1 &
-echo "[smoke] px4 pid $!"
+start_group "$RUN/px4.log" env -C "$RUN/px4-rootfs" \
+  PX4_SIM_MODEL=gz_x500 GZ_IP=127.0.0.1 HEADLESS=1 \
+  PX4_UXRCE_DDS_NS="$NAMESPACE" PX4_PARAM_UXRCE_DDS_SYNCT=0 \
+  "$PX4_BUILD/bin/px4" -d -w "$RUN/px4-rootfs" "$PX4_BUILD/etc"
+echo "[smoke] px4 process group $LAST_GROUP (includes the Gazebo server it spawns)"
 
 echo "[smoke] waiting for PX4 telemetry on /$NAMESPACE/fmu/out/vehicle_status_v1"
 for _ in $(seq 1 120); do
@@ -158,26 +179,28 @@ grep -qx 'NAV_DLL_ACT=0' "$RUN/px4-params.txt" || {
   exit 1
 }
 
-ros2 bag record -s mcap -o "$RUN/bag" \
+start_group "$RUN/bag.log" ros2 bag record -s mcap -o "$RUN/bag" \
   /clock \
   "/$NAMESPACE/fmu/out/vehicle_status_v1" \
   "/$NAMESPACE/fmu/out/vehicle_local_position_v1" \
   "/$NAMESPACE/fmu/out/vehicle_land_detected" \
-  "/$NAMESPACE/fmu/out/timesync_status" \
   "/$NAMESPACE/fmu/in/offboard_control_mode" \
   "/$NAMESPACE/fmu/in/trajectory_setpoint" \
-  "/$NAMESPACE/fmu/in/vehicle_command" > "$RUN/bag.log" 2>&1 &
-BAG_PID=$!
-echo "[smoke] bag pid $BAG_PID"
+  "/$NAMESPACE/fmu/in/vehicle_command"
+BAG_PID=$LAST_GROUP
+echo "[smoke] bag process group $BAG_PID"
 
-set +e
-ros2 launch argus_bringup sitl_smoke.launch.py \
+start_group "$RUN/launch.log" ros2 launch argus_bringup sitl_smoke.launch.py \
   route_file:="$ROOT/simulation/configs/sitl_smoke_route.yaml" \
   bridge_config:="$ROOT/simulation/configs/gz_bridge_clock.yaml" \
   run_dir:="$RUN/route" \
   px4_namespace:="/$NAMESPACE"
+echo "[smoke] route launch process group $LAST_GROUP (log: launch.log)"
+set +e
+wait "$LAST_GROUP"
 route_status=$?
 set -e
+grep -E 'phase=|result=' "$RUN/launch.log" | sed 's/^.*\]: /[route] /' || true
 
 sleep 2 # let the bag receive the final landed/disarmed samples
 stop_bag
