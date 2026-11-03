@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "principal_id": "1e2d3c4b-5a69-4788-9a0b-c1d2e3f4a5b1",
+  "kind": "operator",
+  "scopes": [
+    "context:read",
+    "execution:abort",
+    "mission:approve",
+    "mission:manual",
+    "mission:review"
+  ],
+  "uav_id": "uav-1"
+}

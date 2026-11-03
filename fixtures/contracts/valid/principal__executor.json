@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "principal_id": "3a4b5c6d-7e8f-4a0b-9c1d-e2f3a4b5c6d1",
+  "kind": "executor",
+  "scopes": [
+    "execution:claim",
+    "execution:report"
+  ],
+  "uav_id": "uav-1"
+}

@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "mission_id": "5f0c6c1e-8a43-4b7e-9d0a-2f6a1c3e9b01",
+  "revision_id": "3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a01",
+  "revision": 1,
+  "envelope": {
+    "objective": "Survey demo zone A for reported stranded persons",
+    "zone": {
+      "zone_id": "demo-zone-a",
+      "frame_id": "mission_enu",
+      "polygon_m": [
+        [
+          0,
+          0
+        ],
+        [
+          20,
+          0
+        ],
+        [
+          20,
+          20
+        ],
+        [
+          0,
+          20
+        ]
+      ]
+    },
+    "uav_ids": [
+      "uav-1",
+      "uav-2"
+    ],
+    "task_classes": [
+      "zone_survey"
+    ],
+    "limits": {
+      "min_altitude_m": 3,
+      "max_altitude_m": 10,
+      "max_speed_m_s": 3,
+      "max_duration_sim_s": 600
+    },
+    "interruption_policy": "return_to_launch"
+  },
+  "authorization_hash": "sha256:10c1a3690a62ccd1b4e5fc826ec4c63630fa0cb80e8988f2598018a887f94ad0"
+}

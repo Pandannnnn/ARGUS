@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "principal_id": "2f3e4d5c-6b7a-4899-8a1b-d2e3f4a5b6c1",
+  "kind": "agent",
+  "scopes": [
+    "execution:abort"
+  ]
+}

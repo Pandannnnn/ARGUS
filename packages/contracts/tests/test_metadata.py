@@ -1,5 +1,5 @@
 from datetime import UTC, datetime
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from argus_contracts import EventMetadata
@@ -8,6 +8,7 @@ from pydantic import ValidationError
 
 def metadata(**overrides):
     return {
+        "schema_version": 1,
         "event_id": uuid4(),
         "run_id": uuid4(),
         "producer_id": "uav-1",
@@ -32,6 +33,8 @@ def test_simulation_zero_and_wall_clock_are_distinct():
         {"producer_id": ""},
         {"recorded_at": datetime(2026, 1, 1)},
         {"schema_version": 2},
+        {"schema_version": None},
+        {"event_id": UUID(int=0)},
         {"approved": True},
     ],
 )

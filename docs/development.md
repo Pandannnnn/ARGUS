@@ -12,6 +12,8 @@ uv run --frozen ruff check .
 uv run --frozen pytest
 uv run --frozen python scripts/validate_plan.py
 uv run --frozen python scripts/sync_decisions.py
+npm --prefix apps/dashboard run gen:api:install
+npm --prefix apps/dashboard run check:api
 npm --prefix apps/dashboard run lint
 npm --prefix apps/dashboard run check
 npm --prefix apps/dashboard run build
@@ -19,9 +21,18 @@ npm --prefix apps/dashboard run build
 
 `bash scripts/check` runs the complete list. Python is linted by Ruff; the dashboard is linted by [oxlint](https://oxc.rs/docs/guide/usage/linter) (`apps/dashboard/.oxlintrc.json`: correctness and suspicious rules as errors, React hooks, TypeScript, accessibility and import rules). oxlint is used instead of ESLint with typescript-eslint because the latter requires TypeScript < 6.1 and the dashboard uses TypeScript 7. To format changed source, use `uv run ruff format .`, `uv run ruff check --fix .`, and `npm --prefix apps/dashboard run format`.
 
-Keep Python use-case tests beside the implemented features or in backend integration tests; shared metadata tests belong to packages/contracts. Temporary SQLite databases and controlled executor/model adapters should exercise meaningful contracts. Keep real model credentials and simulator requirements out of ordinary CI.
+After changing a shared contract or backend route, regenerate the committed OpenAPI document and dashboard types, then commit both:
 
-The current tests verify metadata validation and the health-only API surface. They do not prove any mission authorization or flight behavior. The planned issues define the next tests and actual integration gates.
+```bash
+uv run --frozen python scripts/export_openapi.py
+npm --prefix apps/dashboard run gen:api
+```
+
+A backend test fails when `apps/dashboard/src/shared/api/openapi.json` is stale, and `check:api` fails when `schema.d.ts` differs from it. Type generation uses an isolated tool package (`apps/dashboard/tools/openapi-types`, its own lockfile) because `openapi-typescript` 7 needs the TypeScript 5 compiler API, which the dashboard's TypeScript 7 does not provide.
+
+Keep Python use-case tests beside the implemented features or in backend integration tests; shared metadata and contract tests belong to packages/contracts. Temporary SQLite databases and controlled executor/model adapters should exercise meaningful contracts. Keep real model credentials and simulator requirements out of ordinary CI.
+
+The current tests verify metadata validation, mission/execution/principal contract fixtures and invariants, OpenAPI/TypeScript drift and the health-only API surface. They do not prove any mission authorization or flight behavior. The planned issues define the next tests and actual integration gates.
 
 ## Dependency handling
 
