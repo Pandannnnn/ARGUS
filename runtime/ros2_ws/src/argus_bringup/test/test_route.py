@@ -35,6 +35,9 @@ def test_committed_smoke_route_is_a_low_safe_box():
         "frame_id: mission_enu\ntakeoff_altitude_m: 5\nwaypoints: [[0, 0, 30]]\n",
         "frame_id: mission_enu\ntakeoff_altitude_m: 5\nwaypoints: [[100, 0, 5]]\n",
         "frame_id: mission_enu\ntakeoff_altitude_m: 5\nwaypoints: []\n",
+        "frame_id: mission_enu\ntakeoff_altitude_m: 5\nwaypoints: [[.nan, 0, 5]]\n",
+        "frame_id: mission_enu\ntakeoff_altitude_m: 5\nwaypoints: [[0, 0, 5]]\nphase_timeout_s: .nan\n",
+        "frame_id: mission_enu\ntakeoff_altitude_m: 5\nwaypoints: [[0, 0, 5]]\nphase_timeout_s: .inf\n",
     ],
 )
 def test_unsafe_or_malformed_routes_are_rejected(tmp_path, body):

@@ -13,6 +13,9 @@
 #   $ARGUS_DEPS/xrce-install/bin/MicroXRCEAgent (v2.4.3)
 #   $ARGUS_DEPS/ws_px4/install (px4_msgs, pinned commit)
 #   runtime/ros2_ws/install (argus_bringup)
+# The source checkouts must match the commits pinned in dependencies/simulation-candidate.json.
+# ARGUS_SMOKE_TIMEOUT_S (default 600) bounds the route flight in wall-clock seconds, so a run
+# whose simulation clock never starts or stalls still ends with a recorded failure.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -23,12 +26,15 @@ AGENT="$DEPS/xrce-install/bin/MicroXRCEAgent"
 NAMESPACE="uav_1"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 RUN="${ARGUS_RUN_DIR:-$ROOT/data/runs/sim01-$STAMP}"
+ROUTE_TIMEOUT_S="${ARGUS_SMOKE_TIMEOUT_S:-600}"
 # Used only to detect a conflicting simulator stack before starting; this script never kills
 # processes it did not start. Anchored so a shell merely mentioning these names never matches.
 PROCESS_PATTERN='^([^ ]*/)?(MicroXRCEAgent|px4|parameter_bridge) |^(ruby [^ ]*/)?gz sim |^[^ ]*python3 [^ ]*/(sitl_smoke_route|ros2 (bag record|launch argus_bringup))'
 
 mkdir -p "$RUN/px4-rootfs"
+exec 3>&1 4>&2 # the terminal, restored at teardown so the log can be closed before checksums
 exec > >(tee -a "$RUN/sitl_smoke.log") 2>&1
+LOG_TEE_PID=$!
 echo "[smoke] run directory: $RUN"
 
 # Every component starts in its own process group (setsid), so teardown signals exactly the
@@ -90,8 +96,14 @@ finish() {
   echo "[smoke] tearing down (exit $status)"
   stop_bag
   stop_stack
-  (cd "$RUN" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS) || true
   echo "[smoke] artifacts: $RUN"
+  # Close the log pipe and let tee drain it, so sitl_smoke.log is final when checksummed.
+  exec >&3 2>&4
+  for _ in $(seq 1 50); do
+    kill -0 "$LOG_TEE_PID" 2>/dev/null || break
+    sleep 0.1
+  done
+  (cd "$RUN" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS) || true
   exit "$status"
 }
 
@@ -115,9 +127,27 @@ set -u
 source "$ROOT/simulation/scripts/gz_harmonic_env.sh"
 export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-0}"
 
+# --- pinned sources -----------------------------------------------------------------------
+read -r PIN_PX4 PIN_AGENT PIN_PX4_MSGS < <(python3 -c '
+import json, sys
+pins = json.load(open(sys.argv[1]))
+print(pins["px4"]["commit"], pins["micro_xrce_dds_agent"]["commit"], pins["px4_msgs"]["commit"])
+' "$ROOT/dependencies/simulation-candidate.json")
+require_pin() { # require_pin <name> <checkout> <pinned commit>
+  local actual
+  actual="$(git -C "$2" rev-parse HEAD)"
+  if [[ "$actual" != "$3" ]]; then
+    echo "[smoke] $1 is at $actual; dependencies/simulation-candidate.json pins $3" >&2
+    exit 1
+  fi
+}
+require_pin PX4-Autopilot "$PX4_DIR" "$PIN_PX4"
+require_pin Micro-XRCE-DDS-Agent "$DEPS/Micro-XRCE-DDS-Agent" "$PIN_AGENT"
+require_pin px4_msgs "$DEPS/ws_px4/src/px4_msgs" "$PIN_PX4_MSGS"
+
 {
   echo "recorded_utc=$STAMP"
-  echo "argus_commit=$(git -C "$ROOT" rev-parse HEAD)$(git -C "$ROOT" diff --quiet || echo '-dirty')"
+  echo "argus_commit=$(git -C "$ROOT" rev-parse HEAD)$(git -C "$ROOT" diff HEAD --quiet || echo '-dirty')"
   echo "px4=$(git -C "$PX4_DIR" describe --tags --exact-match) $(git -C "$PX4_DIR" rev-parse HEAD)"
   echo "xrce_agent=$(git -C "$DEPS/Micro-XRCE-DDS-Agent" describe --tags --exact-match) $(git -C "$DEPS/Micro-XRCE-DDS-Agent" rev-parse HEAD)"
   echo "px4_msgs=$(git -C "$DEPS/ws_px4/src/px4_msgs" rev-parse HEAD)"
@@ -203,9 +233,29 @@ start_group "$RUN/launch.log" ros2 launch argus_bringup sitl_smoke.launch.py \
   bridge_config:="$ROOT/simulation/configs/gz_bridge_clock.yaml" \
   run_dir:="$RUN/route" \
   px4_namespace:="/$NAMESPACE"
-echo "[smoke] route launch process group $LAST_GROUP (log: launch.log)"
+LAUNCH_GROUP=$LAST_GROUP
+echo "[smoke] route launch process group $LAUNCH_GROUP (log: launch.log, limit ${ROUTE_TIMEOUT_S} s)"
+# Phase timeouts in the node use simulation time; this wall-clock bound covers a simulation
+# clock that never starts or stalls. SIGTERM makes the node write an interrupted summary.
+deadline=$((SECONDS + ROUTE_TIMEOUT_S))
+timed_out=0
+while kill -0 "$LAUNCH_GROUP" 2>/dev/null; do
+  if ((SECONDS >= deadline)); then
+    timed_out=1
+    echo "[smoke] wall-clock limit of ${ROUTE_TIMEOUT_S} s reached; stopping the route launch" >&2
+    echo "wall-clock limit of ${ROUTE_TIMEOUT_S} s reached" > "$RUN/WALL_CLOCK_TIMEOUT.txt"
+    kill -TERM -- "-$LAUNCH_GROUP" 2>/dev/null || true
+    for _ in $(seq 1 40); do
+      kill -0 "$LAUNCH_GROUP" 2>/dev/null || break
+      sleep 0.5
+    done
+    kill -KILL -- "-$LAUNCH_GROUP" 2>/dev/null || true
+    break
+  fi
+  sleep 1
+done
 set +e
-wait "$LAST_GROUP"
+wait "$LAUNCH_GROUP"
 route_status=$?
 set -e
 grep -E 'phase=|result=' "$RUN/launch.log" | sed 's/^.*\]: /[route] /' || true
@@ -227,5 +277,6 @@ if [[ -f "$RUN/route/summary.json" ]]; then
 else
   result="missing_summary"
 fi
+((timed_out)) && result="$result (wall-clock timeout)"
 echo "[smoke] RESULT: $result"
 [[ "$result" == "passed" ]]

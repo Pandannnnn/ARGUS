@@ -54,7 +54,8 @@ jobs:
   ros:
     # Build check only (ADR 0016): no simulator, PX4 or flight runs in CI.
     runs-on: ubuntu-24.04
-    container: ros:jazzy-ros-base
+    # Pinned digest (the image CI used for the verified M1-SIM01 build); update deliberately.
+    container: ros:jazzy-ros-base@sha256:8eed0a4669bbf43ee331878a4c39bd8ebddea8e3312a58b4fae8edb14526b617
     env:
       PX4_MSGS_COMMIT: 86d8239e962f6939e05c3737784f60c02fa884db # matches PX4 v1.17.0 msg/
     defaults:

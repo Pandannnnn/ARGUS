@@ -14,7 +14,10 @@ fi
 
 DEPS="$HOME/argus-deps"
 PX4="$DEPS/PX4-Autopilot"
+PX4_TAG="v1.17.0"
 ROS_APT_SOURCE_VERSION="1.3.0"   # pinned ros-infrastructure/ros-apt-source release
+# SHA-256 of ros2-apt-source_1.3.0.noble_all.deb, as published on the GitHub release asset.
+ROS_APT_SOURCE_SHA256="f31d84adf5054c7d60ded0e82c0f776a77ea33af53d08f40b9ad7c94cca55296"
 LOG="$DEPS/setup-$(date +%Y%m%dT%H%M%S).log"
 exec > >(tee -a "$LOG") 2>&1
 
@@ -24,7 +27,9 @@ step "Preflight"
 . /etc/os-release
 [[ "$VERSION_CODENAME" == "noble" ]] || { echo "Expected Ubuntu 24.04 (noble), got $VERSION_CODENAME" >&2; exit 1; }
 [[ -d "$PX4/.git" ]] || { echo "Missing $PX4 checkout (v1.17.0)" >&2; exit 1; }
-git -C "$PX4" describe --tags --exact-match
+px4_tag="$(git -C "$PX4" describe --tags --exact-match 2>/dev/null || true)"
+[[ "$px4_tag" == "$PX4_TAG" ]] || { echo "Expected $PX4 at $PX4_TAG, found '${px4_tag:-no exact tag}'" >&2; exit 1; }
+echo "PX4-Autopilot $px4_tag"
 free -h; df -h "$HOME" | tail -1
 sudo -v
 
@@ -32,9 +37,13 @@ step "ROS 2 apt source $ROS_APT_SOURCE_VERSION"
 sudo apt-get update -q
 sudo apt-get install -y -q software-properties-common curl
 sudo add-apt-repository -y universe
-curl -fsSL -o /tmp/ros2-apt-source.deb \
+deb_dir="$(mktemp -d)"
+trap 'rm -rf "$deb_dir"' EXIT
+deb="$deb_dir/ros2-apt-source.deb"
+curl -fsSL -o "$deb" \
   "https://github.com/ros-infrastructure/ros-apt-source/releases/download/${ROS_APT_SOURCE_VERSION}/ros2-apt-source_${ROS_APT_SOURCE_VERSION}.${VERSION_CODENAME}_all.deb"
-sudo dpkg -i /tmp/ros2-apt-source.deb
+echo "$ROS_APT_SOURCE_SHA256  $deb" | sha256sum -c -
+sudo dpkg -i "$deb"
 sudo apt-get update -q
 
 step "ROS 2 Jazzy base, dev tools, ros_gz (Harmonic) and MCAP bag storage"

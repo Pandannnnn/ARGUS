@@ -59,6 +59,10 @@ def load_route(path: str | Path) -> SmokeRoute:
     )
     if not waypoints:
         raise ValueError("route needs at least one waypoint")
+    values = [takeoff, route.acceptance_radius_m, route.phase_timeout_s]
+    values += [c for w in waypoints for c in (w.east_m, w.north_m, w.up_m)]
+    if not all(math.isfinite(v) for v in values):
+        raise ValueError("route values must be finite numbers")  # NaN would pass range checks
     if not 1.0 <= takeoff <= MAX_SMOKE_ALTITUDE_M:
         raise ValueError(f"takeoff altitude must be within 1..{MAX_SMOKE_ALTITUDE_M} m")
     for point in waypoints:
