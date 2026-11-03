@@ -1,0 +1,15 @@
+{
+  "metadata": {
+    "schema_version": 1,
+    "event_id": "8f90a1b2-c3d4-4e5f-8a6b-c7d8e9f0a1b4",
+    "run_id": "7e8f90a1-b2c3-4d4e-9f5a-b6c7d8e9f0a1",
+    "producer_id": "uav-1",
+    "sequence": 2,
+    "simulation_time_ns": 14000000000,
+    "recorded_at": "2026-11-03T08:06:03Z"
+  },
+  "execution_id": "6d7e8f90-a1b2-4c3d-8e4f-a5b6c7d8e9f1",
+  "uav_id": "uav-1",
+  "state": "failed",
+  "failure_reason": "PX4 rejected offboard mode switch"
+}

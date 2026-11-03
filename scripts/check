@@ -6,5 +6,8 @@ uv run --frozen ruff check .
 uv run --frozen pytest
 uv run --frozen python scripts/validate_plan.py
 uv run --frozen python scripts/sync_decisions.py
+npm --prefix apps/dashboard run gen:api:install
+npm --prefix apps/dashboard run check:api
+npm --prefix apps/dashboard run lint
 npm --prefix apps/dashboard run check
 npm --prefix apps/dashboard run build
