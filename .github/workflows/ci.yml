@@ -39,6 +39,8 @@ jobs:
           cache-dependency-path: apps/dashboard/package-lock.json
       - run: npm ci
         working-directory: apps/dashboard
+      - run: npm run lint
+        working-directory: apps/dashboard
       - run: npm run check
         working-directory: apps/dashboard
       - run: npm run build
