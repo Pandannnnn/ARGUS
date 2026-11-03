@@ -42,6 +42,12 @@ start_group() { # start_group <log file> <command...>
   setsid "$@" > "$log" 2>&1 &
   STARTED_GROUPS+=("$!")
   LAST_GROUP=$!
+  # Without job control (normal script execution) setsid execs in place, so $! leads its
+  # own process group. Refuse to continue if that assumption ever fails.
+  if [[ "$(ps -o pgid= -p "$LAST_GROUP" 2>/dev/null | tr -d ' ')" != "$LAST_GROUP" ]]; then
+    echo "[smoke] $1 did not start in its own process group; run this script with bash" >&2
+    exit 1
+  fi
 }
 
 group_alive() { kill -0 -- "-$1" 2>/dev/null; }
