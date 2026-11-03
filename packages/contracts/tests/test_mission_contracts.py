@@ -1,5 +1,6 @@
 """Serialized fixtures and invariants for mission, execution and principal contracts."""
 
+import hashlib
 import json
 import struct
 from pathlib import Path
@@ -26,7 +27,7 @@ from argus_contracts import (
     can_transition,
     canonical_json,
 )
-from argus_contracts.common import unique_sorted
+from argus_contracts.common import _canonical, unique_sorted
 from pydantic import ValidationError
 
 FIXTURES = Path(__file__).resolve().parents[3] / "fixtures" / "contracts"
@@ -112,6 +113,20 @@ def test_invalid_fixture_is_rejected_for_its_reason(path: Path):
     with pytest.raises(ValidationError) as rejected:
         model_for(path).model_validate_json(path.read_text())
     assert EXPECTED_REJECTIONS[path.stem] in str(rejected.value)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [p for p in fixture_paths("invalid") if p.stem.startswith("mission_revision__")],
+    ids=lambda p: p.stem,
+)
+def test_invalid_revisions_carry_their_own_envelope_hash(path: Path):
+    """Only the hash-mismatch case may fail on the hash, so a hash-first consumer agrees."""
+
+    fixture = json.loads(path.read_text())
+    envelope_hash = "sha256:" + hashlib.sha256(_canonical(fixture["envelope"]).encode()).hexdigest()
+    matches = fixture["authorization_hash"] == envelope_hash
+    assert matches is (path.stem != "mission_revision__hash_mismatch")
 
 
 def test_every_invalid_fixture_declares_its_reason():
