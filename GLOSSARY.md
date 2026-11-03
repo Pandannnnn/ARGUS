@@ -73,3 +73,12 @@ A simulated reconnaissance run in which decisions affect later movement and obse
 
 **Evaluation truth**:
 Simulator reference information reserved for measuring results independently of online reconnaissance decisions.
+
+**Semantic annotation**:
+An image-linked model description of visible surroundings and uncertainty, distinct from a measured location or confirmed identity.
+
+**Context image**:
+A wider view from the same capture as a candidate-person crop, showing the surroundings relevant to its description.
+
+**Model qualification**:
+Evaluation establishing whether a particular model artifact meets the declared task and operating requirements.

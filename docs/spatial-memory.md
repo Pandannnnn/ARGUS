@@ -15,3 +15,5 @@ Tentative person hypotheses use fixed spatial/time/quality rules, retain members
 Use independent per-UAV SLAM and one metric mission frame, unique namespaces, calibrated camera extrinsics and explicit ROS/PX4 axis/origin conversions. Initial alignment procedures, error references and projection gates are tasks to resolve before formal trials.
 
 Per-UAV SQLite buffering must survive restarts. Sync uses durable IDs/sequences, contiguous acknowledgements, dependency staging and checksummed artifact receipt. Reconnection does not start a new flight. Freeze the revision procedure across the two SLAM pipelines.
+
+The approved later-milestone [VLM revision](decisions/vlm-plan-revision.md) adds asynchronous crop/context descriptions, annotation status/provenance, local durability and qualified model selection. Geometry owns coordinates/association. Ground-link loss preserves local inference; replay reuses fixed visual outputs. These remain planned contracts, not implemented capabilities.

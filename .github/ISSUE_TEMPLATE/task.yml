@@ -45,3 +45,22 @@ body:
       options: ["P0 — required for its milestone", "P1 — important follow-up", "P2 — optional"]
     validations:
       required: true
+  - type: textarea
+    id: grilling
+    attributes:
+      label: Grilling record
+      description: Follow docs/workflows/grill.md; link agreed decisions, ADRs and unresolved questions.
+    validations:
+      required: true
+  - type: textarea
+    id: approval
+    attributes:
+      label: Human approval
+      description: Link explicit owner approval of this current implementation contract, or state Pending. Labels and architecture approval do not authorize implementation.
+    validations:
+      required: true
+  - type: textarea
+    id: completion
+    attributes:
+      label: Completion evidence
+      description: After implementation, record final commit, checks, review/merge and verified acceptance. Keep open until accepted.

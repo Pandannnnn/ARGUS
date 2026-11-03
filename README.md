@@ -22,7 +22,7 @@ The dashboard's backend connection status does not indicate UAV flight readiness
 
 Automatically ingest a synthetic disaster report → obtain a real OpenClaw mission proposal → obtain authenticated human approval → validate and dispatch → execute a route with one Gazebo/PX4 SITL UAV → display telemetry and preserve an inspectable run.
 
-Acceptance includes landing, rejection preventing dispatch, and duplicate delivery not creating another execution. SLAM, person detection, spatial memory, three-UAV operation and study trials belong to M2–M5. VLM image reasoning/training is optional future scope. M1 requires no image-training-dataset preprocessing or model training.
+Acceptance includes landing, rejection preventing dispatch, and duplicate delivery not creating another execution. SLAM, person detection, spatial memory, three-UAV operation and study trials belong to M2–M5. VLM image reasoning and fine-tuning/evaluation are required in M2–M5. M1 requires no image-training-dataset preprocessing or model training.
 
 ## Architecture
 
@@ -32,7 +32,7 @@ OpenClaw proposes objectives through narrowly permitted tools. Missions owns aut
 
 Immutable person observations retain their image/depth evidence, calibration and capture-time pose references. Historical pose corrections create versioned revised locations and tentative associations. Evaluator ground truth remains outside online decisions.
 
-See [the approved architecture and full diagram](docs/architecture.md), [interfaces](docs/interfaces.md), and [spatial-memory contract](docs/spatial-memory.md). The [17 ADRs](docs/adr/README.md) record the decisions and their tradeoffs; the [recovered interview](docs/decisions/grilling-record.md) maps all 42 questions and open validation gates. Project terms are defined in [GLOSSARY.md](GLOSSARY.md).
+See [the approved architecture and full diagram](docs/architecture.md), [interfaces](docs/interfaces.md), and [spatial-memory contract](docs/spatial-memory.md). The [22 ADRs](docs/adr/README.md) record the decisions and their tradeoffs; the [recovered interview](docs/decisions/grilling-record.md) maps all 42 questions and open validation gates. Project terms are defined in [GLOSSARY.md](GLOSSARY.md).
 
 ## Layout
 
@@ -104,9 +104,9 @@ The GitHub issue is the current work contract. `planning/issues.json` preserves 
 
 - **M0:** repository foundation, documentation, tooling and issues.
 - **M1:** real OpenClaw → approval → one real SITL UAV workflow.
-- **M2:** static flood scene, calibrated stereo/IMU, pretrained person detection and RTAB-Map.
-- **M3:** pose-linked memory revisions, tentative person associations and ORB-SLAM3 feasibility.
-- **M4:** three-UAV coordination, real-source adapter, interruption/restart recovery.
+- **M2:** calibrated sensing, pretrained detector/VLM, RTAB-Map, local observations and single-UAV synchronization.
+- **M3:** spatial-memory revisions, second SLAM admission, reviewed data, VLM fine-tuning and qualification.
+- **M4:** three-UAV semantic perception, shared inference, coordination and interruption/restart recovery.
 - **M5:** reproducible experiments and SLAM comparison, including replay, a frozen evaluation protocol, repeated trials and traceable results.
 
 M1 alone is the initial solo AI-assisted implementation target. Later dates and trial counts remain unset. Completing M5 requires actual comparison evidence; thesis writing, defense and physical UAV validation remain separate. See [the experiment plan](docs/experiment-plan.md).
@@ -114,3 +114,7 @@ M1 alone is the initial solo AI-assisted implementation target. Later dates and 
 ## License
 
 A license has not been selected. No third-party datasets, model weights or simulation assets are included in this scaffold.
+
+See [the approved VLM revision](docs/decisions/vlm-plan-revision.md) for current later-milestone gates, model/data admission and the eight additional tasks.
+
+Before implementing an issue, follow [grill-first planning and owner approval](docs/workflows/grill.md). GitHub Actions checks code and contracts; it does not conduct an interview or establish human approval.

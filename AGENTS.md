@@ -2,7 +2,7 @@
 
 Read `GLOSSARY.md` for project terms. Before changing mission authorization, flight integration, frames, spatial memory or research assumptions, read `docs/architecture.md` and the relevant records indexed in `docs/adr/README.md`. Read the selected live GitHub issue as the current work contract; `planning/issues.json` is the original publication snapshot and `planning/decision-amendment.json` records the approved ADR supplement.
 
-M1 alone is the initial implementation. M2–M5 remain later work; VLM reasoning/training is optional future scope. Documentation and issue updates do not authorize runtime implementation.
+M1 alone is the initial implementation. M2–M5 remain later work; VLM integration and fine-tuning/evaluation are required later work. Documentation and issue updates do not authorize runtime implementation.
 
 - Implement only the selected issue's scope. The repository foundation does not implement its planned operational capabilities.
 - Keep application behavior inside its capability/use-case slice. Missions owns authorization and lifecycle; Spatial Memory owns evidence projection and revisions.
@@ -11,3 +11,5 @@ M1 alone is the initial implementation. M2–M5 remain later work; VLM reasoning
 - Before completion, run the relevant commands in `docs/development.md` and report the final commit, checks and actual integration evidence. Mocked checks do not establish real flight/model behavior.
 - Preserve unrelated work, stage explicit paths, and keep credentials, datasets, model weights and generated run artifacts outside Git.
 - Issue publication or a planning label does not start agent workers or authorize merging. Follow the user's selected implementation scope and review instructions.
+
+Before implementing an issue, follow `docs/workflows/grill.md`: record settled requirements and explicit owner approval of the current issue contract. Re-grill material changes; labels and architecture approval do not authorize implementation. Read `planning/vlm-revision.json` for the current plan layer.

@@ -1,16 +1,14 @@
 """Read back publication plus the approved ADR amendment; no GitHub mutations."""
 
-import json
-
 from publish_plan import api, listing, render
-from sync_decisions import current_items, current_plan, unchecked
-from validate_plan import ROOT, validate_plan
+from sync_decisions import current_items, current_plan, publication, unchecked
+from validate_plan import validate_plan
 
 
 def main() -> None:
     plan = current_plan()
     validate_plan(plan)
-    snapshot = json.loads((ROOT / "planning/published.json").read_text())
+    snapshot = publication()
     published = snapshot["issues"]
     base = f"repos/{plan['repository']}"
     repository = api(base)

@@ -56,7 +56,7 @@ def amend_item(item: dict, supplement: dict) -> dict:
     return item
 
 
-def current_plan() -> dict:
+def legacy_plan() -> dict:
     plan = load_plan()
     supplement = amendment()
     for milestone in plan["milestones"]:
@@ -65,11 +65,49 @@ def current_plan() -> dict:
     return plan
 
 
-def current_items(plan: dict, published: dict) -> list[dict]:
+def legacy_items(plan: dict, published: dict) -> list[dict]:
     supplement = amendment()
     return plan["issues"] + [
         amend_item(index_item(item, plan, published), supplement) for item in plan["milestones"]
     ]
+
+
+def current_plan() -> dict:
+    path = ROOT / "planning/vlm-revision.json"
+    return json.loads(path.read_text()) if path.exists() else legacy_plan()
+
+
+def publication() -> dict:
+    path = ROOT / "planning/vlm-published.json"
+    return (
+        json.loads(path.read_text())
+        if path.exists()
+        else json.loads((ROOT / "planning/published.json").read_text())
+    )
+
+
+def current_items(plan: dict, published: dict) -> list[dict]:
+    if not (ROOT / "planning/vlm-revision.json").exists():
+        return legacy_items(plan, published)
+    items = copy.deepcopy(plan["issues"])
+    for milestone in plan["milestones"]:
+        item = index_item(milestone, plan, published)
+        item["references"] += [
+            "docs/adr/README.md",
+            "docs/decisions/vlm-plan-revision.md",
+            "docs/workflows/grill.md",
+        ]
+        item["decision_context"] = [
+            "Approved VLM revision: M1 unchanged; later VLM integration and fine-tuning/evaluation required."
+        ]
+        item["grilling_record"] = (
+            "Original interview and VLM revision Q1–Q22 recorded in docs/decisions/. Index publication does not implement its children."
+        )
+        item["human_approval"] = (
+            "Planning/documentation approval recorded in the owner conversation. Open child tasks require explicit issue-specific implementation authorization."
+        )
+        items.append(item)
+    return items
 
 
 def unchecked(body: str) -> str:
@@ -103,6 +141,11 @@ def main() -> None:
         "--write-index", action="store_true", help="Regenerate the local issue index"
     )
     args = parser.parse_args()
+    if (ROOT / "planning/vlm-revision.json").exists():
+        from publish_vlm_revision import main as revision_main
+
+        revision_main()
+        return
     plan = current_plan()
     validate_plan(plan)
     snapshot = json.loads((ROOT / "planning/published.json").read_text())

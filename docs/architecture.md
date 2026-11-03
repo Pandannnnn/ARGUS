@@ -2,7 +2,7 @@
 
 Status: approved by the project owner on 2026-11-03. Repository setup and DAGDAG-style issue publication are authorized. See README.md for implemented versus planned capabilities.
 
-Decision rationale is recorded in [ADRs 0001–0017](adr/README.md), with a [42-question interview map](decisions/grilling-record.md) and [project glossary](../GLOSSARY.md). These retrospective records preserve the approved direction and open evidence gates. **M1 alone is the initial implementation**; M2–M5 are later work and VLM reasoning/training remains optional future scope.
+Decision rationale is recorded in [ADRs 0001–0022](adr/README.md), with a [42-question interview map](decisions/grilling-record.md) and [project glossary](../GLOSSARY.md). These retrospective records preserve the approved direction and open evidence gates. **M1 alone is the initial implementation**; M2–M5 are later work and VLM integration and fine-tuning/evaluation are required in M2–M5.
 
 ARGUS will be a local, human-supervised reconnaissance application in one monorepo: a feature-organized FastAPI backend, a React dashboard, OpenClaw integration, and a ROS 2 runtime for each simulated UAV. PX4 owns flight control and failsafes. The backend owns mission authorization. The spatial-memory module owns observation projection, revisions, and tentative person associations.
 
@@ -33,7 +33,7 @@ OpenClaw, each UAV runtime, PX4 SITL instances, and Gazebo run in their appropri
 | Person perception | Pretrained RGB detector; one common stereo-depth/projection procedure |
 | Initial environment | Static flooded outdoor scene; stationary persons on roofs/raised dry surfaces; daylight |
 | Initial communications | REST and low-rate polling for application traffic; ROS 2 in UAV runtimes |
-| Initial model training | None required |
+| Model training | None in M1; required VLM fine-tuning/evaluation in M3; final artifact selected by qualification |
 
 The ROS/Gazebo pairing is supported by the [Gazebo compatibility table](https://gazebosim.org/docs/latest/ros_installation/). The [versioned PX4 DDS guide](https://docs.px4.io/v1.17/en/middleware/uxrce_dds) lists Jazzy with Agent v2.4.3. PX4's stable and development ROS guides differ in their recommended OS/ROS defaults, so the complete combination is an integration candidate until the one-UAV smoke test passes. Record actual working tags/commits and package versions rather than tracking moving branches. See the [PX4 release](https://github.com/PX4/PX4-Autopilot/releases/tag/v1.17.0) and [WSL2 guidance](https://docs.px4.io/main/en/dev_setup/dev_env_windows_wsl).
 
@@ -307,7 +307,7 @@ Ordinary GitHub Actions should run formatting/lint, Python tests, contract check
 
 The first dashboard shows report provenance, proposed objective/zone, assigned UAV, route details, limits, validation status, approval controls and execution telemetry. Predefined named zones and route details support initial review while the interactive map is deferred. Surface uncertain execution, unlocalized observations and memory revision status explicitly when those features arrive.
 
-No training dataset is needed for the first milestone. Later, test pretrained detection on rendered aerial persons before assuming adequacy. Develop any image preparation, thresholds or fine-tuning on separate development scenes, then freeze the detector and common depth/projection/memory policies before formal runs. Keep raw/model-derived observations separate from simulator-only evaluation labels. VLM image interpretation remains optional future work.
+No training dataset is needed for the first milestone. Later, test pretrained detection on rendered aerial persons before assuming adequacy. Develop any image preparation, thresholds or fine-tuning on separate development scenes, then freeze the detector and common depth/projection/memory policies before formal runs. Keep raw/model-derived observations separate from simulator-only evaluation labels. VLM image interpretation and reproducible fine-tuning/evaluation are required later work; see the approved VLM revision.
 
 The later study supports two modes. Recorded sensor replay measures localization and memory on identical sensor sequences; interactive simulation measures discovery, revisits, repeated searches and mission time when decisions affect observations. Do not infer adaptive mission performance from sensor replay alone. A constant agent implementation can still respond differently to different memory inputs; record those decisions as part of the observed system behavior. This scope evaluates SLAM effects on memory and high-level reconnaissance; it does not establish SLAM-dependent flight or GNSS-denied autonomy.
 
@@ -339,3 +339,23 @@ This is an ordered target for a solo AI-assisted sprint, not a verified effort e
 The highest remaining feasibility checks are the native simulation stack, OpenClaw provider/tool integration, rendered-person detection, historical-pose export for both candidates, valid stereo geometry over elevated targets, and three-UAV resource use. Resolve these through bounded implementation milestones. Precise stereo calibration, projection gates, study thresholds and complete dependency lockfiles require measured inputs and remain explicit tasks before their respective acceptance gates.
 
 Architecture approval will authorize Phase 3: create ARGUS, add the agreed starter scaffold/documentation/tooling, and create prioritized issues with dependencies, acceptance criteria, labels and milestones. It will not represent completion of the runtime or the study. The repository foundation is implemented separately; operational capabilities remain governed by their issues.
+
+See [the approved VLM revision](decisions/vlm-plan-revision.md) for current later-milestone gates, model/data admission and the eight additional tasks.
+
+**Approved later perception flow**
+
+```mermaid
+flowchart TD
+    G[Gazebo cameras and IMU] --> U[Per-UAV SLAM and person detection]
+    U --> P[Fixed depth and pose projection]
+    U --> Q[Isolated per-UAV crop/context queues]
+    Q --> V[Shared local VLM inference]
+    P --> L[Per-UAV durable observation store]
+    V --> L
+    L --> S[Idempotent ground synchronization]
+    S --> M[Ground spatial memory and semantic context]
+    M --> O[Ground OpenClaw proposals]
+    O --> A[Operator approval and backend validation]
+```
+
+The shared VLM worker belongs to simulated vehicle-local compute and remains available during the modeled ground-link outage. Descriptions are asynchronous image claims; pose corrections revise geometry without regenerating text. Resource contention and skipped/failed outputs remain visible. See the approved VLM revision for exact milestone gates.

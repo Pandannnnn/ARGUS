@@ -13,3 +13,5 @@ Use HTTP and low-rate polling for application traffic. The executor's ROS/PX4 co
 Future mission approval binds the immutable authorization revision; bounded adaptations have separately versioned plans. New authorization scope requires new approval. Duplicate execution delivery reuses one execution ID; uncertain acknowledgements require reconciliation.
 
 Backend OpenAPI is the source for frontend transport types. Native ROS messages are translated by runtime adapters, with contract tests for frame, timestamp and identity fields.
+
+The approved later-milestone [VLM revision](decisions/vlm-plan-revision.md) adds asynchronous crop/context descriptions, annotation status/provenance, local durability and qualified model selection. Geometry owns coordinates/association. Ground-link loss preserves local inference; replay reuses fixed visual outputs. These remain planned contracts, not implemented capabilities.

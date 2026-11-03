@@ -1,6 +1,6 @@
 # Experiment preparation — later milestones
 
-M1 alone is the initial implementation. The later study is governed by [fixed flight localization and isolated truth](adr/0008-slam-study-and-flight-localization.md), [pretrained perception and deferred VLM work](adr/0013-pretrained-perception-and-deferred-vlm.md), and [the two evaluation modes/frozen policies](adr/0015-replay-interactive-trials-and-frozen-policy.md).
+M1 alone is the initial implementation. The later study is governed by [fixed flight localization and isolated truth](adr/0008-slam-study-and-flight-localization.md), [required later VLM integration and fine-tuning](adr/0018-required-vlm-and-fine-tuning.md), and [the two evaluation modes/frozen policies](adr/0015-replay-interactive-trials-and-frozen-policy.md).
 
 The first implementation needs no experimental conclusions or training dataset. It needs one inspectable supervised mission.
 
@@ -13,3 +13,7 @@ Before formal trials, complete pilot gates for stereo/IMU calibration, rendered-
 Record versions, assets, calibration, seeds/noise, timestamps, hardware use, actual model inputs/outputs, operator actions, failed runs and tracking losses. Specify person reference point, discovery/revisit tolerances, completion/timeout rules, approval timing and repetitions before evaluation. Preserve simulation time separately from wall processing/inference time. No trial counts, statistical conclusions or GNSS-denied flight claims are established by the scaffold.
 
 M5 is **Reproducible experiments and SLAM comparison**. Its completion includes executing the frozen repeated replay/interactive trial matrix, exporting traceable results and reporting failures and reproducibility limits. A prepared runner alone does not complete it. Thesis writing and defense, and any physical UAV deployment, are separate from these milestone contracts.
+
+See [the approved VLM revision](decisions/vlm-plan-revision.md) for current later-milestone gates, model/data admission and the eight additional tasks.
+
+Controlled replay reuses recorded detector/VLM outputs for both SLAM methods. Interactive missions run actual inference with fixed weights, prompts, schema, precision and queue/selection policies. Preserve missing descriptions, processing/capture times and shared-compute effects. Dataset releases and model checkpoints remain conditional admission choices; qualification precedes formal evaluation.

@@ -113,6 +113,15 @@ def spec_for(item: dict, plan: dict, published: dict) -> dict:
         "source": {
             "mode": "conversation",
             "summary": "User-approved ARGUS architecture, initial implementation scope and DAGDAG-style issue contracts.",
+            **(
+                {
+                    "grilling_record": item["grilling_record"],
+                    "human_approval": item["human_approval"],
+                    "completion_evidence": "Pending for open implementation tasks; record final commit, checks, review, merge and verified acceptance.",
+                }
+                if "grilling_record" in item
+                else {}
+            ),
             "decisions": [
                 "Repository setup and planning only; implementation follows selected issues.",
                 POLICY,
@@ -147,6 +156,15 @@ def render(item: dict, plan: dict, published: dict) -> str:
     ]
     lines += ["## References", "\n".join(f"- {ref['value']}" for ref in spec["references"])]
     lines += ["## Source", spec["source"]["summary"], "## Ticket policy", POLICY]
+    if "grilling_record" in item:
+        lines += [
+            "## Grilling record",
+            spec["source"]["grilling_record"],
+            "## Human approval",
+            spec["source"]["human_approval"],
+            "## Completion evidence",
+            spec["source"]["completion_evidence"],
+        ]
     lines += [
         "## TicketSpec",
         "<details><summary>Canonical ticket-spec/v1</summary>\n\n```json\n"

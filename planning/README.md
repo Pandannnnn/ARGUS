@@ -31,3 +31,7 @@ uv run --frozen python scripts/verify_publication.py
 The amendment command preflights the entire batch, accepts only original or already-amended bodies, preserves checked acceptance items, and rechecks each target immediately before writing. It changes only issue titles/bodies and milestone titles/descriptions. State, assignments, labels, milestone membership and native child/blocker relationships remain intact. Unexpected edits, uncertain writes or read-back mismatches stop the command; inspect live state before resuming. Future human issue amendments must be reconciled explicitly rather than overwritten by this dated supplement.
 
 The readable contract and expandable TicketSpec JSON use the same amended context and references. The [interview record](../docs/decisions/grilling-record.md) identifies original decisions and unresolved gates, while [the ADR index](../docs/adr/README.md) records rationale.
+
+## Approved VLM plan layer
+
+`vlm-revision.json` is the current 47-task plan. Original `issues.json`, `published.json`, and the first ADR supplement remain historical snapshots. `vlm-published.json` records the combined current issue mapping after publication. Use `sync_decisions.py` for offline validation and `publish_vlm_revision.py --apply` for the explicitly approved revision. Read `docs/workflows/grill.md` before implementation; approval of this backlog is not implementation approval.
