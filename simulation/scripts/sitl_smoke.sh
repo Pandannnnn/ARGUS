@@ -23,14 +23,16 @@ AGENT="$DEPS/xrce-install/bin/MicroXRCEAgent"
 NAMESPACE="uav_1"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 RUN="${ARGUS_RUN_DIR:-$ROOT/data/runs/sim01-$STAMP}"
-PROCESS_PATTERN='MicroXRCEAgent|bin/px4|gz sim|parameter_bridge|sitl_smoke_route|ros2 bag record'
+# Anchored to the executables this stack starts, so unrelated processes (including a shell
+# whose command line merely mentions them) are never matched.
+PROCESS_PATTERN='^([^ ]*/)?(MicroXRCEAgent|px4|parameter_bridge) |^(ruby [^ ]*/)?gz sim |^[^ ]*python3 [^ ]*/(sitl_smoke_route|ros2 (bag record|launch argus_bringup))'
 
 mkdir -p "$RUN/px4-rootfs"
 exec > >(tee -a "$RUN/sitl_smoke.log") 2>&1
 echo "[smoke] run directory: $RUN"
 
 stop_stack() {
-  pkill -INT -f "$PROCESS_PATTERN" 2>/dev/null || true
+  pkill -TERM -f "$PROCESS_PATTERN" 2>/dev/null || true
   for _ in $(seq 1 20); do
     pgrep -f "$PROCESS_PATTERN" >/dev/null || return 0
     sleep 0.5
@@ -38,9 +40,24 @@ stop_stack() {
   pkill -KILL -f "$PROCESS_PATTERN" 2>/dev/null || true
 }
 
+BAG_PID=""
+
+stop_bag() {
+  # Stop the recorder first and let it write the MCAP footer and metadata.yaml.
+  # SIGTERM, not SIGINT: background jobs of a non-interactive shell ignore SIGINT.
+  [[ -n "$BAG_PID" ]] && kill -0 "$BAG_PID" 2>/dev/null || return 0
+  kill -TERM "$BAG_PID" 2>/dev/null || true
+  for _ in $(seq 1 60); do
+    kill -0 "$BAG_PID" 2>/dev/null || return 0
+    sleep 0.5
+  done
+  echo "[smoke] WARNING: bag recorder did not stop within 30 s" >&2
+}
+
 finish() {
   local status=$?
   echo "[smoke] tearing down (exit $status)"
+  stop_bag
   stop_stack
   (cd "$RUN" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS) || true
   echo "[smoke] artifacts: $RUN"
@@ -86,9 +103,20 @@ export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-0}"
 cat "$RUN/env.txt"
 
 # --- bring up -----------------------------------------------------------------------------
-"$AGENT" udp4 -p 8888 > "$RUN/agent.log" 2>&1 &
+LD_LIBRARY_PATH="$DEPS/xrce-install/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+  "$AGENT" udp4 -p 8888 > "$RUN/agent.log" 2>&1 &
 echo "[smoke] agent pid $!"
 
+# Parameter deviations from the gz_x500 airframe defaults (recorded in the evidence):
+#   UXRCE_DDS_SYNCT=0  keep PX4 message timestamps on the simulation clock.
+#   NAV_DLL_ACT=0      ARGUS has no MAVLink ground-control station; the airframe's 2 (RTL on
+#                      GCS link loss) blocks arming. The offboard-loss failsafe
+#                      (COM_OBL_RC_ACT) and all other PX4 failsafes keep their defaults.
+#                      Set at runtime below: an environment override equal to the built-in
+#                      default (0) is not stored, so the airframe's set-default 2 would win.
+# A fresh working directory per run gives clean parameters; PX4 sources gz_env.sh from it
+# for the Gazebo world, model and plugin paths of this build.
+cp "$PX4_BUILD/rootfs/gz_env.sh" "$RUN/px4-rootfs/gz_env.sh"
 (
   cd "$RUN/px4-rootfs"
   env PX4_SIM_MODEL=gz_x500 GZ_IP=127.0.0.1 HEADLESS=1 \
@@ -107,6 +135,29 @@ ros2 topic list | grep -qx "/$NAMESPACE/fmu/out/vehicle_status_v1" || {
   exit 1
 }
 
+# DDS topics can appear before rcS has applied the airframe defaults; set runtime overrides
+# only after PX4 reports that its startup script finished, or the airframe value wins.
+for _ in $(seq 1 60); do
+  grep -q 'Startup script returned successfully' "$RUN/px4.log" && break
+  sleep 1
+done
+grep -q 'Startup script returned successfully' "$RUN/px4.log" || {
+  echo "[smoke] PX4 startup script did not complete; see px4.log" >&2
+  exit 1
+}
+(
+  cd "$RUN/px4-rootfs"
+  "$PX4_BUILD/bin/px4-param" set NAV_DLL_ACT 0
+  for name in NAV_DLL_ACT COM_OBL_RC_ACT UXRCE_DDS_SYNCT COM_DISARM_LAND; do
+    "$PX4_BUILD/bin/px4-param" show -q "$name" | sed "s/^/$name=/"
+  done
+) > "$RUN/px4-params.txt" 2>&1
+cat "$RUN/px4-params.txt"
+grep -qx 'NAV_DLL_ACT=0' "$RUN/px4-params.txt" || {
+  echo "[smoke] could not apply NAV_DLL_ACT=0" >&2
+  exit 1
+}
+
 ros2 bag record -s mcap -o "$RUN/bag" \
   /clock \
   "/$NAMESPACE/fmu/out/vehicle_status_v1" \
@@ -116,7 +167,8 @@ ros2 bag record -s mcap -o "$RUN/bag" \
   "/$NAMESPACE/fmu/in/offboard_control_mode" \
   "/$NAMESPACE/fmu/in/trajectory_setpoint" \
   "/$NAMESPACE/fmu/in/vehicle_command" > "$RUN/bag.log" 2>&1 &
-echo "[smoke] bag pid $!"
+BAG_PID=$!
+echo "[smoke] bag pid $BAG_PID"
 
 set +e
 ros2 launch argus_bringup sitl_smoke.launch.py \
@@ -127,9 +179,22 @@ ros2 launch argus_bringup sitl_smoke.launch.py \
 route_status=$?
 set -e
 
-sleep 2 # let the bag flush the final landed/disarmed samples
+sleep 2 # let the bag receive the final landed/disarmed samples
+stop_bag
+if [[ ! -f "$RUN/bag/metadata.yaml" ]]; then
+  echo "[smoke] bag metadata missing; recording is incomplete" >&2
+  exit 1
+fi
+ros2 bag info "$RUN/bag" > "$RUN/bag-info.txt"
 mkdir -p "$RUN/ulog"
 find "$RUN/px4-rootfs/log" -name '*.ulg' -exec cp {} "$RUN/ulog/" \; 2>/dev/null || true
-echo "[smoke] route exit status: $route_status"
-[[ -f "$RUN/route/summary.json" ]] && cat "$RUN/route/summary.json"
-exit "$route_status"
+echo "[smoke] route launch exit status: $route_status"
+# ros2 launch can exit 0 after a failed node, so the route summary decides the result.
+if [[ -f "$RUN/route/summary.json" ]]; then
+  cat "$RUN/route/summary.json"
+  result="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["result"])' "$RUN/route/summary.json")"
+else
+  result="missing_summary"
+fi
+echo "[smoke] RESULT: $result"
+[[ "$result" == "passed" ]]
