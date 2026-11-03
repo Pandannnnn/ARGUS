@@ -2,13 +2,16 @@
 
 import hashlib
 import json
+import sqlite3
 from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
+from alembic import command
 from argus_backend.app import create_app
 from argus_backend.features.runs.models import ClockKind
 from argus_backend.features.runs.recording import (
+    active_run,
     record_event,
     record_model_exchange,
     register_artifact,
@@ -16,6 +19,7 @@ from argus_backend.features.runs.recording import (
 from argus_backend.features.runs.repository import add_run
 from argus_backend.infrastructure.auth import PrincipalStore
 from argus_backend.infrastructure.database import Database
+from argus_backend.infrastructure.migrations import alembic_config
 from argus_backend.infrastructure.rejections import RejectionError
 from argus_contracts import PrincipalKind
 from fastapi.testclient import TestClient
@@ -92,6 +96,52 @@ def test_ending_a_run_allows_the_next_one(client, tokens):
     assert second["run_id"] != first["run_id"]
     events = export(client, tokens, first["run_id"]).json()["events"]
     assert [e["event_type"] for e in events] == ["RunStarted", "RunEnded"]
+
+
+def test_run_is_committed_before_the_start_response_is_sent(settings, tokens, migrated_url):
+    """A client that starts a run and immediately records into it must find the run."""
+
+    database_file = migrated_url.removeprefix("sqlite:///")
+    rows_when_response_started = []
+    app = create_app(settings)
+
+    class ObserveResponseStart:
+        def __init__(self, inner):
+            self.inner = inner
+
+        async def __call__(self, scope, receive, send):
+            async def observe(message):
+                if message["type"] == "http.response.start" and scope["path"] == "/api/v1/runs":
+                    with sqlite3.connect(database_file) as connection:
+                        count = connection.execute("SELECT count(*) FROM runs").fetchone()[0]
+                    rows_when_response_started.append(count)
+                await send(message)
+
+            await self.inner(scope, receive, observe if scope["type"] == "http" else send)
+
+    app.add_middleware(ObserveResponseStart)
+    with TestClient(app) as test_client:
+        start(test_client, tokens)
+    assert rows_when_response_started == [1]
+
+
+def test_migration_ends_runs_recorded_before_run_lifecycles(database_url):
+    command.upgrade(alembic_config(database_url), "0001_runs")
+    with sqlite3.connect(database_url.removeprefix("sqlite:///")) as connection:
+        for _ in range(2):
+            connection.execute(
+                "INSERT INTO runs VALUES (?, 'simulation', 'legacy', '2026-11-03 08:00:00')",
+                (uuid4().hex,),
+            )
+    command.upgrade(alembic_config(database_url), "head")
+    database = Database(database_url)
+    try:
+        with database.unit_of_work() as session:
+            assert active_run(session) is None
+            add_run(session, run_id=uuid4(), clock_kind=ClockKind.SIMULATION, created_at=NOW)
+            assert active_run(session) is not None
+    finally:
+        database.dispose()
 
 
 def test_unknown_run_is_not_found(client, tokens):

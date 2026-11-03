@@ -88,4 +88,6 @@ def request_session(request: Request) -> Iterator[Session]:
         yield session
 
 
-DbSession = Annotated[Session, Depends(request_session)]
+# scope="function": commit before the response is sent. With FastAPI's default request scope
+# the transaction would commit only after the client already received its success response.
+DbSession = Annotated[Session, Depends(request_session, scope="function")]

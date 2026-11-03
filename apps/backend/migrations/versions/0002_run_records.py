@@ -21,6 +21,9 @@ def upgrade() -> None:
         batch.add_column(sa.Column("started_by", sa.Uuid(), nullable=True))
         batch.add_column(sa.Column("ended_at", sa.DateTime(), nullable=True))
         batch.add_column(sa.Column("manifest_json", sa.Text(), nullable=True))
+    # Runs recorded before this revision have no lifecycle; treat them as ended, or they would
+    # all count as active and violate the one-active-run index below.
+    op.execute("UPDATE runs SET ended_at = created_at WHERE ended_at IS NULL")
     op.create_index(
         "uq_runs_one_active",
         "runs",
