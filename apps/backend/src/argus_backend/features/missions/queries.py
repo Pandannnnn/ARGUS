@@ -1,0 +1,47 @@
+"""Read missions with their revision history, review decisions and report provenance."""
+
+import json
+from typing import Annotated
+from uuid import UUID
+
+from argus_backend.features.missions.lifecycle import existing_mission, mission_view
+from argus_backend.features.missions.models import Mission, MissionRevisionRecord
+from argus_backend.features.missions.schemas import MissionSummary, MissionView
+from argus_backend.infrastructure.auth import require_scope
+from argus_backend.infrastructure.database import DbSession
+from argus_contracts import Principal, Scope
+from fastapi import Depends
+from sqlalchemy import select
+
+Reader = Annotated[Principal, Depends(require_scope(Scope.CONTEXT_READ))]
+
+
+def list_missions(session: DbSession, _: Reader) -> list[MissionSummary]:
+    rows = session.execute(
+        select(Mission, MissionRevisionRecord.envelope_json)
+        .join(
+            MissionRevisionRecord,
+            (MissionRevisionRecord.mission_id == Mission.mission_id)
+            & (MissionRevisionRecord.revision == Mission.current_revision),
+        )
+        .order_by(Mission.created_at)
+    ).all()
+    summaries = []
+    for mission, envelope_json in rows:
+        envelope = json.loads(envelope_json)
+        summaries.append(
+            MissionSummary(
+                mission_id=mission.mission_id,
+                origin=mission.origin,
+                status=mission.status,
+                current_revision=mission.current_revision,
+                objective=envelope["objective"],
+                zone_id=envelope["zone"]["zone_id"],
+                created_at=mission.created_at,
+            )
+        )
+    return summaries
+
+
+def read_mission(mission_id: UUID, session: DbSession, _: Reader) -> MissionView:
+    return mission_view(session, existing_mission(session, mission_id))

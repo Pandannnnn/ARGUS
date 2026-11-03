@@ -73,6 +73,23 @@ curl -X POST -H "Authorization: Bearer $OPERATOR" http://127.0.0.1:8000/api/v1/r
 
 Starting a run snapshots the git commit, package versions, schema revision, non-secret settings and simulation pins. The export contains that manifest, every event in order (simulation time, wall-clock receipt time and measured wall duration are separate fields), model requests/responses/errors, artifact references (path under `ARGUS_DATA_DIR`, SHA-256, size) and a per-mission index of proposal, revision, approval, execution and plan IDs. Credentials are redacted before anything is stored.
 
+## Missions (proposals and review)
+
+With a run active, the agent submits proposals and the operator creates manual missions and reviews them. Zones come from `config/zones/` (`ARGUS_ZONES_DIR`); M1 has `demo-zone-a`:
+
+```bash
+curl -X POST -H "Authorization: Bearer $OPERATOR" -H "Content-Type: application/json" \
+  -d '{"objective": "Survey zone A", "zone_id": "demo-zone-a", "uav_ids": ["uav-1"],
+       "task_classes": ["zone_survey"],
+       "limits": {"min_altitude_m": 3, "max_altitude_m": 6, "max_speed_m_s": 2, "max_duration_sim_s": 300}}' \
+  http://127.0.0.1:8000/api/v1/missions/manual                      # → mission_id, current_revision 1
+curl -X POST -H "Authorization: Bearer $OPERATOR" -H "Content-Type: application/json" \
+  -d '{"action": "defer", "expected_revision": 1, "note": "weather"}' \
+  http://127.0.0.1:8000/api/v1/missions/<mission_id>/review
+```
+
+Approval and dispatch are M1-MIS02; nothing here can start a flight.
+
 ## ROS 2 packages
 
 ROS packages live in `runtime/ros2_ws/src`. Build and test them against ROS 2 Jazzy and the pinned `px4_msgs` workspace (see [the M1-SIM01 evidence](evidence/m1-sim01.md) for the one-time `px4_msgs` build):

@@ -112,6 +112,94 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/missions/proposals": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Submit an agent proposal for operator review
+     * @description 201 creates the mission. An exact repeat returns it (200); a changed one is 409.
+     */
+    post: operations["submit_proposal_api_v1_missions_proposals_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/missions/manual": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Create an operator mission for review */
+    post: operations["create_manual_mission_api_v1_missions_manual_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/missions/{mission_id}/review": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Modify, defer, reopen or reject a mission */
+    post: operations["review_mission_api_v1_missions__mission_id__review_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/missions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Missions */
+    get: operations["list_missions_api_v1_missions_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/missions/{mission_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read Mission */
+    get: operations["read_mission_api_v1_missions__mission_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -142,6 +230,27 @@ export interface components {
      * @enum {string}
      */
     ClockKind: "simulation" | "wall";
+    /** DecisionView */
+    DecisionView: {
+      action: components["schemas"]["ReviewAction"];
+      /** Expected Revision */
+      expected_revision: number;
+      /** Resulting Revision */
+      resulting_revision: number;
+      resulting_status: components["schemas"]["MissionStatus"];
+      /**
+       * Principal Id
+       * Format: uuid
+       */
+      principal_id: string;
+      /** Note */
+      note: string | null;
+      /**
+       * Decided At
+       * Format: date-time
+       */
+      decided_at: string;
+    };
     /** EventView */
     EventView: {
       /**
@@ -199,6 +308,33 @@ export interface components {
        */
       mode: "scaffold";
     };
+    /**
+     * InterruptionPolicy
+     * @description What the executor does after losing the ground link (PX4 failsafes are separate).
+     * @enum {string}
+     */
+    InterruptionPolicy: "complete_approved_route" | "return_to_launch";
+    /** ManualMissionRequest */
+    ManualMissionRequest: {
+      /** Objective */
+      objective: string;
+      /** Zone Id */
+      zone_id: string;
+      /** Uav Ids */
+      uav_ids: string[];
+      /** Task Classes */
+      task_classes: components["schemas"]["TaskClass"][];
+      limits: components["schemas"]["OperatingLimits"];
+      /** @default complete_approved_route */
+      interruption_policy: components["schemas"]["InterruptionPolicy"];
+      /**
+       * Source Report Ids
+       * @default []
+       */
+      source_report_ids: string[];
+      /** Note */
+      note?: string | null;
+    };
     /** MissionCorrelation */
     MissionCorrelation: {
       /** Proposal Ids */
@@ -213,6 +349,140 @@ export interface components {
       plan_ids: string[];
       /** Event Sequences */
       event_sequences: number[];
+    };
+    /**
+     * MissionEnvelope
+     * @description Everything an operator authorizes. Its canonical hash is what approval binds.
+     */
+    MissionEnvelope: {
+      /** Objective */
+      objective: string;
+      zone: components["schemas"]["Zone"];
+      /** Uav Ids */
+      uav_ids: string[];
+      /** Task Classes */
+      task_classes: components["schemas"]["TaskClass"][];
+      limits: components["schemas"]["OperatingLimits"];
+      interruption_policy: components["schemas"]["InterruptionPolicy"];
+    };
+    /**
+     * MissionOrigin
+     * @enum {string}
+     */
+    MissionOrigin: "agent" | "manual";
+    /**
+     * MissionProposal
+     * @description An agent's structured request for operator review. Never grants flight authority.
+     */
+    MissionProposal: {
+      /**
+       * Schema Version
+       * @constant
+       */
+      schema_version: 1;
+      /**
+       * Proposal Id
+       * Format: uuid4
+       */
+      proposal_id: string;
+      /** Objective */
+      objective: string;
+      /** Zone Id */
+      zone_id: string;
+      /** Eligible Uav Ids */
+      eligible_uav_ids: string[];
+      /** Requested Task Classes */
+      requested_task_classes: components["schemas"]["TaskClass"][];
+      requested_limits: components["schemas"]["OperatingLimits"];
+      /** Source Report Ids */
+      source_report_ids: string[];
+      /** Rationale */
+      rationale: string;
+      /**
+       * Proposed At
+       * Format: date-time
+       */
+      proposed_at: string;
+    };
+    /**
+     * MissionSpec
+     * @description Everything the operator can set; the backend resolves the zone from the catalog.
+     */
+    MissionSpec: {
+      /** Objective */
+      objective: string;
+      /** Zone Id */
+      zone_id: string;
+      /** Uav Ids */
+      uav_ids: string[];
+      /** Task Classes */
+      task_classes: components["schemas"]["TaskClass"][];
+      limits: components["schemas"]["OperatingLimits"];
+      /** @default complete_approved_route */
+      interruption_policy: components["schemas"]["InterruptionPolicy"];
+    };
+    /**
+     * MissionStatus
+     * @enum {string}
+     */
+    MissionStatus: "pending_review" | "deferred" | "rejected";
+    /** MissionSummary */
+    MissionSummary: {
+      /**
+       * Mission Id
+       * Format: uuid
+       */
+      mission_id: string;
+      origin: components["schemas"]["MissionOrigin"];
+      status: components["schemas"]["MissionStatus"];
+      /** Current Revision */
+      current_revision: number;
+      /** Objective */
+      objective: string;
+      /** Zone Id */
+      zone_id: string;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+    };
+    /** MissionView */
+    MissionView: {
+      /**
+       * Mission Id
+       * Format: uuid
+       */
+      mission_id: string;
+      /**
+       * Run Id
+       * Format: uuid
+       */
+      run_id: string;
+      origin: components["schemas"]["MissionOrigin"];
+      status: components["schemas"]["MissionStatus"];
+      /** Current Revision */
+      current_revision: number;
+      /** Proposal Id */
+      proposal_id: string | null;
+      /** Rationale */
+      rationale: string | null;
+      /** Source Report Ids */
+      source_report_ids: string[];
+      /**
+       * Created By
+       * Format: uuid
+       */
+      created_by: string;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Revisions */
+      revisions: components["schemas"]["RevisionView"][];
+      /** Decisions */
+      decisions: components["schemas"]["DecisionView"][];
     };
     /** ModelExchangeView */
     ModelExchangeView: {
@@ -238,6 +508,17 @@ export interface components {
       started_at: string;
       /** Duration Wall Ms */
       duration_wall_ms: number | null;
+    };
+    /** OperatingLimits */
+    OperatingLimits: {
+      /** Min Altitude M */
+      min_altitude_m: number;
+      /** Max Altitude M */
+      max_altitude_m: number;
+      /** Max Speed M S */
+      max_speed_m_s: number;
+      /** Max Duration Sim S */
+      max_duration_sim_s: number;
     };
     /** Principal */
     Principal: {
@@ -296,6 +577,43 @@ export interface components {
       expected_revision?: number | null;
       /** Actual Revision */
       actual_revision?: number | null;
+    };
+    /**
+     * ReviewAction
+     * @enum {string}
+     */
+    ReviewAction: "modify" | "defer" | "reopen" | "reject";
+    /** ReviewRequest */
+    ReviewRequest: {
+      action: components["schemas"]["ReviewAction"];
+      /** Expected Revision */
+      expected_revision: number;
+      mission?: components["schemas"]["MissionSpec"] | null;
+      /** Note */
+      note?: string | null;
+    };
+    /** RevisionView */
+    RevisionView: {
+      /**
+       * Revision Id
+       * Format: uuid
+       */
+      revision_id: string;
+      /** Revision */
+      revision: number;
+      envelope: components["schemas"]["MissionEnvelope"];
+      /** Authorization Hash */
+      authorization_hash: string;
+      /**
+       * Created By
+       * Format: uuid
+       */
+      created_by: string;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
     };
     /** RunExport */
     RunExport: {
@@ -368,6 +686,11 @@ export interface components {
       /** @default simulation */
       clock_kind: components["schemas"]["ClockKind"];
     };
+    /**
+     * TaskClass
+     * @enum {string}
+     */
+    TaskClass: "zone_survey";
     /** ValidationError */
     ValidationError: {
       /** Location */
@@ -380,77 +703,6 @@ export interface components {
       input?: unknown;
       /** Context */
       ctx?: Record<string, never>;
-    };
-    /** OperatingLimits */
-    OperatingLimits: {
-      /** Min Altitude M */
-      min_altitude_m: number;
-      /** Max Altitude M */
-      max_altitude_m: number;
-      /** Max Speed M S */
-      max_speed_m_s: number;
-      /** Max Duration Sim S */
-      max_duration_sim_s: number;
-    };
-    /**
-     * TaskClass
-     * @enum {string}
-     */
-    TaskClass: "zone_survey";
-    /**
-     * MissionProposal
-     * @description An agent's structured request for operator review. Never grants flight authority.
-     */
-    MissionProposal: {
-      /**
-       * Schema Version
-       * @constant
-       */
-      schema_version: 1;
-      /**
-       * Proposal Id
-       * Format: uuid4
-       */
-      proposal_id: string;
-      /** Objective */
-      objective: string;
-      /** Zone Id */
-      zone_id: string;
-      /** Eligible Uav Ids */
-      eligible_uav_ids: string[];
-      /** Requested Task Classes */
-      requested_task_classes: components["schemas"]["TaskClass"][];
-      requested_limits: components["schemas"]["OperatingLimits"];
-      /** Source Report Ids */
-      source_report_ids: string[];
-      /** Rationale */
-      rationale: string;
-      /**
-       * Proposed At
-       * Format: date-time
-       */
-      proposed_at: string;
-    };
-    /**
-     * InterruptionPolicy
-     * @description What the executor does after losing the ground link (PX4 failsafes are separate).
-     * @enum {string}
-     */
-    InterruptionPolicy: "complete_approved_route" | "return_to_launch";
-    /**
-     * MissionEnvelope
-     * @description Everything an operator authorizes. Its canonical hash is what approval binds.
-     */
-    MissionEnvelope: {
-      /** Objective */
-      objective: string;
-      zone: components["schemas"]["Zone"];
-      /** Uav Ids */
-      uav_ids: string[];
-      /** Task Classes */
-      task_classes: components["schemas"]["TaskClass"][];
-      limits: components["schemas"]["OperatingLimits"];
-      interruption_policy: components["schemas"]["InterruptionPolicy"];
     };
     /** Zone */
     Zone: {
@@ -997,6 +1249,311 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  submit_proposal_api_v1_missions_proposals_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["MissionProposal"];
+      };
+    };
+    responses: {
+      /** @description Exact repeat */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MissionView"];
+        };
+      };
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MissionView"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+    };
+  };
+  create_manual_mission_api_v1_missions_manual_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ManualMissionRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MissionView"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+    };
+  };
+  review_mission_api_v1_missions__mission_id__review_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        mission_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ReviewRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MissionView"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+    };
+  };
+  list_missions_api_v1_missions_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MissionSummary"][];
+        };
+      };
+    };
+  };
+  read_mission_api_v1_missions__mission_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        mission_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MissionView"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
         };
       };
     };

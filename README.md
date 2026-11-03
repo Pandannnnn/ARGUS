@@ -14,7 +14,8 @@ This repository contains the **approved architecture, runnable application found
 | Separate operator, agent and executor credentials (hashed keys, scope checks, `whoami`) | Mission review, approval and dispatch endpoints that use them |
 | React/TypeScript dashboard shell | Operator approval, validation and durable dispatch |
 | Versioned event metadata plus mission, execution and principal contracts (mission and execution contracts have no endpoints yet) | ROS 2/PX4 executor flying authorized missions in SITL |
-| SQLite persistence with Alembic migrations; run recording (manifest, events, model exchanges, artifacts, export) | Mission, execution and spatial-memory tables |
+| SQLite persistence with Alembic migrations; run recording (manifest, events, model exchanges, artifacts, export) | Execution and spatial-memory tables |
+| Mission proposals and manual missions with operator review (modify/defer/reopen/reject, immutable revisions, zone catalog caps) | Approval and durable dispatch |
 | Verified one-UAV PX4/Gazebo SITL smoke flight (developer tool, no mission authority) | |
 | Python/frontend checks and lockfiles | Stereo/IMU perception, SLAM and spatial-memory revisions |
 | Architecture and dependency-ordered issue contracts | Three-UAV coordination, interruption recovery and experiments |

@@ -1,0 +1,152 @@
+"""Operator review: modify (new revision), defer, reopen or reject, with optimistic checks.
+
+Transitions (no other is allowed):
+    pending_review --modify--> pending_review (revision n+1, prior revisions kept)
+    pending_review --defer---> deferred --reopen--> pending_review
+    pending_review | deferred --reject--> rejected (final)
+"""
+
+from datetime import UTC, datetime
+from typing import Annotated
+from uuid import UUID, uuid4
+
+from argus_backend.features.missions.lifecycle import (
+    add_revision,
+    build_envelope,
+    catalog,
+    existing_mission,
+    mission_view,
+)
+from argus_backend.features.missions.models import (
+    Mission,
+    MissionRevisionRecord,
+    MissionStatus,
+    ReviewAction,
+    ReviewDecision,
+)
+from argus_backend.features.missions.schemas import MissionView, ReviewRequest
+from argus_backend.features.runs.recording import record_event, require_active_run
+from argus_backend.infrastructure.auth import require_scope
+from argus_backend.infrastructure.database import DbSession
+from argus_backend.infrastructure.rejections import RejectionError
+from argus_contracts import Principal, RejectionReason, Scope, authorization_hash
+from fastapi import Depends, Request
+from sqlalchemy import select, update
+from sqlalchemy.orm import Session
+
+Reviewer = Annotated[Principal, Depends(require_scope(Scope.MISSION_REVIEW))]
+
+TRANSITIONS: dict[tuple[MissionStatus, ReviewAction], MissionStatus] = {
+    (MissionStatus.PENDING_REVIEW, ReviewAction.MODIFY): MissionStatus.PENDING_REVIEW,
+    (MissionStatus.PENDING_REVIEW, ReviewAction.DEFER): MissionStatus.DEFERRED,
+    (MissionStatus.PENDING_REVIEW, ReviewAction.REJECT): MissionStatus.REJECTED,
+    (MissionStatus.DEFERRED, ReviewAction.REOPEN): MissionStatus.PENDING_REVIEW,
+    (MissionStatus.DEFERRED, ReviewAction.REJECT): MissionStatus.REJECTED,
+}
+EVENTS = {
+    ReviewAction.MODIFY: "MissionRevised",
+    ReviewAction.DEFER: "MissionDeferred",
+    ReviewAction.REOPEN: "MissionReopened",
+    ReviewAction.REJECT: "MissionRejected",
+}
+
+
+def review_mission(
+    mission_id: UUID,
+    body: ReviewRequest,
+    request: Request,
+    session: DbSession,
+    operator: Reviewer,
+) -> MissionView:
+    run = require_active_run(session)
+    mission = existing_mission(session, mission_id)
+    if body.expected_revision != mission.current_revision:
+        raise RejectionError(
+            409,
+            RejectionReason.STALE_REVISION,
+            "the mission changed since it was reviewed; reload it",
+            expected_revision=body.expected_revision,
+            actual_revision=mission.current_revision,
+        )
+    target = TRANSITIONS.get((mission.status, body.action))
+    if target is None:
+        raise RejectionError(
+            409,
+            RejectionReason.INVALID_TRANSITION,
+            f"cannot {body.action.value} a {mission.status.value} mission",
+        )
+    if (body.action is ReviewAction.MODIFY) != (body.mission is not None):
+        raise RejectionError(
+            422, RejectionReason.MALFORMED, "modify requires `mission`; other actions forbid it"
+        )
+
+    revision = mission.current_revision
+    payload: dict = {"note": body.note, "from_status": mission.status.value}
+    if body.action is ReviewAction.MODIFY:
+        envelope = build_envelope(body.mission, catalog(request))
+        current = session.get(MissionRevisionRecord, _current_revision_id(session, mission))
+        if authorization_hash(envelope) == current.authorization_hash:
+            raise RejectionError(
+                409, RejectionReason.INVALID_TRANSITION, "the modification changes nothing"
+            )
+        revision += 1
+
+    # Optimistic guard: only one of two concurrent reviews of the same state can apply.
+    applied = session.execute(
+        update(Mission)
+        .where(
+            Mission.mission_id == mission.mission_id,
+            Mission.current_revision == mission.current_revision,
+            Mission.status == mission.status,
+        )
+        .values(current_revision=revision, status=target)
+    ).rowcount
+    if applied != 1:
+        raise RejectionError(
+            409,
+            RejectionReason.STALE_REVISION,
+            "the mission changed while this review was applied; reload it",
+            expected_revision=body.expected_revision,
+            actual_revision=body.expected_revision + 1,
+        )
+    if body.action is ReviewAction.MODIFY:
+        record = add_revision(
+            session, mission.mission_id, revision, envelope, operator.principal_id
+        )
+        payload["authorization_hash"] = record.authorization_hash
+
+    session.add(
+        ReviewDecision(
+            decision_id=uuid4(),
+            mission_id=mission.mission_id,
+            action=body.action,
+            expected_revision=body.expected_revision,
+            resulting_revision=revision,
+            resulting_status=target,
+            principal_id=operator.principal_id,
+            note=body.note,
+            decided_at=datetime.now(UTC),
+        )
+    )
+    record_event(
+        session,
+        EVENTS[body.action],
+        run_id=run.run_id,
+        proposal_id=mission.proposal_id,
+        mission_id=mission.mission_id,
+        revision=revision,
+        principal_id=operator.principal_id,
+        payload=payload | {"to_status": target.value},
+    )
+    session.flush()
+    session.refresh(mission)
+    return mission_view(session, mission)
+
+
+def _current_revision_id(session: Session, mission: Mission) -> UUID:
+    return session.scalars(
+        select(MissionRevisionRecord.revision_id).where(
+            MissionRevisionRecord.mission_id == mission.mission_id,
+            MissionRevisionRecord.revision == mission.current_revision,
+        )
+    ).one()

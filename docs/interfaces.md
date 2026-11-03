@@ -21,6 +21,19 @@ Requests carry `Authorization: Bearer <token>` (OpenAPI security scheme `ArgusBe
 
 Slices record through `features/runs/recording.py` (`record_event`, `record_model_exchange`, `register_artifact`) inside their own unit of work, so a state change and its event commit together. Without an active run these refuse with 409 `no_active_run`. Events are append-only with a per-run `sequence`. Recorded payloads, model requests/responses and errors pass through credential redaction (credential field names, bearer values, `argus_…` and `sk-…` keys).
 
+## Mission review (M1-MIS01)
+
+| Endpoint | Scope | Behavior |
+|---|---|---|
+| `POST /api/v1/missions/proposals` | `mission:propose` (agent) | `MissionProposal` → mission at revision 1, `pending_review` (201). Exact repeat of a `proposal_id` returns it (200); same ID with different content 409 `duplicate` |
+| `POST /api/v1/missions/manual` | `mission:manual` (operator) | `ManualMissionRequest` → the same lifecycle (201) |
+| `POST /api/v1/missions/{id}/review` | `mission:review` (operator) | `ReviewRequest{action, expected_revision, mission?, note?}`; returns `MissionView` |
+| `GET /api/v1/missions`, `GET /api/v1/missions/{id}` | `context:read` | Summaries; full view with every revision, decision and source report |
+
+The backend resolves `zone_id` from the reviewed catalog in `config/zones/` and refuses (422 `out_of_envelope`) an unknown zone, a UAV the zone does not allow, or limits beyond the zone's caps. Agent proposals default to the `complete_approved_route` interruption policy; the operator can change it.
+
+Review transitions: `pending_review --modify--> pending_review` (new immutable revision n+1 with its own authorization hash; earlier revisions unchanged), `pending_review --defer--> deferred --reopen--> pending_review`, and `pending_review | deferred --reject--> rejected` (final; a retry is a new proposal). A different `expected_revision` returns 409 `stale_revision` with expected and actual revisions; any other transition is 409 `invalid_transition`; `modify` with no change is refused. All mission actions need an active run (409 `no_active_run`) and are recorded as `MissionProposed`, `MissionRevised`, `MissionDeferred`, `MissionReopened` or `MissionRejected` in the same transaction. This slice creates no approval, command or execution records.
+
 ## Mission, execution and principal contracts (M1-CON01)
 
 `argus_contracts` defines versioned transport contracts. They are published as backend OpenAPI components without routes; the endpoints that use them belong to later issues. Serialized valid/invalid examples live in `fixtures/contracts/`.

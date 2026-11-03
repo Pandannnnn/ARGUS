@@ -19,7 +19,7 @@ from argus_backend.features.runs.recording import (
 from argus_backend.features.runs.repository import add_run
 from argus_backend.infrastructure.auth import PrincipalStore
 from argus_backend.infrastructure.database import Database
-from argus_backend.infrastructure.migrations import alembic_config
+from argus_backend.infrastructure.migrations import alembic_config, head_revision
 from argus_backend.infrastructure.rejections import RejectionError
 from argus_contracts import PrincipalKind
 from fastapi.testclient import TestClient
@@ -71,7 +71,7 @@ def test_operator_starts_one_active_run_with_a_manifest(client, tokens):
     assert active["run_id"] == run["run_id"]
 
     manifest = export(client, tokens, run["run_id"]).json()["manifest"]
-    assert manifest["schema_revision"] == "0002_run_records"
+    assert manifest["schema_revision"] == head_revision()
     assert manifest["packages"]["argus-backend"] and manifest["packages"]["argus-contracts"]
     assert set(manifest["git"]) == {"commit", "dirty"}
     assert manifest["simulation_pins"]["px4"]["tag"] == "v1.17.0"
@@ -271,7 +271,7 @@ def test_records_survive_restart(settings, tokens):
     with TestClient(create_app(settings)) as client:
         body = export(client, tokens, run["run_id"]).json()
     assert body["run"]["label"] == "before restart" and body["run"]["status"] == "active"
-    assert body["manifest"]["schema_revision"] == "0002_run_records"
+    assert body["manifest"]["schema_revision"] == head_revision()
     assert [e["event_type"] for e in body["events"]] == ["RunStarted", "MissionProposed"]
     assert body["events"][1]["sim_time_ns"] == 7
 

@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "zone": {
+    "zone_id": "demo-zone-a",
+    "frame_id": "mission_enu",
+    "polygon_m": [
+      [-10, -10],
+      [10, -10],
+      [10, 10],
+      [-10, 10]
+    ]
+  },
+  "uav_ids": ["uav-1"],
+  "caps": {
+    "min_altitude_m": 3,
+    "max_altitude_m": 10,
+    "max_speed_m_s": 3,
+    "max_duration_sim_s": 600
+  },
+  "note": "M1 demo search zone: a 20 m square around uav-1's PX4 local origin, containing the verified SITL smoke box (±5 m at 5 m)."
+}
