@@ -13,6 +13,7 @@ This repository contains the **approved architecture, runnable application found
 | FastAPI health endpoint and OpenAPI | Report monitoring and real OpenClaw proposals |
 | React/TypeScript dashboard shell | Operator approval, validation and durable dispatch |
 | Versioned event-metadata foundation | ROS 2/PX4 executor and real SITL flight |
+| SQLite persistence with Alembic migrations (run identity table only) |
 | Python/frontend checks and lockfiles | Stereo/IMU perception, SLAM and spatial-memory revisions |
 | Architecture and dependency-ordered issue contracts | Three-UAV coordination, interruption recovery and experiments |
 
@@ -60,9 +61,10 @@ uv sync --frozen --all-packages
 npm --prefix apps/dashboard ci
 ```
 
-Start the backend in one terminal:
+Create or upgrade the local SQLite database (git-ignored `data/argus.db`; override with `ARGUS_DATABASE_URL`), then start the backend in one terminal. The backend refuses to start unless the database is at the current migration head; it never migrates automatically.
 
 ```bash
+uv run --frozen alembic -c apps/backend/alembic.ini upgrade head
 uv run --frozen uvicorn argus_backend.app:create_app --factory --host 127.0.0.1 --port 8000
 ```
 
@@ -74,7 +76,7 @@ npm --prefix apps/dashboard run dev
 
 Open the URL printed by Vite. `/api` requests proxy to the local backend. Backend docs are at `http://127.0.0.1:8000/docs`; health is at `/api/v1/health`. The starter health response reports `mode: scaffold`.
 
-`.env.example` documents planned configuration. The current health-only app does not load these settings or enable monitoring/dispatch. Copy it to `.env` only when implementing the configuration issues; never commit real credentials.
+`.env.example` documents planned configuration. The backend currently reads only `ARGUS_DATABASE_URL` from the process environment (it does not load `.env` files) and does not enable monitoring/dispatch. Copy it to `.env` only when implementing the configuration issues; never commit real credentials.
 
 ## Checks
 
