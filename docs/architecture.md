@@ -6,6 +6,8 @@ Decision rationale is recorded in [ADRs 0001–0022](adr/README.md), with a [42-
 
 ARGUS will be a local, human-supervised reconnaissance application in one monorepo: a feature-organized FastAPI backend, a React dashboard, OpenClaw integration, and a ROS 2 runtime for each simulated UAV. PX4 owns flight control and failsafes. The backend owns mission authorization. The spatial-memory module owns observation projection, revisions, and tentative person associations.
 
+The [owner-approved Run setup supplement](decisions/run-setup-plan-revision.md), recorded in [ADR 0023](adr/0023-run-configuration-and-mission-authority.md), adds later M2–M5 configuration requirements. M1 development and its task contracts remain unchanged. These later controls are planned, not implemented.
+
 The first implementation milestone is one complete supervised mission through real OpenClaw and one real Gazebo/PX4 SITL UAV. The eventual thesis system still requires three concurrent UAVs, approved-source monitoring, interruption recovery, person detection, spatial-memory revision, and initially two SLAM comparison candidates. Those capabilities remain in the roadmap.
 
 **1. Architecture and scope**

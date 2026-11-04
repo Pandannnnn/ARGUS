@@ -34,7 +34,13 @@ The readable contract and expandable TicketSpec JSON use the same amended contex
 
 ## Approved VLM plan layer
 
-`vlm-revision.json` is the current 47-task plan. Original `issues.json`, `published.json`, and the first ADR supplement remain historical snapshots. `vlm-published.json` records the combined current issue mapping after publication. Use `sync_decisions.py` for offline validation and `publish_vlm_revision.py --apply` for the explicitly approved revision. Read `docs/workflows/grill.md` before implementation; approval of this backlog is not implementation approval.
+`vlm-revision.json` is the current 53-task plan, including the six later Run setup tasks approved on 2026-11-04. Original `issues.json`, `published.json`, and the first ADR supplement remain historical snapshots. `vlm-published.json` records the combined current issue mapping after publication. Use `sync_decisions.py` for offline validation; external publication requires explicit authorization and respect for the current publication scope. Read `docs/workflows/grill.md` before implementation; approval of this backlog is not implementation approval.
+
+## Approved Run setup supplement
+
+The [Run setup revision and Q1–Q12 interview](../docs/decisions/run-setup-plan-revision.md) and [ADR 0023](../docs/adr/0023-run-configuration-and-mission-authority.md) supplement the VLM plan without replacing its research/model requirements. New planning IDs are M2-CFG01, M2-CFG02, M2-UI01, M3-CFG01, M4-CFG01 and M5-CFG01. The M2/M4 acceptance tasks and M5 repeated-trial task gain the corresponding dependencies. All M0/M1 task and milestone contracts remain unchanged.
+
+This approval covers repository planning/docs only. M2–M5 task specifications remain unpublished, with no new GitHub issue numbers or changes to the live backlog. `run_setup_revision` identifies the supplement in the machine-readable plan. Each future implementation task still needs its own reviewed contract, issue-specific owner authorization, branch and PR. Profile selection cannot grant mission authorization or claim that external runtime processes have been reconfigured.
 
 ## Active scope
 

@@ -59,6 +59,15 @@ An observation whose available depth, pose or alignment evidence does not suppor
 
 ## Study scope
 
+**Run configuration**:
+The resolved system setup used for one recorded reconnaissance or evaluation run, distinct from a mission's authorization.
+
+**Run profile**:
+A reusable template for preparing a run configuration. Changing the template does not change earlier runs.
+
+**Experiment profile**:
+A versioned comparison specification that fixes external conditions and identifies the permitted SLAM conditions and trial schedule.
+
 **Initial implementation**:
 The M1 supervised single-UAV report-to-execution workflow, distinct from the later full study.
 
