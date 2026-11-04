@@ -32,7 +32,7 @@ Slices record through `features/runs/recording.py` (`record_event`, `record_mode
 
 The backend resolves `zone_id` from the reviewed catalog in `config/zones/` and refuses (422 `out_of_envelope`) an unknown zone, a UAV the zone does not allow, or limits beyond the zone's caps. Agent proposals default to the `complete_approved_route` interruption policy; the operator can change it.
 
-Review transitions: `pending_review --modify--> pending_review` (new immutable revision n+1 with its own authorization hash; earlier revisions unchanged), `pending_review --defer--> deferred --reopen--> pending_review`, and `pending_review | deferred --reject--> rejected` (final; a retry is a new proposal). A different `expected_revision` returns 409 `stale_revision` with expected and actual revisions; any other transition is 409 `invalid_transition`; `modify` with no change is refused; the same envelope counts as a change when its recompiled route differs from the current revision's (or that revision has no route), so an operator can refresh a `zone_changed` or `no_route` revision. All mission actions need an active run (409 `no_active_run`) and are recorded as `MissionProposed`, `MissionRevised`, `MissionDeferred`, `MissionReopened` or `MissionRejected` in the same transaction. This slice creates no approval, command or execution records.
+Review transitions: `pending_review --modify--> pending_review` (new immutable revision n+1 with its own authorization hash; earlier revisions unchanged), `pending_review --defer--> deferred --reopen--> pending_review`, and `pending_review | deferred --reject--> rejected` (final; a retry is a new proposal). A different `expected_revision` returns 409 `stale_revision` with expected and actual revisions; any other transition is 409 `invalid_transition`; `modify` with no change is refused; the same envelope counts as a change when its recompiled route differs from the current revision's (or that revision has no route), so an operator can refresh a `zone_changed` or `no_route` revision. All mission actions need an active run (409 `no_active_run`) and are recorded as `MissionProposed`, `MissionRevised`, `MissionDeferred`, `MissionReopened` or `MissionRejected` in the same transaction. An approved mission can also be modified (back to `pending_review`), deferred or rejected; each withdraws its approval. Dispatched and completed missions cannot be reviewed.
 
 ## Routes and readiness (M1-VAL01)
 
@@ -58,6 +58,32 @@ Every revision (proposal, manual mission or `modify`) compiles a deterministic r
 | `outside_zone` | The UAV's reported east/north position is outside the zone |
 
 Equal route, catalog entry and fleet state give an equal result. `argus-admin routes export-smoke <zone_id>` writes a zone's route in the SITL smoke-route format (developer verification only).
+
+## Approval, dispatch and the execution ledger (M1-MIS02)
+
+| Endpoint | Scope | Behavior |
+|---|---|---|
+| `POST /api/v1/missions/{id}/approve` | `mission:approve` (operator) | `ApproveRequest{expected_revision, authorization_hash, note?}`. Records an approval of exactly that revision and hash, and the mission becomes `approved`. A moved revision → 409 `stale_revision`; another hash → 409 `hash_mismatch`; not `pending_review` → 409 `invalid_transition`. Never dispatches. |
+| `POST /api/v1/missions/{id}/dispatch` | `mission:approve` (operator) | `DispatchRequest{expected_revision}`. Rechecks the approval of the current revision and the [readiness](#routes-and-readiness-m1-val01), and that no execution is open (409 `not_ready` lists the problems; an open execution → 409 naming it). Then, in one transaction, it persists one `queued` execution with a new `execution_id`, the `ExecutionCommand` (`TaskPlan` v1 from the revision's compiled route, `expires_at = issued_at + ARGUS_COMMAND_TTL_S`, default 600 s) and the UAV's execution slot. The mission becomes `dispatched`. |
+| `POST /api/v1/executors/{uav_id}/commands/claim` | `execution:claim`, executor bound to `uav_id` | `ClaimResponse{command, state, run_id, claim_count}`: the UAV's open execution, or `command: null`. Every claim returns the same command and execution ID; a restarted executor gets its open execution back. A command never received is not handed out after `expires_at`. |
+| `POST /api/v1/executions/{id}/events` | `execution:report`, the assigned UAV's executor | `ExecutionEvent` (`received`, `started`, `completed`, `failed`, `aborted`) → `ExecutionView`. Transitions follow `ALLOWED_TRANSITIONS`; otherwise 409 `invalid_transition`. A repeated `event_id` is applied once (the same ID with other content → 409 `duplicate`), and re-stating the current state is accepted without change. `metadata.run_id` must be the execution's run. |
+| `POST /api/v1/executions/{id}/resolve` | `mission:approve` (operator) | `ResolveRequest{state: failed\|aborted, note}` for a `queued` or `uncertain` execution. Allowed only while the UAV's telemetry is fresh, landed, disarmed and reports no execution; otherwise 409 `not_ready`. Recorded as `ExecutionReconciled` with that evidence. |
+
+Execution states:
+- **Time-based:** these are derived whenever executions are read, claimed or dispatched (there is no timer) and recorded as run events:
+  - `queued` and unclaimed past `expires_at` → `failed` "expired before claim" (`ExecutionExpired`);
+  - `queued` with no `received` within `ARGUS_ACK_TIMEOUT_S` (default 30 s) of the first claim → `uncertain`;
+  - `received`/`started` while the UAV's telemetry is stale → `uncertain`;
+  - `uncertain` from `received`/`started` returns to that state when fresh telemetry reports the execution (`ExecutionRestored`).
+- **Resolving `uncertain`:** any executor event moves it to the reported state.
+- **Terminal states:** `completed`, `failed` and `aborted` release the UAV slot. `completed` makes the mission `completed` (final). `failed` and `aborted` return it to `approved`, so the operator may dispatch again, which creates a new execution ID; this never happens automatically. An open execution, including an `uncertain` one, blocks dispatch.
+
+`GET /api/v1/missions/{id}` adds the standing `approval` and every execution (newest first). A run cannot end while one of its executions is open (409 naming them). Events recorded in the execution's run:
+- mission: `MissionApproved`;
+- execution: `ExecutionQueued`, `ExecutionClaimed` (first claim), `ExecutionAccepted`, `ExecutionStarted`, `ExecutionCompleted`, `ExecutionFailed`, `ExecutionAborted`;
+- recovery: `ExecutionExpired`, `ExecutionUncertain`, `ExecutionRestored`, `ExecutionReconciled`.
+
+This is duplicate suppression and explicit uncertainty, not exactly-once physical execution. Operator abort, and the executor that journals commands and drives PX4, are M1-EXE01.
 
 ## Fleet (M1-FLT01)
 
@@ -95,7 +121,7 @@ The remaining report/executor endpoints and events in docs/architecture.md are p
 
 Use HTTP and low-rate polling for application traffic. The executor's ROS/PX4 control loop remains independent of network/model waits. Slow inference belongs to supervised work with persistent status.
 
-Future mission approval binds the immutable authorization revision; bounded adaptations have separately versioned plans. New authorization scope requires new approval. Duplicate execution delivery reuses one execution ID; uncertain acknowledgements require reconciliation.
+Mission approval binds the immutable authorization revision; bounded adaptations (later) have separately versioned plans. New authorization scope requires new approval. Duplicate execution delivery reuses one execution ID; uncertain acknowledgements require reconciliation.
 
 Backend OpenAPI is the source for frontend transport types. Native ROS messages are translated by runtime adapters, with contract tests for frame, timestamp and identity fields.
 

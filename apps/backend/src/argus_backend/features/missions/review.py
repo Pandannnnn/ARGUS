@@ -13,10 +13,12 @@ from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID, uuid4
 
+from argus_backend.features.missions.executions import refresh_open
 from argus_backend.features.missions.lifecycle import (
     add_revision,
     build_envelope,
     catalog,
+    current_approval,
     existing_mission,
     mission_view,
     view_context,
@@ -33,7 +35,7 @@ from argus_backend.features.missions.routes import compile_for
 from argus_backend.features.missions.schemas import MissionView, ReviewRequest
 from argus_backend.features.runs.recording import record_event, require_active_run
 from argus_backend.infrastructure.auth import require_scope
-from argus_backend.infrastructure.database import DbSession
+from argus_backend.infrastructure.database import DbSession, lock_for_write
 from argus_backend.infrastructure.rejections import RejectionError
 from argus_contracts import Principal, RejectionReason, Scope, authorization_hash, route_hash
 from fastapi import Depends, Request
@@ -48,6 +50,9 @@ TRANSITIONS: dict[tuple[MissionStatus, ReviewAction], MissionStatus] = {
     (MissionStatus.PENDING_REVIEW, ReviewAction.REJECT): MissionStatus.REJECTED,
     (MissionStatus.DEFERRED, ReviewAction.REOPEN): MissionStatus.PENDING_REVIEW,
     (MissionStatus.DEFERRED, ReviewAction.REJECT): MissionStatus.REJECTED,
+    (MissionStatus.APPROVED, ReviewAction.MODIFY): MissionStatus.PENDING_REVIEW,
+    (MissionStatus.APPROVED, ReviewAction.DEFER): MissionStatus.DEFERRED,
+    (MissionStatus.APPROVED, ReviewAction.REJECT): MissionStatus.REJECTED,
 }
 EVENTS = {
     ReviewAction.MODIFY: "MissionRevised",
@@ -66,6 +71,12 @@ def review_mission(
 ) -> MissionView:
     run = require_active_run(session)
     mission = existing_mission(session, mission_id)
+    # Serialize the derived execution-state writes below; the guarded update further down
+    # still refuses a review whose mission changed after it was loaded.
+    lock_for_write(session)
+    context = view_context(request)
+    # An expired or finished execution may already have returned the mission to approved.
+    refresh_open(session, context.now, context.settings, mission_id=mission.mission_id)
     if body.expected_revision != mission.current_revision:
         raise RejectionError(
             409,
@@ -104,6 +115,11 @@ def review_mission(
             )
         revision += 1
 
+    # Any review of an approved mission cancels its approval (ADR 0003).
+    approval = (
+        current_approval(session, mission) if mission.status is MissionStatus.APPROVED else None
+    )
+
     # Optimistic guard: only one of two concurrent reviews of the same state can apply.
     applied = session.execute(
         update(Mission)
@@ -125,6 +141,9 @@ def review_mission(
             expected_revision=body.expected_revision,
             actual_revision=actual,
         )
+    if approval is not None:
+        approval.withdrawn_at = datetime.now(UTC)
+        payload["withdrawn_approval_id"] = str(approval.approval_id)
     if body.action is ReviewAction.MODIFY:
         record = add_revision(
             session, mission.mission_id, revision, envelope, route, operator.principal_id
@@ -157,7 +176,7 @@ def review_mission(
     )
     session.flush()
     session.refresh(mission)
-    return mission_view(session, mission, view_context(request))
+    return mission_view(session, mission, context)
 
 
 def _current_revision_id(session: Session, mission: Mission) -> UUID:

@@ -8,7 +8,7 @@ from argus_backend.features.missions.lifecycle import existing_mission, mission_
 from argus_backend.features.missions.models import Mission, MissionRevisionRecord
 from argus_backend.features.missions.schemas import MissionSummary, MissionView
 from argus_backend.infrastructure.auth import require_scope
-from argus_backend.infrastructure.database import DbSession
+from argus_backend.infrastructure.database import DbSession, lock_for_write
 from argus_contracts import Principal, Scope
 from fastapi import Depends, Request
 from sqlalchemy import select
@@ -44,4 +44,5 @@ def list_missions(session: DbSession, _: Reader) -> list[MissionSummary]:
 
 
 def read_mission(mission_id: UUID, request: Request, session: DbSession, _: Reader) -> MissionView:
+    lock_for_write(session)  # the view derives expiry/uncertainty, which may write
     return mission_view(session, existing_mission(session, mission_id), view_context(request))

@@ -1,7 +1,7 @@
 """Mission lifecycle tables. Revisions are immutable; review never mutates authorization.
 
-No command or execution records exist in this slice: a mission under review, deferred or
-rejected can never dispatch a flight.
+Only an approved mission can be dispatched, and dispatch creates exactly one execution with
+a persisted identity before any executor sees it (M1-MIS02).
 """
 
 from datetime import datetime
@@ -9,7 +9,17 @@ from enum import StrEnum
 from uuid import UUID
 
 from argus_backend.infrastructure.database import Base, UtcDateTime
-from sqlalchemy import Enum, ForeignKey, Integer, String, Text, UniqueConstraint, Uuid
+from argus_contracts import ExecutionState
+from sqlalchemy import (
+    BigInteger,
+    Enum,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    Uuid,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 
@@ -34,6 +44,12 @@ class MissionStatus(StrEnum):
     DEFERRED = "deferred"
     REJECTED = "rejected"
     """Final: a retry needs a new proposal."""
+    APPROVED = "approved"
+    """The current revision is approved; it may be dispatched."""
+    DISPATCHED = "dispatched"
+    """An execution of the approved revision is open."""
+    COMPLETED = "completed"
+    """Final: an execution completed."""
 
 
 class ReviewAction(StrEnum):
@@ -109,3 +125,62 @@ class RoutePlan(Base):
     route_hash: Mapped[str] = mapped_column(String(71))
     generator_version: Mapped[str] = mapped_column(String(32))
     created_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
+class Approval(Base):
+    """An operator approval of one revision and authorization hash (``ApprovalRecord``)."""
+
+    __tablename__ = "approvals"
+
+    approval_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    mission_id: Mapped[UUID] = mapped_column(ForeignKey("missions.mission_id"))
+    revision: Mapped[int] = mapped_column(Integer)
+    authorization_hash: Mapped[str] = mapped_column(String(71))
+    operator_principal_id: Mapped[UUID] = mapped_column(Uuid)
+    approved_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    withdrawn_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    """Set when a modify or defer of the approved mission cancels this approval."""
+
+
+class Execution(Base):
+    """One identified attempt to fly an approved revision; the persisted dispatch ledger."""
+
+    __tablename__ = "executions"
+
+    execution_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    mission_id: Mapped[UUID] = mapped_column(ForeignKey("missions.mission_id"))
+    run_id: Mapped[UUID] = mapped_column(ForeignKey("runs.run_id"))
+    approval_id: Mapped[UUID] = mapped_column(ForeignKey("approvals.approval_id"))
+    uav_id: Mapped[str] = mapped_column(String(16))
+    revision: Mapped[int] = mapped_column(Integer)
+    authorization_hash: Mapped[str] = mapped_column(String(71))
+    plan_id: Mapped[UUID] = mapped_column(Uuid)
+    route_hash: Mapped[str] = mapped_column(String(71))
+    command_json: Mapped[str] = mapped_column(Text)
+    """The ``ExecutionCommand`` exactly as delivered on every claim."""
+    state: Mapped[ExecutionState] = mapped_column(_enum(ExecutionState, "execution_state"))
+    state_before_uncertain: Mapped[ExecutionState | None] = mapped_column(
+        _enum(ExecutionState, "state_before_uncertain")
+    )
+    uncertain_reason: Mapped[str | None] = mapped_column(Text)
+    outcome_detail: Mapped[str | None] = mapped_column(Text)
+    """Failure reason, expiry or the operator's reconciliation note."""
+    issued_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    expires_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    first_claimed_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    last_claimed_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    claim_count: Mapped[int] = mapped_column(Integer)
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
+class ExecutionEventRecord(Base):
+    """Each executor event once, keyed by its event ID, so repeated delivery is idempotent."""
+
+    __tablename__ = "execution_events"
+
+    event_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    execution_id: Mapped[UUID] = mapped_column(ForeignKey("executions.execution_id"))
+    state: Mapped[ExecutionState] = mapped_column(_enum(ExecutionState, "execution_event_state"))
+    sim_time_ns: Mapped[int] = mapped_column(BigInteger)
+    received_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    event_json: Mapped[str] = mapped_column(Text)

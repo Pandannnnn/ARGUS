@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "ARGUS",
-    "description": "Local reconnaissance application foundation. Flight dispatch is not implemented.",
+    "description": "Local supervised reconnaissance backend (M1).",
     "version": "0.1.0"
   },
   "paths": {
@@ -674,6 +674,202 @@
         }
       }
     },
+    "/api/v1/missions/{mission_id}/approve": {
+      "post": {
+        "tags": [
+          "missions"
+        ],
+        "summary": "Approve the reviewed revision and authorization hash (operator)",
+        "operationId": "approve_mission_api_v1_missions__mission_id__approve_post",
+        "security": [
+          {
+            "ArgusBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "mission_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Mission Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissionView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/api/v1/missions/{mission_id}/dispatch": {
+      "post": {
+        "tags": [
+          "missions"
+        ],
+        "summary": "Recheck conditions and queue one execution of the approved revision (operator)",
+        "operationId": "dispatch_mission_api_v1_missions__mission_id__dispatch_post",
+        "security": [
+          {
+            "ArgusBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "mission_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Mission Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DispatchRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissionView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
     "/api/v1/missions": {
       "get": {
         "tags": [
@@ -735,6 +931,292 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MissionView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/api/v1/executors/{uav_id}/commands/claim": {
+      "post": {
+        "tags": [
+          "executions"
+        ],
+        "summary": "The UAV's open execution (same command on every claim), or no work",
+        "description": "The UAV's open execution, or no work. Repeated claims return the same command.",
+        "operationId": "claim_api_v1_executors__uav_id__commands_claim_post",
+        "security": [
+          {
+            "ArgusBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "uav_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Uav Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/api/v1/executions/{execution_id}/events": {
+      "post": {
+        "tags": [
+          "executions"
+        ],
+        "summary": "Receipt, progress or terminal state from the assigned executor",
+        "description": "Receipt, progress or terminal state from the assigned executor; idempotent per event.",
+        "operationId": "report_event_api_v1_executions__execution_id__events_post",
+        "security": [
+          {
+            "ArgusBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "execution_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Execution Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExecutionEvent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/api/v1/executions/{execution_id}/resolve": {
+      "post": {
+        "tags": [
+          "executions"
+        ],
+        "summary": "Close a queued or uncertain execution whose UAV is idle (operator)",
+        "description": "Close a queued or uncertain execution, only when the UAV is demonstrably idle.",
+        "operationId": "resolve_api_v1_executions__execution_id__resolve_post",
+        "security": [
+          {
+            "ArgusBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "execution_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Execution Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionView"
                 }
               }
             }
@@ -1045,6 +1527,76 @@
   },
   "components": {
     "schemas": {
+      "ApprovalView": {
+        "properties": {
+          "approval_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Approval Id"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "authorization_hash": {
+            "type": "string",
+            "title": "Authorization Hash"
+          },
+          "operator_principal_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Operator Principal Id"
+          },
+          "approved_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Approved At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "approval_id",
+          "revision",
+          "authorization_hash",
+          "operator_principal_id",
+          "approved_at"
+        ],
+        "title": "ApprovalView"
+      },
+      "ApproveRequest": {
+        "properties": {
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expected Revision"
+          },
+          "authorization_hash": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "title": "Authorization Hash"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "expected_revision",
+          "authorization_hash"
+        ],
+        "title": "ApproveRequest"
+      },
       "ArtifactView": {
         "properties": {
           "artifact_id": {
@@ -1094,6 +1646,56 @@
           "unavailable"
         ],
         "title": "Availability"
+      },
+      "ClaimResponse": {
+        "properties": {
+          "command": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExecutionCommand"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExecutionState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "claim_count": {
+            "type": "integer",
+            "title": "Claim Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "command",
+          "state",
+          "run_id",
+          "claim_count"
+        ],
+        "title": "ClaimResponse",
+        "description": "The UAV's open execution (the same command on every claim), or no work."
       },
       "ClockKind": {
         "type": "string",
@@ -1242,6 +1844,80 @@
           "decided_at"
         ],
         "title": "DecisionView"
+      },
+      "DispatchRequest": {
+        "properties": {
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expected Revision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "expected_revision"
+        ],
+        "title": "DispatchRequest"
+      },
+      "EventMetadata": {
+        "properties": {
+          "schema_version": {
+            "type": "integer",
+            "const": 1,
+            "title": "Schema Version"
+          },
+          "event_id": {
+            "type": "string",
+            "format": "uuid4",
+            "title": "Event Id"
+          },
+          "run_id": {
+            "type": "string",
+            "format": "uuid4",
+            "title": "Run Id"
+          },
+          "producer_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Producer Id"
+          },
+          "sequence": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Sequence"
+          },
+          "simulation_time_ns": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulation Time Ns"
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Recorded At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schema_version",
+          "event_id",
+          "run_id",
+          "producer_id",
+          "sequence",
+          "recorded_at"
+        ],
+        "title": "EventMetadata",
+        "description": "Identity and clock context; neither this DTO nor a label grants execution authority."
       },
       "EventView": {
         "properties": {
@@ -1393,6 +2069,260 @@
           "payload"
         ],
         "title": "EventView"
+      },
+      "ExecutionCommand": {
+        "properties": {
+          "schema_version": {
+            "type": "integer",
+            "const": 1,
+            "title": "Schema Version"
+          },
+          "execution_id": {
+            "type": "string",
+            "format": "uuid4",
+            "title": "Execution Id"
+          },
+          "mission_id": {
+            "type": "string",
+            "format": "uuid4",
+            "title": "Mission Id"
+          },
+          "uav_id": {
+            "type": "string",
+            "pattern": "^uav-[1-9][0-9]{0,2}$",
+            "title": "Uav Id"
+          },
+          "authorization_revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Authorization Revision"
+          },
+          "authorization_hash": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "title": "Authorization Hash"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/TaskPlan"
+          },
+          "issued_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Issued At"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schema_version",
+          "execution_id",
+          "mission_id",
+          "uav_id",
+          "authorization_revision",
+          "authorization_hash",
+          "plan",
+          "issued_at",
+          "expires_at"
+        ],
+        "title": "ExecutionCommand",
+        "description": "A durable, expiring command carrying a complete validated plan."
+      },
+      "ExecutionEvent": {
+        "properties": {
+          "metadata": {
+            "$ref": "#/components/schemas/EventMetadata"
+          },
+          "execution_id": {
+            "type": "string",
+            "format": "uuid4",
+            "title": "Execution Id"
+          },
+          "uav_id": {
+            "type": "string",
+            "pattern": "^uav-[1-9][0-9]{0,2}$",
+            "title": "Uav Id"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ExecutionState"
+          },
+          "failure_reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "metadata",
+          "execution_id",
+          "uav_id",
+          "state"
+        ],
+        "title": "ExecutionEvent",
+        "description": "Executor-reported acknowledgement or progress for one execution."
+      },
+      "ExecutionState": {
+        "type": "string",
+        "enum": [
+          "queued",
+          "received",
+          "started",
+          "completed",
+          "failed",
+          "aborted",
+          "uncertain"
+        ],
+        "title": "ExecutionState"
+      },
+      "ExecutionView": {
+        "properties": {
+          "execution_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Execution Id"
+          },
+          "mission_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Mission Id"
+          },
+          "run_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Run Id"
+          },
+          "approval_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Approval Id"
+          },
+          "uav_id": {
+            "type": "string",
+            "title": "Uav Id"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "authorization_hash": {
+            "type": "string",
+            "title": "Authorization Hash"
+          },
+          "plan_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Plan Id"
+          },
+          "route_hash": {
+            "type": "string",
+            "title": "Route Hash"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ExecutionState"
+          },
+          "uncertain_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uncertain Reason"
+          },
+          "outcome_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome Detail"
+          },
+          "issued_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Issued At"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          },
+          "first_claimed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Claimed At"
+          },
+          "last_claimed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Claimed At"
+          },
+          "claim_count": {
+            "type": "integer",
+            "title": "Claim Count"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "execution_id",
+          "mission_id",
+          "run_id",
+          "approval_id",
+          "uav_id",
+          "revision",
+          "authorization_hash",
+          "plan_id",
+          "route_hash",
+          "state",
+          "uncertain_reason",
+          "outcome_detail",
+          "issued_at",
+          "expires_at",
+          "first_claimed_at",
+          "last_claimed_at",
+          "claim_count",
+          "updated_at"
+        ],
+        "title": "ExecutionView"
       },
       "FleetView": {
         "properties": {
@@ -1805,7 +2735,10 @@
         "enum": [
           "pending_review",
           "deferred",
-          "rejected"
+          "rejected",
+          "approved",
+          "dispatched",
+          "completed"
         ],
         "title": "MissionStatus"
       },
@@ -1932,6 +2865,23 @@
           },
           "readiness": {
             "$ref": "#/components/schemas/ReadinessView"
+          },
+          "approval": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApprovalView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "executions": {
+            "items": {
+              "$ref": "#/components/schemas/ExecutionView"
+            },
+            "type": "array",
+            "title": "Executions"
           }
         },
         "additionalProperties": false,
@@ -1949,7 +2899,9 @@
           "created_at",
           "revisions",
           "decisions",
-          "readiness"
+          "readiness",
+          "approval",
+          "executions"
         ],
         "title": "MissionView"
       },
@@ -2233,6 +3185,7 @@
           "hash_mismatch",
           "out_of_envelope",
           "unsupported_geometry",
+          "not_ready",
           "expired",
           "duplicate",
           "invalid_transition",
@@ -2291,6 +3244,32 @@
         ],
         "title": "RejectionResult",
         "description": "A refused request. A rejection never creates an executable command."
+      },
+      "ResolveRequest": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "failed",
+              "aborted"
+            ],
+            "title": "State"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Note"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "state",
+          "note"
+        ],
+        "title": "ResolveRequest",
+        "description": "Operator reconciliation of a queued or uncertain execution whose UAV is idle."
       },
       "ReviewAction": {
         "type": "string",
@@ -2596,6 +3575,79 @@
           "zone_survey"
         ],
         "title": "TaskClass"
+      },
+      "TaskPlan": {
+        "properties": {
+          "schema_version": {
+            "type": "integer",
+            "const": 1,
+            "title": "Schema Version"
+          },
+          "plan_id": {
+            "type": "string",
+            "format": "uuid4",
+            "title": "Plan Id"
+          },
+          "plan_version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Plan Version"
+          },
+          "mission_id": {
+            "type": "string",
+            "format": "uuid4",
+            "title": "Mission Id"
+          },
+          "authorization_revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Authorization Revision"
+          },
+          "authorization_hash": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "title": "Authorization Hash"
+          },
+          "uav_id": {
+            "type": "string",
+            "pattern": "^uav-[1-9][0-9]{0,2}$",
+            "title": "Uav Id"
+          },
+          "task_class": {
+            "$ref": "#/components/schemas/TaskClass"
+          },
+          "waypoints": {
+            "items": {
+              "$ref": "#/components/schemas/Waypoint"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Waypoints"
+          },
+          "cruise_speed_m_s": {
+            "type": "number",
+            "maximum": 20.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Cruise Speed M S"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schema_version",
+          "plan_id",
+          "plan_version",
+          "mission_id",
+          "authorization_revision",
+          "authorization_hash",
+          "uav_id",
+          "task_class",
+          "waypoints",
+          "cruise_speed_m_s"
+        ],
+        "title": "TaskPlan",
+        "description": "A separately versioned executable plan bound to one approved authorization."
       },
       "TelemetryAck": {
         "properties": {
@@ -3117,258 +4169,6 @@
           "approved_at"
         ],
         "title": "ApprovalRecord",
-        "type": "object"
-      },
-      "TaskPlan": {
-        "additionalProperties": false,
-        "description": "A separately versioned executable plan bound to one approved authorization.",
-        "properties": {
-          "schema_version": {
-            "const": 1,
-            "title": "Schema Version",
-            "type": "integer"
-          },
-          "plan_id": {
-            "format": "uuid4",
-            "title": "Plan Id",
-            "type": "string"
-          },
-          "plan_version": {
-            "minimum": 1,
-            "title": "Plan Version",
-            "type": "integer"
-          },
-          "mission_id": {
-            "format": "uuid4",
-            "title": "Mission Id",
-            "type": "string"
-          },
-          "authorization_revision": {
-            "minimum": 1,
-            "title": "Authorization Revision",
-            "type": "integer"
-          },
-          "authorization_hash": {
-            "pattern": "^sha256:[0-9a-f]{64}$",
-            "title": "Authorization Hash",
-            "type": "string"
-          },
-          "uav_id": {
-            "pattern": "^uav-[1-9][0-9]{0,2}$",
-            "title": "Uav Id",
-            "type": "string"
-          },
-          "task_class": {
-            "$ref": "#/components/schemas/TaskClass"
-          },
-          "waypoints": {
-            "items": {
-              "$ref": "#/components/schemas/Waypoint"
-            },
-            "maxItems": 200,
-            "minItems": 1,
-            "title": "Waypoints",
-            "type": "array"
-          },
-          "cruise_speed_m_s": {
-            "exclusiveMinimum": 0,
-            "maximum": 20,
-            "title": "Cruise Speed M S",
-            "type": "number"
-          }
-        },
-        "required": [
-          "schema_version",
-          "plan_id",
-          "plan_version",
-          "mission_id",
-          "authorization_revision",
-          "authorization_hash",
-          "uav_id",
-          "task_class",
-          "waypoints",
-          "cruise_speed_m_s"
-        ],
-        "title": "TaskPlan",
-        "type": "object"
-      },
-      "ExecutionCommand": {
-        "additionalProperties": false,
-        "description": "A durable, expiring command carrying a complete validated plan.",
-        "properties": {
-          "schema_version": {
-            "const": 1,
-            "title": "Schema Version",
-            "type": "integer"
-          },
-          "execution_id": {
-            "format": "uuid4",
-            "title": "Execution Id",
-            "type": "string"
-          },
-          "mission_id": {
-            "format": "uuid4",
-            "title": "Mission Id",
-            "type": "string"
-          },
-          "uav_id": {
-            "pattern": "^uav-[1-9][0-9]{0,2}$",
-            "title": "Uav Id",
-            "type": "string"
-          },
-          "authorization_revision": {
-            "minimum": 1,
-            "title": "Authorization Revision",
-            "type": "integer"
-          },
-          "authorization_hash": {
-            "pattern": "^sha256:[0-9a-f]{64}$",
-            "title": "Authorization Hash",
-            "type": "string"
-          },
-          "plan": {
-            "$ref": "#/components/schemas/TaskPlan"
-          },
-          "issued_at": {
-            "format": "date-time",
-            "title": "Issued At",
-            "type": "string"
-          },
-          "expires_at": {
-            "format": "date-time",
-            "title": "Expires At",
-            "type": "string"
-          }
-        },
-        "required": [
-          "schema_version",
-          "execution_id",
-          "mission_id",
-          "uav_id",
-          "authorization_revision",
-          "authorization_hash",
-          "plan",
-          "issued_at",
-          "expires_at"
-        ],
-        "title": "ExecutionCommand",
-        "type": "object"
-      },
-      "EventMetadata": {
-        "additionalProperties": false,
-        "description": "Identity and clock context; neither this DTO nor a label grants execution authority.",
-        "properties": {
-          "schema_version": {
-            "const": 1,
-            "title": "Schema Version",
-            "type": "integer"
-          },
-          "event_id": {
-            "format": "uuid4",
-            "title": "Event Id",
-            "type": "string"
-          },
-          "run_id": {
-            "format": "uuid4",
-            "title": "Run Id",
-            "type": "string"
-          },
-          "producer_id": {
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Producer Id",
-            "type": "string"
-          },
-          "sequence": {
-            "minimum": 0,
-            "title": "Sequence",
-            "type": "integer"
-          },
-          "simulation_time_ns": {
-            "anyOf": [
-              {
-                "minimum": 0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Simulation Time Ns"
-          },
-          "recorded_at": {
-            "format": "date-time",
-            "title": "Recorded At",
-            "type": "string"
-          }
-        },
-        "required": [
-          "schema_version",
-          "event_id",
-          "run_id",
-          "producer_id",
-          "sequence",
-          "recorded_at"
-        ],
-        "title": "EventMetadata",
-        "type": "object"
-      },
-      "ExecutionState": {
-        "enum": [
-          "queued",
-          "received",
-          "started",
-          "completed",
-          "failed",
-          "aborted",
-          "uncertain"
-        ],
-        "title": "ExecutionState",
-        "type": "string"
-      },
-      "ExecutionEvent": {
-        "additionalProperties": false,
-        "description": "Executor-reported acknowledgement or progress for one execution.",
-        "properties": {
-          "metadata": {
-            "$ref": "#/components/schemas/EventMetadata"
-          },
-          "execution_id": {
-            "format": "uuid4",
-            "title": "Execution Id",
-            "type": "string"
-          },
-          "uav_id": {
-            "pattern": "^uav-[1-9][0-9]{0,2}$",
-            "title": "Uav Id",
-            "type": "string"
-          },
-          "state": {
-            "$ref": "#/components/schemas/ExecutionState"
-          },
-          "failure_reason": {
-            "anyOf": [
-              {
-                "maxLength": 500,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Failure Reason"
-          }
-        },
-        "required": [
-          "metadata",
-          "execution_id",
-          "uav_id",
-          "state"
-        ],
-        "title": "ExecutionEvent",
         "type": "object"
       }
     },

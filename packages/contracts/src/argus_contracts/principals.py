@@ -85,6 +85,7 @@ class RejectionReason(StrEnum):
     HASH_MISMATCH = "hash_mismatch"
     OUT_OF_ENVELOPE = "out_of_envelope"
     UNSUPPORTED_GEOMETRY = "unsupported_geometry"
+    NOT_READY = "not_ready"
     EXPIRED = "expired"
     DUPLICATE = "duplicate"
     INVALID_TRANSITION = "invalid_transition"

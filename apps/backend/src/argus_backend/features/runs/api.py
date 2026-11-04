@@ -5,12 +5,13 @@ from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
+from argus_backend.features.missions.executions import open_run_executions
 from argus_backend.features.runs.manifest import build_manifest
 from argus_backend.features.runs.models import Artifact, ClockKind, ModelExchange, Run, RunEvent
 from argus_backend.features.runs.recording import active_run, record_event
 from argus_backend.features.runs.repository import add_run, get_run
 from argus_backend.infrastructure.auth import require_scope
-from argus_backend.infrastructure.database import DbSession
+from argus_backend.infrastructure.database import DbSession, lock_for_write
 from argus_backend.infrastructure.rejections import RejectionError
 from argus_contracts import Principal, RejectionReason, RejectionResult, Scope
 from fastapi import APIRouter, Depends, Request
@@ -162,10 +163,18 @@ def start_run(
 
 
 @router.post("/{run_id}/end", response_model=RunView, responses=REFUSALS)
-def end_run(run_id: UUID, session: DbSession, operator: RunManager) -> RunView:
+def end_run(run_id: UUID, request: Request, session: DbSession, operator: RunManager) -> RunView:
+    lock_for_write(session)  # refreshing open executions below may write
     run = _existing_run(session, run_id)
     if run.ended_at is not None:
         raise RejectionError(409, RejectionReason.INVALID_TRANSITION, "the run already ended")
+    # A flight never outlives its run record: wait for, expire or resolve open executions.
+    still_open = open_run_executions(session, run.run_id, request)
+    if still_open:
+        listed = ", ".join(f"{e.execution_id} ({e.state.value})" for e in still_open)
+        raise RejectionError(
+            409, RejectionReason.INVALID_TRANSITION, f"executions are still open: {listed}"
+        )
     record_event(session, "RunEnded", run_id=run.run_id, principal_id=operator.principal_id)
     run.ended_at = datetime.now(UTC)
     session.flush()

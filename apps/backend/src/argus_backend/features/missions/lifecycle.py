@@ -6,8 +6,10 @@ from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 from argus_backend.features.fleet.snapshot import uav_snapshot
-from argus_backend.features.missions import readiness
+from argus_backend.features.missions import executions, readiness
 from argus_backend.features.missions.models import (
+    Approval,
+    Execution,
     Mission,
     MissionOrigin,
     MissionRevisionRecord,
@@ -17,6 +19,7 @@ from argus_backend.features.missions.models import (
     RoutePlan,
 )
 from argus_backend.features.missions.schemas import (
+    ApprovalView,
     DecisionView,
     MissionSpec,
     MissionView,
@@ -27,6 +30,7 @@ from argus_backend.features.missions.schemas import (
 from argus_backend.features.missions.zones import ZoneCatalog
 from argus_backend.features.runs.recording import record_event, require_active_run
 from argus_backend.infrastructure.rejections import RejectionError
+from argus_backend.infrastructure.settings import Settings
 from argus_contracts import (
     CompiledRoute,
     MissionEnvelope,
@@ -52,6 +56,7 @@ class ViewContext:
     now: datetime
     stale_after_s: float
     min_battery_pct: float
+    settings: Settings
 
 
 def view_context(request: Request) -> ViewContext:
@@ -61,6 +66,7 @@ def view_context(request: Request) -> ViewContext:
         now=request.app.state.clock(),
         stale_after_s=settings.telemetry_stale_s,
         min_battery_pct=settings.min_battery_pct,
+        settings=settings,
     )
 
 
@@ -183,6 +189,8 @@ def create_mission(
 
 
 def mission_view(session: Session, mission: Mission, context: ViewContext) -> MissionView:
+    # Derive expiry/uncertainty first: it can move the mission on (e.g. back to approved).
+    executions.refresh_open(session, context.now, context.settings, mission_id=mission.mission_id)
     rows = session.execute(
         select(MissionRevisionRecord, RoutePlan)
         .outerjoin(RoutePlan, RoutePlan.revision_id == MissionRevisionRecord.revision_id)
@@ -237,18 +245,70 @@ def mission_view(session: Session, mission: Mission, context: ViewContext) -> Mi
             for d in decisions
         ],
         readiness=_readiness(session, revisions[-1], context),
+        approval=_approval_view(current_approval(session, mission)),
+        executions=[
+            executions.view(e)
+            for e in session.scalars(
+                select(Execution)
+                .where(Execution.mission_id == mission.mission_id)
+                .order_by(Execution.issued_at.desc())
+            )
+        ],
     )
 
 
-def _readiness(session: Session, current: RevisionView, context: ViewContext) -> ReadinessView:
-    envelope = current.envelope
-    result = readiness.evaluate(
-        current.route,
+def current_revision_record(session: Session, mission: Mission) -> MissionRevisionRecord:
+    return session.scalars(
+        select(MissionRevisionRecord).where(
+            MissionRevisionRecord.mission_id == mission.mission_id,
+            MissionRevisionRecord.revision == mission.current_revision,
+        )
+    ).one()
+
+
+def current_approval(session: Session, mission: Mission) -> Approval | None:
+    """The standing approval of the current revision (withdrawn on modify or defer)."""
+
+    return session.scalars(
+        select(Approval)
+        .where(
+            Approval.mission_id == mission.mission_id,
+            Approval.revision == mission.current_revision,
+            Approval.withdrawn_at.is_(None),
+        )
+        .order_by(Approval.approved_at.desc())
+    ).first()
+
+
+def _approval_view(approval: Approval | None) -> ApprovalView | None:
+    if approval is None:
+        return None
+    return ApprovalView(
+        approval_id=approval.approval_id,
+        revision=approval.revision,
+        authorization_hash=approval.authorization_hash,
+        operator_principal_id=approval.operator_principal_id,
+        approved_at=approval.approved_at,
+    )
+
+
+def evaluate_readiness(
+    session: Session,
+    envelope: MissionEnvelope,
+    route: CompiledRoute | None,
+    context: ViewContext,
+) -> readiness.Readiness:
+    return readiness.evaluate(
+        route,
         envelope,
         context.zones.zones.get(envelope.zone.zone_id),
         uav_snapshot(session, envelope.uav_ids[0], context.now, context.stale_after_s),
         min_battery_pct=context.min_battery_pct,
     )
+
+
+def _readiness(session: Session, current: RevisionView, context: ViewContext) -> ReadinessView:
+    result = evaluate_readiness(session, current.envelope, current.route, context)
     return ReadinessView(
         ready=result.ready,
         uav_id=result.uav_id,

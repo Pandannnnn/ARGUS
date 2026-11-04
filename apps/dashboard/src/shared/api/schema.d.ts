@@ -166,6 +166,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/missions/{mission_id}/approve": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Approve the reviewed revision and authorization hash (operator) */
+    post: operations["approve_mission_api_v1_missions__mission_id__approve_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/missions/{mission_id}/dispatch": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Recheck conditions and queue one execution of the approved revision (operator) */
+    post: operations["dispatch_mission_api_v1_missions__mission_id__dispatch_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/missions": {
     parameters: {
       query?: never;
@@ -194,6 +228,66 @@ export interface paths {
     get: operations["read_mission_api_v1_missions__mission_id__get"];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/executors/{uav_id}/commands/claim": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * The UAV's open execution (same command on every claim), or no work
+     * @description The UAV's open execution, or no work. Repeated claims return the same command.
+     */
+    post: operations["claim_api_v1_executors__uav_id__commands_claim_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/executions/{execution_id}/events": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Receipt, progress or terminal state from the assigned executor
+     * @description Receipt, progress or terminal state from the assigned executor; idempotent per event.
+     */
+    post: operations["report_event_api_v1_executions__execution_id__events_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/executions/{execution_id}/resolve": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Close a queued or uncertain execution whose UAV is idle (operator)
+     * @description Close a queued or uncertain execution, only when the UAV is demonstrably idle.
+     */
+    post: operations["resolve_api_v1_executions__execution_id__resolve_post"];
     delete?: never;
     options?: never;
     head?: never;
@@ -255,6 +349,37 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    /** ApprovalView */
+    ApprovalView: {
+      /**
+       * Approval Id
+       * Format: uuid
+       */
+      approval_id: string;
+      /** Revision */
+      revision: number;
+      /** Authorization Hash */
+      authorization_hash: string;
+      /**
+       * Operator Principal Id
+       * Format: uuid
+       */
+      operator_principal_id: string;
+      /**
+       * Approved At
+       * Format: date-time
+       */
+      approved_at: string;
+    };
+    /** ApproveRequest */
+    ApproveRequest: {
+      /** Expected Revision */
+      expected_revision: number;
+      /** Authorization Hash */
+      authorization_hash: string;
+      /** Note */
+      note?: string | null;
+    };
     /** ArtifactView */
     ArtifactView: {
       /**
@@ -281,6 +406,18 @@ export interface components {
      * @enum {string}
      */
     Availability: "available" | "busy" | "unavailable";
+    /**
+     * ClaimResponse
+     * @description The UAV's open execution (the same command on every claim), or no work.
+     */
+    ClaimResponse: {
+      command: components["schemas"]["ExecutionCommand"] | null;
+      state: components["schemas"]["ExecutionState"] | null;
+      /** Run Id */
+      run_id: string | null;
+      /** Claim Count */
+      claim_count: number;
+    };
     /**
      * ClockKind
      * @enum {string}
@@ -343,6 +480,43 @@ export interface components {
        */
       decided_at: string;
     };
+    /** DispatchRequest */
+    DispatchRequest: {
+      /** Expected Revision */
+      expected_revision: number;
+    };
+    /**
+     * EventMetadata
+     * @description Identity and clock context; neither this DTO nor a label grants execution authority.
+     */
+    EventMetadata: {
+      /**
+       * Schema Version
+       * @constant
+       */
+      schema_version: 1;
+      /**
+       * Event Id
+       * Format: uuid4
+       */
+      event_id: string;
+      /**
+       * Run Id
+       * Format: uuid4
+       */
+      run_id: string;
+      /** Producer Id */
+      producer_id: string;
+      /** Sequence */
+      sequence: number;
+      /** Simulation Time Ns */
+      simulation_time_ns?: number | null;
+      /**
+       * Recorded At
+       * Format: date-time
+       */
+      recorded_at: string;
+    };
     /** EventView */
     EventView: {
       /**
@@ -381,6 +555,135 @@ export interface components {
       payload: {
         [key: string]: unknown;
       };
+    };
+    /**
+     * ExecutionCommand
+     * @description A durable, expiring command carrying a complete validated plan.
+     */
+    ExecutionCommand: {
+      /**
+       * Schema Version
+       * @constant
+       */
+      schema_version: 1;
+      /**
+       * Execution Id
+       * Format: uuid4
+       */
+      execution_id: string;
+      /**
+       * Mission Id
+       * Format: uuid4
+       */
+      mission_id: string;
+      /** Uav Id */
+      uav_id: string;
+      /** Authorization Revision */
+      authorization_revision: number;
+      /** Authorization Hash */
+      authorization_hash: string;
+      plan: components["schemas"]["TaskPlan"];
+      /**
+       * Issued At
+       * Format: date-time
+       */
+      issued_at: string;
+      /**
+       * Expires At
+       * Format: date-time
+       */
+      expires_at: string;
+    };
+    /**
+     * ExecutionEvent
+     * @description Executor-reported acknowledgement or progress for one execution.
+     */
+    ExecutionEvent: {
+      metadata: components["schemas"]["EventMetadata"];
+      /**
+       * Execution Id
+       * Format: uuid4
+       */
+      execution_id: string;
+      /** Uav Id */
+      uav_id: string;
+      state: components["schemas"]["ExecutionState"];
+      /** Failure Reason */
+      failure_reason?: string | null;
+    };
+    /**
+     * ExecutionState
+     * @enum {string}
+     */
+    ExecutionState:
+      | "queued"
+      | "received"
+      | "started"
+      | "completed"
+      | "failed"
+      | "aborted"
+      | "uncertain";
+    /** ExecutionView */
+    ExecutionView: {
+      /**
+       * Execution Id
+       * Format: uuid
+       */
+      execution_id: string;
+      /**
+       * Mission Id
+       * Format: uuid
+       */
+      mission_id: string;
+      /**
+       * Run Id
+       * Format: uuid
+       */
+      run_id: string;
+      /**
+       * Approval Id
+       * Format: uuid
+       */
+      approval_id: string;
+      /** Uav Id */
+      uav_id: string;
+      /** Revision */
+      revision: number;
+      /** Authorization Hash */
+      authorization_hash: string;
+      /**
+       * Plan Id
+       * Format: uuid
+       */
+      plan_id: string;
+      /** Route Hash */
+      route_hash: string;
+      state: components["schemas"]["ExecutionState"];
+      /** Uncertain Reason */
+      uncertain_reason: string | null;
+      /** Outcome Detail */
+      outcome_detail: string | null;
+      /**
+       * Issued At
+       * Format: date-time
+       */
+      issued_at: string;
+      /**
+       * Expires At
+       * Format: date-time
+       */
+      expires_at: string;
+      /** First Claimed At */
+      first_claimed_at: string | null;
+      /** Last Claimed At */
+      last_claimed_at: string | null;
+      /** Claim Count */
+      claim_count: number;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
     };
     /** FleetView */
     FleetView: {
@@ -531,7 +834,13 @@ export interface components {
      * MissionStatus
      * @enum {string}
      */
-    MissionStatus: "pending_review" | "deferred" | "rejected";
+    MissionStatus:
+      | "pending_review"
+      | "deferred"
+      | "rejected"
+      | "approved"
+      | "dispatched"
+      | "completed";
     /** MissionSummary */
     MissionSummary: {
       /**
@@ -590,6 +899,9 @@ export interface components {
       /** Decisions */
       decisions: components["schemas"]["DecisionView"][];
       readiness: components["schemas"]["ReadinessView"];
+      approval: components["schemas"]["ApprovalView"] | null;
+      /** Executions */
+      executions: components["schemas"]["ExecutionView"][];
     };
     /** ModelExchangeView */
     ModelExchangeView: {
@@ -719,6 +1031,7 @@ export interface components {
       | "hash_mismatch"
       | "out_of_envelope"
       | "unsupported_geometry"
+      | "not_ready"
       | "expired"
       | "duplicate"
       | "invalid_transition"
@@ -741,6 +1054,19 @@ export interface components {
       expected_revision?: number | null;
       /** Actual Revision */
       actual_revision?: number | null;
+    };
+    /**
+     * ResolveRequest
+     * @description Operator reconciliation of a queued or uncertain execution whose UAV is idle.
+     */
+    ResolveRequest: {
+      /**
+       * State
+       * @enum {string}
+       */
+      state: "failed" | "aborted";
+      /** Note */
+      note: string;
     };
     /**
      * ReviewAction
@@ -863,6 +1189,40 @@ export interface components {
      * @enum {string}
      */
     TaskClass: "zone_survey";
+    /**
+     * TaskPlan
+     * @description A separately versioned executable plan bound to one approved authorization.
+     */
+    TaskPlan: {
+      /**
+       * Schema Version
+       * @constant
+       */
+      schema_version: 1;
+      /**
+       * Plan Id
+       * Format: uuid4
+       */
+      plan_id: string;
+      /** Plan Version */
+      plan_version: number;
+      /**
+       * Mission Id
+       * Format: uuid4
+       */
+      mission_id: string;
+      /** Authorization Revision */
+      authorization_revision: number;
+      /** Authorization Hash */
+      authorization_hash: string;
+      /** Uav Id */
+      uav_id: string;
+      task_class: components["schemas"]["TaskClass"];
+      /** Waypoints */
+      waypoints: components["schemas"]["Waypoint"][];
+      /** Cruise Speed M S */
+      cruise_speed_m_s: number;
+    };
     /** TelemetryAck */
     TelemetryAck: {
       /** Accepted */
@@ -1032,145 +1392,6 @@ export interface components {
        * Format: date-time
        */
       approved_at: string;
-    };
-    /**
-     * TaskPlan
-     * @description A separately versioned executable plan bound to one approved authorization.
-     */
-    TaskPlan: {
-      /**
-       * Schema Version
-       * @constant
-       */
-      schema_version: 1;
-      /**
-       * Plan Id
-       * Format: uuid4
-       */
-      plan_id: string;
-      /** Plan Version */
-      plan_version: number;
-      /**
-       * Mission Id
-       * Format: uuid4
-       */
-      mission_id: string;
-      /** Authorization Revision */
-      authorization_revision: number;
-      /** Authorization Hash */
-      authorization_hash: string;
-      /** Uav Id */
-      uav_id: string;
-      task_class: components["schemas"]["TaskClass"];
-      /** Waypoints */
-      waypoints: components["schemas"]["Waypoint"][];
-      /** Cruise Speed M S */
-      cruise_speed_m_s: number;
-    };
-    /**
-     * ExecutionCommand
-     * @description A durable, expiring command carrying a complete validated plan.
-     */
-    ExecutionCommand: {
-      /**
-       * Schema Version
-       * @constant
-       */
-      schema_version: 1;
-      /**
-       * Execution Id
-       * Format: uuid4
-       */
-      execution_id: string;
-      /**
-       * Mission Id
-       * Format: uuid4
-       */
-      mission_id: string;
-      /** Uav Id */
-      uav_id: string;
-      /** Authorization Revision */
-      authorization_revision: number;
-      /** Authorization Hash */
-      authorization_hash: string;
-      plan: components["schemas"]["TaskPlan"];
-      /**
-       * Issued At
-       * Format: date-time
-       */
-      issued_at: string;
-      /**
-       * Expires At
-       * Format: date-time
-       */
-      expires_at: string;
-    };
-    /**
-     * EventMetadata
-     * @description Identity and clock context; neither this DTO nor a label grants execution authority.
-     */
-    EventMetadata: {
-      /**
-       * Schema Version
-       * @constant
-       */
-      schema_version: 1;
-      /**
-       * Event Id
-       * Format: uuid4
-       */
-      event_id: string;
-      /**
-       * Run Id
-       * Format: uuid4
-       */
-      run_id: string;
-      /** Producer Id */
-      producer_id: string;
-      /** Sequence */
-      sequence: number;
-      /**
-       * Simulation Time Ns
-       * @default null
-       */
-      simulation_time_ns: number | null;
-      /**
-       * Recorded At
-       * Format: date-time
-       */
-      recorded_at: string;
-    };
-    /**
-     * ExecutionState
-     * @enum {string}
-     */
-    ExecutionState:
-      | "queued"
-      | "received"
-      | "started"
-      | "completed"
-      | "failed"
-      | "aborted"
-      | "uncertain";
-    /**
-     * ExecutionEvent
-     * @description Executor-reported acknowledgement or progress for one execution.
-     */
-    ExecutionEvent: {
-      metadata: components["schemas"]["EventMetadata"];
-      /**
-       * Execution Id
-       * Format: uuid4
-       */
-      execution_id: string;
-      /** Uav Id */
-      uav_id: string;
-      state: components["schemas"]["ExecutionState"];
-      /**
-       * Failure Reason
-       * @default null
-       */
-      failure_reason: string | null;
     };
   };
   responses: never;
@@ -1707,6 +1928,148 @@ export interface operations {
       };
     };
   };
+  approve_mission_api_v1_missions__mission_id__approve_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        mission_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ApproveRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MissionView"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+    };
+  };
+  dispatch_mission_api_v1_missions__mission_id__dispatch_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        mission_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["DispatchRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MissionView"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+    };
+  };
   list_missions_api_v1_missions_get: {
     parameters: {
       query?: never;
@@ -1745,6 +2108,215 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["MissionView"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+    };
+  };
+  claim_api_v1_executors__uav_id__commands_claim_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        uav_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ClaimResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+    };
+  };
+  report_event_api_v1_executions__execution_id__events_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        execution_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ExecutionEvent"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ExecutionView"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+    };
+  };
+  resolve_api_v1_executions__execution_id__resolve_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        execution_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ResolveRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ExecutionView"];
         };
       };
       /** @description Unauthorized */

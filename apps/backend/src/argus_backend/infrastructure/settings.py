@@ -24,6 +24,10 @@ class Settings:
     """A UAV whose last telemetry is older than this (wall-clock seconds) is stale."""
     min_battery_pct: float = 50.0
     """A route is not ready while its UAV reports less battery than this."""
+    command_ttl_s: float = 600.0
+    """A dispatched command expires this long (wall-clock seconds) after it is issued."""
+    ack_timeout_s: float = 30.0
+    """A claimed command with no receipt acknowledgement after this long becomes uncertain."""
 
     @classmethod
     def from_environment(cls) -> "Settings":
@@ -42,4 +46,6 @@ class Settings:
             / Path(os.environ.get("ARGUS_ZONES_DIR") or DEFAULT_ZONES_DIR).expanduser(),
             telemetry_stale_s=float(os.environ.get("ARGUS_TELEMETRY_STALE_S") or 5.0),
             min_battery_pct=float(os.environ.get("ARGUS_MIN_BATTERY_PCT") or 50.0),
+            command_ttl_s=float(os.environ.get("ARGUS_COMMAND_TTL_S") or 600.0),
+            ack_timeout_s=float(os.environ.get("ARGUS_ACK_TIMEOUT_S") or 30.0),
         )
