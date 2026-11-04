@@ -2,6 +2,7 @@
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from typing import Any
 
 from argus_contracts import CONTRACT_MODELS, HealthResponse
@@ -9,6 +10,7 @@ from fastapi import FastAPI
 from fastapi.openapi.utils import get_openapi
 
 from argus_backend.features.auth import whoami
+from argus_backend.features.fleet import api as fleet_api
 from argus_backend.features.missions import api as missions_api
 from argus_backend.features.missions.zones import ZoneCatalog
 from argus_backend.features.runs import api as runs_api
@@ -29,6 +31,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             require_head(database.engine)
             app.state.database = database
             app.state.settings = settings
+            app.state.clock = lambda: datetime.now(UTC)  # replaceable in tests
             app.state.zones = ZoneCatalog.load(settings.zones_dir)  # invalid catalog stops startup
             authenticator = Authenticator(PrincipalStore(settings.principals_file))
             authenticator.refresh()  # an unreadable, tampered or unsafe store stops startup
@@ -52,6 +55,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(whoami.router)
     app.include_router(runs_api.router)
     app.include_router(missions_api.router)
+    app.include_router(fleet_api.router)
     _publish_contract_schemas(app)
     return app
 

@@ -791,6 +791,256 @@
           }
         }
       }
+    },
+    "/api/v1/executors/{uav_id}/telemetry": {
+      "post": {
+        "tags": [
+          "fleet"
+        ],
+        "summary": "Report this executor's own UAV status",
+        "operationId": "ingest_telemetry_api_v1_executors__uav_id__telemetry_post",
+        "security": [
+          {
+            "ArgusBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "uav_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Uav Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TelemetryReport"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelemetryAck"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/fleet": {
+      "get": {
+        "tags": [
+          "fleet"
+        ],
+        "summary": "Read Fleet",
+        "operationId": "read_fleet_api_v1_fleet_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FleetView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ArgusBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/fleet/{uav_id}": {
+      "get": {
+        "tags": [
+          "fleet"
+        ],
+        "summary": "Read Uav",
+        "operationId": "read_uav_api_v1_fleet__uav_id__get",
+        "security": [
+          {
+            "ArgusBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "uav_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Uav Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UavStatusView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -835,6 +1085,15 @@
           "created_at"
         ],
         "title": "ArtifactView"
+      },
+      "Availability": {
+        "type": "string",
+        "enum": [
+          "available",
+          "busy",
+          "unavailable"
+        ],
+        "title": "Availability"
       },
       "ClockKind": {
         "type": "string",
@@ -1045,6 +1304,47 @@
           "payload"
         ],
         "title": "EventView"
+      },
+      "FleetView": {
+        "properties": {
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "generated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Generated At"
+          },
+          "stale_after_s": {
+            "type": "number",
+            "title": "Stale After S"
+          },
+          "uavs": {
+            "items": {
+              "$ref": "#/components/schemas/UavStatusView"
+            },
+            "type": "array",
+            "title": "Uavs"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "run_id",
+          "generated_at",
+          "stale_after_s",
+          "uavs"
+        ],
+        "title": "FleetView"
       },
       "HTTPValidationError": {
         "properties": {
@@ -1666,6 +1966,36 @@
         ],
         "title": "OperatingLimits"
       },
+      "Position": {
+        "properties": {
+          "frame_id": {
+            "type": "string",
+            "const": "mission_enu",
+            "title": "Frame Id"
+          },
+          "east_m": {
+            "type": "number",
+            "title": "East M"
+          },
+          "north_m": {
+            "type": "number",
+            "title": "North M"
+          },
+          "up_m": {
+            "type": "number",
+            "title": "Up M"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "frame_id",
+          "east_m",
+          "north_m",
+          "up_m"
+        ],
+        "title": "Position"
+      },
       "Principal": {
         "properties": {
           "schema_version": {
@@ -2065,6 +2395,332 @@
         ],
         "title": "TaskClass"
       },
+      "TelemetryAck": {
+        "properties": {
+          "accepted": {
+            "type": "boolean",
+            "title": "Accepted"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          },
+          "availability": {
+            "$ref": "#/components/schemas/Availability"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "accepted",
+          "detail",
+          "availability"
+        ],
+        "title": "TelemetryAck"
+      },
+      "TelemetryReport": {
+        "properties": {
+          "sequence": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Sequence"
+          },
+          "px4_timestamp_us": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Px4 Timestamp Us"
+          },
+          "position": {
+            "$ref": "#/components/schemas/Position"
+          },
+          "speed_m_s": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Speed M S"
+          },
+          "battery_pct": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Battery Pct"
+          },
+          "armed": {
+            "type": "boolean",
+            "title": "Armed"
+          },
+          "landed": {
+            "type": "boolean",
+            "title": "Landed"
+          },
+          "flight_mode": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Flight Mode"
+          },
+          "health_ok": {
+            "type": "boolean",
+            "title": "Health Ok"
+          },
+          "preflight_ok": {
+            "type": "boolean",
+            "title": "Preflight Ok"
+          },
+          "execution_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Execution Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sequence",
+          "px4_timestamp_us",
+          "position",
+          "speed_m_s",
+          "battery_pct",
+          "armed",
+          "landed",
+          "flight_mode",
+          "health_ok",
+          "preflight_ok"
+        ],
+        "title": "TelemetryReport",
+        "description": "A low-rate status summary from one UAV's executor (not raw sensor data)."
+      },
+      "UavStatusView": {
+        "properties": {
+          "uav_id": {
+            "type": "string",
+            "title": "Uav Id"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "namespace": {
+            "type": "string",
+            "title": "Namespace"
+          },
+          "availability": {
+            "$ref": "#/components/schemas/Availability"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reasons"
+          },
+          "fresh": {
+            "type": "boolean",
+            "title": "Fresh"
+          },
+          "age_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age S"
+          },
+          "received_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received At"
+          },
+          "sequence": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sequence"
+          },
+          "px4_timestamp_us": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Px4 Timestamp Us"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Position"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "speed_m_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Speed M S"
+          },
+          "battery_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Battery Pct"
+          },
+          "armed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Armed"
+          },
+          "landed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Landed"
+          },
+          "flight_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flight Mode"
+          },
+          "health_ok": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Health Ok"
+          },
+          "preflight_ok": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preflight Ok"
+          },
+          "assigned_execution_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned Execution Id"
+          },
+          "reported_execution_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reported Execution Id"
+          },
+          "telemetry_run_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Telemetry Run Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "uav_id",
+          "model",
+          "namespace",
+          "availability",
+          "reasons",
+          "fresh",
+          "age_s",
+          "received_at",
+          "sequence",
+          "px4_timestamp_us",
+          "position",
+          "speed_m_s",
+          "battery_pct",
+          "armed",
+          "landed",
+          "flight_mode",
+          "health_ok",
+          "preflight_ok",
+          "assigned_execution_id",
+          "reported_execution_id",
+          "telemetry_run_id"
+        ],
+        "title": "UavStatusView"
+      },
       "ValidationError": {
         "properties": {
           "loc": {
@@ -2239,36 +2895,6 @@
           "approved_at"
         ],
         "title": "ApprovalRecord",
-        "type": "object"
-      },
-      "Position": {
-        "additionalProperties": false,
-        "properties": {
-          "frame_id": {
-            "const": "mission_enu",
-            "title": "Frame Id",
-            "type": "string"
-          },
-          "east_m": {
-            "title": "East M",
-            "type": "number"
-          },
-          "north_m": {
-            "title": "North M",
-            "type": "number"
-          },
-          "up_m": {
-            "title": "Up M",
-            "type": "number"
-          }
-        },
-        "required": [
-          "frame_id",
-          "east_m",
-          "north_m",
-          "up_m"
-        ],
-        "title": "Position",
         "type": "object"
       },
       "Waypoint": {

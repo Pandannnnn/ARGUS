@@ -1,7 +1,11 @@
 # Fleet
 
-Status: planned.
+Status: implemented for M1-FLT01 (controlled telemetry; the real ROS 2 executor reports from M1-EXE01). Backend health is not vehicle readiness.
 
-UAV registry, fresh telemetry, availability and execution state. Backend health is not vehicle readiness.
+- `models.py`: `uavs` (registry and the one assigned-execution slot) and `uav_telemetry` (latest report per UAV).
+- `registry.py`: add / list / retire, `assign_execution` and `release_execution` (for dispatch).
+- `telemetry.py`: executor reports for its own UAV; older sequences ignored; availability changes logged in the active run.
+- `availability.py`: explicit freshness, health, flight state and execution → available / busy / unavailable with reasons.
+- `queries.py`, `views.py`, `schemas.py`: the fleet board with run, UAV and time references.
 
-Add actual use cases and meaningful tests under this capability when its issue is selected. The README is not an implementation.
+UAVs are managed with `argus-admin uavs add|list|retire`.
