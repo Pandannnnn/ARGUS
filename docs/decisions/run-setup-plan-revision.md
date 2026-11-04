@@ -8,6 +8,8 @@ This supplements the [VLM plan revision](vlm-plan-revision.md), preserving its r
 
 Choose or load a profile → prepare runtime configuration and launch instructions → launch the runtime manually → ARGUS verifies matching configuration and readiness → start the recorded run. The dashboard does not supervise or launch processes. Backend validation is authoritative; a saved selection or connected backend is not proof of runtime readiness. Missing, stale, incompatible or mismatched runtime evidence prevents the configured run from starting and explains what needs correction. Recheck applicable runtime conditions before dispatch through existing mission validation.
 
+Readiness is specific to the run mode. Interactive simulation requires fresh readiness and matching configuration from the selected live UAVs and running scenario. Controlled replay instead validates the selected recording, checksums, calibration, recorded UAV identities and scenario provenance, common saved visual evidence and the actual replay adapter/configuration. Replay does not require live UAV registration/telemetry, flight readiness or a running Gazebo world, and cannot dispatch flight commands. Missing or mismatched replay inputs still prevent replay start.
+
 Runs owns profile persistence and resolved configuration snapshots through capability-local use cases. Reports owns source/location/window validation, Fleet supplies registered resource/readiness evidence, and runtime adapters report their actual configuration. Reuse these explicit boundaries; no generic settings framework or separate configuration service is required.
 
 Run setup exposes report source/location/window, an admitted SLAM pipeline, specific participating UAV identities, a supported scenario and saved profiles as each capability becomes available. The UAV count is derived from selected identities within validated capacity. M2–M3 remain single-UAV; M4 targets up to three after the relevant subsets and resource limits are verified. All participating UAVs use the same selected pipeline; installation alone does not establish admission. PX4 flight localization remains fixed and independent of that selection.
@@ -15,6 +17,8 @@ Run setup exposes report source/location/window, an admitted SLAM pipeline, spec
 Technical SLAM parameters, sensor calibration and ROS namespaces stay in validated versioned configuration files. Prepared launch configuration must resolve those files without silently changing their settings. Configuration references, versions and hashes make advanced settings inspectable without exposing every parameter as a dashboard control.
 
 Mission altitude, speed, duration and other authorization limits are not Run setup fields or profile defaults. OpenClaw proposes them with the objective, zone and eligible UAVs; the operator reviews/modifies/approves them after deterministic validation against zone restrictions, vehicle capabilities and safety constraints. Manual missions use the same model. Mission approval, authorized adaptations and abort/return remain independent of profile selection. Run configuration does not replace the mission envelope.
+
+For configured interactive runs, Missions restricts mission resource eligibility to the immutable run participant set. OpenClaw receives that eligible set; proposals, manual missions, review/authorization changes, adaptations and dispatch must reject any UAV outside it even if that UAV is registered, zone-permitted, healthy and available. A mission may use a subset of the run participants; using any additional UAV requires a new run. Human approval cannot override run membership, and membership alone never authorizes flight. These are later configured-run requirements, not changes to M1 contracts.
 
 Configuration is fixed at run start. Changing source/location/window, SLAM, participating fleet, scenario or other resolved setup requires a new run; mission lifecycle actions retain their existing authorization rules. Evidence of runtime drift or lost readiness must be visible and handled by existing mission/executor validation and failsafes, never silently rewrite the run snapshot.
 
@@ -34,12 +38,12 @@ Each task is a separate future implementation issue/branch/PR after issue-level 
 
 | Milestone | Planning ID | Acceptance focus |
 |---|---|---|
-| M2 | M2-CFG01 | Backend profile use cases, versioned JSON portability and immutable resolved run snapshots/export; no mission authorization fields. |
+| M2 | M2-CFG01 | Backend profiles, JSON portability, immutable resolved snapshots/export and Missions enforcement of selected run participants; no mission authorization fields. |
 | M2 | M2-CFG02 | Prepare runtime configuration/instructions; verify actual single-UAV, scenario and admitted RTAB-Map configuration before configured run start. |
 | M2 | M2-UI01 | Run setup dashboard, supported synthetic report filters, profile management and actionable readiness/mismatch states. |
 | M3 | M3-CFG01 | Select admitted RTAB-Map or ORB-SLAM3 only after common-interface admission; prove the selected method actually runs. |
-| M4 | M4-CFG01 | Select validated UAV subsets, derive count and choose the allowlisted real-source location/window; enforce one pipeline across the fleet. |
-| M5 | M5-CFG01 | Versioned locked experiment profiles, fixed trial choices, configuration-drift rejection and traceable exports for both evaluation modes. |
+| M4 | M4-CFG01 | Select validated UAV subsets, derive count and configure the allowlisted source/location/window; enforce participant eligibility and one pipeline across the fleet. |
+| M5 | M5-CFG01 | Locked experiment profiles, fixed trial choices, mode-specific readiness, configuration-drift rejection and traceable exports for both evaluation modes. |
 
 M2-QA01 and M4-QA01 gain actual configured-run acceptance with their new setup dependencies. M5-TRI01 requires M5-CFG01; locked profiles consume M5-PRO01's frozen protocol, not the reverse. Retain all existing prerequisites and research gates. Deterministic tests cover schema, persistence, import/export, locks and mismatches; actual runtime evidence is separately required for selected SLAM, fleet, scenario and source integration. A configured run or screenshot does not prove a mission flew or establish thesis results.
 
@@ -59,3 +63,7 @@ M2-QA01 and M4-QA01 gain actual configured-run acceptance with their new setup d
 - **Q12:** Prepare configuration and launch instructions, launch manually, verify actual runtime matches, then start the configured recorded run. A mismatched running SLAM method blocks start.
 
 The owner explicitly confirmed the complete summary and authorized this repository planning revision. Runtime implementation remains pending issue-specific approval.
+
+## PR review clarifications
+
+The owner authorized these documentation corrections after the PR review: earlier VLM publication approval is historical and does not authorize republishing M2–M5; replay readiness is based on recorded evidence and the replay runtime rather than live flight resources; and selected run participants constrain every mission resource path through Missions. The later request to create PR #65 authorizes publishing this documentation PR, not future implementation issues. These corrections retain M1's contracts and the M0/M1 publication filter unchanged.

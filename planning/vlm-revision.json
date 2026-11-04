@@ -1428,7 +1428,7 @@
       ],
       "decision_context": [
         "Approved VLM revision, 2026-11-03: M1 unchanged; detector/VLM perception and reproducible fine-tuning/evaluation are required in later milestones.",
-        "Planning publication is approved; issue-specific implementation authorization is pending for open tasks.",
+        "Historical VLM publication approval (2026-11-03) does not authorize republishing M2–M5; the current Run setup revision authorizes repository planning/documentation only.",
         "Owner-approved Run setup revision, 2026-11-04: additional later configured-run acceptance only; M1 unchanged."
       ],
       "decision_notes": [
@@ -2141,7 +2141,8 @@
         "The defined interruption/recovery scenario preserves evidence and avoids duplicate execution.",
         "Actual integration evidence and remaining limitations are linked to final commits/configurations.",
         "Accept actual three-UAV semantic perception and recovery with retained descriptions, failure states and shared-compute measurements.",
-        "Demonstrate selected validated UAV subsets and approved source/location/window through Run setup, with matching actual fleet configuration and an inspectable snapshot."
+        "Demonstrate selected validated UAV subsets and approved source/location/window through Run setup, with matching actual fleet configuration and an inspectable snapshot.",
+        "Demonstrate that a healthy, available but unselected UAV cannot enter a configured run through proposals, manual/review/authorization changes, adaptations or dispatch; adding it requires a new run."
       ],
       "verification": [
         "Run the complete real simulation acceptance procedure.",
@@ -2179,7 +2180,7 @@
       ],
       "decision_context": [
         "Approved VLM revision, 2026-11-03: M1 unchanged; detector/VLM perception and reproducible fine-tuning/evaluation are required in later milestones.",
-        "Planning publication is approved; issue-specific implementation authorization is pending for open tasks.",
+        "Historical VLM publication approval (2026-11-03) does not authorize republishing M2–M5; the current Run setup revision authorizes repository planning/documentation only.",
         "Owner-approved Run setup revision, 2026-11-04: additional later configured-run acceptance only; M1 unchanged."
       ],
       "decision_notes": [
@@ -2435,7 +2436,7 @@
       ],
       "decision_context": [
         "Approved VLM revision, 2026-11-03: M1 unchanged; detector/VLM perception and reproducible fine-tuning/evaluation are required in later milestones.",
-        "Planning publication is approved; issue-specific implementation authorization is pending for open tasks.",
+        "Historical VLM publication approval (2026-11-03) does not authorize republishing M2–M5; the current Run setup revision authorizes repository planning/documentation only.",
         "Owner-approved Run setup revision, 2026-11-04: additional later configured-run acceptance only; M1 unchanged."
       ],
       "decision_notes": [
@@ -2874,7 +2875,8 @@
       "goal": "Provide capability-local backend profile and configured-run use cases without expanding M1.",
       "scope": [
         "Within Runs, implement profile create/duplicate/rename/edit and versioned JSON export/import, using existing capability interfaces for validation.",
-        "Resolve system settings at configured run start and persist an immutable snapshot with profile revision, resources, scenario and configuration/model/adapter versions and hashes; include it in run exports."
+        "Resolve system settings at configured run start and persist an immutable snapshot with profile revision, resources, scenario and configuration/model/adapter versions and hashes; include it in run exports.",
+        "Expose the immutable run participant set to Missions and scoped OpenClaw context; Missions owns enforcing resource eligibility for later configured interactive runs."
       ],
       "non_goals": [
         "Changing M1 code, scope, task contracts or prerequisites.",
@@ -2884,11 +2886,13 @@
         "Profiles persist across restart; import/export preserves supported settings and rejects invalid schemas, unsupported choices and unresolved references without including credentials.",
         "Mission altitude/speed/duration limits and approval are absent from setup profiles; loading/importing neither starts processes nor grants flight authority.",
         "Editing a profile does not alter an earlier run snapshot or export; changing resolved setup requires a new run.",
-        "Report source/location/window, admitted SLAM, UAV identities and scenario are represented as supported system settings; advanced files are pinned by version/hash rather than arbitrary dashboard overrides."
+        "Report source/location/window, admitted SLAM, UAV identities and scenario are represented as supported system settings; advanced files are pinned by version/hash rather than arbitrary dashboard overrides.",
+        "For configured interactive runs, proposals, manual missions, review/authorization changes, adaptations and dispatch reject UAVs outside the immutable run participant set, even if registered, zone-permitted, healthy and available. A mission may use a subset; adding any participant requires a new run and never bypasses operator approval."
       ],
       "verification": [
         "Exercise persistence/restart, profile operations, JSON round trips, invalid imports and credential exclusion using temporary stores.",
-        "Verify an exported run retains its original resolved configuration after the source profile changes; preserve M1 behavior while extending later configured runs."
+        "Verify an exported run retains its original resolved configuration after the source profile changes; preserve M1 behavior while extending later configured runs.",
+        "Plan regression cases for every mission resource path: an otherwise valid unselected UAV is rejected, selected subsets remain eligible subject to normal authorization, and profile edits cannot change the active run participant set."
       ],
       "risks": [
         "Saved choices can diverge from actual runtime configuration; actual integration evidence is required separately from deterministic checks.",
@@ -3081,7 +3085,8 @@
       "goal": "Extend Run setup to verified fleet participation and one admitted real report source.",
       "scope": [
         "Select specific available registered UAV identities and derive count within validated capacity, initially targeting up to three.",
-        "Extend profile/dashboard choices to the M4 allowlisted connector and validated monitoring location/window; check matching scenario and one selected SLAM pipeline across participants."
+        "Extend profile/dashboard choices to the M4 allowlisted connector and validated monitoring location/window; check matching scenario and one selected SLAM pipeline across participants.",
+        "Extend Missions resource-eligibility enforcement to multi-UAV subsets of the immutable run participants; retain independent operator authorization."
       ],
       "non_goals": [
         "Changing M1 code, scope, task contracts or prerequisites.",
@@ -3092,11 +3097,13 @@
         "All participating UAVs use the same admitted method; mixed-method, duplicate, unavailable and resource-incompatible selections are rejected.",
         "The approved source exposes only supported location granularity and valid windows; provenance is retained and invalid locations cannot invent mission coordinates.",
         "Fleet/source/location/window changes require a new run; selecting resources or receiving a report never bypasses mission review and validation.",
-        "Real-source verification and tested one/two/three-UAV subsets are documented individually; unverified capacity is not claimed available."
+        "Real-source verification and tested one/two/three-UAV subsets are documented individually; unverified capacity is not claimed available.",
+        "OpenClaw context and all proposal/manual/review/authorization/adaptation/dispatch paths are limited to run participants. An otherwise valid unselected UAV is rejected; selecting it requires a new run, while missions may use fewer selected participants."
       ],
       "verification": [
         "Check subset, same-pipeline, source/location/window and configuration mismatch rules deterministically.",
-        "Demonstrate actual selected fleet subsets and live-source filtering separately; retain resource measurements and configured-run exports."
+        "Demonstrate actual selected fleet subsets and live-source filtering separately; retain resource measurements and configured-run exports.",
+        "With a run selecting only UAV-1 and a healthy zone-permitted UAV-2 also available, verify every mission resource path rejects UAV-2 and no command is dispatched to it. Verify valid selected subsets still require approval."
       ],
       "risks": [
         "Saved choices can diverge from actual runtime configuration; actual integration evidence is required separately from deterministic checks.",
@@ -3134,7 +3141,8 @@
       "goal": "Apply the frozen evaluation protocol through verifiable profiles and trial-specific run snapshots.",
       "scope": [
         "Keep development profiles editable and version formal profiles with locked external comparison controls.",
-        "Permit only the SLAM condition and prescribed trial seed from the fixed matrix; preserve replay/interactive mode and export protocol/profile/runtime identities."
+        "Permit only the SLAM condition and prescribed trial seed from the fixed matrix; preserve replay/interactive mode and export protocol/profile/runtime identities.",
+        "Extend preflight to mode-specific evidence: live fleet/scenario readiness for interactive runs and recording/replay-runtime matching for controlled replay."
       ],
       "non_goals": [
         "Changing M1 code, scope, task contracts or prerequisites.",
@@ -3145,11 +3153,13 @@
         "Changing a locked control requires a new profile version; neither dashboard, backend nor imported JSON silently mutates the existing version.",
         "Each trial selects an admitted SLAM condition and prescribed seed; runtime mismatch or unapproved override prevents start and past run snapshots remain unchanged.",
         "Controlled replay binds common recorded sensor/detector/VLM evidence; interactive trials use actual inference under frozen policies, with mode, timing and failures retained.",
-        "Formal profiles retain controlled experiment stimuli and isolated evaluator truth; live report feeds cannot silently replace frozen inputs."
+        "Formal profiles retain controlled experiment stimuli and isolated evaluator truth; live report feeds cannot silently replace frozen inputs.",
+        "Controlled replay validates recording checksums, calibration, recorded UAV identities/scenario provenance, shared saved visual evidence and actual replay adapter configuration without requiring live UAV registration, telemetry, flight readiness or running Gazebo. Replay cannot dispatch flight commands; interactive runs retain fresh selected-fleet and scenario readiness requirements."
       ],
       "verification": [
         "Check lock enforcement, import round trips, permitted trial choices and advanced-file drift through backend and dashboard flows.",
-        "Retain actual replay and interactive configured-run exports tied to profile/protocol versions; M5-TRI01 still requires repeated results, not only a working profile screen."
+        "Retain actual replay and interactive configured-run exports tied to profile/protocol versions; M5-TRI01 still requires repeated results, not only a working profile screen.",
+        "Accept a valid replay with no live UAVs or Gazebo, reject missing/mismatched recording or replay configuration, and reject interactive start without fresh matching live resources; verify replay cannot dispatch flight commands."
       ],
       "risks": [
         "Saved choices can diverge from actual runtime configuration; actual integration evidence is required separately from deterministic checks.",
