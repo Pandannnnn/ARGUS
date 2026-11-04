@@ -2,6 +2,9 @@
 
 Transitions (no other is allowed):
     pending_review --modify--> pending_review (revision n+1, prior revisions kept)
+
+A modify changes something when the envelope or its compiled route differs, so the same
+envelope recompiles a route made stale by a zone change (or missing on an older revision).
     pending_review --defer---> deferred --reopen--> pending_review
     pending_review | deferred --reject--> rejected (final)
 """
@@ -24,6 +27,7 @@ from argus_backend.features.missions.models import (
     MissionStatus,
     ReviewAction,
     ReviewDecision,
+    RoutePlan,
 )
 from argus_backend.features.missions.routes import compile_for
 from argus_backend.features.missions.schemas import MissionView, ReviewRequest
@@ -87,8 +91,14 @@ def review_mission(
     if body.action is ReviewAction.MODIFY:
         envelope = build_envelope(body.mission, catalog(request))
         route = compile_for(envelope, catalog(request))
-        current = session.get(MissionRevisionRecord, _current_revision_id(session, mission))
-        if authorization_hash(envelope) == current.authorization_hash:
+        current_id = _current_revision_id(session, mission)
+        current = session.get(MissionRevisionRecord, current_id)
+        current_route = session.get(RoutePlan, current_id)
+        if (
+            authorization_hash(envelope) == current.authorization_hash
+            and current_route is not None
+            and current_route.route_hash == route_hash(route)
+        ):
             raise RejectionError(
                 409, RejectionReason.INVALID_TRANSITION, "the modification changes nothing"
             )

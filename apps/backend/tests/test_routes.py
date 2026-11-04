@@ -6,7 +6,7 @@ import shutil
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from argus_backend.app import create_app
@@ -14,6 +14,7 @@ from argus_backend.features.fleet.availability import Assessment, Availability
 from argus_backend.features.fleet.registry import add_uav, assign_execution, retire_uav
 from argus_backend.features.fleet.snapshot import UavSnapshot
 from argus_backend.features.missions import readiness
+from argus_backend.features.missions.models import RoutePlan
 from argus_backend.features.missions.routes import compile_route
 from argus_backend.features.missions.zones import CatalogZone, ScenarioVerification, ZoneCatalog
 from argus_backend.infrastructure.auth import PrincipalStore
@@ -525,6 +526,56 @@ def test_each_revision_keeps_its_own_route_and_events_carry_the_hash(client, tok
         if e["event_type"] in {"MissionProposed", "MissionRevised"}
     }
     assert hashes == {"MissionProposed": first["route_hash"], "MissionRevised": first["route_hash"]}
+
+
+def test_modify_with_the_same_envelope_recompiles_a_stale_or_missing_route(
+    client, tokens, verified_zones
+):
+    mission = client.post(
+        "/api/v1/missions/proposals", json=proposal(), headers=auth(tokens, "agent")
+    ).json()
+    same = {
+        "objective": "Search demo zone A",
+        "zone_id": "demo-zone-a",
+        "uav_ids": ["uav-1"],
+        "task_classes": ["zone_survey"],
+        "limits": LIMITS,
+    }
+
+    def modify(expected):
+        return client.post(
+            f"/api/v1/missions/{mission['mission_id']}/review",
+            json={"action": "modify", "expected_revision": expected, "mission": same},
+            headers=auth(tokens, "operator"),
+        )
+
+    unchanged = modify(1)
+    assert unchanged.status_code == 409 and "changes nothing" in unchanged.json()["detail"]
+
+    raw = json.loads((verified_zones / "demo-zone-a.json").read_text())
+    raw["route"]["altitude_m"] = 4
+    (verified_zones / "demo-zone-a.json").write_text(json.dumps(raw))
+    client.app.state.zones = ZoneCatalog.load(verified_zones)  # a reviewed zone change
+    assert "zone_changed" in problems(read(client, tokens, mission))
+
+    recompiled = modify(1)
+    assert recompiled.status_code == 200, recompiled.text
+    view = recompiled.json()
+    first, second = view["revisions"]
+    assert first["envelope"] == second["envelope"]
+    assert first["route"]["altitude_m"] == 5 and second["route"]["altitude_m"] == 4
+    assert "zone_changed" not in problems(view)
+    assert modify(2).status_code == 409  # nothing changed since
+
+    with client.app.state.database.unit_of_work() as session:  # a pre-M1-VAL01 revision
+        session.execute(
+            RoutePlan.__table__.delete().where(RoutePlan.revision_id == UUID(second["revision_id"]))
+        )
+    assert "no_route" in problems(read(client, tokens, mission))
+    restored = modify(2)
+    assert restored.status_code == 200, restored.text
+    assert restored.json()["revisions"][2]["route_hash"] == second["route_hash"]
+    assert "no_route" not in problems(restored.json())
 
 
 # --- helpers -----------------------------------------------------------------------------

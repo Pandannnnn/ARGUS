@@ -235,7 +235,8 @@ class CompiledRoute(ContractModel):
     length_m: Annotated[float, Field(ge=0)]
     """Horizontal path length from the origin through every waypoint."""
     estimated_duration_sim_s: Annotated[float, Field(gt=0, le=7200)]
-    """Simulated flight time with climb, descent, holds and a safety margin."""
+    """Simulated flight time: horizontal legs at cruise speed plus climb and descent, with a
+    20% margin (``lawnmower/1`` has no holds)."""
 
 
 def route_hash(route: CompiledRoute) -> str:
