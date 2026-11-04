@@ -411,6 +411,21 @@ def test_unclaimed_commands_expire_and_are_never_handed_out(client, tokens, cloc
     assert get(client, tokens, "/api/v1/fleet/uav-1")["assigned_execution_id"] is None
 
 
+def test_another_missions_expired_command_frees_the_uav(client, tokens, clock):
+    first, execution = dispatched(client, tokens)  # never claimed: the executor is down
+    second = propose(client, tokens)
+    assert approve(client, tokens, second).status_code == 200
+    clock.advance(601)
+    telemetry(client, tokens)
+    assert mission_of(client, tokens, second)["readiness"]["ready"] is True  # nobody read first
+    response = dispatch(client, tokens, second)
+    assert response.status_code == 200, response.text
+    assert response.json()["executions"][0]["execution_id"] != execution["execution_id"]
+    expired = mission_of(client, tokens, first)
+    assert expired["executions"][0]["outcome_detail"] == "expired before claim"
+    assert expired["status"] == "approved"
+
+
 def test_operator_resolves_only_when_the_uav_is_idle(client, tokens, clock):
     view, execution = dispatched(client, tokens)
     execution_id = execution["execution_id"]

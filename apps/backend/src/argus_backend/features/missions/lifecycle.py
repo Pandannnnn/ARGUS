@@ -298,6 +298,10 @@ def evaluate_readiness(
     route: CompiledRoute | None,
     context: ViewContext,
 ) -> readiness.Readiness:
+    """Readiness now. The UAV's open executions (of any mission) are refreshed first, so an
+    expired or finished one no longer holds the UAV slot."""
+
+    executions.refresh_open(session, context.now, context.settings, uav_id=envelope.uav_ids[0])
     return readiness.evaluate(
         route,
         envelope,
