@@ -29,13 +29,19 @@ def ingest_telemetry(
     stale_after_s = request.app.state.settings.telemetry_stale_s
     telemetry = session.get(UavTelemetry, uav_id)
 
+    detail = "stored"
     if telemetry is not None and report.sequence <= telemetry.sequence:
         current = assess(uav, telemetry, now, stale_after_s)
-        return TelemetryAck(
-            accepted=False,
-            detail=f"sequence {report.sequence} is not newer than {telemetry.sequence}; ignored",
-            availability=current.availability,
-        )
+        if current.fresh:
+            # A late report while newer data is current: ignore, so the board never goes back.
+            return TelemetryAck(
+                accepted=False,
+                detail=f"sequence {report.sequence} is not newer than {telemetry.sequence}; ignored",
+                availability=current.availability,
+            )
+        # The stored report is already stale, so a lower sequence means the executor
+        # restarted and counts from the beginning again: accept it as the new baseline.
+        detail = f"stored; sequence restarted from {telemetry.sequence} (previous report stale)"
 
     previous = telemetry.last_availability if telemetry is not None else None
     run = active_run(session)
@@ -77,4 +83,4 @@ def ingest_telemetry(
                 "sequence": report.sequence,
             },
         )
-    return TelemetryAck(accepted=True, detail="stored", availability=result.availability)
+    return TelemetryAck(accepted=True, detail=detail, availability=result.availability)

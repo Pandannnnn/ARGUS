@@ -16,8 +16,15 @@ from sqlalchemy.orm import Session
 
 
 def add_uav(session: Session, uav_id: str, *, model: str, namespace: str) -> Uav:
-    if session.get(Uav, uav_id) is not None:
-        raise ValueError(f"{uav_id} is already registered")
+    """Register a UAV, or bring a retired one back into service with these details."""
+
+    existing = session.get(Uav, uav_id)
+    if existing is not None:
+        if existing.retired_at is None:
+            raise ValueError(f"{uav_id} is already registered")
+        existing.model, existing.namespace, existing.retired_at = model, namespace, None
+        session.flush()
+        return existing
     uav = Uav(uav_id=uav_id, model=model, namespace=namespace, created_at=datetime.now(UTC))
     session.add(uav)
     session.flush()

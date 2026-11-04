@@ -156,6 +156,22 @@ def test_older_reports_are_acknowledged_but_ignored(client, tokens):
     assert (view["sequence"], view["battery_pct"], view["health_ok"]) == (5, 80, True)
 
 
+def test_a_restarted_executor_is_accepted_once_the_old_report_is_stale(client, tokens, clock):
+    # The reviewer's reproduction: 500 reports, 30 s of silence, executor restarts at 1.
+    send(client, tokens, sequence=500)
+    clock.advance(30)
+    assert status(client, tokens)["reasons"] == ["stale: no telemetry for 30 s"]
+    ack = send(client, tokens, sequence=1).json()
+    assert ack["accepted"] is True and "restarted from 500" in ack["detail"]
+    assert ack["availability"] == "available"
+    view = status(client, tokens)
+    assert (view["sequence"], view["fresh"]) == (1, True)
+    # While the new baseline is fresh, a late lower report is still ignored.
+    assert send(client, tokens, sequence=2).json()["accepted"] is True
+    late = send(client, tokens, sequence=1).json()
+    assert late["accepted"] is False and status(client, tokens)["sequence"] == 2
+
+
 def test_one_active_execution_per_uav(client, tokens):
     first, second = uuid4(), uuid4()
     database = client.app.state.database
@@ -261,6 +277,11 @@ def test_admin_cli_registers_lists_and_retires_uavs(monkeypatch, capsys, setting
     assert capsys.readouterr().out == ""
     assert admin(["uavs", "list", "--all"]) == 0
     assert "retired" in capsys.readouterr().out
+    # Adding a retired UAV again returns it to service (a mistaken retire is recoverable).
+    assert admin(["uavs", "add", "uav-1", "--model", "gz_x500", "--namespace", "uav_1"]) == 0
+    capsys.readouterr()
+    assert admin(["uavs", "list"]) == 0
+    assert "uav-1" in capsys.readouterr().out
 
 
 def test_admin_cli_refuses_an_unmigrated_database(monkeypatch, capsys, database_url):

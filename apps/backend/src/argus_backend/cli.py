@@ -47,7 +47,9 @@ def _parser() -> argparse.ArgumentParser:
 
     uavs = groups.add_parser("uavs", help="manage the UAV registry")
     uav_commands = uavs.add_subparsers(dest="command", required=True)
-    add_uav_cmd = uav_commands.add_parser("add", help="register a UAV")
+    add_uav_cmd = uav_commands.add_parser(
+        "add", help="register a UAV (or return a retired one to service)"
+    )
     add_uav_cmd.add_argument("uav_id", help="e.g. uav-1")
     add_uav_cmd.add_argument("--model", required=True, help="e.g. gz_x500")
     add_uav_cmd.add_argument("--namespace", required=True, help="ROS/PX4 namespace, e.g. uav_1")
