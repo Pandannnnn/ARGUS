@@ -5,19 +5,29 @@
     argus-admin principals add --kind executor --uav uav-1
     argus-admin principals list
     argus-admin principals revoke <principal-id>
+    argus-admin uavs add uav-1 --model gz_x500 --namespace uav_1
+    argus-admin uavs list
+    argus-admin uavs retire uav-1
 
 The credential file is ``ARGUS_PRINCIPALS_FILE`` (default ``data/principals.json``). A new
-token is printed exactly once; only its SHA-256 is stored.
+token is printed exactly once; only its SHA-256 is stored. UAVs are registered in the
+database at ``ARGUS_DATABASE_URL``, which must already be migrated.
 """
 
 import argparse
 import sys
 from uuid import UUID
 
-from argus_contracts import PrincipalKind
+from argus_contracts import PrincipalKind, UavId
+from pydantic import TypeAdapter
 
+from argus_backend.features.fleet.registry import add_uav, list_uavs, retire_uav
 from argus_backend.infrastructure.auth import PrincipalStore
+from argus_backend.infrastructure.database import Database
+from argus_backend.infrastructure.migrations import SchemaVersionError, require_head
 from argus_backend.infrastructure.settings import Settings
+
+_UAV_ID = TypeAdapter(UavId)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -34,18 +44,31 @@ def _parser() -> argparse.ArgumentParser:
 
     revoke = commands.add_parser("revoke", help="revoke a principal's token")
     revoke.add_argument("principal_id", type=UUID)
+
+    uavs = groups.add_parser("uavs", help="manage the UAV registry")
+    uav_commands = uavs.add_subparsers(dest="command", required=True)
+    add_uav_cmd = uav_commands.add_parser("add", help="register a UAV")
+    add_uav_cmd.add_argument("uav_id", help="e.g. uav-1")
+    add_uav_cmd.add_argument("--model", required=True, help="e.g. gz_x500")
+    add_uav_cmd.add_argument("--namespace", required=True, help="ROS/PX4 namespace, e.g. uav_1")
+    list_cmd = uav_commands.add_parser("list", help="list registered UAVs")
+    list_cmd.add_argument("--all", action="store_true", help="include retired UAVs")
+    retire_cmd = uav_commands.add_parser("retire", help="take a UAV out of service")
+    retire_cmd.add_argument("uav_id")
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
-    store = PrincipalStore(Settings.from_environment().principals_file)
+    settings = Settings.from_environment()
     try:
-        return _run(args, store)
+        if args.group == "uavs":
+            return _run_uavs(args, settings)
+        return _run(args, PrincipalStore(settings.principals_file))
     except KeyError as error:
         print(f"error: {error.args[0]}", file=sys.stderr)
         return 1
-    except (ValueError, OSError) as error:  # invalid input, malformed or unsafe store
+    except (ValueError, OSError, SchemaVersionError) as error:  # bad input, store or schema
         print(f"error: {error}", file=sys.stderr)
         return 2
 
@@ -81,6 +104,32 @@ def _run(args: argparse.Namespace, store: PrincipalStore) -> int:
         print(f"revoked {record.principal.principal_id} at {record.revoked_at.isoformat()}")
         return 0
     return 2
+
+
+def _run_uavs(args: argparse.Namespace, settings: Settings) -> int:
+    database = Database(settings.database_url)
+    try:
+        require_head(database.engine)
+        with database.unit_of_work() as session:
+            if args.command == "add":
+                uav = add_uav(
+                    session,
+                    _UAV_ID.validate_python(args.uav_id),
+                    model=args.model,
+                    namespace=args.namespace,
+                )
+                print(f"registered {uav.uav_id} (model {uav.model}, namespace {uav.namespace})")
+            elif args.command == "list":
+                for uav in list_uavs(session, include_retired=args.all):
+                    status = f"retired {uav.retired_at.isoformat()}" if uav.retired_at else "active"
+                    slot = uav.assigned_execution_id or "-"
+                    print(f"{uav.uav_id:<8} {uav.model:<12} {uav.namespace:<10} {status}  {slot}")
+            else:
+                uav = retire_uav(session, args.uav_id)
+                print(f"retired {uav.uav_id} at {uav.retired_at.isoformat()}")
+    finally:
+        database.dispose()
+    return 0
 
 
 if __name__ == "__main__":

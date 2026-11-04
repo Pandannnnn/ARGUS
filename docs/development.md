@@ -90,6 +90,21 @@ curl -X POST -H "Authorization: Bearer $OPERATOR" -H "Content-Type: application/
 
 Approval and dispatch are M1-MIS02; nothing here can start a flight.
 
+## Fleet (UAV registry and status)
+
+```bash
+uv run --frozen argus-admin uavs add uav-1 --model gz_x500 --namespace uav_1
+curl -X POST -H "Authorization: Bearer $EXECUTOR_UAV1" -H "Content-Type: application/json" \
+  -d '{"sequence": 1, "px4_timestamp_us": 12000000,
+       "position": {"frame_id": "mission_enu", "east_m": 0, "north_m": 0, "up_m": 0},
+       "speed_m_s": 0, "battery_pct": 98, "armed": false, "landed": true, "flight_mode": "POSCTL",
+       "health_ok": true, "preflight_ok": true}' \
+  http://127.0.0.1:8000/api/v1/executors/uav-1/telemetry
+curl -H "Authorization: Bearer $OPERATOR" http://127.0.0.1:8000/api/v1/fleet
+```
+
+A UAV is stale after `ARGUS_TELEMETRY_STALE_S` (default 5 s) without a report and is then shown as unavailable with the reason.
+
 ## ROS 2 packages
 
 ROS packages live in `runtime/ros2_ws/src`. Build and test them against ROS 2 Jazzy and the pinned `px4_msgs` workspace (see [the M1-SIM01 evidence](evidence/m1-sim01.md) for the one-time `px4_msgs` build):

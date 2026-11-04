@@ -34,6 +34,18 @@ The backend resolves `zone_id` from the reviewed catalog in `config/zones/` and 
 
 Review transitions: `pending_review --modify--> pending_review` (new immutable revision n+1 with its own authorization hash; earlier revisions unchanged), `pending_review --defer--> deferred --reopen--> pending_review`, and `pending_review | deferred --reject--> rejected` (final; a retry is a new proposal). A different `expected_revision` returns 409 `stale_revision` with expected and actual revisions; any other transition is 409 `invalid_transition`; `modify` with no change is refused. All mission actions need an active run (409 `no_active_run`) and are recorded as `MissionProposed`, `MissionRevised`, `MissionDeferred`, `MissionReopened` or `MissionRejected` in the same transaction. This slice creates no approval, command or execution records.
 
+## Fleet (M1-FLT01)
+
+| Endpoint | Scope | Behavior |
+|---|---|---|
+| `POST /api/v1/executors/{uav_id}/telemetry` | `execution:report`, executor bound to `uav_id` | `TelemetryReport` summary → `TelemetryAck{accepted, detail, availability}`; other UAVs 403 `wrong_principal`; unknown/retired UAV 404 |
+| `GET /api/v1/fleet` | `context:read` | `FleetView{run_id, generated_at, stale_after_s, uavs[]}` |
+| `GET /api/v1/fleet/{uav_id}` | `context:read` | `UavStatusView` |
+
+UAVs are registered with `argus-admin uavs add/list/retire`. Only each UAV's latest report is kept; a report whose `sequence` is not newer than the stored one is acknowledged with `accepted: false` and ignored. Freshness is explicit: `age_s` is wall-clock time since the backend received the report and `fresh` is `age_s ≤ ARGUS_TELEMETRY_STALE_S` (default 5 s); HTTP success never implies freshness. The PX4 timestamp is kept alongside.
+
+Availability is `available` only when the report is fresh, health and pre-flight checks pass, the UAV is landed and disarmed, and no execution is assigned or reported. Otherwise it is `busy` (running an execution) or `unavailable`, always with `reasons` (stale, health, pre-flight, not landed and disarmed, or an assigned/reported execution mismatch). Each UAV has one assigned-execution slot (`assign_execution`/`release_execution` in `features/fleet/registry.py`, used by dispatch); a second assignment, or one execution on two UAVs, is refused. Reports are accepted with or without an active run; during a run, availability changes are recorded as `UavAvailabilityChanged` (PX4 time as `sim_time_ns`). Staleness reached without a new report is computed when read, not logged.
+
 ## Mission, execution and principal contracts (M1-CON01)
 
 `argus_contracts` defines versioned transport contracts. They are published as backend OpenAPI components without routes; the endpoints that use them belong to later issues. Serialized valid/invalid examples live in `fixtures/contracts/`.

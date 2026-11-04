@@ -200,6 +200,57 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/executors/{uav_id}/telemetry": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Report this executor's own UAV status */
+    post: operations["ingest_telemetry_api_v1_executors__uav_id__telemetry_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/fleet": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read Fleet */
+    get: operations["read_fleet_api_v1_fleet_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/fleet/{uav_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read Uav */
+    get: operations["read_uav_api_v1_fleet__uav_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -225,6 +276,11 @@ export interface components {
        */
       created_at: string;
     };
+    /**
+     * Availability
+     * @enum {string}
+     */
+    Availability: "available" | "busy" | "unavailable";
     /**
      * ClockKind
      * @enum {string}
@@ -289,6 +345,20 @@ export interface components {
       payload: {
         [key: string]: unknown;
       };
+    };
+    /** FleetView */
+    FleetView: {
+      /** Run Id */
+      run_id: string | null;
+      /**
+       * Generated At
+       * Format: date-time
+       */
+      generated_at: string;
+      /** Stale After S */
+      stale_after_s: number;
+      /** Uavs */
+      uavs: components["schemas"]["UavStatusView"][];
     };
     /** HTTPValidationError */
     HTTPValidationError: {
@@ -520,6 +590,20 @@ export interface components {
       /** Max Duration Sim S */
       max_duration_sim_s: number;
     };
+    /** Position */
+    Position: {
+      /**
+       * Frame Id
+       * @constant
+       */
+      frame_id: "mission_enu";
+      /** East M */
+      east_m: number;
+      /** North M */
+      north_m: number;
+      /** Up M */
+      up_m: number;
+    };
     /** Principal */
     Principal: {
       /**
@@ -691,6 +775,84 @@ export interface components {
      * @enum {string}
      */
     TaskClass: "zone_survey";
+    /** TelemetryAck */
+    TelemetryAck: {
+      /** Accepted */
+      accepted: boolean;
+      /** Detail */
+      detail: string;
+      availability: components["schemas"]["Availability"];
+    };
+    /**
+     * TelemetryReport
+     * @description A low-rate status summary from one UAV's executor (not raw sensor data).
+     */
+    TelemetryReport: {
+      /** Sequence */
+      sequence: number;
+      /** Px4 Timestamp Us */
+      px4_timestamp_us: number;
+      position: components["schemas"]["Position"];
+      /** Speed M S */
+      speed_m_s: number;
+      /** Battery Pct */
+      battery_pct: number;
+      /** Armed */
+      armed: boolean;
+      /** Landed */
+      landed: boolean;
+      /** Flight Mode */
+      flight_mode: string;
+      /** Health Ok */
+      health_ok: boolean;
+      /** Preflight Ok */
+      preflight_ok: boolean;
+      /** Execution Id */
+      execution_id?: string | null;
+    };
+    /** UavStatusView */
+    UavStatusView: {
+      /** Uav Id */
+      uav_id: string;
+      /** Model */
+      model: string;
+      /** Namespace */
+      namespace: string;
+      availability: components["schemas"]["Availability"];
+      /** Reasons */
+      reasons: string[];
+      /** Fresh */
+      fresh: boolean;
+      /** Age S */
+      age_s: number | null;
+      /** Received At */
+      received_at: string | null;
+      /** Sequence */
+      sequence: number | null;
+      /** Px4 Timestamp Us */
+      px4_timestamp_us: number | null;
+      position: components["schemas"]["Position"] | null;
+      /** Speed M S */
+      speed_m_s: number | null;
+      /** Battery Pct */
+      battery_pct: number | null;
+      /** Armed */
+      armed: boolean | null;
+      /** Landed */
+      landed: boolean | null;
+      /** Flight Mode */
+      flight_mode: string | null;
+      /** Health Ok */
+      health_ok: boolean | null;
+      /** Preflight Ok */
+      preflight_ok: boolean | null;
+      /** Assigned Execution Id */
+      assigned_execution_id: string | null;
+      /** Reported Execution Id */
+      reported_execution_id: string | null;
+      /** Telemetry Run Id */
+      telemetry_run_id: string | null;
+    };
     /** ValidationError */
     ValidationError: {
       /** Location */
@@ -773,20 +935,6 @@ export interface components {
        * Format: date-time
        */
       approved_at: string;
-    };
-    /** Position */
-    Position: {
-      /**
-       * Frame Id
-       * @constant
-       */
-      frame_id: "mission_enu";
-      /** East M */
-      east_m: number;
-      /** North M */
-      north_m: number;
-      /** Up M */
-      up_m: number;
     };
     /** Waypoint */
     Waypoint: {
@@ -1554,6 +1702,200 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+    };
+  };
+  ingest_telemetry_api_v1_executors__uav_id__telemetry_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        uav_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["TelemetryReport"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TelemetryAck"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  read_fleet_api_v1_fleet_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FleetView"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+    };
+  };
+  read_uav_api_v1_fleet__uav_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        uav_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UavStatusView"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
         };
       };
     };

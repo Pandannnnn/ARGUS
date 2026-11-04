@@ -15,7 +15,7 @@ def test_health_explicitly_reports_scaffold_mode(settings):
         assert client.get("/api/v1/health").json() == {"status": "ok", "mode": "scaffold"}
 
 
-# Health, credentials, run recording and mission review: no approval, dispatch or flight operations.
+# Health, credentials, runs, mission review and fleet status: no approval, dispatch or flight.
 EXPECTED_PATHS = {
     "/api/v1/health": {"get"},
     "/api/v1/auth/whoami": {"get"},
@@ -28,6 +28,9 @@ EXPECTED_PATHS = {
     "/api/v1/missions/manual": {"post"},
     "/api/v1/missions/{mission_id}": {"get"},
     "/api/v1/missions/{mission_id}/review": {"post"},
+    "/api/v1/executors/{uav_id}/telemetry": {"post"},
+    "/api/v1/fleet": {"get"},
+    "/api/v1/fleet/{uav_id}": {"get"},
 }
 
 
