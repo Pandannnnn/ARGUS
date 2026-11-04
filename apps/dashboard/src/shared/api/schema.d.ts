@@ -286,6 +286,42 @@ export interface components {
      * @enum {string}
      */
     ClockKind: "simulation" | "wall";
+    /**
+     * CompiledRoute
+     * @description The deterministic route compiled for one mission revision, shown before approval.
+     *
+     *     It is derived only from the revision's envelope and its zone's reviewed route settings,
+     *     so equal inputs give equal routes. It carries no authority: approval binds the envelope,
+     *     and dispatch rechecks the route against current conditions.
+     */
+    CompiledRoute: {
+      /**
+       * Schema Version
+       * @constant
+       */
+      schema_version: 1;
+      /** Generator Version */
+      generator_version: string;
+      pattern: components["schemas"]["RoutePattern"];
+      /** Zone Id */
+      zone_id: string;
+      /** Zone Digest */
+      zone_digest: string;
+      /** Altitude M */
+      altitude_m: number;
+      /** Cruise Speed M S */
+      cruise_speed_m_s: number;
+      /** Track Spacing M */
+      track_spacing_m: number;
+      /** Edge Margin M */
+      edge_margin_m: number;
+      /** Waypoints */
+      waypoints: components["schemas"]["Waypoint"][];
+      /** Length M */
+      length_m: number;
+      /** Estimated Duration Sim S */
+      estimated_duration_sim_s: number;
+    };
     /** DecisionView */
     DecisionView: {
       action: components["schemas"]["ReviewAction"];
@@ -553,6 +589,7 @@ export interface components {
       revisions: components["schemas"]["RevisionView"][];
       /** Decisions */
       decisions: components["schemas"]["DecisionView"][];
+      readiness: components["schemas"]["ReadinessView"];
     };
     /** ModelExchangeView */
     ModelExchangeView: {
@@ -628,6 +665,48 @@ export interface components {
      */
     PrincipalKind: "operator" | "agent" | "executor";
     /**
+     * ReadinessCode
+     * @enum {string}
+     */
+    ReadinessCode:
+      | "no_route"
+      | "zone_unknown"
+      | "zone_changed"
+      | "zone_not_scenario_verified"
+      | "uav_unregistered"
+      | "uav_retired"
+      | "telemetry_stale"
+      | "uav_unavailable"
+      | "battery_low"
+      | "outside_zone";
+    /** ReadinessProblemView */
+    ReadinessProblemView: {
+      code: components["schemas"]["ReadinessCode"];
+      /** Detail */
+      detail: string;
+    };
+    /**
+     * ReadinessView
+     * @description Whether the current revision's route could fly now. Never blocks review.
+     */
+    ReadinessView: {
+      /** Ready */
+      ready: boolean;
+      /** Uav Id */
+      uav_id: string;
+      /**
+       * Evaluated At
+       * Format: date-time
+       */
+      evaluated_at: string;
+      /** Stale After S */
+      stale_after_s: number;
+      /** Min Battery Pct */
+      min_battery_pct: number;
+      /** Problems */
+      problems: components["schemas"]["ReadinessProblemView"][];
+    };
+    /**
      * RejectionReason
      * @enum {string}
      */
@@ -639,6 +718,7 @@ export interface components {
       | "stale_revision"
       | "hash_mismatch"
       | "out_of_envelope"
+      | "unsupported_geometry"
       | "expired"
       | "duplicate"
       | "invalid_transition"
@@ -688,6 +768,9 @@ export interface components {
       envelope: components["schemas"]["MissionEnvelope"];
       /** Authorization Hash */
       authorization_hash: string;
+      route: components["schemas"]["CompiledRoute"] | null;
+      /** Route Hash */
+      route_hash: string | null;
       /**
        * Created By
        * Format: uuid
@@ -699,6 +782,11 @@ export interface components {
        */
       created_at: string;
     };
+    /**
+     * RoutePattern
+     * @enum {string}
+     */
+    RoutePattern: "lawnmower";
     /** RunExport */
     RunExport: {
       /**
@@ -866,6 +954,15 @@ export interface components {
       /** Context */
       ctx?: Record<string, never>;
     };
+    /** Waypoint */
+    Waypoint: {
+      position: components["schemas"]["Position"];
+      /**
+       * Hold Sim S
+       * @default 0
+       */
+      hold_sim_s: number;
+    };
     /** Zone */
     Zone: {
       /** Zone Id */
@@ -935,15 +1032,6 @@ export interface components {
        * Format: date-time
        */
       approved_at: string;
-    };
-    /** Waypoint */
-    Waypoint: {
-      position: components["schemas"]["Position"];
-      /**
-       * Hold Sim S
-       * @default 0
-       */
-      hold_sim_s: number;
     };
     /**
      * TaskPlan

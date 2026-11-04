@@ -17,5 +17,16 @@
     "max_speed_m_s": 3,
     "max_duration_sim_s": 600
   },
+  "route": {
+    "pattern": "lawnmower",
+    "altitude_m": 5,
+    "cruise_speed_m_s": 2,
+    "track_spacing_m": 4,
+    "edge_margin_m": 2
+  },
+  "scenario_verification": {
+    "scene": "PX4 v1.17.0 gz_x500 in PX4's default empty Gazebo world (simulation/scripts/sitl_smoke.sh)",
+    "evidence": "docs/evidence/m1-val01.md"
+  },
   "note": "M1 demo search zone: a 20 m square around uav-1's PX4 local origin, containing the verified SITL smoke box (±5 m at 5 m)."
 }

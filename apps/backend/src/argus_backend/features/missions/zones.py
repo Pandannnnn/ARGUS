@@ -1,10 +1,13 @@
-"""Reviewed zone catalog: known search zones with allowed UAVs and hard limit caps."""
+"""Reviewed zone catalog: known search zones with allowed UAVs, hard limit caps, route
+settings and, once checked against a simulated scene, its verification evidence."""
 
 import hashlib
 from pathlib import Path
 from typing import Annotated, Literal, Self
 
-from argus_contracts import OperatingLimits, UavId, Zone
+from argus_backend.features.missions.geometry import is_convex
+from argus_contracts import OperatingLimits, RoutePattern, UavId, Zone
+from argus_contracts.common import sha256_digest
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
@@ -35,6 +38,33 @@ class ZoneCaps(BaseModel):
         return problems
 
 
+class RouteSettings(BaseModel):
+    """How the route generator flies this zone. Reviewed with the zone; never requested."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    pattern: RoutePattern
+    altitude_m: Annotated[float, Field(gt=0, le=120)]
+    cruise_speed_m_s: Annotated[float, Field(gt=0, le=20)]
+    track_spacing_m: Annotated[float, Field(gt=0, le=100)]
+    """Distance between neighbouring passes."""
+    edge_margin_m: Annotated[float, Field(ge=0, le=100)]
+    """Minimum distance from every waypoint and leg to the zone boundary."""
+
+
+class ScenarioVerification(BaseModel):
+    """Evidence that the zone was checked against the simulated scene it is flown in.
+
+    The polygon alone says nothing about obstacles; a zone without this cannot be ready.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    scene: Annotated[str, Field(min_length=1, max_length=200)]
+    evidence: Annotated[str, Field(min_length=1, max_length=300)]
+    """Repository path of the recorded check."""
+
+
 class CatalogZone(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -42,7 +72,29 @@ class CatalogZone(BaseModel):
     zone: Zone
     uav_ids: Annotated[tuple[UavId, ...], Field(min_length=1)]
     caps: ZoneCaps
+    route: RouteSettings
+    scenario_verification: ScenarioVerification | None = None
     note: str | None = None
+
+    @model_validator(mode="after")
+    def _route_fits(self) -> Self:
+        if self.route.pattern is RoutePattern.LAWNMOWER and not is_convex(self.zone.polygon_m):
+            raise ValueError("the lawnmower pattern needs a convex zone polygon")
+        caps = self.caps
+        if not caps.min_altitude_m <= self.route.altitude_m <= caps.max_altitude_m:
+            raise ValueError("route altitude_m must lie within the altitude caps")
+        if self.route.cruise_speed_m_s > caps.max_speed_m_s:
+            raise ValueError("route cruise_speed_m_s must not exceed max_speed_m_s")
+        return self
+
+    def flight_digest(self) -> str:
+        """Hash of what shapes a route: polygon, UAVs, caps and route settings.
+
+        Notes and scene verification are excluded, so recording a check does not make
+        already compiled routes stale.
+        """
+
+        return sha256_digest(self.model_copy(update={"note": None, "scenario_verification": None}))
 
 
 class ZoneCatalog:

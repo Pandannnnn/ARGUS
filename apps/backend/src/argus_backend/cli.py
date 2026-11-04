@@ -8,6 +8,7 @@
     argus-admin uavs add uav-1 --model gz_x500 --namespace uav_1
     argus-admin uavs list
     argus-admin uavs retire uav-1
+    argus-admin routes export-smoke demo-zone-a --output route.yaml
 
 The credential file is ``ARGUS_PRINCIPALS_FILE`` (default ``data/principals.json``). A new
 token is printed exactly once; only its SHA-256 is stored. UAVs are registered in the
@@ -16,15 +17,19 @@ database at ``ARGUS_DATABASE_URL``, which must already be migrated.
 
 import argparse
 import sys
+from pathlib import Path
 from uuid import UUID
 
 from argus_contracts import PrincipalKind, UavId
 from pydantic import TypeAdapter
 
 from argus_backend.features.fleet.registry import add_uav, list_uavs, retire_uav
+from argus_backend.features.missions.smoke_export import smoke_route_yaml
+from argus_backend.features.missions.zones import ZoneCatalog
 from argus_backend.infrastructure.auth import PrincipalStore
 from argus_backend.infrastructure.database import Database
 from argus_backend.infrastructure.migrations import SchemaVersionError, require_head
+from argus_backend.infrastructure.rejections import RejectionError
 from argus_backend.infrastructure.settings import Settings
 
 _UAV_ID = TypeAdapter(UavId)
@@ -57,6 +62,14 @@ def _parser() -> argparse.ArgumentParser:
     list_cmd.add_argument("--all", action="store_true", help="include retired UAVs")
     retire_cmd = uav_commands.add_parser("retire", help="take a UAV out of service")
     retire_cmd.add_argument("uav_id")
+
+    routes = groups.add_parser("routes", help="inspect compiled zone routes")
+    route_commands = routes.add_subparsers(dest="command", required=True)
+    export = route_commands.add_parser(
+        "export-smoke", help="write a zone's compiled route as a SITL smoke-route file"
+    )
+    export.add_argument("zone_id", help="e.g. demo-zone-a")
+    export.add_argument("--output", type=Path, help="file to write (default: stdout)")
     return parser
 
 
@@ -66,12 +79,17 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.group == "uavs":
             return _run_uavs(args, settings)
+        if args.group == "routes":
+            return _run_routes(args, settings)
         return _run(args, PrincipalStore(settings.principals_file))
     except KeyError as error:
         print(f"error: {error.args[0]}", file=sys.stderr)
         return 1
     except (ValueError, OSError, SchemaVersionError) as error:  # bad input, store or schema
         print(f"error: {error}", file=sys.stderr)
+        return 2
+    except RejectionError as error:  # the zone's route cannot be compiled
+        print(f"error: {error.result.reason.value}: {error.result.detail}", file=sys.stderr)
         return 2
 
 
@@ -131,6 +149,16 @@ def _run_uavs(args: argparse.Namespace, settings: Settings) -> int:
                 print(f"retired {uav.uav_id} at {uav.retired_at.isoformat()}")
     finally:
         database.dispose()
+    return 0
+
+
+def _run_routes(args: argparse.Namespace, settings: Settings) -> int:
+    text = smoke_route_yaml(ZoneCatalog.load(settings.zones_dir), args.zone_id)
+    if args.output is None:
+        print(text, end="")
+    else:
+        args.output.write_text(text, encoding="utf-8")
+        print(f"wrote {args.output}")
     return 0
 
 

@@ -32,7 +32,32 @@ Slices record through `features/runs/recording.py` (`record_event`, `record_mode
 
 The backend resolves `zone_id` from the reviewed catalog in `config/zones/` and refuses (422 `out_of_envelope`) an unknown zone, a UAV the zone does not allow, or limits beyond the zone's caps. Agent proposals default to the `complete_approved_route` interruption policy; the operator can change it.
 
-Review transitions: `pending_review --modify--> pending_review` (new immutable revision n+1 with its own authorization hash; earlier revisions unchanged), `pending_review --defer--> deferred --reopen--> pending_review`, and `pending_review | deferred --reject--> rejected` (final; a retry is a new proposal). A different `expected_revision` returns 409 `stale_revision` with expected and actual revisions; any other transition is 409 `invalid_transition`; `modify` with no change is refused. All mission actions need an active run (409 `no_active_run`) and are recorded as `MissionProposed`, `MissionRevised`, `MissionDeferred`, `MissionReopened` or `MissionRejected` in the same transaction. This slice creates no approval, command or execution records.
+Review transitions: `pending_review --modify--> pending_review` (new immutable revision n+1 with its own authorization hash; earlier revisions unchanged), `pending_review --defer--> deferred --reopen--> pending_review`, and `pending_review | deferred --reject--> rejected` (final; a retry is a new proposal). A different `expected_revision` returns 409 `stale_revision` with expected and actual revisions; any other transition is 409 `invalid_transition`; `modify` with no change is refused; the same envelope counts as a change when its recompiled route differs from the current revision's (or that revision has no route), so an operator can refresh a `zone_changed` or `no_route` revision. All mission actions need an active run (409 `no_active_run`) and are recorded as `MissionProposed`, `MissionRevised`, `MissionDeferred`, `MissionReopened` or `MissionRejected` in the same transaction. This slice creates no approval, command or execution records.
+
+## Routes and readiness (M1-VAL01)
+
+Every revision (proposal, manual mission or `modify`) compiles a deterministic route before it is stored; if compilation fails, nothing is written. `RevisionView.route` is the `CompiledRoute` contract and `route_hash` is `sha256:` + SHA-256 of its JCS canonical JSON (like the authorization hash). The route is stored per revision (`route_plans`) and kept separate from the envelope, so approval still binds only the authorization hash. `MissionProposed`/`MissionRevised` events carry the `route_hash`.
+
+- **Pattern:** `lawnmower/1`. The route takes off at the `mission_enu` origin and climbs to the zone's `route.altitude_m`. It then flies east–west passes `track_spacing_m` apart, from the southern row (`min north + edge_margin_m`) northwards, alternating direction and starting at the western end. It returns to the origin and lands. Every waypoint lies at least `edge_margin_m` inside the zone; the zone must be convex, so every leg does too. Coordinates are rounded to the millimetre, towards the interior.
+- **Duration:** `1.2 × (horizontal length ÷ cruise speed + 2 × altitude ÷ 1 m/s)` simulated seconds.
+- **Refusals (422):**
+  - `out_of_envelope`: route altitude outside the mission's altitude limits, cruise speed above `max_speed_m_s`, or estimated duration above `max_duration_sim_s`.
+  - `unsupported_geometry`: a non-convex zone, an origin closer than `edge_margin_m` to the boundary, no pass fitting, or more than 200 waypoints.
+
+`MissionView.readiness` is evaluated for the current revision whenever the view is generated. It never blocks review; dispatch (M1-MIS02) must re-evaluate it. `ready` is true only with no `problems`:
+
+| Code | Meaning |
+|---|---|
+| `no_route` | The revision predates route compilation |
+| `zone_unknown` / `zone_changed` | The zone left the catalog, or its polygon, UAVs, caps or route settings changed after compilation |
+| `zone_not_scenario_verified` | The zone file has no `scenario_verification` evidence |
+| `uav_unregistered` / `uav_retired` | The envelope's UAV is not in service |
+| `telemetry_stale` | No telemetry, or older than `ARGUS_TELEMETRY_STALE_S` |
+| `uav_unavailable` | Fleet availability is not `available` for another reason (health, pre-flight, not landed and disarmed, busy) |
+| `battery_low` | Battery below `ARGUS_MIN_BATTERY_PCT` (default 50) |
+| `outside_zone` | The UAV's reported east/north position is outside the zone |
+
+Equal route, catalog entry and fleet state give an equal result. `argus-admin routes export-smoke <zone_id>` writes a zone's route in the SITL smoke-route format (developer verification only).
 
 ## Fleet (M1-FLT01)
 
@@ -56,6 +81,7 @@ Availability is `available` only when the report is fresh, health and pre-flight
 | `MissionEnvelope` / `MissionRevision` | Missions | Operator review, validation | Immutable revision with its own `revision_id` and order `revision` ≥ 1. M1 envelopes name exactly one UAV and a simple (non-self-intersecting) zone polygon. `authorization_hash` = `sha256:` + SHA-256 of the envelope's [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785) (JCS) canonical JSON: UTF-16-ordered keys, no whitespace, ECMAScript number text (`10.0` → `10`), UTF-8; set-valued fields sorted. Any JCS implementation reproduces the hash. A hash that does not match the content is rejected. |
 | `ApprovalRecord` | Missions (operator session) | Dispatch | Binds mission ID, exact revision, authorization hash and operator principal. Editing the envelope creates a new revision that needs new approval. |
 | `TaskPlan` | Missions | Executor | Separate `plan_id`/`plan_version`; binds authorization revision and hash; every waypoint carries its frame. Envelope containment is validated by M1-VAL01. |
+| `CompiledRoute` | Missions route compiler (M1-VAL01) | Operator review, dispatch | Deterministic route of one revision: pattern, generator version, zone digest, altitude, speed, spacing, margin, waypoints in `mission_enu`, length and estimated simulated duration. Carries no authority. |
 | `ExecutionCommand` | Missions dispatch | Assigned executor | Persisted `execution_id` reused on retry. Plan mission, UAV and authorization must match the command. Wall-clock `expires_at` after `issued_at`. Contains the full plan so execution never contacts the agent. |
 | `ExecutionEvent` | Assigned executor | Missions/Fleet | `EventMetadata` with a required simulation timestamp; producer is the reporting UAV. Executors report only `received`, `started`, `completed`, `failed` (with reason) or `aborted`. |
 | `Principal` | Backend authentication (M1-AUTH01) | All handlers | Kind-limited scopes: only operators hold `mission:approve`/`execution:abort`/`run:manage`; executors are bound to exactly one UAV. Payload claims never establish a principal. |

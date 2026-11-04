@@ -9,7 +9,9 @@ from argus_backend.features.missions.models import (
     MissionStatus,
     ReviewAction,
 )
+from argus_backend.features.missions.readiness import ReadinessCode
 from argus_contracts import (
+    CompiledRoute,
     InterruptionPolicy,
     MissionEnvelope,
     OperatingLimits,
@@ -54,8 +56,27 @@ class RevisionView(_Model):
     revision: int
     envelope: MissionEnvelope
     authorization_hash: str
+    route: CompiledRoute | None
+    """The deterministic route compiled for this revision (null only before M1-VAL01)."""
+    route_hash: str | None
     created_by: UUID
     created_at: datetime
+
+
+class ReadinessProblemView(_Model):
+    code: ReadinessCode
+    detail: str
+
+
+class ReadinessView(_Model):
+    """Whether the current revision's route could fly now. Never blocks review."""
+
+    ready: bool
+    uav_id: str
+    evaluated_at: datetime
+    stale_after_s: float
+    min_battery_pct: float
+    problems: list[ReadinessProblemView]
 
 
 class DecisionView(_Model):
@@ -92,3 +113,5 @@ class MissionView(_Model):
     revisions: list[RevisionView]
     """Every revision, oldest first; earlier revisions are never changed."""
     decisions: list[DecisionView]
+    readiness: ReadinessView
+    """Evaluated for the current revision when this view was generated."""

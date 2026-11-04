@@ -95,3 +95,17 @@ class MissionSourceReport(Base):
 
     mission_id: Mapped[UUID] = mapped_column(ForeignKey("missions.mission_id"), primary_key=True)
     report_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+
+
+class RoutePlan(Base):
+    """The compiled route of one immutable revision, exactly as shown for review."""
+
+    __tablename__ = "route_plans"
+
+    revision_id: Mapped[UUID] = mapped_column(
+        ForeignKey("mission_revisions.revision_id"), primary_key=True
+    )
+    route_json: Mapped[str] = mapped_column(Text)
+    route_hash: Mapped[str] = mapped_column(String(71))
+    generator_version: Mapped[str] = mapped_column(String(32))
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime)
