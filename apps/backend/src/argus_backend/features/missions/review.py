@@ -9,7 +9,6 @@ envelope recompiles a route made stale by a zone change (or missing on an older 
     pending_review | deferred --reject--> rejected (final)
 """
 
-from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID, uuid4
 
@@ -142,7 +141,7 @@ def review_mission(
             actual_revision=actual,
         )
     if approval is not None:
-        approval.withdrawn_at = datetime.now(UTC)
+        approval.withdrawn_at = context.now
         payload["withdrawn_approval_id"] = str(approval.approval_id)
     if body.action is ReviewAction.MODIFY:
         record = add_revision(
@@ -161,7 +160,7 @@ def review_mission(
             resulting_status=target,
             principal_id=operator.principal_id,
             note=body.note,
-            decided_at=datetime.now(UTC),
+            decided_at=context.now,
         )
     )
     record_event(

@@ -315,6 +315,13 @@ def report_event(
         return view(execution)  # repeated delivery: already applied once
 
     current, target = execution.state, event.state
+    if (
+        current is ExecutionState.UNCERTAIN
+        and execution.state_before_uncertain is ExecutionState.STARTED
+        and target is ExecutionState.RECEIVED
+    ):
+        # A late receipt proves the executor has the command but must not undo progress.
+        target = ExecutionState.STARTED
     if current is not target:
         if not can_transition(current, target):
             raise RejectionError(
@@ -326,7 +333,7 @@ def report_event(
         ExecutionEventRecord(
             event_id=event_id,
             execution_id=execution_id,
-            state=target,
+            state=event.state,  # as reported, so a repeated delivery matches
             sim_time_ns=event.metadata.simulation_time_ns,
             received_at=now,
             event_json=event.model_dump_json(),

@@ -1,6 +1,5 @@
 """Operator approval of one exact revision and authorization hash. Approval never dispatches."""
 
-from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID, uuid4
 
@@ -59,7 +58,7 @@ def approve_mission(
         revision=revision.revision,
         authorization_hash=revision.authorization_hash,
         operator_principal_id=operator.principal_id,
-        approved_at=datetime.now(UTC),
+        approved_at=request.app.state.clock(),
     )
     session.add(approval)
     mission.status = MissionStatus.APPROVED

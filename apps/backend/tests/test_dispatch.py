@@ -411,6 +411,52 @@ def test_unclaimed_commands_expire_and_are_never_handed_out(client, tokens, cloc
     assert get(client, tokens, "/api/v1/fleet/uav-1")["assigned_execution_id"] is None
 
 
+def test_the_mission_list_and_fleet_board_derive_expiry(client, tokens, clock):
+    view, execution = dispatched(client, tokens)
+    clock.advance(601)
+    telemetry(client, tokens)
+    # Nobody opens the mission: the list and the board alone must show the expiry.
+    uav = get(client, tokens, "/api/v1/fleet")["uavs"][0]
+    assert uav["assigned_execution_id"] is None and uav["availability"] == "available"
+    listed = get(client, tokens, "/api/v1/missions")
+    assert [m["status"] for m in listed] == ["approved"]
+    assert mission_of(client, tokens, view)["executions"][0]["state"] == "failed"
+
+
+def test_approval_and_review_times_follow_the_app_clock(client, tokens, clock):
+    telemetry(client, tokens)
+    mission = propose(client, tokens)
+    approved = approve(client, tokens, mission).json()
+    assert approved["approval"]["approved_at"] == "2026-11-04T08:00:00Z"
+    clock.advance(60)
+    deferred = post(
+        client,
+        tokens,
+        "operator",
+        f"/api/v1/missions/{mission['mission_id']}/review",
+        {"action": "defer", "expected_revision": 1, "note": "later"},
+    ).json()
+    assert deferred["approval"] is None
+    assert deferred["decisions"][-1]["decided_at"] == "2026-11-04T08:01:00Z"
+
+
+def test_a_late_receipt_does_not_undo_progress(client, tokens, clock):
+    view, execution = dispatched(client, tokens)
+    execution_id = execution["execution_id"]
+    claim(client, tokens)
+    event(client, tokens, execution_id, "received")
+    event(client, tokens, execution_id, "started")
+    clock.advance(6)  # telemetry stale in flight → uncertain (from started)
+    assert mission_of(client, tokens, view)["executions"][0]["state"] == "uncertain"
+    late = str(uuid4())
+    response = event(client, tokens, execution_id, "received", event_id=late)
+    assert response.status_code == 200, response.text
+    assert response.json()["state"] == "started"
+    again = event(client, tokens, execution_id, "received", event_id=late)
+    assert again.status_code == 200 and again.json()["state"] == "started"  # applied once
+    assert event(client, tokens, execution_id, "completed").json()["state"] == "completed"
+
+
 def test_another_missions_expired_command_frees_the_uav(client, tokens, clock):
     first, execution = dispatched(client, tokens)  # never claimed: the executor is down
     second = propose(client, tokens)

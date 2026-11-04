@@ -70,12 +70,12 @@ Equal route, catalog entry and fleet state give an equal result. `argus-admin ro
 | `POST /api/v1/executions/{id}/resolve` | `mission:approve` (operator) | `ResolveRequest{state: failed\|aborted, note}` for a `queued` or `uncertain` execution. Allowed only while the UAV's telemetry is fresh, landed, disarmed and reports no execution; otherwise 409 `not_ready`. Recorded as `ExecutionReconciled` with that evidence. |
 
 Execution states:
-- **Time-based:** these are derived whenever executions are read, claimed or dispatched (there is no timer) and recorded as run events. Evaluating readiness (mission view, dispatch) first refreshes every open execution of the UAV, whichever mission it belongs to, so an expired command never holds the UAV slot:
+- **Time-based:** these are derived whenever executions are read, claimed or dispatched (there is no timer) and recorded as run events. Evaluating readiness (mission view, dispatch) first refreshes every open execution of the UAV, whichever mission it belongs to, and the mission list and fleet board refresh open executions too, so an expired command never holds the UAV slot or shows a stale status:
   - `queued` and unclaimed past `expires_at` → `failed` "expired before claim" (`ExecutionExpired`);
   - `queued` with no `received` within `ARGUS_ACK_TIMEOUT_S` (default 30 s) of the first claim → `uncertain`;
   - `received`/`started` while the UAV's telemetry is stale → `uncertain`;
   - `uncertain` from `received`/`started` returns to that state when fresh telemetry reports the execution (`ExecutionRestored`).
-- **Resolving `uncertain`:** any executor event moves it to the reported state.
+- **Resolving `uncertain`:** any executor event moves it to the reported state, except that a late `received` after `started` restores `started` instead of undoing progress.
 - **Terminal states:** `completed`, `failed` and `aborted` release the UAV slot. `completed` makes the mission `completed` (final). `failed` and `aborted` return it to `approved`, so the operator may dispatch again, which creates a new execution ID; this never happens automatically. An open execution, including an `uncertain` one, blocks dispatch.
 
 `GET /api/v1/missions/{id}` adds the standing `approval` and every execution (newest first). A run cannot end while one of its executions is open (409 naming them). Events recorded in the execution's run:
