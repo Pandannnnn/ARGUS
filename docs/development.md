@@ -105,6 +105,13 @@ curl -H "Authorization: Bearer $OPERATOR" http://127.0.0.1:8000/api/v1/fleet
 
 A UAV is stale after `ARGUS_TELEMETRY_STALE_S` (default 5 s) without a report and is then shown as unavailable with the reason.
 
+Each mission revision carries its compiled route, and `GET /api/v1/missions/{id}` shows its live `readiness`. A route is not ready while its UAV reports less than `ARGUS_MIN_BATTERY_PCT` (default 50) battery, or its zone has no `scenario_verification`. To fly a zone's compiled route in SITL:
+
+```bash
+uv run --frozen argus-admin routes export-smoke demo-zone-a --output /tmp/demo-zone-a.route.yaml
+ARGUS_SMOKE_ROUTE=/tmp/demo-zone-a.route.yaml bash simulation/scripts/sitl_smoke.sh
+```
+
 ## ROS 2 packages
 
 ROS packages live in `runtime/ros2_ws/src`. Build and test them against ROS 2 Jazzy and the pinned `px4_msgs` workspace (see [the M1-SIM01 evidence](evidence/m1-sim01.md) for the one-time `px4_msgs` build):
@@ -121,7 +128,7 @@ The CI `ros` job builds `px4_msgs` (pinned commit) and `argus_bringup` in the `r
 
 ## Simulation smoke test (manual, not CI)
 
-The one-UAV PX4/Gazebo/ROS 2 SITL stack and its exact pins are recorded in [the M1-SIM01 evidence](evidence/m1-sim01.md). After the one-time host setup and builds described there, `bash simulation/scripts/sitl_smoke.sh` runs a clean-state takeoff/box/landing and retains its artifacts under the ignored `data/runs/`. It exits 0 only when the route summary passes. It refuses to start while another PX4/Gazebo/agent stack is running or when PX4, the XRCE Agent or `px4_msgs` differ from the pinned commits, and only stops the processes it started. `ARGUS_SMOKE_TIMEOUT_S` (default 600) bounds the flight in wall-clock seconds. The smoke node has no ARGUS mission authority. CI builds `px4_msgs` and `argus_bringup` but never runs the simulator.
+The one-UAV PX4/Gazebo/ROS 2 SITL stack and its exact pins are recorded in [the M1-SIM01 evidence](evidence/m1-sim01.md). After the one-time host setup and builds described there, `bash simulation/scripts/sitl_smoke.sh` runs a clean-state takeoff/box/landing and retains its artifacts under the ignored `data/runs/`. It exits 0 only when the route summary passes. It refuses to start while another PX4/Gazebo/agent stack is running or when PX4, the XRCE Agent or `px4_msgs` differ from the pinned commits, and only stops the processes it started. `ARGUS_SMOKE_TIMEOUT_S` (default 600) bounds the flight in wall-clock seconds, and `ARGUS_SMOKE_ROUTE` selects another route file (copied into the run directory). The smoke node has no ARGUS mission authority. CI builds `px4_msgs` and `argus_bringup` but never runs the simulator.
 
 ## Dependency handling
 

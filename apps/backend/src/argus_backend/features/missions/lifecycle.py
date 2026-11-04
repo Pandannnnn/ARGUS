@@ -1,9 +1,12 @@
 """Shared mission lifecycle steps: envelope building, creation and views."""
 
 import json
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
+from argus_backend.features.fleet.snapshot import uav_snapshot
+from argus_backend.features.missions import readiness
 from argus_backend.features.missions.models import (
     Mission,
     MissionOrigin,
@@ -11,21 +14,26 @@ from argus_backend.features.missions.models import (
     MissionSourceReport,
     MissionStatus,
     ReviewDecision,
+    RoutePlan,
 )
 from argus_backend.features.missions.schemas import (
     DecisionView,
     MissionSpec,
     MissionView,
+    ReadinessProblemView,
+    ReadinessView,
     RevisionView,
 )
 from argus_backend.features.missions.zones import ZoneCatalog
 from argus_backend.features.runs.recording import record_event, require_active_run
 from argus_backend.infrastructure.rejections import RejectionError
 from argus_contracts import (
+    CompiledRoute,
     MissionEnvelope,
     Principal,
     RejectionReason,
     authorization_hash,
+    route_hash,
 )
 from fastapi import Request
 from sqlalchemy import select
@@ -34,6 +42,26 @@ from sqlalchemy.orm import Session
 
 def catalog(request: Request) -> ZoneCatalog:
     return request.app.state.zones
+
+
+@dataclass(frozen=True)
+class ViewContext:
+    """What a mission view needs to evaluate readiness at one instant."""
+
+    zones: ZoneCatalog
+    now: datetime
+    stale_after_s: float
+    min_battery_pct: float
+
+
+def view_context(request: Request) -> ViewContext:
+    settings = request.app.state.settings
+    return ViewContext(
+        zones=catalog(request),
+        now=request.app.state.clock(),
+        stale_after_s=settings.telemetry_stale_s,
+        min_battery_pct=settings.min_battery_pct,
+    )
 
 
 def build_envelope(spec: MissionSpec, zones: ZoneCatalog) -> MissionEnvelope:
@@ -67,8 +95,16 @@ def build_envelope(spec: MissionSpec, zones: ZoneCatalog) -> MissionEnvelope:
 
 
 def add_revision(
-    session: Session, mission_id: UUID, revision: int, envelope: MissionEnvelope, by: UUID
+    session: Session,
+    mission_id: UUID,
+    revision: int,
+    envelope: MissionEnvelope,
+    route: CompiledRoute,
+    by: UUID,
 ) -> MissionRevisionRecord:
+    """Store an immutable revision together with the route compiled for it."""
+
+    now = datetime.now(UTC)
     record = MissionRevisionRecord(
         revision_id=uuid4(),
         mission_id=mission_id,
@@ -76,9 +112,19 @@ def add_revision(
         envelope_json=envelope.model_dump_json(),
         authorization_hash=authorization_hash(envelope),
         created_by=by,
-        created_at=datetime.now(UTC),
+        created_at=now,
     )
     session.add(record)
+    session.flush()
+    session.add(
+        RoutePlan(
+            revision_id=record.revision_id,
+            route_json=route.model_dump_json(),
+            route_hash=route_hash(route),
+            generator_version=route.generator_version,
+            created_at=now,
+        )
+    )
     session.flush()
     return record
 
@@ -88,6 +134,7 @@ def create_mission(
     *,
     origin: MissionOrigin,
     envelope: MissionEnvelope,
+    route: CompiledRoute,
     principal: Principal,
     source_report_ids: tuple[UUID, ...],
     proposal_id: UUID | None = None,
@@ -112,7 +159,7 @@ def create_mission(
     )
     session.add(mission)
     session.flush()
-    revision = add_revision(session, mission.mission_id, 1, envelope, principal.principal_id)
+    revision = add_revision(session, mission.mission_id, 1, envelope, route, principal.principal_id)
     for report_id in dict.fromkeys(source_report_ids):
         session.add(MissionSourceReport(mission_id=mission.mission_id, report_id=report_id))
     record_event(
@@ -126,6 +173,7 @@ def create_mission(
         payload={
             "origin": origin.value,
             "authorization_hash": revision.authorization_hash,
+            "route_hash": route_hash(route),
             "zone_id": envelope.zone.zone_id,
             "source_report_ids": [str(r) for r in source_report_ids],
             "note": note,
@@ -134,12 +182,26 @@ def create_mission(
     return mission
 
 
-def mission_view(session: Session, mission: Mission) -> MissionView:
-    revisions = session.scalars(
-        select(MissionRevisionRecord)
+def mission_view(session: Session, mission: Mission, context: ViewContext) -> MissionView:
+    rows = session.execute(
+        select(MissionRevisionRecord, RoutePlan)
+        .outerjoin(RoutePlan, RoutePlan.revision_id == MissionRevisionRecord.revision_id)
         .where(MissionRevisionRecord.mission_id == mission.mission_id)
         .order_by(MissionRevisionRecord.revision)
     ).all()
+    revisions = [
+        RevisionView(
+            revision_id=r.revision_id,
+            revision=r.revision,
+            envelope=MissionEnvelope.model_validate(json.loads(r.envelope_json)),
+            authorization_hash=r.authorization_hash,
+            route=CompiledRoute.model_validate_json(plan.route_json) if plan else None,
+            route_hash=plan.route_hash if plan else None,
+            created_by=r.created_by,
+            created_at=r.created_at,
+        )
+        for r, plan in rows
+    ]
     decisions = session.scalars(
         select(ReviewDecision)
         .where(ReviewDecision.mission_id == mission.mission_id)
@@ -161,17 +223,7 @@ def mission_view(session: Session, mission: Mission) -> MissionView:
         source_report_ids=sorted(reports, key=str),
         created_by=mission.created_by,
         created_at=mission.created_at,
-        revisions=[
-            RevisionView(
-                revision_id=r.revision_id,
-                revision=r.revision,
-                envelope=MissionEnvelope.model_validate(json.loads(r.envelope_json)),
-                authorization_hash=r.authorization_hash,
-                created_by=r.created_by,
-                created_at=r.created_at,
-            )
-            for r in revisions
-        ],
+        revisions=revisions,
         decisions=[
             DecisionView(
                 action=d.action,
@@ -184,6 +236,26 @@ def mission_view(session: Session, mission: Mission) -> MissionView:
             )
             for d in decisions
         ],
+        readiness=_readiness(session, revisions[-1], context),
+    )
+
+
+def _readiness(session: Session, current: RevisionView, context: ViewContext) -> ReadinessView:
+    envelope = current.envelope
+    result = readiness.evaluate(
+        current.route,
+        envelope,
+        context.zones.zones.get(envelope.zone.zone_id),
+        uav_snapshot(session, envelope.uav_ids[0], context.now, context.stale_after_s),
+        min_battery_pct=context.min_battery_pct,
+    )
+    return ReadinessView(
+        ready=result.ready,
+        uav_id=result.uav_id,
+        evaluated_at=context.now,
+        stale_after_s=context.stale_after_s,
+        min_battery_pct=context.min_battery_pct,
+        problems=[ReadinessProblemView(code=p.code, detail=p.detail) for p in result.problems],
     )
 
 

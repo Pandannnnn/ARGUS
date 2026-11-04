@@ -20,7 +20,9 @@ UavId = Annotated[str, StringConstraints(pattern=r"^uav-[1-9][0-9]{0,2}$")]
 
 ZoneId = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9-]{0,63}$")]
 
-AuthorizationHash = Annotated[str, StringConstraints(pattern=r"^sha256:[0-9a-f]{64}$")]
+Sha256Digest = Annotated[str, StringConstraints(pattern=r"^sha256:[0-9a-f]{64}$")]
+
+AuthorizationHash = Sha256Digest
 
 MissionFrameId = Literal["mission_enu"]
 """M1 accepts only the metric mission frame: x=east, y=north, z=up, in metres.

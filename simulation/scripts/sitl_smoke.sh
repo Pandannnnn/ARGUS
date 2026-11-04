@@ -16,6 +16,8 @@
 # The source checkouts must match the commits pinned in dependencies/simulation-candidate.json.
 # ARGUS_SMOKE_TIMEOUT_S (default 600) bounds the route flight in wall-clock seconds, so a run
 # whose simulation clock never starts or stalls still ends with a recorded failure.
+# ARGUS_SMOKE_ROUTE (default simulation/configs/sitl_smoke_route.yaml) selects the route file,
+# e.g. one written by `argus-admin routes export-smoke`; it is copied into the run directory.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -27,11 +29,13 @@ NAMESPACE="uav_1"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 RUN="${ARGUS_RUN_DIR:-$ROOT/data/runs/sim01-$STAMP}"
 ROUTE_TIMEOUT_S="${ARGUS_SMOKE_TIMEOUT_S:-600}"
+ROUTE_FILE="$(realpath "${ARGUS_SMOKE_ROUTE:-$ROOT/simulation/configs/sitl_smoke_route.yaml}")"
 # Used only to detect a conflicting simulator stack before starting; this script never kills
 # processes it did not start. Anchored so a shell merely mentioning these names never matches.
 PROCESS_PATTERN='^([^ ]*/)?(MicroXRCEAgent|px4|parameter_bridge) |^(ruby [^ ]*/)?gz sim |^[^ ]*python3 [^ ]*/(sitl_smoke_route|ros2 (bag record|launch argus_bringup))'
 
 mkdir -p "$RUN/px4-rootfs"
+cp "$ROUTE_FILE" "$RUN/route.yaml"
 exec 3>&1 4>&2 # the terminal, restored at teardown so the log can be closed before checksums
 exec > >(tee -a "$RUN/sitl_smoke.log") 2>&1
 LOG_TEE_PID=$!
@@ -229,7 +233,7 @@ BAG_PID=$LAST_GROUP
 echo "[smoke] bag process group $BAG_PID"
 
 start_group "$RUN/launch.log" ros2 launch argus_bringup sitl_smoke.launch.py \
-  route_file:="$ROOT/simulation/configs/sitl_smoke_route.yaml" \
+  route_file:="$RUN/route.yaml" \
   bridge_config:="$ROOT/simulation/configs/gz_bridge_clock.yaml" \
   run_dir:="$RUN/route" \
   px4_namespace:="/$NAMESPACE"

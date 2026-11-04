@@ -1103,6 +1103,95 @@
         ],
         "title": "ClockKind"
       },
+      "CompiledRoute": {
+        "properties": {
+          "schema_version": {
+            "type": "integer",
+            "const": 1,
+            "title": "Schema Version"
+          },
+          "generator_version": {
+            "type": "string",
+            "pattern": "^[a-z]+/[0-9]+$",
+            "title": "Generator Version"
+          },
+          "pattern": {
+            "$ref": "#/components/schemas/RoutePattern"
+          },
+          "zone_id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+            "title": "Zone Id"
+          },
+          "zone_digest": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "title": "Zone Digest"
+          },
+          "altitude_m": {
+            "type": "number",
+            "maximum": 120.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Altitude M"
+          },
+          "cruise_speed_m_s": {
+            "type": "number",
+            "maximum": 20.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Cruise Speed M S"
+          },
+          "track_spacing_m": {
+            "type": "number",
+            "maximum": 100.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Track Spacing M"
+          },
+          "edge_margin_m": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Edge Margin M"
+          },
+          "waypoints": {
+            "items": {
+              "$ref": "#/components/schemas/Waypoint"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Waypoints"
+          },
+          "length_m": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Length M"
+          },
+          "estimated_duration_sim_s": {
+            "type": "number",
+            "maximum": 7200.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Estimated Duration Sim S"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schema_version",
+          "generator_version",
+          "pattern",
+          "zone_id",
+          "zone_digest",
+          "altitude_m",
+          "cruise_speed_m_s",
+          "track_spacing_m",
+          "edge_margin_m",
+          "waypoints",
+          "length_m",
+          "estimated_duration_sim_s"
+        ],
+        "title": "CompiledRoute",
+        "description": "The deterministic route compiled for one mission revision, shown before approval.\n\nIt is derived only from the revision's envelope and its zone's reviewed route settings,\nso equal inputs give equal routes. It carries no authority: approval binds the envelope,\nand dispatch rechecks the route against current conditions."
+      },
       "DecisionView": {
         "properties": {
           "action": {
@@ -1840,6 +1929,9 @@
             },
             "type": "array",
             "title": "Decisions"
+          },
+          "readiness": {
+            "$ref": "#/components/schemas/ReadinessView"
           }
         },
         "additionalProperties": false,
@@ -1856,7 +1948,8 @@
           "created_by",
           "created_at",
           "revisions",
-          "decisions"
+          "decisions",
+          "readiness"
         ],
         "title": "MissionView"
       },
@@ -2051,6 +2144,84 @@
         ],
         "title": "PrincipalKind"
       },
+      "ReadinessCode": {
+        "type": "string",
+        "enum": [
+          "no_route",
+          "zone_unknown",
+          "zone_changed",
+          "zone_not_scenario_verified",
+          "uav_unregistered",
+          "uav_retired",
+          "telemetry_stale",
+          "uav_unavailable",
+          "battery_low",
+          "outside_zone"
+        ],
+        "title": "ReadinessCode"
+      },
+      "ReadinessProblemView": {
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/ReadinessCode"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "detail"
+        ],
+        "title": "ReadinessProblemView"
+      },
+      "ReadinessView": {
+        "properties": {
+          "ready": {
+            "type": "boolean",
+            "title": "Ready"
+          },
+          "uav_id": {
+            "type": "string",
+            "title": "Uav Id"
+          },
+          "evaluated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Evaluated At"
+          },
+          "stale_after_s": {
+            "type": "number",
+            "title": "Stale After S"
+          },
+          "min_battery_pct": {
+            "type": "number",
+            "title": "Min Battery Pct"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/ReadinessProblemView"
+            },
+            "type": "array",
+            "title": "Problems"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ready",
+          "uav_id",
+          "evaluated_at",
+          "stale_after_s",
+          "min_battery_pct",
+          "problems"
+        ],
+        "title": "ReadinessView",
+        "description": "Whether the current revision's route could fly now. Never blocks review."
+      },
       "RejectionReason": {
         "type": "string",
         "enum": [
@@ -2061,6 +2232,7 @@
           "stale_revision",
           "hash_mismatch",
           "out_of_envelope",
+          "unsupported_geometry",
           "expired",
           "duplicate",
           "invalid_transition",
@@ -2189,6 +2361,27 @@
             "type": "string",
             "title": "Authorization Hash"
           },
+          "route": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CompiledRoute"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "route_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route Hash"
+          },
           "created_by": {
             "type": "string",
             "format": "uuid",
@@ -2207,10 +2400,19 @@
           "revision",
           "envelope",
           "authorization_hash",
+          "route",
+          "route_hash",
           "created_by",
           "created_at"
         ],
         "title": "RevisionView"
+      },
+      "RoutePattern": {
+        "type": "string",
+        "enum": [
+          "lawnmower"
+        ],
+        "title": "RoutePattern"
       },
       "RunExport": {
         "properties": {
@@ -2761,6 +2963,26 @@
         ],
         "title": "ValidationError"
       },
+      "Waypoint": {
+        "properties": {
+          "position": {
+            "$ref": "#/components/schemas/Position"
+          },
+          "hold_sim_s": {
+            "type": "number",
+            "maximum": 600.0,
+            "minimum": 0.0,
+            "title": "Hold Sim S",
+            "default": 0.0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "position"
+        ],
+        "title": "Waypoint"
+      },
       "Zone": {
         "properties": {
           "zone_id": {
@@ -2895,26 +3117,6 @@
           "approved_at"
         ],
         "title": "ApprovalRecord",
-        "type": "object"
-      },
-      "Waypoint": {
-        "additionalProperties": false,
-        "properties": {
-          "position": {
-            "$ref": "#/components/schemas/Position"
-          },
-          "hold_sim_s": {
-            "default": 0.0,
-            "maximum": 600,
-            "minimum": 0,
-            "title": "Hold Sim S",
-            "type": "number"
-          }
-        },
-        "required": [
-          "position"
-        ],
-        "title": "Waypoint",
         "type": "object"
       },
       "TaskPlan": {

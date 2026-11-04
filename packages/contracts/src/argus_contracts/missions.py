@@ -16,6 +16,7 @@ from argus_contracts.common import (
     MissionFrameId,
     Position,
     SchemaVersion,
+    Sha256Digest,
     UavId,
     ZoneId,
     sha256_digest,
@@ -25,6 +26,11 @@ from argus_contracts.common import (
 
 class TaskClass(StrEnum):
     ZONE_SURVEY = "zone_survey"
+
+
+class RoutePattern(StrEnum):
+    LAWNMOWER = "lawnmower"
+    """Parallel passes across a convex zone, alternating direction."""
 
 
 class InterruptionPolicy(StrEnum):
@@ -204,3 +210,35 @@ class TaskPlan(ContractModel):
     task_class: TaskClass
     waypoints: Annotated[tuple[Waypoint, ...], Field(min_length=1, max_length=200)]
     cruise_speed_m_s: Annotated[float, Field(gt=0, le=20)]
+
+
+class CompiledRoute(ContractModel):
+    """The deterministic route compiled for one mission revision, shown before approval.
+
+    It is derived only from the revision's envelope and its zone's reviewed route settings,
+    so equal inputs give equal routes. It carries no authority: approval binds the envelope,
+    and dispatch rechecks the route against current conditions.
+    """
+
+    schema_version: SchemaVersion
+    generator_version: Annotated[str, Field(pattern=r"^[a-z]+/[0-9]+$")]
+    pattern: RoutePattern
+    zone_id: ZoneId
+    zone_digest: Sha256Digest
+    """Hash of the zone's flight-relevant catalog entry (shape, UAVs, caps, route settings)."""
+    altitude_m: Annotated[float, Field(gt=0, le=120)]
+    cruise_speed_m_s: Annotated[float, Field(gt=0, le=20)]
+    track_spacing_m: Annotated[float, Field(gt=0, le=100)]
+    edge_margin_m: Annotated[float, Field(ge=0, le=100)]
+    waypoints: Annotated[tuple[Waypoint, ...], Field(min_length=1, max_length=200)]
+    """Flown in order after takeoff at the origin; the vehicle lands after the last one."""
+    length_m: Annotated[float, Field(ge=0)]
+    """Horizontal path length from the origin through every waypoint."""
+    estimated_duration_sim_s: Annotated[float, Field(gt=0, le=7200)]
+    """Simulated flight time with climb, descent, holds and a safety margin."""
+
+
+def route_hash(route: CompiledRoute) -> str:
+    """SHA-256 over the route's canonical JSON."""
+
+    return sha256_digest(route)

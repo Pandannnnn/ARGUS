@@ -7,8 +7,10 @@ from argus_backend.features.missions.lifecycle import (
     catalog,
     create_mission,
     mission_view,
+    view_context,
 )
 from argus_backend.features.missions.models import Mission, MissionOrigin
+from argus_backend.features.missions.routes import compile_for
 from argus_backend.features.missions.schemas import MissionSpec, MissionView
 from argus_backend.infrastructure.auth import require_scope
 from argus_backend.infrastructure.database import DbSession, lock_for_write
@@ -45,7 +47,7 @@ def submit_proposal(
                 f"proposal {proposal.proposal_id} was already submitted with different content",
             )
         response.status_code = 200
-        return mission_view(session, existing)
+        return mission_view(session, existing, view_context(request))
 
     spec = MissionSpec(
         objective=proposal.objective,
@@ -54,10 +56,12 @@ def submit_proposal(
         task_classes=proposal.requested_task_classes,
         limits=proposal.requested_limits,
     )  # interruption policy defaults to complete_approved_route (owner decision Q10)
+    envelope = build_envelope(spec, catalog(request))
     mission = create_mission(
         session,
         origin=MissionOrigin.AGENT,
-        envelope=build_envelope(spec, catalog(request)),
+        envelope=envelope,
+        route=compile_for(envelope, catalog(request)),
         principal=agent,
         source_report_ids=proposal.source_report_ids,
         proposal_id=proposal.proposal_id,
@@ -65,4 +69,4 @@ def submit_proposal(
         rationale=proposal.rationale,
     )
     response.status_code = 201
-    return mission_view(session, mission)
+    return mission_view(session, mission, view_context(request))

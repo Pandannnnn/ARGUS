@@ -6,6 +6,7 @@ Status: implemented for M1-FLT01 (controlled telemetry; the real ROS 2 executor 
 - `registry.py`: add / list / retire, `assign_execution` and `release_execution` (for dispatch).
 - `telemetry.py`: executor reports for its own UAV; older sequences ignored; availability changes logged in the active run.
 - `availability.py`: explicit freshness, health, flight state and execution → available / busy / unavailable with reasons.
+- `snapshot.py`: a plain-value UAV snapshot (assessment, battery, position) for mission readiness.
 - `queries.py`, `views.py`, `schemas.py`: the fleet board with run, UAV and time references.
 
 UAVs are managed with `argus-admin uavs add|list|retire`.

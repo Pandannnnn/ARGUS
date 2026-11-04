@@ -49,7 +49,7 @@ def test_new_database_upgrades_to_the_single_head(database_url):
     try:
         assert current_revision(database.engine) is None
         upgrade_to_head(database_url)
-        assert current_revision(database.engine) == head_revision() == "0004_fleet"
+        assert current_revision(database.engine) == head_revision() == "0005_route_plans"
         require_head(database.engine)
         with database.engine.connect() as connection:
             tables = connection.execute(text("SELECT name FROM sqlite_master WHERE type='table'"))
@@ -65,6 +65,7 @@ def test_new_database_upgrades_to_the_single_head(database_url):
                 "mission_source_reports",
                 "uavs",
                 "uav_telemetry",
+                "route_plans",
             }
     finally:
         database.dispose()

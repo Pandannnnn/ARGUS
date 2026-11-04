@@ -4,13 +4,13 @@ import json
 from typing import Annotated
 from uuid import UUID
 
-from argus_backend.features.missions.lifecycle import existing_mission, mission_view
+from argus_backend.features.missions.lifecycle import existing_mission, mission_view, view_context
 from argus_backend.features.missions.models import Mission, MissionRevisionRecord
 from argus_backend.features.missions.schemas import MissionSummary, MissionView
 from argus_backend.infrastructure.auth import require_scope
 from argus_backend.infrastructure.database import DbSession
 from argus_contracts import Principal, Scope
-from fastapi import Depends
+from fastapi import Depends, Request
 from sqlalchemy import select
 
 Reader = Annotated[Principal, Depends(require_scope(Scope.CONTEXT_READ))]
@@ -43,5 +43,5 @@ def list_missions(session: DbSession, _: Reader) -> list[MissionSummary]:
     return summaries
 
 
-def read_mission(mission_id: UUID, session: DbSession, _: Reader) -> MissionView:
-    return mission_view(session, existing_mission(session, mission_id))
+def read_mission(mission_id: UUID, request: Request, session: DbSession, _: Reader) -> MissionView:
+    return mission_view(session, existing_mission(session, mission_id), view_context(request))

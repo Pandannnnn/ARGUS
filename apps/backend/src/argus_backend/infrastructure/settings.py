@@ -22,6 +22,8 @@ class Settings:
     """Reviewed zone catalog (one JSON file per zone)."""
     telemetry_stale_s: float = 5.0
     """A UAV whose last telemetry is older than this (wall-clock seconds) is stale."""
+    min_battery_pct: float = 50.0
+    """A route is not ready while its UAV reports less battery than this."""
 
     @classmethod
     def from_environment(cls) -> "Settings":
@@ -39,4 +41,5 @@ class Settings:
             zones_dir=REPOSITORY_ROOT
             / Path(os.environ.get("ARGUS_ZONES_DIR") or DEFAULT_ZONES_DIR).expanduser(),
             telemetry_stale_s=float(os.environ.get("ARGUS_TELEMETRY_STALE_S") or 5.0),
+            min_battery_pct=float(os.environ.get("ARGUS_MIN_BATTERY_PCT") or 50.0),
         )
