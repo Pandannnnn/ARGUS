@@ -246,7 +246,10 @@ def test_a_verified_zone_with_a_fresh_available_uav_is_ready():
     [
         ({"route": None}, ["no_route"]),
         ({"zone": None}, ["zone_unknown"]),
-        ({"zone": DEMO}, ["zone_not_scenario_verified"]),
+        (
+            {"zone": DEMO.model_copy(update={"scenario_verification": None})},
+            ["zone_not_scenario_verified"],
+        ),
         (
             {
                 "zone": entry(track_spacing_m=3).model_copy(
