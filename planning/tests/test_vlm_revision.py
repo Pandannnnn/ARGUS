@@ -22,12 +22,31 @@ def test_vlm_revision_preserves_m1_scope_and_prerequisites():
             assert before[key][field] == after[key][field]
 
 
-def test_current_plan_has_eight_new_tasks_and_no_backward_training_dependency():
+def test_current_plan_has_approved_supplements_and_no_backward_training_dependency():
     from validate_plan import validate_plan
 
     original = {x["id"] for x in MODULE.legacy_plan()["issues"]}
     plan = MODULE.current_plan()
-    assert len(set(validate_plan(plan)) - original) == 8
+    vlm_tasks = {
+        "M2-VLM01",
+        "M2-VLM02",
+        "M2-SYN01",
+        "M3-DAT01",
+        "M3-DAT02",
+        "M3-TRN01",
+        "M3-VLM01",
+        "M4-VLM01",
+    }
+    setup_tasks = {
+        "M2-CFG01",
+        "M2-CFG02",
+        "M2-UI01",
+        "M3-CFG01",
+        "M4-CFG01",
+        "M5-CFG01",
+    }
+    assert set(validate_plan(plan)) - original == vlm_tasks | setup_tasks
+    assert set(plan["run_setup_revision"]["task_ids"]) == setup_tasks
     for item in plan["issues"]:
         if item["milestone"] == "M2":
             assert not any(dep.startswith("M3-") for dep in item["dependencies"])

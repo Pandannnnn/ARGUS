@@ -4,6 +4,8 @@ Current scheduling: only M1 issues remain published and active. The owner reques
 
 Status: approved by the owner on 2026-11-03 after revision interview Q1–Q22. The owner also requested the DAGDAG-style grill-first implementation workflow. This record authorizes documentation/planning publication, not runtime implementation or training.
 
+Later supplement: the [2026-11-04 Run setup revision](run-setup-plan-revision.md) adds six unpublished M2–M5 tasks and configured-run acceptance to the current machine-readable plan. Its authorization is repository planning/docs only; M1 contracts and the live GitHub backlog remain unchanged. The VLM interview, task history and model/research requirements below remain in force.
+
 ## Scope and responsibilities
 
 M1 alone remains the initial implementation: synthetic report → real OpenClaw proposal → authenticated operator approval → deterministic validation → one SITL route/landing → dashboard telemetry and an inspectable run. Its acceptance criteria do not acquire VLM, training, SLAM or image-dataset requirements.

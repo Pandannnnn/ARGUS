@@ -18,25 +18,25 @@
     {
       "id": "M2",
       "title": "M2 — Sensing, pretrained VLM and first SLAM",
-      "description": "Later work: calibrated sensing, detector plus pretrained crop/context VLM, projection, first SLAM, local persistence and single-UAV synchronization.",
+      "description": "Later work: calibrated sensing, detector plus pretrained crop/context VLM, projection, first SLAM, local persistence and single-UAV synchronization. Adds single-UAV Run setup, reusable profiles, manual launch preparation and verified immutable run configuration.",
       "index_id": "M2-INDEX"
     },
     {
       "id": "M3",
       "title": "M3 — Spatial memory, second SLAM and VLM qualification",
-      "description": "Later work: geometric memory revision, second SLAM admission, reviewed public data, reproducible fine-tuning/evaluation and qualified final VLM selection.",
+      "description": "Later work: geometric memory revision, second SLAM admission, reviewed public data, reproducible fine-tuning/evaluation and qualified final VLM selection. Adds selection of admitted SLAM methods after common-interface qualification.",
       "index_id": "M3-INDEX"
     },
     {
       "id": "M4",
       "title": "M4 — Three-UAV semantic reconnaissance and recovery",
-      "description": "Later work: three logical perception pipelines, shared inference measurements, coordination, real-source monitoring and durable semantic/geometry recovery.",
+      "description": "Later work: three logical perception pipelines, shared inference measurements, coordination, real-source monitoring and durable semantic/geometry recovery. Adds validated fleet subset selection and approved report-monitoring configuration.",
       "index_id": "M4-INDEX"
     },
     {
       "id": "M5",
       "title": "M5 — Reproducible experiments and SLAM comparison",
-      "description": "Frozen detector/VLM, projection, memory and agent policies; cached visual outputs in controlled replay and actual inference in repeated interactive SLAM comparisons. Preserve failures, timing and traceable results.",
+      "description": "Frozen detector/VLM, projection, memory and agent policies; cached visual outputs in controlled replay and actual inference in repeated interactive SLAM comparisons. Preserve failures, timing and traceable results. Adds versioned locked experiment profiles and per-trial configuration matching.",
       "index_id": "M5-INDEX"
     }
   ],
@@ -1390,7 +1390,8 @@
         "A real historical pose revision is available to the later memory worker.",
         "Failure intervals and unresolved detections remain visible.",
         "Versions, calibration, scene and recordings reproduce the demonstrated run.",
-        "Demonstrate actual pretrained crop/context VLM outputs, local persistence, single-UAV sync and inspectable structured descriptions."
+        "Demonstrate actual pretrained crop/context VLM outputs, local persistence, single-UAV sync and inspectable structured descriptions.",
+        "Demonstrate the M2 Run setup workflow with actual single-UAV configuration/readiness matching, saved profile and immutable exported configuration; M1 remains unchanged."
       ],
       "verification": [
         "Replay the captured inputs and inspect the same observation identities.",
@@ -1402,7 +1403,8 @@
       "dependencies": [
         "M2-OBS02",
         "M2-FLD01",
-        "M2-SYN01"
+        "M2-SYN01",
+        "M2-UI01"
       ],
       "references": [
         "docs/architecture.md",
@@ -1420,17 +1422,20 @@
         "docs/adr/0021-public-data-and-model-qualification.md",
         "docs/adr/0022-frozen-visual-evidence-and-policy.md",
         "docs/decisions/vlm-grilling-record.md",
-        "docs/workflows/grill.md"
+        "docs/workflows/grill.md",
+        "docs/decisions/run-setup-plan-revision.md",
+        "docs/adr/0023-run-configuration-and-mission-authority.md"
       ],
       "decision_context": [
         "Approved VLM revision, 2026-11-03: M1 unchanged; detector/VLM perception and reproducible fine-tuning/evaluation are required in later milestones.",
-        "Planning publication is approved; issue-specific implementation authorization is pending for open tasks."
+        "Historical VLM publication approval (2026-11-03) does not authorize republishing M2–M5; the current Run setup revision authorizes repository planning/documentation only.",
+        "Owner-approved Run setup revision, 2026-11-04: additional later configured-run acceptance only; M1 unchanged."
       ],
       "decision_notes": [
         "Use the selected live issue contract and current ADRs. Follow docs/workflows/grill.md before implementation; architecture approval and labels do not authorize coding."
       ],
       "grilling_record": "Original architecture interview and approved VLM revision Q1–Q22 are recorded in docs/decisions/. Reuse settled decisions; grill unresolved issue-level choices before coding.",
-      "human_approval": "Planning/documentation publication approved in the owner conversation on 2026-11-03. Issue-specific runtime implementation approval: pending."
+      "human_approval": "Owner approved repository planning/documentation updates in the 2026-11-04 session. GitHub publication and issue-specific runtime implementation are not authorized."
     },
     {
       "id": "M3-MEM01",
@@ -2135,7 +2140,9 @@
         "Observations and corrected/conflicting hypotheses are inspectable in one frame.",
         "The defined interruption/recovery scenario preserves evidence and avoids duplicate execution.",
         "Actual integration evidence and remaining limitations are linked to final commits/configurations.",
-        "Accept actual three-UAV semantic perception and recovery with retained descriptions, failure states and shared-compute measurements."
+        "Accept actual three-UAV semantic perception and recovery with retained descriptions, failure states and shared-compute measurements.",
+        "Demonstrate selected validated UAV subsets and approved source/location/window through Run setup, with matching actual fleet configuration and an inspectable snapshot.",
+        "Demonstrate that a healthy, available but unselected UAV cannot enter a configured run through proposals, manual/review/authorization changes, adaptations or dispatch; adding it requires a new run."
       ],
       "verification": [
         "Run the complete real simulation acceptance procedure.",
@@ -2148,7 +2155,8 @@
         "M4-OUT01",
         "M3-UI01",
         "M4-REP01",
-        "M4-VLM01"
+        "M4-VLM01",
+        "M4-CFG01"
       ],
       "references": [
         "docs/architecture.md",
@@ -2166,17 +2174,20 @@
         "docs/adr/0021-public-data-and-model-qualification.md",
         "docs/adr/0022-frozen-visual-evidence-and-policy.md",
         "docs/decisions/vlm-grilling-record.md",
-        "docs/workflows/grill.md"
+        "docs/workflows/grill.md",
+        "docs/decisions/run-setup-plan-revision.md",
+        "docs/adr/0023-run-configuration-and-mission-authority.md"
       ],
       "decision_context": [
         "Approved VLM revision, 2026-11-03: M1 unchanged; detector/VLM perception and reproducible fine-tuning/evaluation are required in later milestones.",
-        "Planning publication is approved; issue-specific implementation authorization is pending for open tasks."
+        "Historical VLM publication approval (2026-11-03) does not authorize republishing M2–M5; the current Run setup revision authorizes repository planning/documentation only.",
+        "Owner-approved Run setup revision, 2026-11-04: additional later configured-run acceptance only; M1 unchanged."
       ],
       "decision_notes": [
         "Use the selected live issue contract and current ADRs. Follow docs/workflows/grill.md before implementation; architecture approval and labels do not authorize coding."
       ],
       "grilling_record": "Original architecture interview and approved VLM revision Q1–Q22 are recorded in docs/decisions/. Reuse settled decisions; grill unresolved issue-level choices before coding.",
-      "human_approval": "Planning/documentation publication approved in the owner conversation on 2026-11-03. Issue-specific runtime implementation approval: pending."
+      "human_approval": "Owner approved repository planning/documentation updates in the 2026-11-04 session. GitHub publication and issue-specific runtime implementation are not authorized."
     },
     {
       "id": "M5-REP01",
@@ -2389,7 +2400,8 @@
         "Every reported result traces to source/configuration and recorded evidence.",
         "Failed runs, tracking losses and model/operator variability remain visible.",
         "Conclusions distinguish simulated scope, pipeline differences and unverified physical behavior.",
-        "Use one selected VLM across both methods; preserve actual interactive inputs/outputs, queue effects and failed runs without post-hoc exclusions."
+        "Use one selected VLM across both methods; preserve actual interactive inputs/outputs, queue effects and failed runs without post-hoc exclusions.",
+        "Execute the repeated trial matrix through versioned locked experiment profiles and export each trial configuration, permitted SLAM/seed choice, runtime evidence and failures."
       ],
       "verification": [
         "Reproduce a selected run/export from its manifest.",
@@ -2399,7 +2411,8 @@
         "Resource contention and nondeterministic model behavior can affect closed-loop timing/results."
       ],
       "dependencies": [
-        "M5-EVL01"
+        "M5-EVL01",
+        "M5-CFG01"
       ],
       "references": [
         "docs/architecture.md",
@@ -2417,17 +2430,20 @@
         "docs/adr/0021-public-data-and-model-qualification.md",
         "docs/adr/0022-frozen-visual-evidence-and-policy.md",
         "docs/decisions/vlm-grilling-record.md",
-        "docs/workflows/grill.md"
+        "docs/workflows/grill.md",
+        "docs/decisions/run-setup-plan-revision.md",
+        "docs/adr/0023-run-configuration-and-mission-authority.md"
       ],
       "decision_context": [
         "Approved VLM revision, 2026-11-03: M1 unchanged; detector/VLM perception and reproducible fine-tuning/evaluation are required in later milestones.",
-        "Planning publication is approved; issue-specific implementation authorization is pending for open tasks."
+        "Historical VLM publication approval (2026-11-03) does not authorize republishing M2–M5; the current Run setup revision authorizes repository planning/documentation only.",
+        "Owner-approved Run setup revision, 2026-11-04: additional later configured-run acceptance only; M1 unchanged."
       ],
       "decision_notes": [
         "Use the selected live issue contract and current ADRs. Follow docs/workflows/grill.md before implementation; architecture approval and labels do not authorize coding."
       ],
       "grilling_record": "Original architecture interview and approved VLM revision Q1–Q22 are recorded in docs/decisions/. Reuse settled decisions; grill unresolved issue-level choices before coding.",
-      "human_approval": "Planning/documentation publication approved in the owner conversation on 2026-11-03. Issue-specific runtime implementation approval: pending."
+      "human_approval": "Owner approved repository planning/documentation updates in the 2026-11-04 session. GitHub publication and issue-specific runtime implementation are not authorized."
     },
     {
       "id": "M2-VLM01",
@@ -2848,6 +2864,328 @@
       ],
       "grilling_record": "Original architecture interview and approved VLM revision Q1–Q22 are recorded in docs/decisions/. Reuse settled decisions; grill unresolved issue-level choices before coding.",
       "human_approval": "Planning/documentation publication approved in the owner conversation on 2026-11-03. Issue-specific runtime implementation approval: pending."
+    },
+    {
+      "id": "M2-CFG01",
+      "title": "Persist reusable profiles and immutable run configurations",
+      "milestone": "M2",
+      "priority": "P1",
+      "area": "runs",
+      "type": "feature",
+      "goal": "Provide capability-local backend profile and configured-run use cases without expanding M1.",
+      "scope": [
+        "Within Runs, implement profile create/duplicate/rename/edit and versioned JSON export/import, using existing capability interfaces for validation.",
+        "Resolve system settings at configured run start and persist an immutable snapshot with profile revision, resources, scenario and configuration/model/adapter versions and hashes; include it in run exports.",
+        "Expose the immutable run participant set to Missions and scoped OpenClaw context; Missions owns enforcing resource eligibility for later configured interactive runs."
+      ],
+      "non_goals": [
+        "Changing M1 code, scope, task contracts or prerequisites.",
+        "Automatic runtime process startup/shutdown, mission authorization through profiles, or advanced tuning controls in the dashboard."
+      ],
+      "acceptance_criteria": [
+        "Profiles persist across restart; import/export preserves supported settings and rejects invalid schemas, unsupported choices and unresolved references without including credentials.",
+        "Mission altitude/speed/duration limits and approval are absent from setup profiles; loading/importing neither starts processes nor grants flight authority.",
+        "Editing a profile does not alter an earlier run snapshot or export; changing resolved setup requires a new run.",
+        "Report source/location/window, admitted SLAM, UAV identities and scenario are represented as supported system settings; advanced files are pinned by version/hash rather than arbitrary dashboard overrides.",
+        "For configured interactive runs, proposals, manual missions, review/authorization changes, adaptations and dispatch reject UAVs outside the immutable run participant set, even if registered, zone-permitted, healthy and available. A mission may use a subset; adding any participant requires a new run and never bypasses operator approval."
+      ],
+      "verification": [
+        "Exercise persistence/restart, profile operations, JSON round trips, invalid imports and credential exclusion using temporary stores.",
+        "Verify an exported run retains its original resolved configuration after the source profile changes; preserve M1 behavior while extending later configured runs.",
+        "Plan regression cases for every mission resource path: an otherwise valid unselected UAV is rejected, selected subsets remain eligible subject to normal authorization, and profile edits cannot change the active run participant set."
+      ],
+      "risks": [
+        "Saved choices can diverge from actual runtime configuration; actual integration evidence is required separately from deterministic checks.",
+        "Profile portability must not leak credentials, silently substitute resources or bypass admission and authorization."
+      ],
+      "dependencies": [
+        "M1-RUN01",
+        "M1-AUTH01",
+        "M1-DB01",
+        "M1-REP01",
+        "M2-SLM01"
+      ],
+      "references": [
+        "docs/decisions/run-setup-plan-revision.md",
+        "docs/adr/0023-run-configuration-and-mission-authority.md",
+        "docs/architecture.md",
+        "docs/workflows/grill.md"
+      ],
+      "decision_context": [
+        "Later unpublished roadmap only; M1 remains the sole active implementation milestone.",
+        "Run configuration and reusable profiles are separate from versioned mission authorization."
+      ],
+      "decision_notes": [
+        "Follow ADR 0023 and the approved revision; retain all existing sensing, model, SLAM admission and research controls."
+      ],
+      "grilling_record": "Owner-approved Run setup interview Q1–Q12 and complete confirmation: docs/decisions/run-setup-plan-revision.md",
+      "human_approval": "Owner approved repository planning/documentation updates in the 2026-11-04 session. GitHub publication and issue-specific runtime implementation are not authorized."
+    },
+    {
+      "id": "M2-CFG02",
+      "title": "Prepare launch configuration and verify runtime matching",
+      "milestone": "M2",
+      "priority": "P1",
+      "area": "runs",
+      "type": "feature",
+      "goal": "Verify the actual separately launched single-UAV runtime before starting a configured run.",
+      "scope": [
+        "Prepare resolved runtime configuration and manual launch instructions for an admitted RTAB-Map single-UAV setup and supported flood scenario.",
+        "Read actual runtime configuration identities/versions/hashes and Fleet readiness; use authoritative backend preflight checks before configured run start."
+      ],
+      "non_goals": [
+        "Changing M1 code, scope, task contracts or prerequisites.",
+        "Automatic runtime process startup/shutdown, mission authorization through profiles, or advanced tuning controls in the dashboard."
+      ],
+      "acceptance_criteria": [
+        "The flow is choose/load profile, prepare configuration/instructions, manually launch, verify match/readiness, then start recorded run; the dashboard never launches or supervises processes.",
+        "Missing, stale, unavailable or mismatched UAV/scenario/SLAM/configuration evidence prevents configured run start with an actionable reason.",
+        "Actual selected RTAB-Map and advanced-file versions/hashes match the snapshot; simulated matching responses alone do not establish this.",
+        "Configured run settings stay fixed; runtime drift remains visible and cannot silently rewrite evidence; dispatch retains its existing current-state validation and PX4 localization/failsafes."
+      ],
+      "verification": [
+        "Check deterministic missing/stale/mismatch cases and readiness race handling at configured run start.",
+        "Record actual manual launch, runtime identity/configuration readback and rejection of a deliberately mismatched configuration."
+      ],
+      "risks": [
+        "Saved choices can diverge from actual runtime configuration; actual integration evidence is required separately from deterministic checks.",
+        "Profile portability must not leak credentials, silently substitute resources or bypass admission and authorization."
+      ],
+      "dependencies": [
+        "M2-CFG01",
+        "M2-FLD01",
+        "M2-SLM01",
+        "M1-FLT01",
+        "M1-EXE01"
+      ],
+      "references": [
+        "docs/decisions/run-setup-plan-revision.md",
+        "docs/adr/0023-run-configuration-and-mission-authority.md",
+        "docs/architecture.md",
+        "docs/workflows/grill.md"
+      ],
+      "decision_context": [
+        "Later unpublished roadmap only; M1 remains the sole active implementation milestone.",
+        "Run configuration and reusable profiles are separate from versioned mission authorization."
+      ],
+      "decision_notes": [
+        "Follow ADR 0023 and the approved revision; retain all existing sensing, model, SLAM admission and research controls."
+      ],
+      "grilling_record": "Owner-approved Run setup interview Q1–Q12 and complete confirmation: docs/decisions/run-setup-plan-revision.md",
+      "human_approval": "Owner approved repository planning/documentation updates in the 2026-11-04 session. GitHub publication and issue-specific runtime implementation are not authorized."
+    },
+    {
+      "id": "M2-UI01",
+      "title": "Build the single-UAV Run setup dashboard",
+      "milestone": "M2",
+      "priority": "P1",
+      "area": "dashboard",
+      "type": "feature",
+      "goal": "Let the operator prepare supported system configuration and inspect readiness in M2.",
+      "scope": [
+        "Add Run setup and profile create/duplicate/rename/edit/import/export workflows backed by Runs use cases.",
+        "Expose supported synthetic source/location/window, admitted RTAB-Map, one available UAV and scenario; display prepared launch instructions, verified readiness and resolved run settings."
+      ],
+      "non_goals": [
+        "Changing M1 code, scope, task contracts or prerequisites.",
+        "Automatic runtime process startup/shutdown, mission authorization through profiles, or advanced tuning controls in the dashboard."
+      ],
+      "acceptance_criteria": [
+        "The operator can prepare/load a profile, launch externally and start a recorded configured run only after backend matching/readiness checks pass.",
+        "Unavailable, unadmitted, incompatible or stale choices have clear explanations and cannot be made valid through client state alone.",
+        "Mission limits remain in mission proposal/review; setup shows no approval shortcut or automatic takeoff.",
+        "One UAV is selectable in M2; unsupported future methods/fleet capacities are not presented as operational; loading/error/mismatch and keyboard/mobile flows are usable."
+      ],
+      "verification": [
+        "Exercise profile, launch-instruction and mismatch/error flows against controlled backend responses.",
+        "Demonstrate actual single-UAV configuration readback through the dashboard and snapshot/export; distinguish it from completed flight acceptance."
+      ],
+      "risks": [
+        "Saved choices can diverge from actual runtime configuration; actual integration evidence is required separately from deterministic checks.",
+        "Profile portability must not leak credentials, silently substitute resources or bypass admission and authorization."
+      ],
+      "dependencies": [
+        "M2-CFG02",
+        "M1-UI01"
+      ],
+      "references": [
+        "docs/decisions/run-setup-plan-revision.md",
+        "docs/adr/0023-run-configuration-and-mission-authority.md",
+        "docs/architecture.md",
+        "docs/workflows/grill.md"
+      ],
+      "decision_context": [
+        "Later unpublished roadmap only; M1 remains the sole active implementation milestone.",
+        "Run configuration and reusable profiles are separate from versioned mission authorization."
+      ],
+      "decision_notes": [
+        "Follow ADR 0023 and the approved revision; retain all existing sensing, model, SLAM admission and research controls."
+      ],
+      "grilling_record": "Owner-approved Run setup interview Q1–Q12 and complete confirmation: docs/decisions/run-setup-plan-revision.md",
+      "human_approval": "Owner approved repository planning/documentation updates in the 2026-11-04 session. GitHub publication and issue-specific runtime implementation are not authorized."
+    },
+    {
+      "id": "M3-CFG01",
+      "title": "Select admitted SLAM pipelines for configured runs",
+      "milestone": "M3",
+      "priority": "P1",
+      "area": "runs",
+      "type": "feature",
+      "goal": "Expose RTAB-Map and an admitted second method without relaxing SLAM qualification.",
+      "scope": [
+        "Extend runtime/profile validation and the dashboard method selector after common-interface admission.",
+        "Prepare and verify the selected adapter configuration while retaining one UAV and fixed PX4 flight localization."
+      ],
+      "non_goals": [
+        "Changing M1 code, scope, task contracts or prerequisites.",
+        "Automatic runtime process startup/shutdown, mission authorization through profiles, or advanced tuning controls in the dashboard."
+      ],
+      "acceptance_criteria": [
+        "ORB-SLAM3 is selectable only after M3-ORB01 and M3-CON01 admission; installed binaries alone confer no eligibility.",
+        "Actual separately launched RTAB-Map and ORB-SLAM3 runs each match their selected profile and export the adapter/configuration provenance.",
+        "Selecting ORB-SLAM3 while RTAB-Map is running blocks configured run start; switching methods requires a new run.",
+        "The selected method affects observation/memory poses, not PX4 flight localization; mixed-method fleets are outside scope."
+      ],
+      "verification": [
+        "Exercise unadmitted and mismatched method selections with deterministic cases.",
+        "Retain actual configuration readback and configured-run exports for both admitted pipelines; failed admission stays visible."
+      ],
+      "risks": [
+        "Saved choices can diverge from actual runtime configuration; actual integration evidence is required separately from deterministic checks.",
+        "Profile portability must not leak credentials, silently substitute resources or bypass admission and authorization."
+      ],
+      "dependencies": [
+        "M2-UI01",
+        "M3-ORB01",
+        "M3-CON01"
+      ],
+      "references": [
+        "docs/decisions/run-setup-plan-revision.md",
+        "docs/adr/0023-run-configuration-and-mission-authority.md",
+        "docs/architecture.md",
+        "docs/workflows/grill.md"
+      ],
+      "decision_context": [
+        "Later unpublished roadmap only; M1 remains the sole active implementation milestone.",
+        "Run configuration and reusable profiles are separate from versioned mission authorization."
+      ],
+      "decision_notes": [
+        "Follow ADR 0023 and the approved revision; retain all existing sensing, model, SLAM admission and research controls."
+      ],
+      "grilling_record": "Owner-approved Run setup interview Q1–Q12 and complete confirmation: docs/decisions/run-setup-plan-revision.md",
+      "human_approval": "Owner approved repository planning/documentation updates in the 2026-11-04 session. GitHub publication and issue-specific runtime implementation are not authorized."
+    },
+    {
+      "id": "M4-CFG01",
+      "title": "Configure validated UAV subsets and approved report monitoring",
+      "milestone": "M4",
+      "priority": "P1",
+      "area": "runs",
+      "type": "feature",
+      "goal": "Extend Run setup to verified fleet participation and one admitted real report source.",
+      "scope": [
+        "Select specific available registered UAV identities and derive count within validated capacity, initially targeting up to three.",
+        "Extend profile/dashboard choices to the M4 allowlisted connector and validated monitoring location/window; check matching scenario and one selected SLAM pipeline across participants.",
+        "Extend Missions resource-eligibility enforcement to multi-UAV subsets of the immutable run participants; retain independent operator authorization."
+      ],
+      "non_goals": [
+        "Changing M1 code, scope, task contracts or prerequisites.",
+        "Automatic runtime process startup/shutdown, mission authorization through profiles, or advanced tuning controls in the dashboard."
+      ],
+      "acceptance_criteria": [
+        "Only verified fleet subsets/capacities are eligible; each selected UAV has distinct valid identity, fresh readiness and matching runtime configuration.",
+        "All participating UAVs use the same admitted method; mixed-method, duplicate, unavailable and resource-incompatible selections are rejected.",
+        "The approved source exposes only supported location granularity and valid windows; provenance is retained and invalid locations cannot invent mission coordinates.",
+        "Fleet/source/location/window changes require a new run; selecting resources or receiving a report never bypasses mission review and validation.",
+        "Real-source verification and tested one/two/three-UAV subsets are documented individually; unverified capacity is not claimed available.",
+        "OpenClaw context and all proposal/manual/review/authorization/adaptation/dispatch paths are limited to run participants. An otherwise valid unselected UAV is rejected; selecting it requires a new run, while missions may use fewer selected participants."
+      ],
+      "verification": [
+        "Check subset, same-pipeline, source/location/window and configuration mismatch rules deterministically.",
+        "Demonstrate actual selected fleet subsets and live-source filtering separately; retain resource measurements and configured-run exports.",
+        "With a run selecting only UAV-1 and a healthy zone-permitted UAV-2 also available, verify every mission resource path rejects UAV-2 and no command is dispatched to it. Verify valid selected subsets still require approval."
+      ],
+      "risks": [
+        "Saved choices can diverge from actual runtime configuration; actual integration evidence is required separately from deterministic checks.",
+        "Profile portability must not leak credentials, silently substitute resources or bypass admission and authorization."
+      ],
+      "dependencies": [
+        "M3-CFG01",
+        "M4-FRM01",
+        "M4-COO01",
+        "M4-REP01"
+      ],
+      "references": [
+        "docs/decisions/run-setup-plan-revision.md",
+        "docs/adr/0023-run-configuration-and-mission-authority.md",
+        "docs/architecture.md",
+        "docs/workflows/grill.md"
+      ],
+      "decision_context": [
+        "Later unpublished roadmap only; M1 remains the sole active implementation milestone.",
+        "Run configuration and reusable profiles are separate from versioned mission authorization."
+      ],
+      "decision_notes": [
+        "Follow ADR 0023 and the approved revision; retain all existing sensing, model, SLAM admission and research controls."
+      ],
+      "grilling_record": "Owner-approved Run setup interview Q1–Q12 and complete confirmation: docs/decisions/run-setup-plan-revision.md",
+      "human_approval": "Owner approved repository planning/documentation updates in the 2026-11-04 session. GitHub publication and issue-specific runtime implementation are not authorized."
+    },
+    {
+      "id": "M5-CFG01",
+      "title": "Version and lock formal experiment profiles",
+      "milestone": "M5",
+      "priority": "P1",
+      "area": "runs",
+      "type": "feature",
+      "goal": "Apply the frozen evaluation protocol through verifiable profiles and trial-specific run snapshots.",
+      "scope": [
+        "Keep development profiles editable and version formal profiles with locked external comparison controls.",
+        "Permit only the SLAM condition and prescribed trial seed from the fixed matrix; preserve replay/interactive mode and export protocol/profile/runtime identities.",
+        "Extend preflight to mode-specific evidence: live fleet/scenario readiness for interactive runs and recording/replay-runtime matching for controlled replay."
+      ],
+      "non_goals": [
+        "Changing M1 code, scope, task contracts or prerequisites.",
+        "Automatic runtime process startup/shutdown, mission authorization through profiles, or advanced tuning controls in the dashboard."
+      ],
+      "acceptance_criteria": [
+        "Formal profiles lock scenario, fleet, sensors, detector/VLM, projection, memory, agent/coordination and other protocol controls; advanced-file changes are detected by version/hash.",
+        "Changing a locked control requires a new profile version; neither dashboard, backend nor imported JSON silently mutates the existing version.",
+        "Each trial selects an admitted SLAM condition and prescribed seed; runtime mismatch or unapproved override prevents start and past run snapshots remain unchanged.",
+        "Controlled replay binds common recorded sensor/detector/VLM evidence; interactive trials use actual inference under frozen policies, with mode, timing and failures retained.",
+        "Formal profiles retain controlled experiment stimuli and isolated evaluator truth; live report feeds cannot silently replace frozen inputs.",
+        "Controlled replay validates recording checksums, calibration, recorded UAV identities/scenario provenance, shared saved visual evidence and actual replay adapter configuration without requiring live UAV registration, telemetry, flight readiness or running Gazebo. Replay cannot dispatch flight commands; interactive runs retain fresh selected-fleet and scenario readiness requirements."
+      ],
+      "verification": [
+        "Check lock enforcement, import round trips, permitted trial choices and advanced-file drift through backend and dashboard flows.",
+        "Retain actual replay and interactive configured-run exports tied to profile/protocol versions; M5-TRI01 still requires repeated results, not only a working profile screen.",
+        "Accept a valid replay with no live UAVs or Gazebo, reject missing/mismatched recording or replay configuration, and reject interactive start without fresh matching live resources; verify replay cannot dispatch flight commands."
+      ],
+      "risks": [
+        "Saved choices can diverge from actual runtime configuration; actual integration evidence is required separately from deterministic checks.",
+        "Profile portability must not leak credentials, silently substitute resources or bypass admission and authorization."
+      ],
+      "dependencies": [
+        "M4-CFG01",
+        "M5-PRO01"
+      ],
+      "references": [
+        "docs/decisions/run-setup-plan-revision.md",
+        "docs/adr/0023-run-configuration-and-mission-authority.md",
+        "docs/architecture.md",
+        "docs/workflows/grill.md",
+        "docs/experiment-plan.md",
+        "docs/adr/0022-frozen-visual-evidence-and-policy.md"
+      ],
+      "decision_context": [
+        "Later unpublished roadmap only; M1 remains the sole active implementation milestone.",
+        "Run configuration and reusable profiles are separate from versioned mission authorization."
+      ],
+      "decision_notes": [
+        "Follow ADR 0023 and the approved revision; retain all existing sensing, model, SLAM admission and research controls."
+      ],
+      "grilling_record": "Owner-approved Run setup interview Q1–Q12 and complete confirmation: docs/decisions/run-setup-plan-revision.md",
+      "human_approval": "Owner approved repository planning/documentation updates in the 2026-11-04 session. GitHub publication and issue-specific runtime implementation are not authorized."
     }
   ],
   "slam_comparison_scope": {
@@ -2870,5 +3208,19 @@
   "publication_scope": [
     "M0",
     "M1"
-  ]
+  ],
+  "run_setup_revision": {
+    "approved_on": "2026-11-04",
+    "record": "docs/decisions/run-setup-plan-revision.md",
+    "adr": "docs/adr/0023-run-configuration-and-mission-authority.md",
+    "task_ids": [
+      "M2-CFG01",
+      "M2-CFG02",
+      "M2-UI01",
+      "M3-CFG01",
+      "M4-CFG01",
+      "M5-CFG01"
+    ],
+    "authorization": "Repository planning/documentation only. M1 contracts and publication scope unchanged; no GitHub publication or runtime implementation authorized."
+  }
 }

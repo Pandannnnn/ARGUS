@@ -35,3 +35,9 @@ See [the approved VLM revision](../decisions/vlm-plan-revision.md) for current l
 - [0020 — Append semantic annotations without changing geometry ownership](0020-asynchronous-semantic-observations.md)
 - [0021 — Qualify public data and fine-tuning before model selection](0021-public-data-and-model-qualification.md)
 - [0022 — Control visual evidence separately in replay and interactive trials](0022-frozen-visual-evidence-and-policy.md)
+
+## Approved Run setup revision
+
+- [0023 — Separate run configuration from mission authority](0023-run-configuration-and-mission-authority.md)
+
+The [2026-11-04 interview and staged plan](../decisions/run-setup-plan-revision.md) add Run setup in M2–M5. M1 development and contracts remain unchanged; this is planning approval only.
