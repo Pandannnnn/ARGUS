@@ -112,6 +112,21 @@ uv run --frozen argus-admin routes export-smoke demo-zone-a --output /tmp/demo-z
 ARGUS_SMOKE_ROUTE=/tmp/demo-zone-a.route.yaml bash simulation/scripts/sitl_smoke.sh
 ```
 
+Approval and dispatch are operator actions. The executor side is HTTP until M1-EXE01. A controlled walk-through (tokens from `argus-admin principals add`):
+
+```bash
+H="Content-Type: application/json"
+curl -X POST -H "$H" -H "Authorization: Bearer $OPERATOR" \
+  -d '{"expected_revision": 1, "authorization_hash": "sha256:…"}' \
+  http://127.0.0.1:8000/api/v1/missions/$MISSION/approve
+curl -X POST -H "$H" -H "Authorization: Bearer $OPERATOR" -d '{"expected_revision": 1}' \
+  http://127.0.0.1:8000/api/v1/missions/$MISSION/dispatch       # 409 not_ready lists problems
+curl -X POST -H "Authorization: Bearer $EXECUTOR" \
+  http://127.0.0.1:8000/api/v1/executors/uav-1/commands/claim  # the same command every time
+```
+
+Commands expire after `ARGUS_COMMAND_TTL_S` (default 600 s). A claimed command without a `received` event within `ARGUS_ACK_TIMEOUT_S` (default 30 s) becomes `uncertain`.
+
 ## ROS 2 packages
 
 ROS packages live in `runtime/ros2_ws/src`. Build and test them against ROS 2 Jazzy and the pinned `px4_msgs` workspace (see [the M1-SIM01 evidence](evidence/m1-sim01.md) for the one-time `px4_msgs` build):

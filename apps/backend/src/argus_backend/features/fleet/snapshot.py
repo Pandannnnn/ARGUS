@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from datetime import datetime
+from uuid import UUID
 
 from argus_backend.features.fleet.availability import Assessment, assess
 from argus_backend.features.fleet.models import Uav, UavTelemetry
@@ -16,6 +17,10 @@ class UavSnapshot:
     battery_pct: float | None
     east_m: float | None
     north_m: float | None
+    landed: bool | None = None
+    armed: bool | None = None
+    reported_execution_id: UUID | None = None
+    received_at: datetime | None = None
 
 
 def uav_snapshot(
@@ -34,4 +39,8 @@ def uav_snapshot(
         battery_pct=telemetry.battery_pct if telemetry else None,
         east_m=telemetry.east_m if telemetry else None,
         north_m=telemetry.north_m if telemetry else None,
+        landed=telemetry.landed if telemetry else None,
+        armed=telemetry.armed if telemetry else None,
+        reported_execution_id=telemetry.reported_execution_id if telemetry else None,
+        received_at=telemetry.received_at if telemetry else None,
     )

@@ -43,7 +43,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(
         title="ARGUS",
         version="0.1.0",
-        description="Local reconnaissance application foundation. Flight dispatch is not implemented.",
+        description="Local supervised reconnaissance backend (M1).",
         lifespan=lifespan,
     )
 
@@ -55,6 +55,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(whoami.router)
     app.include_router(runs_api.router)
     app.include_router(missions_api.router)
+    app.include_router(missions_api.execution_router)
     app.include_router(fleet_api.router)
     _publish_contract_schemas(app)
     return app

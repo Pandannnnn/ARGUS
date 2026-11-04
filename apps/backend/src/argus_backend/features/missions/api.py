@@ -1,9 +1,23 @@
-"""Mission review HTTP routes (M1-MIS01). Approval and dispatch are M1-MIS02."""
+"""Mission HTTP routes: proposals, review (M1-MIS01), approval and dispatch (M1-MIS02), and
+the executor-facing execution ledger."""
 
 from typing import Any
 
-from argus_backend.features.missions import manual, proposals, queries, review
-from argus_backend.features.missions.schemas import MissionSummary, MissionView
+from argus_backend.features.missions import (
+    approve,
+    dispatch,
+    executions,
+    manual,
+    proposals,
+    queries,
+    review,
+)
+from argus_backend.features.missions.schemas import (
+    ClaimResponse,
+    ExecutionView,
+    MissionSummary,
+    MissionView,
+)
 from argus_contracts import RejectionResult
 from fastapi import APIRouter
 
@@ -39,6 +53,22 @@ router.add_api_route(
     summary="Modify, defer, reopen or reject a mission",
 )
 router.add_api_route(
+    "/{mission_id}/approve",
+    approve.approve_mission,
+    methods=["POST"],
+    response_model=MissionView,
+    responses=REFUSALS,
+    summary="Approve the reviewed revision and authorization hash (operator)",
+)
+router.add_api_route(
+    "/{mission_id}/dispatch",
+    dispatch.dispatch_mission,
+    methods=["POST"],
+    response_model=MissionView,
+    responses=REFUSALS,
+    summary="Recheck conditions and queue one execution of the approved revision (operator)",
+)
+router.add_api_route(
     "", queries.list_missions, methods=["GET"], response_model=list[MissionSummary]
 )
 router.add_api_route(
@@ -47,4 +77,30 @@ router.add_api_route(
     methods=["GET"],
     response_model=MissionView,
     responses=REFUSALS,
+)
+
+execution_router = APIRouter(prefix="/api/v1", tags=["executions"])
+execution_router.add_api_route(
+    "/executors/{uav_id}/commands/claim",
+    executions.claim,
+    methods=["POST"],
+    response_model=ClaimResponse,
+    responses=REFUSALS,
+    summary="The UAV's open execution (same command on every claim), or no work",
+)
+execution_router.add_api_route(
+    "/executions/{execution_id}/events",
+    executions.report_event,
+    methods=["POST"],
+    response_model=ExecutionView,
+    responses=REFUSALS,
+    summary="Receipt, progress or terminal state from the assigned executor",
+)
+execution_router.add_api_route(
+    "/executions/{execution_id}/resolve",
+    executions.resolve,
+    methods=["POST"],
+    response_model=ExecutionView,
+    responses=REFUSALS,
+    summary="Close a queued or uncertain execution whose UAV is idle (operator)",
 )

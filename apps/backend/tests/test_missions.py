@@ -13,7 +13,6 @@ from argus_backend.features.missions import review as review_module
 from argus_backend.infrastructure.auth import PrincipalStore
 from argus_contracts import MissionRevision, PrincipalKind
 from fastapi.testclient import TestClient
-from sqlalchemy import inspect
 
 LIMITS = {"min_altitude_m": 3, "max_altitude_m": 6, "max_speed_m_s": 2, "max_duration_sim_s": 300}
 
@@ -255,12 +254,16 @@ def test_rejected_and_deferred_missions_create_no_flight_command(client, tokens)
     deferred = review(client, tokens, propose(client, tokens), "defer").json()
     rejected = review(client, tokens, propose(client, tokens), "reject").json()
     assert {deferred["status"], rejected["status"]} == {"deferred", "rejected"}
-    tables = set(inspect(client.app.state.database.engine).get_table_names())
-    assert not {t for t in tables if any(w in t for w in ("command", "execution", "dispatch"))}
-    statuses = {
-        m["status"] for m in client.get("/api/v1/missions", headers=auth(tokens, "operator")).json()
-    }
-    assert statuses <= {"pending_review", "deferred", "rejected"}
+    for mission in (deferred, rejected):
+        assert mission["approval"] is None and mission["executions"] == []
+        response = client.post(
+            f"/api/v1/missions/{mission['mission_id']}/dispatch",
+            json={"expected_revision": 1},
+            headers=auth(tokens, "operator"),
+        )
+        assert response.status_code == 409 and response.json()["reason"] == "invalid_transition"
+    with client.app.state.database.engine.connect() as connection:
+        assert connection.exec_driver_sql("SELECT count(*) FROM executions").scalar() == 0
 
 
 @pytest.mark.parametrize(

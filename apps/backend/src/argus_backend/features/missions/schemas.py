@@ -1,7 +1,7 @@
 """HTTP request and view models for mission review (backend ↔ dashboard; see OpenAPI)."""
 
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from argus_backend.features.missions.models import (
@@ -11,7 +11,10 @@ from argus_backend.features.missions.models import (
 )
 from argus_backend.features.missions.readiness import ReadinessCode
 from argus_contracts import (
+    AuthorizationHash,
     CompiledRoute,
+    ExecutionCommand,
+    ExecutionState,
     InterruptionPolicy,
     MissionEnvelope,
     OperatingLimits,
@@ -49,6 +52,65 @@ class ReviewRequest(_Model):
     mission: MissionSpec | None = None
     """Required for ``modify`` (the complete new mission); not allowed otherwise."""
     note: Annotated[str, Field(max_length=2000)] | None = None
+
+
+class ApproveRequest(_Model):
+    expected_revision: Annotated[int, Field(ge=1)]
+    """The revision the operator reviewed; a different current revision returns 409."""
+    authorization_hash: AuthorizationHash
+    """The envelope hash the operator reviewed; a different hash returns 409 hash_mismatch."""
+    note: Annotated[str, Field(max_length=2000)] | None = None
+
+
+class DispatchRequest(_Model):
+    expected_revision: Annotated[int, Field(ge=1)]
+
+
+class ResolveRequest(_Model):
+    """Operator reconciliation of a queued or uncertain execution whose UAV is idle."""
+
+    state: Literal["failed", "aborted"]
+    note: Annotated[str, Field(min_length=1, max_length=2000)]
+
+
+class ApprovalView(_Model):
+    approval_id: UUID
+    revision: int
+    authorization_hash: str
+    operator_principal_id: UUID
+    approved_at: datetime
+
+
+class ExecutionView(_Model):
+    execution_id: UUID
+    mission_id: UUID
+    run_id: UUID
+    approval_id: UUID
+    uav_id: str
+    revision: int
+    authorization_hash: str
+    plan_id: UUID
+    route_hash: str
+    state: ExecutionState
+    uncertain_reason: str | None
+    outcome_detail: str | None
+    """Failure reason, expiry or the operator's reconciliation note."""
+    issued_at: datetime
+    expires_at: datetime
+    first_claimed_at: datetime | None
+    last_claimed_at: datetime | None
+    claim_count: int
+    updated_at: datetime
+
+
+class ClaimResponse(_Model):
+    """The UAV's open execution (the same command on every claim), or no work."""
+
+    command: ExecutionCommand | None
+    state: ExecutionState | None
+    run_id: UUID | None
+    """The run this execution is recorded in; executor events carry it in their metadata."""
+    claim_count: int
 
 
 class RevisionView(_Model):
@@ -115,3 +177,7 @@ class MissionView(_Model):
     decisions: list[DecisionView]
     readiness: ReadinessView
     """Evaluated for the current revision when this view was generated."""
+    approval: ApprovalView | None
+    """The approval of the current revision, while it stands."""
+    executions: list[ExecutionView]
+    """Every execution of this mission, newest first, refreshed when this view was generated."""
