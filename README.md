@@ -37,7 +37,7 @@ OpenClaw proposes objectives through narrowly permitted tools. Missions owns aut
 
 Immutable person observations retain their image/depth evidence, calibration and capture-time pose references. Historical pose corrections create versioned revised locations and tentative associations. Evaluator ground truth remains outside online decisions.
 
-See [the approved architecture and full diagram](docs/architecture.md), [interfaces](docs/interfaces.md), and [spatial-memory contract](docs/spatial-memory.md). The [22 ADRs](docs/adr/README.md) record the decisions and their tradeoffs; the [recovered interview](docs/decisions/grilling-record.md) maps all 42 questions and open validation gates. Project terms are defined in [GLOSSARY.md](GLOSSARY.md).
+See [the approved architecture and full diagram](docs/architecture.md), [interfaces](docs/interfaces.md), and [spatial-memory contract](docs/spatial-memory.md). The [23 ADRs](docs/adr/README.md) record the decisions and their tradeoffs; the [recovered interview](docs/decisions/grilling-record.md) maps all 42 questions and open validation gates. Project terms are defined in [GLOSSARY.md](GLOSSARY.md).
 
 ## Layout
 
@@ -120,6 +120,8 @@ The GitHub issue is the current work contract. `planning/issues.json` preserves 
 - **M5:** reproducible experiments and SLAM comparison, including replay, a frozen evaluation protocol, repeated trials and traceable results.
 
 M1 alone is the initial solo AI-assisted implementation target. Later dates and trial counts remain unset. Completing M5 requires actual comparison evidence; thesis writing, defense and physical UAV validation remain separate. See [the experiment plan](docs/experiment-plan.md).
+
+The [approved Run setup revision](docs/decisions/run-setup-plan-revision.md) adds future dashboard configuration starting in M2, with M1 unchanged. Operators will select supported report filters, admitted SLAM, participating UAVs and scenarios; save/import/export profiles; prepare launch configuration; manually launch the runtime; and verify its configuration before starting a recorded run. M3 adds admitted-method selection, M4 validated fleet/source choices, and M5 locked experiment profiles. Mission limits stay in mission proposal/review. These are unpublished later task contracts, not available dashboard controls or authorization to implement them.
 
 ## License
 
