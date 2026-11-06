@@ -1622,6 +1622,170 @@
           }
         }
       }
+    },
+    "/api/v1/reports": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "List a run's accepted reports",
+        "description": "Accepted reports, newest published first. Empty when no run is selected or active.",
+        "operationId": "list_reports_api_v1_reports_get",
+        "security": [
+          {
+            "ArgusBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A past run; default: the active run",
+              "title": "Run Id"
+            },
+            "description": "A past run; default: the active run"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReportView"
+                  },
+                  "title": "Response List Reports Api V1 Reports Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reports/rejections": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "List a run's rejected feed items and why",
+        "description": "What the poller refused and why, newest first.",
+        "operationId": "list_rejections_api_v1_reports_rejections_get",
+        "security": [
+          {
+            "ArgusBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A past run; default: the active run",
+              "title": "Run Id"
+            },
+            "description": "A past run; default: the active run"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReportRejectionView"
+                  },
+                  "title": "Response List Rejections Api V1 Reports Rejections Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3369,7 +3533,8 @@
           "duplicate",
           "invalid_transition",
           "no_active_run",
-          "not_found"
+          "not_found",
+          "unknown_report"
         ],
         "title": "RejectionReason"
       },
@@ -3423,6 +3588,160 @@
         ],
         "title": "RejectionResult",
         "description": "A refused request. A rejection never creates an executable command."
+      },
+      "ReportRejectionView": {
+        "properties": {
+          "rejection_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Rejection Id"
+          },
+          "run_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Run Id"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          },
+          "source_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Id"
+          },
+          "item_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Id"
+          },
+          "feed_path": {
+            "type": "string",
+            "title": "Feed Path"
+          },
+          "feed_sha256": {
+            "type": "string",
+            "title": "Feed Sha256"
+          },
+          "line_number": {
+            "type": "integer",
+            "title": "Line Number"
+          },
+          "line_sha256": {
+            "type": "string",
+            "title": "Line Sha256"
+          },
+          "rejected_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Rejected At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "rejection_id",
+          "run_id",
+          "reason",
+          "detail",
+          "source_id",
+          "item_id",
+          "feed_path",
+          "feed_sha256",
+          "line_number",
+          "line_sha256",
+          "rejected_at"
+        ],
+        "title": "ReportRejectionView"
+      },
+      "ReportView": {
+        "properties": {
+          "report_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Report Id"
+          },
+          "run_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Run Id"
+          },
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "item_id": {
+            "type": "string",
+            "title": "Item Id"
+          },
+          "published_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Published At"
+          },
+          "ingested_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ingested At"
+          },
+          "zone_id": {
+            "type": "string",
+            "title": "Zone Id"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "content_sha256": {
+            "type": "string",
+            "title": "Content Sha256"
+          },
+          "feed_path": {
+            "type": "string",
+            "title": "Feed Path"
+          },
+          "feed_sha256": {
+            "type": "string",
+            "title": "Feed Sha256"
+          },
+          "line_number": {
+            "type": "integer",
+            "title": "Line Number"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "report_id",
+          "run_id",
+          "source_id",
+          "item_id",
+          "published_at",
+          "ingested_at",
+          "zone_id",
+          "text",
+          "content_sha256",
+          "feed_path",
+          "feed_sha256",
+          "line_number"
+        ],
+        "title": "ReportView"
       },
       "ResolveRequest": {
         "properties": {

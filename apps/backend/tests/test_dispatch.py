@@ -12,6 +12,7 @@ from argus_backend.features.fleet.registry import add_uav
 from argus_backend.infrastructure.auth import PrincipalStore
 from argus_contracts import ExecutionCommand, PrincipalKind
 from fastapi.testclient import TestClient
+from reports_support import REPORT_ID, seed_report
 
 T0 = datetime(2026, 11, 4, 8, 0, tzinfo=UTC)
 LIMITS = {"min_altitude_m": 3, "max_altitude_m": 6, "max_speed_m_s": 2, "max_duration_sim_s": 300}
@@ -59,6 +60,7 @@ def start(settings, clock, *, register=True):
 def client(settings, tokens, clock):
     client = start(settings, clock)
     client.run = post(client, tokens, "operator", "/api/v1/runs", {"label": "dispatch"}).json()
+    seed_report(client.app)
     client.sequence = {"uav-1": 0, "uav-2": 0}
     yield client
     client.__exit__(None, None, None)
@@ -106,7 +108,7 @@ def propose(client, tokens, **limits):
         "eligible_uav_ids": ["uav-1"],
         "requested_task_classes": ["zone_survey"],
         "requested_limits": LIMITS | limits,
-        "source_report_ids": [str(uuid4())],
+        "source_report_ids": [str(REPORT_ID)],
         "rationale": "Synthetic report.",
         "proposed_at": "2026-11-04T08:00:00Z",
     }

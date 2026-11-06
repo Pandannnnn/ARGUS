@@ -30,6 +30,7 @@ from argus_contracts import (
 )
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
+from reports_support import REPORT_ID, seed_report
 
 DEMO = ZoneCatalog.load(DEFAULT_ZONES_DIR).zones["demo-zone-a"]
 LIMITS = {"min_altitude_m": 3, "max_altitude_m": 6, "max_speed_m_s": 2, "max_duration_sim_s": 300}
@@ -344,6 +345,7 @@ def client(settings, tokens, verified_zones):
         test_client.app.state.clock = lambda: now[0]
         test_client.now = now
         test_client.post("/api/v1/runs", json={}, headers=auth(tokens, "operator"))
+        seed_report(test_client.app)
         yield test_client
 
 
@@ -360,7 +362,7 @@ def proposal(**limits):
         "eligible_uav_ids": ["uav-1"],
         "requested_task_classes": ["zone_survey"],
         "requested_limits": LIMITS | limits,
-        "source_report_ids": [str(uuid4())],
+        "source_report_ids": [str(REPORT_ID)],
         "rationale": "Synthetic report.",
         "proposed_at": "2026-11-04T08:00:00Z",
     }
@@ -451,6 +453,7 @@ def test_readiness_follows_live_fleet_state_without_changing_the_route(client, t
 def test_retired_uav_and_unverified_zone_are_not_ready(settings, tokens):
     with TestClient(create_app(settings)) as client:  # the real, unverified catalog
         client.post("/api/v1/runs", json={}, headers=auth(tokens, "operator"))
+        seed_report(client.app)
         with client.app.state.database.unit_of_work() as session:
             add_uav(session, "uav-1", model="gz_x500", namespace="uav_1")
             retire_uav(session, "uav-1")

@@ -28,6 +28,8 @@ class Settings:
     """A dispatched command expires this long (wall-clock seconds) after it is issued."""
     ack_timeout_s: float = 30.0
     """A claimed command with no receipt acknowledgement after this long becomes uncertain."""
+    report_monitor: Path | None = None
+    """Report monitor config (feed, sources, zones, window); unset leaves report polling off."""
 
     @classmethod
     def from_environment(cls) -> "Settings":
@@ -48,4 +50,9 @@ class Settings:
             min_battery_pct=float(os.environ.get("ARGUS_MIN_BATTERY_PCT") or 50.0),
             command_ttl_s=float(os.environ.get("ARGUS_COMMAND_TTL_S") or 600.0),
             ack_timeout_s=float(os.environ.get("ARGUS_ACK_TIMEOUT_S") or 30.0),
+            report_monitor=(
+                REPOSITORY_ROOT / Path(monitor).expanduser()
+                if (monitor := os.environ.get("ARGUS_REPORT_MONITOR"))
+                else None
+            ),
         )

@@ -10,13 +10,14 @@ This repository contains the **approved architecture, runnable application found
 
 | Available now | Planned through the issues |
 |---|---|
-| FastAPI health endpoint and OpenAPI | Report monitoring and real OpenClaw proposals |
+| FastAPI health endpoint and OpenAPI | Real OpenClaw proposals |
 | Separate operator, agent and executor credentials (hashed keys, scope checks, `whoami`) | Dashboard abort control |
 | React/TypeScript dashboard shell | Dashboard review, approval and dispatch controls |
 | Versioned event metadata plus mission, execution and principal contracts | Three-UAV operation |
 | SQLite persistence with Alembic migrations; run recording (manifest, events, model exchanges, artifacts, export) | Spatial-memory tables |
 | Mission proposals and manual missions with operator review (modify/defer/reopen/reject, immutable revisions, zone catalog caps), deterministic routes with live readiness | |
 | Operator approval bound to the revision and hash; dispatch that persists one execution; executor claim/events; expiry, explicit uncertainty and guarded reconciliation (tested with a controlled executor) | |
+| Automatic polling of a controlled synthetic report feed: allowlisted sources, watched zones, rolling time window, per-run deduplication, provenance and recorded rejections | Approved real disaster-information source (M4) |
 | UAV registry, executor telemetry summaries and a fleet board with explicit freshness, availability and one execution slot per UAV | |
 | ROS 2 executor flying authorized missions with one PX4 SITL UAV: local journal, approved-speed route following, local checks, operator abort, ground-link and restart recovery | |
 | Verified one-UAV PX4/Gazebo SITL smoke flight (developer tool, no mission authority) | |

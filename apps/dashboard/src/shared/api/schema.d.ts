@@ -366,6 +366,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/reports": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List a run's accepted reports
+     * @description Accepted reports, newest published first. Empty when no run is selected or active.
+     */
+    get: operations["list_reports_api_v1_reports_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/reports/rejections": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List a run's rejected feed items and why
+     * @description What the poller refused and why, newest first.
+     */
+    get: operations["list_rejections_api_v1_reports_rejections_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1091,7 +1131,8 @@ export interface components {
       | "duplicate"
       | "invalid_transition"
       | "no_active_run"
-      | "not_found";
+      | "not_found"
+      | "unknown_report";
     /**
      * RejectionResult
      * @description A refused request. A rejection never creates an executable command.
@@ -1109,6 +1150,79 @@ export interface components {
       expected_revision?: number | null;
       /** Actual Revision */
       actual_revision?: number | null;
+    };
+    /** ReportRejectionView */
+    ReportRejectionView: {
+      /**
+       * Rejection Id
+       * Format: uuid
+       */
+      rejection_id: string;
+      /**
+       * Run Id
+       * Format: uuid
+       */
+      run_id: string;
+      /** Reason */
+      reason: string;
+      /** Detail */
+      detail: string;
+      /** Source Id */
+      source_id: string | null;
+      /** Item Id */
+      item_id: string | null;
+      /** Feed Path */
+      feed_path: string;
+      /** Feed Sha256 */
+      feed_sha256: string;
+      /** Line Number */
+      line_number: number;
+      /** Line Sha256 */
+      line_sha256: string;
+      /**
+       * Rejected At
+       * Format: date-time
+       */
+      rejected_at: string;
+    };
+    /** ReportView */
+    ReportView: {
+      /**
+       * Report Id
+       * Format: uuid
+       */
+      report_id: string;
+      /**
+       * Run Id
+       * Format: uuid
+       */
+      run_id: string;
+      /** Source Id */
+      source_id: string;
+      /** Item Id */
+      item_id: string;
+      /**
+       * Published At
+       * Format: date-time
+       */
+      published_at: string;
+      /**
+       * Ingested At
+       * Format: date-time
+       */
+      ingested_at: string;
+      /** Zone Id */
+      zone_id: string;
+      /** Text */
+      text: string;
+      /** Content Sha256 */
+      content_sha256: string;
+      /** Feed Path */
+      feed_path: string;
+      /** Feed Sha256 */
+      feed_sha256: string;
+      /** Line Number */
+      line_number: number;
     };
     /**
      * ResolveRequest
@@ -2668,6 +2782,106 @@ export interface operations {
       };
       /** @description Conflict */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_reports_api_v1_reports_get: {
+    parameters: {
+      query?: {
+        /** @description A past run; default: the active run */
+        run_id?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReportView"][];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_rejections_api_v1_reports_rejections_get: {
+    parameters: {
+      query?: {
+        /** @description A past run; default: the active run */
+        run_id?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReportRejectionView"][];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
         headers: {
           [name: string]: unknown;
         };

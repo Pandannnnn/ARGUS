@@ -13,6 +13,7 @@ from argus_backend.features.missions import review as review_module
 from argus_backend.infrastructure.auth import PrincipalStore
 from argus_contracts import MissionRevision, PrincipalKind
 from fastapi.testclient import TestClient
+from reports_support import REPORT_ID, seed_report
 
 LIMITS = {"min_altitude_m": 3, "max_altitude_m": 6, "max_speed_m_s": 2, "max_duration_sim_s": 300}
 
@@ -33,6 +34,7 @@ def client(settings, tokens):
         test_client.post(
             "/api/v1/runs", json={"label": "missions"}, headers=auth(tokens, "operator")
         )
+        seed_report(test_client.app)
         yield test_client
 
 
@@ -49,7 +51,7 @@ def proposal(**overrides):
         "eligible_uav_ids": ["uav-1"],
         "requested_task_classes": ["zone_survey"],
         "requested_limits": LIMITS,
-        "source_report_ids": [str(uuid4())],
+        "source_report_ids": [str(REPORT_ID)],
         "rationale": "Synthetic report places people inside zone A.",
         "proposed_at": "2026-11-04T08:00:00Z",
         **overrides,
@@ -300,6 +302,7 @@ def test_mission_actions_need_an_active_run(settings, tokens):
         )
         assert response.status_code == 409 and response.json()["reason"] == "no_active_run"
         run = client.post("/api/v1/runs", json={}, headers=auth(tokens, "operator")).json()
+        seed_report(client.app)
         mission = propose(client, tokens)
         client.post(f"/api/v1/runs/{run['run_id']}/end", headers=auth(tokens, "operator"))
         response = review(client, tokens, mission, "defer")
@@ -309,6 +312,7 @@ def test_mission_actions_need_an_active_run(settings, tokens):
 def test_history_and_provenance_survive_restart_and_reach_the_run_export(settings, tokens):
     with TestClient(create_app(settings)) as client:
         run = client.post("/api/v1/runs", json={}, headers=auth(tokens, "operator")).json()
+        seed_report(client.app)
         body = proposal()
         mission = propose(client, tokens, body)
         mission = review(

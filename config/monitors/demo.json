@@ -1,0 +1,9 @@
+{
+  "feed_path": "data/feeds/demo.jsonl",
+  "poll_interval_s": 5,
+  "sources": ["synthetic-barangay", "synthetic-ndrrmc"],
+  "zone_ids": ["demo-zone-a"],
+  "max_age_s": 21600,
+  "future_tolerance_s": 60,
+  "note": "M1 demo monitor: synthetic sources, demo-zone-a, 6 h look-back. The feed lives under the git-ignored data/ folder; append to it with `argus-admin reports emit`."
+}
