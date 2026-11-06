@@ -1,7 +1,7 @@
 """Operator abort requests on executions.
 
-Revision ID: 0007_execution_abort
-Revises: 0006_dispatch
+Revision ID: 0008_execution_abort
+Revises: 0007_reports
 Create Date: 2026-11-06
 """
 
@@ -11,8 +11,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0007_execution_abort"
-down_revision: str | None = "0006_dispatch"
+revision: str = "0008_execution_abort"
+down_revision: str | None = "0007_reports"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
