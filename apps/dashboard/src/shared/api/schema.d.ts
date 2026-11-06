@@ -274,6 +274,27 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/executions/{execution_id}/abort": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Operator abort: return home (default) or land here
+     * @description Stop a flight. Unclaimed commands end at once; otherwise the executor is told on its
+     *     next claim, flies the chosen action and reports ``aborted`` once landed and disarmed.
+     */
+    post: operations["abort_api_v1_executions__execution_id__abort_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/executions/{execution_id}/resolve": {
     parameters: {
       query?: never;
@@ -349,6 +370,37 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    /**
+     * AbortOrder
+     * @description An abort the executor must carry out, delivered with every claim.
+     */
+    AbortOrder: {
+      /**
+       * Action
+       * @enum {string}
+       */
+      action: "return_home" | "land_here";
+      /**
+       * Requested At
+       * Format: date-time
+       */
+      requested_at: string;
+    };
+    /**
+     * AbortRequest
+     * @description Operator abort. ``return_home`` flies back to the launch origin and lands;
+     *     ``land_here`` lands in place.
+     */
+    AbortRequest: {
+      /**
+       * Action
+       * @default return_home
+       * @enum {string}
+       */
+      action: "return_home" | "land_here";
+      /** Note */
+      note?: string | null;
+    };
     /** ApprovalView */
     ApprovalView: {
       /**
@@ -417,6 +469,7 @@ export interface components {
       run_id: string | null;
       /** Claim Count */
       claim_count: number;
+      abort?: components["schemas"]["AbortOrder"] | null;
     };
     /**
      * ClockKind
@@ -582,6 +635,7 @@ export interface components {
       authorization_revision: number;
       /** Authorization Hash */
       authorization_hash: string;
+      interruption_policy: components["schemas"]["InterruptionPolicy"];
       plan: components["schemas"]["TaskPlan"];
       /**
        * Issued At
@@ -684,6 +738,7 @@ export interface components {
        * Format: date-time
        */
       updated_at: string;
+      abort: components["schemas"]["AbortOrder"] | null;
     };
     /** FleetView */
     FleetView: {
@@ -2236,6 +2291,77 @@ export interface operations {
     requestBody: {
       content: {
         "application/json": components["schemas"]["ExecutionEvent"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ExecutionView"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+    };
+  };
+  abort_api_v1_executions__execution_id__abort_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        execution_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AbortRequest"];
       };
     };
     responses: {

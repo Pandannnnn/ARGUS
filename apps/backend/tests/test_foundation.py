@@ -33,6 +33,7 @@ EXPECTED_PATHS = {
     "/api/v1/missions/{mission_id}/dispatch": {"post"},
     "/api/v1/executors/{uav_id}/commands/claim": {"post"},
     "/api/v1/executions/{execution_id}/events": {"post"},
+    "/api/v1/executions/{execution_id}/abort": {"post"},
     "/api/v1/executions/{execution_id}/resolve": {"post"},
     "/api/v1/executors/{uav_id}/telemetry": {"post"},
     "/api/v1/fleet": {"get"},

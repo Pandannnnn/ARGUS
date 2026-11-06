@@ -312,6 +312,7 @@ def test_repeated_claims_return_the_same_command(client, tokens):
         "state": None,
         "run_id": None,
         "claim_count": 0,
+        "abort": None,
     }
     wrong = claim(client, tokens, "uav-1", who="uav-2")
     assert wrong.status_code == 403 and wrong.json()["reason"] == "wrong_principal"
@@ -527,6 +528,10 @@ def test_a_run_cannot_end_while_an_execution_is_open(client, tokens):
     assert refused.status_code == 409 and execution["execution_id"] in refused.json()["detail"]
     claim(client, tokens)
     event(client, tokens, execution["execution_id"], "received")
+    abort = post(
+        client, tokens, "operator", f"/api/v1/executions/{execution['execution_id']}/abort"
+    )
+    assert abort.status_code == 200, abort.text
     event(client, tokens, execution["execution_id"], "aborted")
     assert post(client, tokens, "operator", end).status_code == 200
 
@@ -580,3 +585,79 @@ def test_concurrent_dispatches_create_one_execution(client, tokens):
         thread.join(30)
     assert sorted(r.status_code for r in results) == [200, 409]
     assert len(mission_of(client, tokens, mission)["executions"]) == 1
+
+
+# --- operator abort (M1-EXE01) --------------------------------------------------------------
+
+
+def abort(client, tokens, execution_id, who="operator", **body):
+    return post(client, tokens, who, f"/api/v1/executions/{execution_id}/abort", body)
+
+
+def test_the_command_carries_the_approved_interruption_policy(client, tokens):
+    view, execution = dispatched(client, tokens)
+    command = ExecutionCommand.model_validate(claim(client, tokens).json()["command"])
+    envelope = view["revisions"][-1]["envelope"]
+    assert command.interruption_policy.value == envelope["interruption_policy"]
+
+
+def test_abort_before_any_claim_ends_the_execution_at_once(client, tokens):
+    view, execution = dispatched(client, tokens)
+    response = abort(client, tokens, execution["execution_id"], action="land_here")
+    assert response.status_code == 200, response.text
+    assert response.json()["state"] == "aborted" and response.json()["abort"] is None
+    mission = get(client, tokens, f"/api/v1/missions/{view['mission_id']}")
+    assert mission["status"] == "approved"
+    assert get(client, tokens, "/api/v1/fleet/uav-1")["assigned_execution_id"] is None
+    assert claim(client, tokens).json()["command"] is None
+    events = [
+        e for e in run_events(client, tokens)["events"] if e["event_type"] == "ExecutionAborted"
+    ]
+    assert events[0]["payload"]["action"] == "land_here"
+    assert events[0]["payload"]["delivered"] is False
+
+
+def test_abort_in_flight_is_delivered_with_the_claim(client, tokens):
+    view, execution = dispatched(client, tokens)
+    execution_id = execution["execution_id"]
+    claim(client, tokens)
+    event(client, tokens, execution_id, "received")
+    telemetry(client, tokens, armed=True, landed=False, execution_id=execution_id)
+    event(client, tokens, execution_id, "started")
+    # Only an operator may abort, and the executor may not claim an abort it was not given.
+    assert abort(client, tokens, execution_id, who="agent").status_code == 403
+    assert abort(client, tokens, execution_id, who="uav-1").status_code == 403
+    refused = event(client, tokens, execution_id, "aborted")
+    assert refused.status_code == 409 and refused.json()["reason"] == "invalid_transition"
+
+    requested = abort(client, tokens, execution_id, note="smoke seen")
+    assert requested.status_code == 200
+    assert requested.json()["state"] == "started"
+    assert requested.json()["abort"]["action"] == "return_home"
+    first_requested_at = requested.json()["abort"]["requested_at"]
+    assert claim(client, tokens).json()["abort"]["action"] == "return_home"
+    # Escalation to land_here updates the order; the original request time is kept.
+    escalated = abort(client, tokens, execution_id, action="land_here").json()["abort"]
+    assert escalated == {"action": "land_here", "requested_at": first_requested_at}
+    assert abort(client, tokens, execution_id, action="land_here").status_code == 200
+
+    done = event(client, tokens, execution_id, "aborted")
+    assert done.status_code == 200 and done.json()["abort"] is None
+    assert get(client, tokens, f"/api/v1/missions/{view['mission_id']}")["status"] == "approved"
+    again = abort(client, tokens, execution_id)
+    assert again.status_code == 409 and again.json()["reason"] == "invalid_transition"
+    chain = [e["event_type"] for e in run_events(client, tokens)["events"]]
+    assert chain.count("ExecutionAbortRequested") == 2
+    assert chain[-1] == "ExecutionAborted"
+
+
+def test_abort_after_a_claim_waits_for_the_executor(client, tokens):
+    view, execution = dispatched(client, tokens)
+    claim(client, tokens)  # the executor may already hold it
+    response = abort(client, tokens, execution["execution_id"]).json()
+    assert response["state"] == "queued" and response["abort"]["action"] == "return_home"
+    delivered = claim(client, tokens).json()
+    assert delivered["command"]["execution_id"] == execution["execution_id"]
+    assert delivered["abort"]["action"] == "return_home"
+    event(client, tokens, execution["execution_id"], "received")
+    assert event(client, tokens, execution["execution_id"], "aborted").status_code == 200

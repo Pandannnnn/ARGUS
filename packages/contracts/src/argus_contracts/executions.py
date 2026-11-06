@@ -12,7 +12,7 @@ from pydantic import UUID4, AwareDatetime, Field, model_validator
 
 from argus_contracts.common import AuthorizationHash, ContractModel, SchemaVersion, UavId
 from argus_contracts.metadata import EventMetadata
-from argus_contracts.missions import TaskPlan
+from argus_contracts.missions import InterruptionPolicy, TaskPlan
 
 
 class ExecutionState(StrEnum):
@@ -99,6 +99,9 @@ class ExecutionCommand(ContractModel):
     uav_id: UavId
     authorization_revision: Annotated[int, Field(ge=1)]
     authorization_hash: AuthorizationHash
+    interruption_policy: InterruptionPolicy
+    """The approved envelope's choice for a lost ground link, carried so the executor can
+    honour it while the backend is unreachable."""
     plan: TaskPlan
     issued_at: AwareDatetime
     expires_at: AwareDatetime

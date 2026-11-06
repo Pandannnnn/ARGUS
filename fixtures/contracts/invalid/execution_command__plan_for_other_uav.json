@@ -5,6 +5,7 @@
   "uav_id": "uav-2",
   "authorization_revision": 1,
   "authorization_hash": "sha256:2e130f38857dd83ae602890b96a71d34cee833ba615f7e6ac124a703f1609011",
+  "interruption_policy": "complete_approved_route",
   "plan": {
     "schema_version": 1,
     "plan_id": "4b5c6d7e-8f90-4a1b-8c2d-f3a4b5c6d7e1",

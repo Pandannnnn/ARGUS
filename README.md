@@ -11,18 +11,19 @@ This repository contains the **approved architecture, runnable application found
 | Available now | Planned through the issues |
 |---|---|
 | FastAPI health endpoint and OpenAPI | Report monitoring and real OpenClaw proposals |
-| Separate operator, agent and executor credentials (hashed keys, scope checks, `whoami`) | Operator abort through the executor |
+| Separate operator, agent and executor credentials (hashed keys, scope checks, `whoami`) | Dashboard abort control |
 | React/TypeScript dashboard shell | Dashboard review, approval and dispatch controls |
-| Versioned event metadata plus mission, execution and principal contracts | ROS 2/PX4 executor flying authorized missions in SITL |
+| Versioned event metadata plus mission, execution and principal contracts | Three-UAV operation |
 | SQLite persistence with Alembic migrations; run recording (manifest, events, model exchanges, artifacts, export) | Spatial-memory tables |
 | Mission proposals and manual missions with operator review (modify/defer/reopen/reject, immutable revisions, zone catalog caps), deterministic routes with live readiness | |
 | Operator approval bound to the revision and hash; dispatch that persists one execution; executor claim/events; expiry, explicit uncertainty and guarded reconciliation (tested with a controlled executor) | |
-| UAV registry, executor telemetry summaries and a fleet board with explicit freshness, availability and one execution slot per UAV | Real executor telemetry from ROS 2/PX4 |
+| UAV registry, executor telemetry summaries and a fleet board with explicit freshness, availability and one execution slot per UAV | |
+| ROS 2 executor flying authorized missions with one PX4 SITL UAV: local journal, approved-speed route following, local checks, operator abort, ground-link and restart recovery | |
 | Verified one-UAV PX4/Gazebo SITL smoke flight (developer tool, no mission authority) | |
 | Python/frontend checks and lockfiles | Stereo/IMU perception, SLAM and spatial-memory revisions |
 | Architecture and dependency-ordered issue contracts | Three-UAV coordination, interruption recovery and experiments |
 
-The dashboard's backend connection status does not indicate UAV flight readiness. Dispatch only queues a command; until the ROS 2 executor (M1-EXE01) claims it, nothing flies.
+The dashboard's backend connection status does not indicate UAV flight readiness. Dispatch only queues a command; nothing flies until the UAV's ROS 2 executor claims it and passes its own local checks.
 
 ## First implementation target — M1 only
 

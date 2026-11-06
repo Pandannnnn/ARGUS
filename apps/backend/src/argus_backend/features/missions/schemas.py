@@ -73,6 +73,24 @@ class ResolveRequest(_Model):
     note: Annotated[str, Field(min_length=1, max_length=2000)]
 
 
+AbortAction = Literal["return_home", "land_here"]
+
+
+class AbortRequest(_Model):
+    """Operator abort. ``return_home`` flies back to the launch origin and lands;
+    ``land_here`` lands in place."""
+
+    action: AbortAction = "return_home"
+    note: Annotated[str, Field(min_length=1, max_length=2000)] | None = None
+
+
+class AbortOrder(_Model):
+    """An abort the executor must carry out, delivered with every claim."""
+
+    action: AbortAction
+    requested_at: datetime
+
+
 class ApprovalView(_Model):
     approval_id: UUID
     revision: int
@@ -101,6 +119,8 @@ class ExecutionView(_Model):
     last_claimed_at: datetime | None
     claim_count: int
     updated_at: datetime
+    abort: AbortOrder | None
+    """A requested operator abort the executor has not yet confirmed."""
 
 
 class ClaimResponse(_Model):
@@ -111,6 +131,8 @@ class ClaimResponse(_Model):
     run_id: UUID | None
     """The run this execution is recorded in; executor events carry it in their metadata."""
     claim_count: int
+    abort: AbortOrder | None = None
+    """Set once the operator requested an abort of this execution."""
 
 
 class RevisionView(_Model):

@@ -83,7 +83,42 @@ Execution states:
 - execution: `ExecutionQueued`, `ExecutionClaimed` (first claim), `ExecutionAccepted`, `ExecutionStarted`, `ExecutionCompleted`, `ExecutionFailed`, `ExecutionAborted`;
 - recovery: `ExecutionExpired`, `ExecutionUncertain`, `ExecutionRestored`, `ExecutionReconciled`.
 
-This is duplicate suppression and explicit uncertainty, not exactly-once physical execution. Operator abort, and the executor that journals commands and drives PX4, are M1-EXE01.
+This is duplicate suppression and explicit uncertainty, not exactly-once physical execution.
+
+## Executor and operator abort (M1-EXE01)
+
+| Endpoint | Scope | Behavior |
+|---|---|---|
+| `POST /api/v1/executions/{id}/abort` | `execution:abort` (operator) | `AbortRequest{action: return_home (default) \| land_here, note?}` → `ExecutionView`. A command that no executor has claimed is `aborted` at once and its UAV slot freed (`ExecutionAborted`, `delivered: false`). Otherwise the request is stored (`ExecutionAbortRequested`) and returned as `abort` on every claim and in `ExecutionView`. A later request may change the action; the first request time is kept. A terminal execution → 409 `invalid_transition`. |
+
+- **`ExecutionCommand.interruption_policy`:** each command carries the approved envelope's `interruption_policy`, so the executor can honour it while the backend is unreachable.
+- **`aborted` events:** an executor may report `aborted` only after an operator abort was requested; otherwise → 409 `invalid_transition` (it reports `failed` instead).
+
+The ROS 2 executor (`runtime/ros2_ws/src/argus_executor`) is one node with two threads, one for flight and one for HTTP, joined only by a per-UAV SQLite journal:
+- **Claiming:** it claims every 2 s while idle and every 1 s while an execution is open.
+- **Receipt:** a new command is journaled, and only then is `received` queued. A repeated delivery is recognized from the journal; if the backend still shows an older state, the current one is queued again with a new event ID.
+- **Ordered delivery:** events wait in the journal's outbox and are sent in order once the backend is reachable. A refused event is logged and skipped.
+- **Telemetry:** posted at 1 Hz from PX4 topics, including the current `execution_id`.
+- **Flight thread:** the 10 Hz offboard heartbeat on simulation time never waits on HTTP.
+
+Before arming, the executor checks:
+- the command has not expired and names this UAV;
+- PX4 pre-flight passes and there is no failsafe;
+- the UAV is landed and disarmed, with battery ≥ 50%, within 3 m of the launch origin;
+- the plan is within this vehicle's limits (default 5 m/s and 30 m).
+
+If any check fails, it reports `failed` without arming. A moving setpoint advances along the compiled route at `cruise_speed_m_s`, so the vehicle never flies faster than approved. `started` is reported once it is armed in offboard, and `completed` once it is landed and disarmed back at the origin.
+
+| Situation | Executor behavior | Reported |
+|---|---|---|
+| Abort `return_home` / `land_here` | Fly home at cruise speed and land / land in place | `aborted` |
+| No backend contact for 10 s, `return_to_launch` | Fly home and land | `failed` "ground link lost; returned to launch" |
+| No backend contact, `complete_approved_route` | Finish the route; deliver events later | as flown |
+| PX4 leaves offboard (failsafe) | Stop commanding; wait until PX4 has landed and disarmed | `failed` with the PX4 mode |
+| Restart before takeoff | Check again and continue the same execution | as flown |
+| Restart mid-flight | Re-enter offboard, fly home, land (only `failed` if PX4 already landed it) | `failed` "executor restarted mid-flight; …" |
+
+The executor never starts a second flight for an execution. PX4's own Return mode is not used, because it climbs to its own altitude.
 
 ## Fleet (M1-FLT01)
 
