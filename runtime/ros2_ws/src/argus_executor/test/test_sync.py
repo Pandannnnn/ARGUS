@@ -22,6 +22,7 @@ class FakeBackend:
         self.telemetry: list[dict] = []
         self.hang_s = 0.0
         self.refuse_events = False
+        self.auth_status: int | None = None
         backend = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -48,6 +49,8 @@ class FakeBackend:
         self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
 
     def route(self, path: str, body: dict):
+        if self.auth_status is not None:
+            return self.auth_status, {"reason": "unauthenticated"}
         if path.endswith("/commands/claim"):
             if self.command is None:
                 return 200, {"command": None, "state": None, "run_id": None, "claim_count": 0}
@@ -149,6 +152,24 @@ def test_a_refused_event_does_not_block_the_queue(backend, journal):
     backend.refuse_events = True
     worker(backend, journal).step()
     assert journal.pending() == []
+
+
+@pytest.mark.parametrize("status", [401, 403])
+def test_an_auth_refusal_keeps_events_queued_and_is_not_contact(backend, journal, status):
+    clock = Clock()
+    cmd = command()
+    journal.accept(cmd, RUN_ID, 1)
+    journal.report(cmd["execution_id"], "completed", 2)
+    backend.auth_status = status  # e.g. a wrong or rotated executor key
+    sync = worker(backend, journal, clock=clock)
+    sync.step()
+    assert states(journal) == ["received", "completed"]  # nothing dropped
+    assert not sync.link_ok()  # refusals never keep the interruption policy away
+    backend.auth_status = None
+    sync._next_claim = sync._next_telemetry = 0
+    sync.step()
+    assert [e["state"] for e in backend.events] == ["received", "completed"]
+    assert journal.pending() == [] and sync.link_ok()
 
 
 def test_the_heartbeat_keeps_10_hz_while_http_hangs(backend, journal):

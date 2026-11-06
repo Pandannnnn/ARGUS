@@ -642,6 +642,10 @@ def test_abort_in_flight_is_delivered_with_the_claim(client, tokens):
     escalated = abort(client, tokens, execution_id, action="land_here").json()["abort"]
     assert escalated == {"action": "land_here", "requested_at": first_requested_at}
     assert abort(client, tokens, execution_id, action="land_here").status_code == 200
+    # A landing in place cannot be turned back into a return home.
+    downgrade = abort(client, tokens, execution_id, action="return_home")
+    assert downgrade.status_code == 409 and downgrade.json()["reason"] == "invalid_transition"
+    assert claim(client, tokens).json()["abort"]["action"] == "land_here"
 
     done = event(client, tokens, execution_id, "aborted")
     assert done.status_code == 200 and done.json()["abort"] is None

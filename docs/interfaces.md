@@ -89,7 +89,7 @@ This is duplicate suppression and explicit uncertainty, not exactly-once physica
 
 | Endpoint | Scope | Behavior |
 |---|---|---|
-| `POST /api/v1/executions/{id}/abort` | `execution:abort` (operator) | `AbortRequest{action: return_home (default) \| land_here, note?}` → `ExecutionView`. A command that no executor has claimed is `aborted` at once and its UAV slot freed (`ExecutionAborted`, `delivered: false`). Otherwise the request is stored (`ExecutionAbortRequested`) and returned as `abort` on every claim and in `ExecutionView`. A later request may change the action; the first request time is kept. A terminal execution → 409 `invalid_transition`. |
+| `POST /api/v1/executions/{id}/abort` | `execution:abort` (operator) | `AbortRequest{action: return_home (default) \| land_here, note?}` → `ExecutionView`. A command that no executor has claimed is `aborted` at once and its UAV slot freed (`ExecutionAborted`, `delivered: false`). Otherwise the request is stored (`ExecutionAbortRequested`) and returned as `abort` on every claim and in `ExecutionView`. A later request may change `return_home` to `land_here`; the first request time is kept. Changing `land_here` back to `return_home` → 409 `invalid_transition`, because the landing has already begun. A terminal execution → 409 `invalid_transition`. |
 
 - **`ExecutionCommand.interruption_policy`:** each command carries the approved envelope's `interruption_policy`, so the executor can honour it while the backend is unreachable.
 - **`aborted` events:** an executor may report `aborted` only after an operator abort was requested; otherwise → 409 `invalid_transition` (it reports `failed` instead).
@@ -97,7 +97,7 @@ This is duplicate suppression and explicit uncertainty, not exactly-once physica
 The ROS 2 executor (`runtime/ros2_ws/src/argus_executor`) is one node with two threads, one for flight and one for HTTP, joined only by a per-UAV SQLite journal:
 - **Claiming:** it claims every 2 s while idle and every 1 s while an execution is open.
 - **Receipt:** a new command is journaled, and only then is `received` queued. A repeated delivery is recognized from the journal; if the backend still shows an older state, the current one is queued again with a new event ID.
-- **Ordered delivery:** events wait in the journal's outbox and are sent in order once the backend is reachable. A refused event is logged and skipped.
+- **Ordered delivery:** events wait in the journal's outbox and are sent in order once the backend is reachable. A refused event is logged and skipped. A 401/403 is treated like an unreachable backend: the event stays queued and the reply does not count as ground-link contact.
 - **Telemetry:** posted at 1 Hz from PX4 topics, including the current `execution_id`.
 - **Flight thread:** the 10 Hz offboard heartbeat on simulation time never waits on HTTP.
 

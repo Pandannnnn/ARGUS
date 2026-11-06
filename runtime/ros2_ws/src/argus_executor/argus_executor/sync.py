@@ -20,7 +20,9 @@ logger = logging.getLogger(__name__)
 
 
 class Unreachable(Exception):
-    """No HTTP response (refused, timed out, DNS) or a server error."""
+    """No usable HTTP response: refused, timed out, DNS, a server error, or an authentication
+    refusal (401/403). None of these counts as ground-link contact, and an event that meets
+    one stays queued instead of being dropped."""
 
 
 @dataclass
@@ -49,7 +51,7 @@ class Backend:
             with urllib.request.urlopen(request, timeout=self.timeout_s) as response:
                 return Response(response.status, json.loads(response.read() or b"{}"))
         except urllib.error.HTTPError as error:
-            if error.code >= 500:
+            if error.code >= 500 or error.code in (401, 403):
                 raise Unreachable(f"HTTP {error.code}") from error
             try:
                 body: dict = json.loads(error.read() or b"{}")

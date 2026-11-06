@@ -432,6 +432,13 @@ def abort(
         return view(execution)
     if execution.abort_action == body.action and execution.abort_requested_at is not None:
         return view(execution)  # a repeated request changes nothing
+    if execution.abort_action == "land_here" and body.action == "return_home":
+        # The executor is already landing in place and cannot take that back.
+        raise RejectionError(
+            409,
+            RejectionReason.INVALID_TRANSITION,
+            "land_here was already requested; a landing cannot become a return home",
+        )
     execution.abort_action = body.action
     execution.abort_requested_at = execution.abort_requested_at or now
     execution.abort_principal_id = operator.principal_id
