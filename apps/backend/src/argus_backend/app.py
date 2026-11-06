@@ -1,5 +1,8 @@
 """Application composition. Business routes arrive through approved feature issues."""
 
+import asyncio
+import contextlib
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -13,12 +16,17 @@ from argus_backend.features.auth import whoami
 from argus_backend.features.fleet import api as fleet_api
 from argus_backend.features.missions import api as missions_api
 from argus_backend.features.missions.zones import ZoneCatalog
+from argus_backend.features.reports import api as reports_api
+from argus_backend.features.reports.monitor import Monitor
+from argus_backend.features.reports.poller import run_poller
 from argus_backend.features.runs import api as runs_api
 from argus_backend.infrastructure.auth import Authenticator, PrincipalStore
 from argus_backend.infrastructure.database import Database
 from argus_backend.infrastructure.migrations import require_head
 from argus_backend.infrastructure.rejections import install_rejection_handler
 from argus_backend.infrastructure.settings import Settings
+
+logger = logging.getLogger(__name__)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -27,6 +35,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         database = Database(settings.database_url)
+        poller: asyncio.Task[None] | None = None
         try:
             require_head(database.engine)
             app.state.database = database
@@ -36,8 +45,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             authenticator = Authenticator(PrincipalStore(settings.principals_file))
             authenticator.refresh()  # an unreadable, tampered or unsafe store stops startup
             app.state.authenticator = authenticator
+            app.state.report_monitor = None
+            if settings.report_monitor is not None:
+                # An invalid monitor file stops startup, like the zone catalog.
+                app.state.report_monitor = Monitor.load(settings.report_monitor, app.state.zones)
+                poller = asyncio.create_task(run_poller(app, app.state.report_monitor))
+            else:
+                logger.info("ARGUS_REPORT_MONITOR is unset: report polling is off")
             yield
         finally:
+            if poller is not None:
+                poller.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await poller
             database.dispose()
 
     app = FastAPI(
@@ -57,6 +77,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(missions_api.router)
     app.include_router(missions_api.execution_router)
     app.include_router(fleet_api.router)
+    app.include_router(reports_api.router)
     _publish_contract_schemas(app)
     return app
 

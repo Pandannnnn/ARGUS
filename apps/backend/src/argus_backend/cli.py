@@ -9,6 +9,7 @@
     argus-admin uavs list
     argus-admin uavs retire uav-1
     argus-admin routes export-smoke demo-zone-a --output route.yaml
+    argus-admin reports emit demo-zone-a "Water rising near the school" [--source ID]
 
 The credential file is ``ARGUS_PRINCIPALS_FILE`` (default ``data/principals.json``). A new
 token is printed exactly once; only its SHA-256 is stored. UAVs are registered in the
@@ -26,6 +27,8 @@ from pydantic import TypeAdapter
 from argus_backend.features.fleet.registry import add_uav, list_uavs, retire_uav
 from argus_backend.features.missions.smoke_export import smoke_route_yaml
 from argus_backend.features.missions.zones import ZoneCatalog
+from argus_backend.features.reports.emit import append_item
+from argus_backend.features.reports.monitor import Monitor
 from argus_backend.infrastructure.auth import PrincipalStore
 from argus_backend.infrastructure.database import Database
 from argus_backend.infrastructure.migrations import SchemaVersionError, require_head
@@ -70,6 +73,17 @@ def _parser() -> argparse.ArgumentParser:
     )
     export.add_argument("zone_id", help="e.g. demo-zone-a")
     export.add_argument("--output", type=Path, help="file to write (default: stdout)")
+
+    reports = groups.add_parser("reports", help="write to the controlled report feed")
+    report_commands = reports.add_subparsers(dest="command", required=True)
+    emit = report_commands.add_parser(
+        "emit", help="append a report, stamped now, to the monitor's feed file"
+    )
+    emit.add_argument("zone_id", help="e.g. demo-zone-a")
+    emit.add_argument("text", help="the report text")
+    emit.add_argument("--source", help="source ID (default: the monitor's first allowed source)")
+    emit.add_argument("--item-id", help="the source's item ID (default: generated)")
+    emit.add_argument("--monitor", type=Path, help="monitor config (default: ARGUS_REPORT_MONITOR)")
     return parser
 
 
@@ -81,6 +95,8 @@ def main(argv: list[str] | None = None) -> int:
             return _run_uavs(args, settings)
         if args.group == "routes":
             return _run_routes(args, settings)
+        if args.group == "reports":
+            return _run_reports(args, settings)
         return _run(args, PrincipalStore(settings.principals_file))
     except KeyError as error:
         print(f"error: {error.args[0]}", file=sys.stderr)
@@ -159,6 +175,23 @@ def _run_routes(args: argparse.Namespace, settings: Settings) -> int:
     else:
         args.output.write_text(text, encoding="utf-8")
         print(f"wrote {args.output}")
+    return 0
+
+
+def _run_reports(args: argparse.Namespace, settings: Settings) -> int:
+    path = args.monitor or settings.report_monitor
+    if path is None:
+        raise ValueError("set ARGUS_REPORT_MONITOR or pass --monitor")
+    monitor = Monitor.load(path, ZoneCatalog.load(settings.zones_dir))
+    feed = monitor.config.resolved_feed()
+    item = append_item(
+        feed,
+        source_id=args.source or monitor.config.sources[0],
+        zone_id=args.zone_id,
+        text=args.text,
+        item_id=args.item_id,
+    )
+    print(f"appended {item['source_id']}/{item['item_id']} at {item['published_at']} to {feed}")
     return 0
 
 
