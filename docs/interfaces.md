@@ -85,6 +85,27 @@ Execution states:
 
 This is duplicate suppression and explicit uncertainty, not exactly-once physical execution. Operator abort, and the executor that journals commands and drives PX4, are M1-EXE01.
 
+## Reports (M1-REP01)
+
+| Endpoint | Scope | Behavior |
+|---|---|---|
+| `GET /api/v1/reports` | `context:read` | `ReportView[]`, the accepted reports of the active run (or `?run_id=`), newest published first. Each carries its source and item ID, UTC `published_at`, `ingested_at`, catalog `zone_id`, text, and its provenance: the feed path, the feed file's SHA-256 when read, and the line number. Empty when no run is active or selected. |
+| `GET /api/v1/reports/rejections` | `context:read` | `ReportRejectionView[]`: what the poller refused, why, and from which feed line. |
+
+There is no write endpoint. Reports enter only through the backend's poller, which reads the controlled feed named by the [monitor config](../config/monitors/README.md) (`ARGUS_REPORT_MONITOR`) every `poll_interval_s`. With no monitor the poller is off; with no active run it idles. Each feed line is checked in a fixed order:
+1. **Malformed:** not a JSON object with exactly `source_id`, `item_id`, `published_at`, `zone_id` and `text`; a time without a timezone; empty text. A final line without a newline that does not parse is treated as still being written and is checked again on the next poll instead.
+2. **Duplicate:** the run already accepted that source and item ID. An exact repeat (after normalizing) is ignored. Different content is `changed_duplicate`, and the first version is kept.
+3. **Source:** not in the allowlist → `source_not_allowed`.
+4. **Zone:** the trimmed, lowercased ID is not a catalog zone → `unknown_zone` (never guessed); a catalog zone that is not watched → `zone_not_monitored`.
+5. **Window:** published more than `max_age_s` ago → `outside_window`. More than `future_tolerance_s` ahead is not yet eligible and is re-checked on later polls.
+
+Accepted items become reports of the active run. A unique (run, source, item) key makes repeated polls and restarts idempotent, and a new run ingests items still in the window as its own copies. A rejected line is recorded once per run (by its content hash); an edited line is assessed again. Run events:
+- `ReportIngested` (report ID, source, item, zone, published time, feed hash, line);
+- `ReportRejected`;
+- `ReportFeedFailed` and `ReportFeedRecovered`, once per outage of an unreadable or missing feed.
+
+The run manifest records the monitor file's SHA-256. Nothing here creates a mission. A proposal or manual mission may cite only accepted reports of the active run; any other ID → 409 `unknown_report`.
+
 ## Fleet (M1-FLT01)
 
 | Endpoint | Scope | Behavior |

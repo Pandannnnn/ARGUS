@@ -73,6 +73,20 @@ curl -X POST -H "Authorization: Bearer $OPERATOR" http://127.0.0.1:8000/api/v1/r
 
 Starting a run snapshots the git commit, package versions, schema revision, non-secret settings and simulation pins. The export contains that manifest, every event in order (simulation time, wall-clock receipt time and measured wall duration are separate fields), model requests/responses/errors, artifact references (path under `ARGUS_DATA_DIR`, SHA-256, size) and a per-mission index of proposal, revision, approval, execution and plan IDs. Credentials are redacted before anything is stored.
 
+## Reports (controlled feed)
+
+The backend polls the controlled report feed when `ARGUS_REPORT_MONITOR` names a [monitor config](../config/monitors/README.md); unset, polling is off. The demo monitor watches `demo-zone-a` and reads `data/feeds/demo.jsonl` (git-ignored):
+
+```bash
+export ARGUS_REPORT_MONITOR=config/monitors/demo.json   # for the backend and argus-admin
+uv run --frozen uvicorn argus_backend.app:create_app --factory --host 127.0.0.1 --port 8000  # polls every 5 s during a run
+uv run --frozen argus-admin reports emit demo-zone-a "People on rooftops near the school"
+curl -H "Authorization: Bearer $AGENT" http://127.0.0.1:8000/api/v1/reports
+curl -H "Authorization: Bearer $AGENT" http://127.0.0.1:8000/api/v1/reports/rejections
+```
+
+`emit` appends a line stamped with the current time, so the report still arrives through the poller. Use `--source` and `--item-id` to choose those fields; an unknown zone is accepted by `emit` and then rejected by the poller. Proposals must cite the `report_id`s listed here.
+
 ## Missions (proposals and review)
 
 With a run active, the agent submits proposals and the operator creates manual missions and reviews them. Zones come from `config/zones/` (`ARGUS_ZONES_DIR`); M1 has `demo-zone-a`:

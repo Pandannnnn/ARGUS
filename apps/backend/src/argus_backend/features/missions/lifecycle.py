@@ -28,6 +28,7 @@ from argus_backend.features.missions.schemas import (
     RevisionView,
 )
 from argus_backend.features.missions.zones import ZoneCatalog
+from argus_backend.features.reports.queries import missing_reports
 from argus_backend.features.runs.recording import record_event, require_active_run
 from argus_backend.infrastructure.rejections import RejectionError
 from argus_backend.infrastructure.settings import Settings
@@ -151,6 +152,14 @@ def create_mission(
     """Create a mission at revision 1, pending review, recorded in the active run."""
 
     run = require_active_run(session)
+    # Provenance: a mission may only cite reports this run actually accepted.
+    unknown = missing_reports(session, run.run_id, source_report_ids)
+    if unknown:
+        raise RejectionError(
+            409,
+            RejectionReason.UNKNOWN_REPORT,
+            "not accepted reports of the active run: " + ", ".join(map(str, unknown)),
+        )
     mission = Mission(
         mission_id=uuid4(),
         run_id=run.run_id,

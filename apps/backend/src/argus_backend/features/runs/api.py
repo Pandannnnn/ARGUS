@@ -138,6 +138,8 @@ def start_run(
     manifest = build_manifest(request.app.state.settings)
     zones = getattr(request.app.state, "zones", None)
     manifest["zone_catalog"] = zones.digest if zones is not None else None
+    monitor = getattr(request.app.state, "report_monitor", None)
+    manifest["report_monitor"] = monitor.manifest() if monitor is not None else None
     try:
         run = add_run(
             session,

@@ -91,6 +91,7 @@ class RejectionReason(StrEnum):
     INVALID_TRANSITION = "invalid_transition"
     NO_ACTIVE_RUN = "no_active_run"
     NOT_FOUND = "not_found"
+    UNKNOWN_REPORT = "unknown_report"
 
 
 class RejectionResult(ContractModel):
