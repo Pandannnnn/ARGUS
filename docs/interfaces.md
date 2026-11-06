@@ -93,7 +93,7 @@ This is duplicate suppression and explicit uncertainty, not exactly-once physica
 | `GET /api/v1/reports/rejections` | `context:read` | `ReportRejectionView[]`: what the poller refused, why, and from which feed line. |
 
 There is no write endpoint. Reports enter only through the backend's poller, which reads the controlled feed named by the [monitor config](../config/monitors/README.md) (`ARGUS_REPORT_MONITOR`) every `poll_interval_s`. With no monitor the poller is off; with no active run it idles. Each feed line is checked in a fixed order:
-1. **Malformed:** not a JSON object with exactly `source_id`, `item_id`, `published_at`, `zone_id` and `text`; a time without a timezone; empty text.
+1. **Malformed:** not a JSON object with exactly `source_id`, `item_id`, `published_at`, `zone_id` and `text`; a time without a timezone; empty text. A final line without a newline that does not parse is treated as still being written and is checked again on the next poll instead.
 2. **Duplicate:** the run already accepted that source and item ID. An exact repeat (after normalizing) is ignored. Different content is `changed_duplicate`, and the first version is kept.
 3. **Source:** not in the allowlist → `source_not_allowed`.
 4. **Zone:** the trimmed, lowercased ID is not a catalog zone → `unknown_zone` (never guessed); a catalog zone that is not watched → `zone_not_monitored`.

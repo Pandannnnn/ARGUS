@@ -28,6 +28,17 @@ def append_item(
         "text": text,
     }
     feed.parent.mkdir(parents=True, exist_ok=True)
+    line = json.dumps(item, ensure_ascii=False) + "\n"
+    if _ends_mid_line(feed):
+        line = "\n" + line  # never glue the new item onto an unterminated last line
     with feed.open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps(item, ensure_ascii=False) + "\n")
+        handle.write(line)
     return item
+
+
+def _ends_mid_line(feed: Path) -> bool:
+    if not feed.exists() or feed.stat().st_size == 0:
+        return False
+    with feed.open("rb") as handle:
+        handle.seek(-1, 2)
+        return handle.read(1) != b"\n"

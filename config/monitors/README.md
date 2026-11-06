@@ -11,7 +11,7 @@ A monitor says which controlled report feed the backend polls and which items it
 | `max_age_s` | Rolling look-back (default 21600 s = 6 h). Older items are `outside_window`. |
 | `future_tolerance_s` | Items further ahead than this (default 60 s) are not yet eligible. They are re-checked on later polls, not rejected. |
 
-Each feed line is one JSON object with exactly these fields: `source_id`, `item_id`, `published_at` (ISO-8601 with a timezone), `zone_id` and `text`.
+Each feed line is one JSON object with exactly these fields: `source_id`, `item_id`, `published_at` (ISO-8601 with a timezone), `zone_id` and `text`. A final line without a newline that does not parse yet is treated as still being written: it is checked again on the next poll, not rejected.
 
 `demo.json` reads `data/feeds/demo.jsonl` under the git-ignored `data/` folder. Append to it with:
 

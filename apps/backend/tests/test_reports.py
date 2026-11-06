@@ -266,6 +266,20 @@ def test_an_edited_rejected_line_is_assessed_again(backend, feed):
     assert [r["reason"] for r in backend.rejections()] == ["unknown_zone"]
 
 
+def test_a_partly_written_last_line_waits_for_the_rest(backend, feed):
+    run_id = backend.start_run()
+    full = json.dumps(item(1)) + "\n"
+    feed.write_text(full[:30])  # read mid-write: no newline yet
+    assert backend.poll().not_yet == 1
+    feed.write_text(full)
+    assert backend.poll().accepted == 1
+    feed.write_text(full + json.dumps(item(2)))  # complete but unterminated (hand edit)
+    assert backend.poll().accepted == 1
+    assert sorted(r["item_id"] for r in backend.reports()) == ["item-1", "item-2"]
+    assert backend.rejections() == []
+    assert not [e for e in backend.events(run_id) if e["event_type"] == "ReportRejected"]
+
+
 def test_restart_does_not_duplicate_committed_reports(app_settings, tokens, feed):
     first = Backend(app_settings, tokens)
     run_id = first.start_run()
@@ -422,3 +436,14 @@ def test_emit_appends_an_item_the_poller_accepts(backend, feed, app_settings, mo
     backend.poll(datetime.fromisoformat(lines[0]["published_at"]))
     assert [r["text"] for r in backend.reports()] == ["Water rising near the school"]
     assert [r["reason"] for r in backend.rejections()] == ["unknown_zone"]
+
+
+def test_emit_never_joins_an_unterminated_last_line(backend, feed, app_settings, monkeypatch):
+    monkeypatch.setattr(cli.Settings, "from_environment", classmethod(lambda cls: app_settings))
+    backend.start_run()
+    feed.write_text(json.dumps(item(1, at=datetime.now(UTC))))  # hand edit, no final newline
+    assert cli.main(["reports", "emit", "demo-zone-a", "Second report"]) == 0
+    lines = [json.loads(line) for line in feed.read_text().splitlines()]
+    assert [line["text"] for line in lines] == ["Report 1: people on rooftops.", "Second report"]
+    backend.poll(datetime.fromisoformat(lines[1]["published_at"]))
+    assert len(backend.reports()) == 2 and backend.rejections() == []

@@ -155,7 +155,10 @@ def _ingest(
             },
         )
 
-    for line_number, raw in enumerate(content.split(b"\n"), start=1):
+    lines = content.split(b"\n")
+    for line_number, raw in enumerate(lines, start=1):
+        # The last piece has no newline when the feed ends mid-line (e.g. read mid-write).
+        unterminated = line_number == len(lines) and not content.endswith(b"\n")
         raw = raw.strip()
         if not raw:
             continue
@@ -167,6 +170,11 @@ def _ingest(
         except UnicodeDecodeError:
             parsed = Rejected(RejectionCode.MALFORMED, "not UTF-8")
         if isinstance(parsed, Rejected):
+            if unterminated:
+                # Possibly still being written: check it again on the next poll instead of
+                # recording a rejection for a partial line. A complete final line still counts.
+                not_yet += 1
+                continue
             reject(parsed, line_sha256, line_number)
             continue
         key = (parsed.source_id, parsed.item_id)
