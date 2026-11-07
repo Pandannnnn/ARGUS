@@ -37,6 +37,8 @@ class Phase(StrEnum):
 class Command(StrEnum):
     OFFBOARD_AND_ARM = "offboard_and_arm"
     LAND = "land"
+    HOLD = "hold"
+    """Leave OFFBOARD for PX4's Hold mode once landed and disarmed (see ``_tick_idle``)."""
 
 
 @dataclass(frozen=True)
@@ -168,6 +170,10 @@ class Flight:
         return output
 
     def _tick_idle(self, vehicle, wall, link_ok, abort, dt, output) -> None:
+        if vehicle.offboard and vehicle.landed_and_disarmed and self._retry_due(vehicle.sim_ns):
+            # PX4 stays in OFFBOARD after landing. With no setpoints its pre-flight checks then
+            # fail, so the UAV would never be ready for the next mission. Hold passes them.
+            self._command(output, Command.HOLD, vehicle.sim_ns)
         if vehicle.sim_ns - self.last_poll_ns < 1e9:
             return
         self.last_poll_ns = vehicle.sim_ns
