@@ -97,6 +97,14 @@ execution_router.add_api_route(
     summary="Receipt, progress or terminal state from the assigned executor",
 )
 execution_router.add_api_route(
+    "/executions/{execution_id}/abort",
+    executions.abort,
+    methods=["POST"],
+    response_model=ExecutionView,
+    responses=REFUSALS,
+    summary="Operator abort: return home (default) or land here",
+)
+execution_router.add_api_route(
     "/executions/{execution_id}/resolve",
     executions.resolve,
     methods=["POST"],

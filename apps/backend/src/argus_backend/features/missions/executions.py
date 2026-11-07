@@ -20,6 +20,8 @@ from argus_backend.features.missions.models import (
     MissionStatus,
 )
 from argus_backend.features.missions.schemas import (
+    AbortOrder,
+    AbortRequest,
     ClaimResponse,
     ExecutionView,
     ResolveRequest,
@@ -62,6 +64,7 @@ EVENT_TYPES = {
 Claimer = Annotated[Principal, Depends(require_scope(Scope.EXECUTION_CLAIM))]
 Reporter = Annotated[Principal, Depends(require_scope(Scope.EXECUTION_REPORT))]
 Operator = Annotated[Principal, Depends(require_scope(Scope.MISSION_APPROVE))]
+Aborter = Annotated[Principal, Depends(require_scope(Scope.EXECUTION_ABORT))]
 
 
 # --- derived state -------------------------------------------------------------------------
@@ -200,6 +203,12 @@ def _set(execution: Execution, state: ExecutionState, now: datetime) -> None:
     execution.updated_at = now
 
 
+def _abort_order(execution: Execution) -> AbortOrder | None:
+    if execution.abort_requested_at is None or execution.state not in OPEN_STATES:
+        return None
+    return AbortOrder(action=execution.abort_action, requested_at=execution.abort_requested_at)
+
+
 def view(execution: Execution) -> ExecutionView:
     return ExecutionView(
         execution_id=execution.execution_id,
@@ -220,6 +229,7 @@ def view(execution: Execution) -> ExecutionView:
         last_claimed_at=execution.last_claimed_at,
         claim_count=execution.claim_count,
         updated_at=execution.updated_at,
+        abort=_abort_order(execution),
     )
 
 
@@ -271,6 +281,7 @@ def claim(uav_id: str, request: Request, session: DbSession, executor: Claimer) 
             state=execution.state,
             run_id=execution.run_id,
             claim_count=execution.claim_count,
+            abort=_abort_order(execution),
         )
     return ClaimResponse(command=None, state=None, run_id=None, claim_count=0)
 
@@ -322,6 +333,12 @@ def report_event(
     ):
         # A late receipt proves the executor has the command but must not undo progress.
         target = ExecutionState.STARTED
+    if target is ExecutionState.ABORTED and execution.abort_requested_at is None:
+        raise RejectionError(
+            409,
+            RejectionReason.INVALID_TRANSITION,
+            "aborted is reported only after an operator abort; report failed instead",
+        )
     if current is not target:
         if not can_transition(current, target):
             raise RejectionError(
@@ -373,6 +390,70 @@ def report_event(
             sim_time_ns=common["sim_time_ns"],
             payload=common["payload"] | {"state": target.value, "from": current.value},
         )
+    session.flush()
+    return view(execution)
+
+
+# --- operator: abort ------------------------------------------------------------------------
+
+
+def abort(
+    execution_id: UUID,
+    body: AbortRequest,
+    request: Request,
+    session: DbSession,
+    operator: Aborter,
+) -> ExecutionView:
+    """Stop a flight. Unclaimed commands end at once; otherwise the executor is told on its
+    next claim, flies the chosen action and reports ``aborted`` once landed and disarmed."""
+
+    lock_for_write(session)
+    now, settings = request.app.state.clock(), request.app.state.settings
+    execution = _existing(session, execution_id)
+    refresh(session, execution, now, settings)
+    if execution.state not in OPEN_STATES:
+        raise RejectionError(
+            409,
+            RejectionReason.INVALID_TRANSITION,
+            f"execution is already {execution.state.value}",
+        )
+    if execution.state is ExecutionState.QUEUED and execution.first_claimed_at is None:
+        finish(
+            session,
+            execution,
+            ExecutionState.ABORTED,
+            body.note or "aborted before any executor claimed it",
+            now,
+            event_type="ExecutionAborted",
+            principal_id=operator.principal_id,
+            payload={"action": body.action, "delivered": False},
+        )
+        session.flush()
+        return view(execution)
+    if execution.abort_action == body.action and execution.abort_requested_at is not None:
+        return view(execution)  # a repeated request changes nothing
+    if execution.abort_action == "land_here" and body.action == "return_home":
+        # The executor is already landing in place and cannot take that back.
+        raise RejectionError(
+            409,
+            RejectionReason.INVALID_TRANSITION,
+            "land_here was already requested; a landing cannot become a return home",
+        )
+    execution.abort_action = body.action
+    execution.abort_requested_at = execution.abort_requested_at or now
+    execution.abort_principal_id = operator.principal_id
+    execution.abort_note = body.note
+    execution.updated_at = now
+    record_event(
+        session,
+        "ExecutionAbortRequested",
+        run_id=execution.run_id,
+        mission_id=execution.mission_id,
+        revision=execution.revision,
+        execution_id=execution.execution_id,
+        principal_id=operator.principal_id,
+        payload={"action": body.action, "note": body.note, "state": execution.state.value},
+    )
     session.flush()
     return view(execution)
 

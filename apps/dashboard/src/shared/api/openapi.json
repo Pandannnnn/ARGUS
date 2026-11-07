@@ -1175,6 +1175,105 @@
         }
       }
     },
+    "/api/v1/executions/{execution_id}/abort": {
+      "post": {
+        "tags": [
+          "executions"
+        ],
+        "summary": "Operator abort: return home (default) or land here",
+        "description": "Stop a flight. Unclaimed commands end at once; otherwise the executor is told on its\nnext claim, flies the chosen action and reports ``aborted`` once landed and disarmed.",
+        "operationId": "abort_api_v1_executions__execution_id__abort_post",
+        "security": [
+          {
+            "ArgusBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "execution_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Execution Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AbortRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
     "/api/v1/executions/{execution_id}/resolve": {
       "post": {
         "tags": [
@@ -1691,6 +1790,61 @@
   },
   "components": {
     "schemas": {
+      "AbortOrder": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "return_home",
+              "land_here"
+            ],
+            "title": "Action"
+          },
+          "requested_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Requested At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "action",
+          "requested_at"
+        ],
+        "title": "AbortOrder",
+        "description": "An abort the executor must carry out, delivered with every claim."
+      },
+      "AbortRequest": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "return_home",
+              "land_here"
+            ],
+            "title": "Action",
+            "default": "return_home"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AbortRequest",
+        "description": "Operator abort. ``return_home`` flies back to the launch origin and lands;\n``land_here`` lands in place."
+      },
       "ApprovalView": {
         "properties": {
           "approval_id": {
@@ -1848,6 +2002,16 @@
           "claim_count": {
             "type": "integer",
             "title": "Claim Count"
+          },
+          "abort": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AbortOrder"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -2266,6 +2430,9 @@
             "pattern": "^sha256:[0-9a-f]{64}$",
             "title": "Authorization Hash"
           },
+          "interruption_policy": {
+            "$ref": "#/components/schemas/InterruptionPolicy"
+          },
           "plan": {
             "$ref": "#/components/schemas/TaskPlan"
           },
@@ -2289,6 +2456,7 @@
           "uav_id",
           "authorization_revision",
           "authorization_hash",
+          "interruption_policy",
           "plan",
           "issued_at",
           "expires_at"
@@ -2462,6 +2630,16 @@
             "type": "string",
             "format": "date-time",
             "title": "Updated At"
+          },
+          "abort": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AbortOrder"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -2484,7 +2662,8 @@
           "first_claimed_at",
           "last_claimed_at",
           "claim_count",
-          "updated_at"
+          "updated_at",
+          "abort"
         ],
         "title": "ExecutionView"
       },

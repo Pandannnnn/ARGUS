@@ -171,6 +171,11 @@ class Execution(Base):
     last_claimed_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
     claim_count: Mapped[int] = mapped_column(Integer)
     updated_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    abort_action: Mapped[str | None] = mapped_column(String(16))
+    """``return_home`` or ``land_here`` once an operator requested an abort."""
+    abort_requested_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    abort_principal_id: Mapped[UUID | None] = mapped_column(Uuid)
+    abort_note: Mapped[str | None] = mapped_column(Text)
 
 
 class ExecutionEventRecord(Base):
