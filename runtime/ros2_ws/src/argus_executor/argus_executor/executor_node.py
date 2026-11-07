@@ -59,8 +59,11 @@ class ExecutorNode(Node):
         ns = param("px4_namespace", "/uav_1").value.rstrip("/")
         self.uav_id = param("uav_id", "uav-1").value
         api_url = param("api_url", "http://127.0.0.1:8000").value
-        journal_path = Path(param("journal_path", "").value or "executor-journal.sqlite")
-        run_dir = Path(param("run_dir", "").value or ".")
+        # Defaults live under the git-ignored data/ folder (relative to the working directory).
+        journal_path = Path(
+            param("journal_path", "").value or "data/executor/executor-journal.sqlite"
+        )
+        run_dir = Path(param("run_dir", "").value or "data/executor")
         self.target_system = int(param("target_system", 1).value)
         limits = Limits(
             max_speed_m_s=float(param("max_speed_m_s", 5.0).value),

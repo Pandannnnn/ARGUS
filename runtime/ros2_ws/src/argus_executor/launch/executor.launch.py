@@ -8,6 +8,7 @@ from launch.actions import DeclareLaunchArgument
 from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 
 ARGUMENTS = {
     "bridge_config": ("", "ros_gz_bridge YAML bridging the Gazebo /clock"),
@@ -15,8 +16,11 @@ ARGUMENTS = {
     "px4_namespace": ("/uav_1", "PX4 uXRCE-DDS namespace (PX4_UXRCE_DDS_NS)"),
     "uav_id": ("uav-1", "the registered UAV this executor flies"),
     "api_url": ("http://127.0.0.1:8000", "ARGUS backend base URL"),
-    "journal_path": ("executor-journal.sqlite", "local SQLite journal (keep it across restarts)"),
-    "run_dir": (".", "directory for executor-trace.jsonl"),
+    "journal_path": (
+        "data/executor/executor-journal.sqlite",
+        "local SQLite journal (keep it across restarts; data/ is git-ignored)",
+    ),
+    "run_dir": ("data/executor", "directory for executor-trace.jsonl (data/ is git-ignored)"),
     "max_speed_m_s": ("5.0", "this vehicle's hard speed limit"),
     "max_altitude_m": ("30.0", "this vehicle's hard altitude limit"),
     "min_battery_pct": ("50.0", "minimum battery to start"),
@@ -52,7 +56,8 @@ def generate_launch_description() -> LaunchDescription:
                 name: config[name]
                 for name in ("px4_namespace", "uav_id", "api_url", "journal_path", "run_dir")
             }
-            | {name: config[name] for name in numbers}
+            # Typed, so a whole number such as max_speed_m_s:=5 is not rejected as an INTEGER.
+            | {name: ParameterValue(config[name], value_type=float) for name in numbers}
         ],
         output="screen",
     )

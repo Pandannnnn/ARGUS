@@ -33,6 +33,12 @@ The code under test is this PR's branch. Runs record `argus_commit=5a33cab…-di
 
 Neither changes the executor.
 
+Review fixes made after these runs, none of which touch what was flown:
+- `a069351`: `sync.py` keeps an event queued on a 401/403 and no longer counts that reply as ground-link contact. No scenario received a 401/403.
+- `a069351`: the backend refuses to change a `land_here` abort to `return_home`. The `abort` run only requested `return_home`.
+- The launch file's argument typing and git-ignored default paths. The scenario runner passes explicit journal and trace paths and keeps the numeric limits at their defaults, which were already decimals.
+- The migration is renumbered to `0008_execution_abort` after #67, with the same columns.
+
 Each run checks:
 - the expected terminal state and reason;
 - exactly one execution for the mission;
