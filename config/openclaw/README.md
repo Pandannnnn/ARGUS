@@ -18,12 +18,15 @@ What `argus.patch.json5` sets up:
 
 ## Setup
 
+The owner chose `openai/gpt-6-sol` (2026-11-07). Pin it on the agent and set `ARGUS_OPENCLAW_MODEL` to the same value; ARGUS records it with every call.
+
+
 ```bash
 npm install -g openclaw@2026.11.1                       # Node ≥ 24.16 (24.22.1+/26.12.1+ recommended)
 bash config/openclaw/setup.sh                            # isolated profile, gateway token
 openclaw --profile argus models auth login --provider openai --method oauth --agent argus
 openclaw --profile argus models list --agent argus --provider openai
-bash config/openclaw/setup.sh --model openai/gpt-6-astra # pin one model, no fallback
+bash config/openclaw/setup.sh --model openai/gpt-6-sol   # pin one model, no fallback
 openclaw --profile argus gateway --port 18789            # keep running
 ```
 
@@ -35,7 +38,7 @@ The gateway token is kept in `~/.openclaw-argus/argus-gateway.token` (mode 600).
 
 ```bash
 export ARGUS_OPENCLAW_TOKEN="$(cat ~/.openclaw-argus/argus-gateway.token)"
-export ARGUS_OPENCLAW_MODEL=openai/gpt-6-astra
+export ARGUS_OPENCLAW_MODEL=openai/gpt-6-sol
 export ARGUS_AGENT_PRINCIPAL_ID=<principal_id printed by: argus-admin principals add --kind agent>
 export ARGUS_REPORT_MONITOR=config/monitors/demo.json
 uv run --frozen uvicorn argus_backend.app:create_app --factory --host 127.0.0.1 --port 8000

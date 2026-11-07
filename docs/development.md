@@ -96,7 +96,7 @@ The backend asks OpenClaw for mission proposals when `ARGUS_OPENCLAW_TOKEN` and 
 | `ARGUS_OPENCLAW_URL` | `http://127.0.0.1:18789` | Gateway base URL |
 | `ARGUS_OPENCLAW_TOKEN` | unset (agent off) | Gateway token, from `~/.openclaw-argus/argus-gateway.token` |
 | `ARGUS_OPENCLAW_AGENT` | `argus` | The locked-down OpenClaw agent |
-| `ARGUS_OPENCLAW_MODEL` | unset | Pinned model (for example `openai/gpt-6-astra`), recorded on every call |
+| `ARGUS_OPENCLAW_MODEL` | unset | Pinned model (`openai/gpt-6-sol` in M1), recorded on every call |
 | `ARGUS_AGENT_PRINCIPAL_ID` | unset (agent off) | The agent principal proposals are attributed to |
 | `ARGUS_AGENT_SETTLE_S` / `ARGUS_AGENT_TIMEOUT_S` / `ARGUS_AGENT_MAX_TURNS` | 30 / 120 / 8 | Batching and loop bounds |
 
