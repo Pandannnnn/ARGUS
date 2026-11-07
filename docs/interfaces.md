@@ -148,7 +148,7 @@ The run manifest records the monitor file's SHA-256. Nothing here creates a miss
 | `POST /api/v1/agent/analyze` | `mission:review` (operator) | Analyzes the unanalyzed reports of the active run now, without the settle wait → 202 `AnalyzeAccepted{report_ids}`. Refused with 409 if the agent is not configured, no run is active, an analysis is running, or every report was already analyzed. |
 | `GET /api/v1/agent/analyses` | `context:read` | `AnalysisView[]` for the active run (or `?run_id=`), newest first. Each holds the trigger, status (`running`, `proposed`, `no_proposal`, `failed`), report IDs, reason or `failure_kind`, mission and proposal IDs, model, instructions hash, turns and refused proposals. |
 
-The backend runs OpenClaw analyses through the gateway's OpenResponses API (`/v1/responses`, dedicated `argus` agent, pinned model; see [config/openclaw](../config/openclaw/README.md)). It is off unless `ARGUS_OPENCLAW_TOKEN` and `ARGUS_AGENT_PRINCIPAL_ID` are set; the principal must be an active `agent`.
+The backend runs OpenClaw analyses through the gateway's OpenResponses API (`/v1/responses`, dedicated `argus` agent, pinned model; see [config/openclaw](../config/openclaw/README.md)). It is off unless `ARGUS_OPENCLAW_TOKEN`, `ARGUS_AGENT_PRINCIPAL_ID` and `ARGUS_OPENCLAW_MODEL` (the pinned model, recorded on every call) are set; the principal must be an active `agent`. A run cannot end while one of its analyses is running (409 naming it).
 
 **When an analysis starts:**
 - Automatically, when at least one report has never been offered to any analysis, and the newest such report is `ARGUS_AGENT_SETTLE_S` (30 s) old.

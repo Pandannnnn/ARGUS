@@ -58,7 +58,7 @@ TOOLS: list[dict[str, Any]] = [
     {
         "type": "function",
         "name": "list_missions",
-        "description": "Missions of the current run with their status, zone and objective.",
+        "description": "Every mission (all runs) with its status, zone and objective.",
         "parameters": _EMPTY,
     },
     {

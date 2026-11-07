@@ -106,6 +106,10 @@ def _agent_runner(
     if not settings.openclaw_token or settings.agent_principal_id is None:
         logger.info("ARGUS_OPENCLAW_TOKEN or ARGUS_AGENT_PRINCIPAL_ID is unset: the agent is off")
         return None
+    if not settings.openclaw_model:
+        # One pinned model, recorded on every call (owner decision Q5): never run unrecorded.
+        logger.info("ARGUS_OPENCLAW_MODEL is unset: the agent is off until the model is pinned")
+        return None
     principal = authenticator.principal(settings.agent_principal_id)
     if principal is None or principal.kind is not PrincipalKind.AGENT:
         # Proposals must be attributed to a real, unrevoked agent principal.

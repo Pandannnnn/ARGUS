@@ -18,7 +18,7 @@ What `argus.patch.json5` sets up:
 
 ## Setup
 
-The owner chose `openai/gpt-6-sol` (2026-11-07). Pin it on the agent and set `ARGUS_OPENCLAW_MODEL` to the same value; ARGUS records it with every call.
+The owner chose `openai/gpt-6-sol` (2026-11-07). Pin it on the agent and set `ARGUS_OPENCLAW_MODEL` to the same value; ARGUS records it with every call, and the agent stays off while it is unset.
 
 
 ```bash

@@ -417,7 +417,12 @@ def test_agent_off_without_configuration_and_misconfiguration_stops_startup(sett
             "/api/v1/agent/analyze", headers={"Authorization": f"Bearer {principals['operator']}"}
         )
         assert refused.status_code == 409 and "not configured" in refused.json()["detail"]
-    not_an_agent = replace(settings, openclaw_token="t", agent_principal_id=uuid4())
+    unpinned = replace(settings, openclaw_token="t", agent_principal_id=principals["agent_id"])
+    with TestClient(create_app(unpinned)) as client:  # Q5: no pinned model, no agent
+        assert client.app.state.agent_runner is None
+    not_an_agent = replace(
+        settings, openclaw_token="t", agent_principal_id=uuid4(), openclaw_model="openai/m"
+    )
     with pytest.raises(ValueError, match="active agent principal"):
         with TestClient(create_app(not_an_agent)):
             pass
@@ -431,6 +436,28 @@ def test_a_revoked_agent_cannot_propose(backend, principals_file):
     backend.tick()
     (analysis,) = backend.analyses()
     assert analysis["failure_kind"] == "configuration" and fake.bodies == []
+
+
+def test_a_run_cannot_end_while_an_analysis_is_running(backend):
+    run_id = backend.start_run()
+    report_id = backend.report()
+    attempts = []
+
+    def end_run_then_propose(body):
+        attempts.append(
+            backend.client.post(f"/api/v1/runs/{run_id}/end", headers=backend.headers("operator"))
+        )
+        return response(call("submit_proposal", proposal_args([report_id])))
+
+    backend.use(FakeOpenClaw(end_run_then_propose))
+    backend.tick()
+    (refused,) = attempts
+    assert refused.status_code == 409 and "analysis is still running" in refused.json()["detail"]
+    assert [a["status"] for a in backend.analyses()] == ["proposed"]
+    ended = backend.client.post(f"/api/v1/runs/{run_id}/end", headers=backend.headers("operator"))
+    assert ended.status_code == 200, ended.text
+    types = [e["event_type"] for e in backend.events(run_id)["events"]]
+    assert types[-1] == "RunEnded" and types.index("AgentProposed") < types.index("RunEnded")
 
 
 def test_an_interrupted_analysis_fails_at_restart(agent_settings, principals):
