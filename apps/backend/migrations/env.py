@@ -4,6 +4,7 @@ from logging.config import fileConfig
 
 from alembic import context
 from argus_backend.features.agent import models as _agent  # noqa: F401  (registers tables)
+from argus_backend.features.auth import models as _auth  # noqa: F401  (registers tables)
 from argus_backend.features.fleet import models as _fleet  # noqa: F401  (registers tables)
 from argus_backend.features.missions import models as _missions  # noqa: F401  (registers tables)
 from argus_backend.features.reports import models as _reports  # noqa: F401  (registers tables)

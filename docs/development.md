@@ -156,6 +156,28 @@ curl -X POST -H "Authorization: Bearer $EXECUTOR" \
 
 Commands expire after `ARGUS_COMMAND_TTL_S` (default 600 s). A claimed command without a `received` event within `ARGUS_ACK_TIMEOUT_S` (default 30 s) becomes `uncertain`.
 
+## Operator console (dashboard)
+
+The dashboard is the operator console (M1-UI01). Give an operator a sign-in name and password once, then run it next to the backend:
+
+```bash
+uv run --frozen argus-admin principals add --kind operator          # prints principal_id (and a key)
+uv run --frozen argus-admin principals set-password --name pandan --principal-id <principal_id>
+npm --prefix apps/dashboard run dev                                   # http://127.0.0.1:5173, /api → :8000
+ARGUS_API_URL=http://127.0.0.1:8019 npm --prefix apps/dashboard run dev   # another backend
+```
+
+The sign-in session lasts until "Sign out". The console only calls the backend API, and the backend decides every permission. It polls every 1 s during a flight, every 5 s otherwise and every 15 s in a background tab. It shows "updated N s ago" and an explicit "connection lost" with the time of the last data, sets a tab-title badge (`(n)` reviews, `⚠` uncertain) and can show browser notifications. Sound is off by default.
+
+`npm --prefix apps/dashboard run test` runs the component tests (Vitest, Testing Library, jsdom) against a controlled in-memory API (`src/test/fakeApi.ts`). They don't test the real backend.
+
+To drive the real first mission through the console in SITL and capture screenshots (manual, not CI):
+1. `bash simulation/scripts/sitl_executor.sh console` (with the OpenClaw gateway running and `ARGUS_OPENCLAW_TOKEN`/`ARGUS_OPENCLAW_MODEL` set);
+2. the dev server with `ARGUS_API_URL=http://127.0.0.1:8019`;
+3. `apps/dashboard/evidence/real-run.mjs`, which needs Playwright 1.64.0 installed outside the repo (see the script header).
+
+The recorded run is in [the M1-UI01 evidence](evidence/m1-ui01.md).
+
 ## ROS 2 packages
 
 ROS packages live in `runtime/ros2_ws/src`. Build and test them against ROS 2 Jazzy and the pinned `px4_msgs` workspace (see [the M1-SIM01 evidence](evidence/m1-sim01.md) for the one-time `px4_msgs` build):

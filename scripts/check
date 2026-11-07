@@ -10,4 +10,5 @@ npm --prefix apps/dashboard run gen:api:install
 npm --prefix apps/dashboard run check:api
 npm --prefix apps/dashboard run lint
 npm --prefix apps/dashboard run check
+npm --prefix apps/dashboard run test
 npm --prefix apps/dashboard run build

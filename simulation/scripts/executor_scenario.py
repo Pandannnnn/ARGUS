@@ -13,12 +13,18 @@ Scenarios:
   backend    mid-flight: cut the ground link, stop and restart the backend, restore the link
              → the route completes (complete policy), uncertain → completed
   abort      operator abort (return_home) mid-flight → home, aborted
+  console    keep the whole stack up for the operator console (M1-UI01): the backend also
+             runs the report monitor and the OpenClaw agent (ARGUS_OPENCLAW_TOKEN/MODEL from
+             the environment), an operator gets a sign-in password, and console.json says how
+             to connect. Control files in <run>/control: `cut`/`restore` the ground link,
+             `stop` to finish.
 """
 
 import argparse
 import json
 import math
 import os
+import secrets
 import signal
 import socket
 import subprocess
@@ -41,6 +47,7 @@ EXPECTED = {
     "restart": ("failed", "executor restarted mid-flight"),
     "backend": ("completed", None),
     "abort": ("aborted", None),
+    "console": (None, None),
 }
 
 
@@ -248,8 +255,49 @@ class Scenario:
             "uav_1",
         )
         self.api = Api(BACKEND_PORT, self.operator)
+        if self.name == "console":
+            self.setup_console()
         self.start_backend()
         self.relay = Relay(RELAY_PORT, BACKEND_PORT)
+
+    def setup_console(self) -> None:
+        """Extra backend configuration for the operator console run."""
+
+        agent = admin(self.env, "argus-admin", "principals", "add", "--kind", "agent")
+        agent_id = next(
+            line.split()[1] for line in agent.splitlines() if line.startswith("principal_id:")
+        )
+        operator_id = next(
+            line.split()[0]
+            for line in admin(self.env, "argus-admin", "principals", "list").splitlines()
+            if " operator " in line
+        )
+        self.console_password = secrets.token_urlsafe(18)
+        subprocess.run(
+            [
+                "uv",
+                "run",
+                "--frozen",
+                "argus-admin",
+                "principals",
+                "set-password",
+                "--name",
+                "operator",
+                "--principal-id",
+                operator_id,
+                "--password-stdin",
+            ],
+            cwd=ROOT,
+            env=self.env,
+            input=self.console_password + "\n",
+            text=True,
+            check=True,
+            capture_output=True,
+        )
+        self.env |= {
+            "ARGUS_REPORT_MONITOR": "config/monitors/demo.json",
+            "ARGUS_AGENT_PRINCIPAL_ID": agent_id,
+        }
 
     def start_backend(self) -> None:
         self.backend = Proc(
@@ -296,6 +344,8 @@ class Scenario:
         return self.api.ok("GET", f"/missions/{self.mission_id}")
 
     def execution(self) -> dict | None:
+        if getattr(self, "mission_id", None) is None:
+            return None  # console mode: missions are created from the dashboard
         executions = self.mission()["executions"]
         return executions[0] if executions else None
 
@@ -488,6 +538,36 @@ class Scenario:
             "p95_xy_m_s": round(values[int(0.95 * (len(values) - 1))], 3) if values else 0.0,
         }
 
+    def console(self) -> None:
+        """Serve the stack until <run>/control/stop exists; obey cut/restore requests."""
+
+        control = self.run / "control"
+        control.mkdir(exist_ok=True)
+        self.start_executor()
+        wait("executor telemetry", lambda: self.uav()["fresh"], 180, 1.0)
+        details = {
+            "api_url": f"http://127.0.0.1:{BACKEND_PORT}",
+            "username": "operator",
+            "password": self.console_password,
+            "env": {
+                k: self.env[k]
+                for k in ("ARGUS_DATABASE_URL", "ARGUS_PRINCIPALS_FILE", "ARGUS_REPORT_MONITOR")
+            },
+        }
+        path = self.run / "console.json"
+        path.write_text(json.dumps(details, indent=2))
+        path.chmod(0o600)
+        self.note("console stack ready")
+        while not (control / "stop").exists():
+            for name, act in (("cut", self.relay.cut), ("restore", self.relay.restore)):
+                request = control / name
+                if request.exists():
+                    request.unlink()
+                    act()
+            self.sample()
+            time.sleep(0.5)
+        self.note("console stop requested")
+
     def teardown(self) -> None:
         for proc in (self.executor, self.backend):
             if proc is not None and proc.process.poll() is None:
@@ -505,6 +585,9 @@ def main() -> int:
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     try:
         scenario.setup()
+        if args.scenario == "console":
+            scenario.console()
+            return 0
         scenario.prepare()
         scenario.act()
         summary = scenario.finish()

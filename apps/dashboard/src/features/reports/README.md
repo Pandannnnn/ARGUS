@@ -1,3 +1,3 @@
 # reports
 
-Planned feature UI. Current rendering is the foundation shell only; connect real backend contracts under the selected issue.
+`ReportsPanel`: the run's accepted reports with provenance, and the rejected feed items with their reasons (M1-UI01).

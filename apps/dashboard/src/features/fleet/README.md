@@ -1,3 +1,3 @@
 # fleet
 
-Planned feature UI. Current rendering is the foundation shell only; connect real backend contracts under the selected issue.
+`StatusStrip`: run, OpenClaw and per-UAV availability, freshness and battery (M1-UI01). Backend reachability is never shown as UAV readiness.

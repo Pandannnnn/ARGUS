@@ -1,0 +1,425 @@
+/**
+ * A controlled in-memory backend for component tests. It answers like the real API for the
+ * paths the console uses, records every call, and can be told to fail. It is not evidence
+ * that the real backend behaves this way; the backend's own tests and the real run are.
+ */
+import { vi } from "vitest";
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type Json = any;
+
+export const RUN_ID = "11111111-1111-4111-8111-111111111111";
+export const MISSION_ID = "22222222-2222-4222-8222-222222222222";
+export const REPORT_ID = "33333333-3333-4333-8333-333333333333";
+export const EXECUTION_ID = "44444444-4444-4444-8444-444444444444";
+export const HASH_1 = "sha256:" + "a".repeat(64);
+export const HASH_2 = "sha256:" + "b".repeat(64);
+const T = "2026-11-07T10:00:00Z";
+
+const POLYGON = [
+  [-10, -10],
+  [10, -10],
+  [10, 10],
+  [-10, 10],
+];
+const LIMITS = {
+  min_altitude_m: 3,
+  max_altitude_m: 10,
+  max_speed_m_s: 3,
+  max_duration_sim_s: 600,
+};
+
+function revision(number: number, hash: string, limits = LIMITS): Json {
+  return {
+    revision_id: `rev-${number}`,
+    revision: number,
+    envelope: {
+      objective: "Survey demo-zone-a for the stranded family",
+      zone: {
+        zone_id: "demo-zone-a",
+        frame_id: "mission_enu",
+        polygon_m: POLYGON,
+      },
+      uav_ids: ["uav-1"],
+      task_classes: ["zone_survey"],
+      limits,
+      interruption_policy: "complete_approved_route",
+    },
+    authorization_hash: hash,
+    route: {
+      schema_version: 1,
+      generator_version: "lawnmower/1",
+      pattern: "lawnmower",
+      zone_id: "demo-zone-a",
+      zone_digest: HASH_1,
+      altitude_m: 5,
+      cruise_speed_m_s: 2,
+      track_spacing_m: 4,
+      edge_margin_m: 2,
+      waypoints: [
+        [0, 0],
+        [-8, -8],
+        [8, -8],
+        [0, 0],
+      ].map(([east_m, north_m]) => ({
+        position: { frame_id: "mission_enu", east_m, north_m, up_m: 5 },
+        hold_sim_s: 0,
+      })),
+      length_m: 118.6,
+      estimated_duration_sim_s: 83.2,
+    },
+    route_hash: HASH_2,
+    created_by: "55555555-5555-4555-8555-555555555555",
+    created_at: T,
+  };
+}
+
+export function makeState() {
+  return {
+    users: {
+      pandan: { password: "correct horse battery", kind: "operator" },
+    } as Record<string, { password: string; kind: string }>,
+    run: {
+      run_id: RUN_ID,
+      label: "demo",
+      clock_kind: "simulation",
+      status: "active",
+      created_at: T,
+      ended_at: null,
+      started_by: null,
+    } as Json,
+    mission: {
+      mission_id: MISSION_ID,
+      run_id: RUN_ID,
+      origin: "agent",
+      status: "pending_review",
+      current_revision: 1,
+      proposal_id: "66666666-6666-4666-8666-666666666666",
+      rationale:
+        "Report 3333 describes a family stranded on a rooftop with rising water.",
+      source_report_ids: [REPORT_ID],
+      created_by: "55555555-5555-4555-8555-555555555555",
+      created_at: T,
+      revisions: [revision(1, HASH_1)],
+      decisions: [],
+      readiness: {
+        ready: true,
+        uav_id: "uav-1",
+        evaluated_at: T,
+        stale_after_s: 5,
+        min_battery_pct: 50,
+        problems: [],
+      },
+      approval: null,
+      executions: [],
+    } as Json,
+    uav: {
+      uav_id: "uav-1",
+      model: "gz_x500",
+      namespace: "uav_1",
+      availability: "available",
+      reasons: [],
+      fresh: true,
+      age_s: 0.4,
+      received_at: new Date().toISOString(),
+      sequence: 1,
+      px4_timestamp_us: 1,
+      position: {
+        frame_id: "mission_enu",
+        east_m: 0.4,
+        north_m: -0.3,
+        up_m: 0,
+      },
+      speed_m_s: 0,
+      battery_pct: 96,
+      armed: false,
+      landed: true,
+      flight_mode: "POSCTL",
+      health_ok: true,
+      preflight_ok: true,
+      assigned_execution_id: null,
+      reported_execution_id: null,
+      telemetry_run_id: RUN_ID,
+    } as Json,
+    reports: [
+      {
+        report_id: REPORT_ID,
+        run_id: RUN_ID,
+        source_id: "synthetic-ndrrmc",
+        item_id: "item-1",
+        published_at: T,
+        ingested_at: T,
+        zone_id: "demo-zone-a",
+        text: "Family of four stranded on a rooftop near the school.",
+        content_sha256: HASH_1,
+        feed_path: "data/feeds/demo.jsonl",
+        feed_sha256: HASH_2,
+        line_number: 1,
+      },
+    ] as Json[],
+    analyses: [] as Json[],
+    failNext: new Map<string, { status: number; body: Json }>(),
+    offline: false,
+    calls: [] as {
+      method: string;
+      path: string;
+      body: Json;
+      token: string | null;
+    }[],
+    extraMissions: [] as Json[],
+  };
+}
+
+export type FakeState = ReturnType<typeof makeState>;
+
+const summary = (m: Json) => ({
+  mission_id: m.mission_id,
+  run_id: m.run_id,
+  origin: m.origin,
+  status: m.status,
+  current_revision: m.current_revision,
+  objective: m.revisions.at(-1).envelope.objective,
+  zone_id: m.revisions.at(-1).envelope.zone.zone_id,
+  created_at: m.created_at,
+});
+
+function reply(status: number, body: Json): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+const refuse = (
+  status: number,
+  reason: string,
+  detail: string,
+  extra: Json = {},
+) => reply(status, { schema_version: 1, reason, detail, ...extra });
+
+export function installFakeApi(state: FakeState) {
+  const handler = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input), "http://localhost");
+    const path = url.pathname.replace(/^\/api\/v1/, "");
+    const method = init?.method ?? "GET";
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    const headers = (init?.headers ?? {}) as Record<string, string>;
+    const token = headers.Authorization?.replace("Bearer ", "") ?? null;
+    state.calls.push({ method, path: path + url.search, body, token });
+    if (state.offline) throw new TypeError("Failed to fetch");
+    const failure = state.failNext.get(`${method} ${path}`);
+    if (failure) {
+      state.failNext.delete(`${method} ${path}`);
+      return reply(failure.status, failure.body);
+    }
+    if (path === "/auth/login") {
+      const user = state.users[body.username];
+      if (!user || user.password !== body.password)
+        return refuse(401, "wrong_principal", "wrong username or password");
+      return reply(200, {
+        token: `argus_s_${body.username}`,
+        name: body.username,
+        principal: {
+          schema_version: 1,
+          principal_id: "77777777-7777-4777-8777-777777777777",
+          kind: user.kind,
+          scopes: [],
+          uav_id: null,
+        },
+      });
+    }
+    if (!token)
+      return refuse(401, "malformed", "a bearer credential is required");
+    if (token === "argus_s_revoked")
+      return refuse(401, "wrong_principal", "unknown or revoked credential");
+    const m = state.mission;
+    const key = `${method} ${path}`;
+    switch (key) {
+      case "POST /auth/logout":
+        return reply(200, { signed_out: true });
+      case "GET /runs":
+        return reply(200, state.run ? [state.run] : []);
+      case "POST /runs":
+        state.run = { ...makeState().run, label: body.label ?? null };
+        return reply(201, state.run);
+      case "GET /missions":
+        return reply(200, [m, ...state.extraMissions].map(summary));
+      case "GET /fleet":
+        return reply(200, {
+          run_id: RUN_ID,
+          generated_at: T,
+          stale_after_s: 5,
+          uavs: [state.uav],
+        });
+      case "GET /agent/status":
+        return reply(200, {
+          configured: true,
+          busy: false,
+          model: "openai/gpt-6-sol",
+          openclaw_agent: "argus",
+          pending_report_ids: [],
+        });
+      case "GET /agent/analyses":
+        return reply(200, state.analyses);
+      case "POST /agent/analyze":
+        return reply(202, { accepted: true, report_ids: [REPORT_ID] });
+      case "GET /reports":
+        return reply(200, state.reports);
+      case "GET /reports/rejections":
+        return reply(200, []);
+      case "GET /zones":
+        return reply(200, [
+          {
+            zone_id: "demo-zone-a",
+            frame_id: "mission_enu",
+            polygon_m: POLYGON,
+            uav_ids: ["uav-1"],
+            caps: LIMITS,
+            route_altitude_m: 5,
+            route_cruise_speed_m_s: 2,
+            scenario_verified: true,
+            note: null,
+          },
+        ]);
+      case "POST /missions/manual": {
+        const created = {
+          ...structuredClone(m),
+          mission_id: "88888888-8888-4888-8888-888888888888",
+          origin: "manual",
+          rationale: null,
+          proposal_id: null,
+          source_report_ids: body.source_report_ids ?? [],
+          revisions: [revision(1, HASH_2, body.limits)],
+        };
+        created.revisions[0].envelope.objective = body.objective;
+        state.extraMissions.push(created);
+        return reply(201, created);
+      }
+    }
+    const missionPath = /^\/missions\/([0-9a-f-]+)(\/\w+)?$/.exec(path);
+    if (missionPath) {
+      const target = [m, ...state.extraMissions].find(
+        (x) => x.mission_id === missionPath[1],
+      );
+      if (!target) return refuse(404, "not_found", "no such mission");
+      const action = missionPath[2];
+      if (!action && method === "GET") return reply(200, target);
+      if (
+        body?.expected_revision !== undefined &&
+        body.expected_revision !== target.current_revision
+      )
+        return refuse(
+          409,
+          "stale_revision",
+          "the mission changed since it was reviewed; reload it",
+          {
+            expected_revision: body.expected_revision,
+            actual_revision: target.current_revision,
+          },
+        );
+      if (action === "/approve") {
+        const hash = target.revisions.at(-1).authorization_hash;
+        if (body.authorization_hash !== hash)
+          return refuse(
+            409,
+            "hash_mismatch",
+            `revision has authorization hash ${hash}`,
+          );
+        target.status = "approved";
+        target.approval = {
+          approval_id: "a",
+          revision: target.current_revision,
+          authorization_hash: hash,
+          operator_principal_id: "77777777-7777-4777-8777-777777777777",
+          approved_at: T,
+        };
+        return reply(200, target);
+      }
+      if (action === "/dispatch") {
+        if (!target.readiness.ready)
+          return refuse(
+            409,
+            "not_ready",
+            "not ready: telemetry_stale (uav-1: no telemetry for 30 s)",
+          );
+        target.status = "dispatched";
+        target.executions = [execution("queued")];
+        return reply(200, target);
+      }
+      if (action === "/review") {
+        if (body.action === "modify") {
+          target.current_revision += 1;
+          target.revisions.push(
+            revision(target.current_revision, HASH_2, body.mission.limits),
+          );
+          target.status = "pending_review";
+        } else {
+          target.status = {
+            defer: "deferred",
+            reject: "rejected",
+            reopen: "pending_review",
+          }[body.action as "defer"];
+        }
+        target.decisions.push({
+          action: body.action,
+          expected_revision: body.expected_revision,
+          resulting_revision: target.current_revision,
+          resulting_status: target.status,
+          principal_id: "77777777-7777-4777-8777-777777777777",
+          note: body.note ?? null,
+          decided_at: T,
+        });
+        return reply(200, target);
+      }
+    }
+    const executionPath = /^\/executions\/([0-9a-f-]+)\/(abort|resolve)$/.exec(
+      path,
+    );
+    if (executionPath) {
+      const open = m.executions[0];
+      if (executionPath[2] === "abort") {
+        open.abort = { action: body.action ?? "return_home", requested_at: T };
+      } else {
+        open.state = body.state;
+        m.status = "approved";
+      }
+      return reply(200, open);
+    }
+    return refuse(404, "not_found", `fake API has no ${key}`);
+  };
+  const fetchMock = vi.fn(handler);
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+export function execution(state: string, extra: Json = {}): Json {
+  return {
+    execution_id: EXECUTION_ID,
+    mission_id: MISSION_ID,
+    run_id: RUN_ID,
+    approval_id: "a",
+    uav_id: "uav-1",
+    revision: 1,
+    authorization_hash: HASH_1,
+    plan_id: "p",
+    route_hash: HASH_2,
+    state,
+    uncertain_reason: null,
+    outcome_detail: null,
+    issued_at: T,
+    expires_at: T,
+    first_claimed_at: null,
+    last_claimed_at: null,
+    claim_count: 0,
+    updated_at: T,
+    abort: null,
+    ...extra,
+  };
+}
+
+export function signedIn(name = "pandan") {
+  window.localStorage.setItem(
+    "argus.session",
+    JSON.stringify({ token: `argus_s_${name}`, name }),
+  );
+}

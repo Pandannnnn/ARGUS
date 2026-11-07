@@ -1,3 +1,3 @@
 # runs
 
-Planned feature UI. Current rendering is the foundation shell only; connect real backend contracts under the selected issue.
+`RunBar`: the active or selected run, the run picker, Start/End run and the run export download (M1-UI01).

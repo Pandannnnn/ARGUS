@@ -10,9 +10,9 @@ This repository contains the **approved architecture, runnable application found
 
 | Available now | Planned through the issues |
 |---|---|
-| FastAPI health endpoint and OpenAPI | Dashboard review and supervision |
+| FastAPI health endpoint and OpenAPI | Chat-style AI mission revision (idea, after M1) |
 | Separate operator, agent and executor credentials (hashed keys, scope checks, `whoami`) | Dashboard abort control |
-| React/TypeScript dashboard shell | Dashboard review, approval and dispatch controls |
+| Operator console: password sign-in, review with route sketch and evidence, approve/modify/defer/reject/dispatch, live flight supervision with abort, manual missions, runs and exports (light/dark, desktop/phone) | Visual design pass (#70) |
 | Versioned event metadata plus mission, execution and principal contracts | Three-UAV operation |
 | SQLite persistence with Alembic migrations; run recording (manifest, events, model exchanges, artifacts, export) | Spatial-memory tables |
 | Mission proposals and manual missions with operator review (modify/defer/reopen/reject, immutable revisions, zone catalog caps), deterministic routes with live readiness | |

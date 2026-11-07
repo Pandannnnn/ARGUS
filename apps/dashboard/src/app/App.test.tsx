@@ -1,0 +1,384 @@
+/** Critical operator paths against a controlled API (not evidence of the real backend). */
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+import {
+  HASH_1,
+  MISSION_ID,
+  execution,
+  installFakeApi,
+  makeState,
+  signedIn,
+  type FakeState,
+} from "../test/fakeApi";
+import App from "./App";
+
+function setup(state: FakeState = makeState()) {
+  installFakeApi(state);
+  const user = userEvent.setup();
+  render(<App />);
+  return { state, user };
+}
+
+const posts = (state: FakeState, path: string) =>
+  state.calls.filter((c) => c.method === "POST" && c.path === path);
+
+async function openMission(user: ReturnType<typeof userEvent.setup>) {
+  const review = await screen.findByRole("region", {
+    name: /Needs your review/,
+  });
+  await user.click(
+    await within(review).findByRole("link", { name: /Survey demo-zone-a/ }),
+  );
+  await screen.findByRole("heading", { level: 1, name: /Survey demo-zone-a/ });
+}
+
+describe("sign-in", () => {
+  it("refuses wrong credentials, then signs an operator in", async () => {
+    const { user, state } = setup();
+    await user.type(screen.getByLabelText("Username"), "pandan");
+    await user.type(screen.getByLabelText("Password"), "nope");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "wrong username or password",
+    );
+    await user.type(screen.getByLabelText("Password"), "correct horse battery");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(await screen.findByText("Signed in as pandan")).toBeInTheDocument();
+    expect(
+      JSON.parse(window.localStorage.getItem("argus.session")!).token,
+    ).toBe("argus_s_pandan");
+    const authed = state.calls.find((c) => c.path === "/runs");
+    expect(authed?.token).toBe("argus_s_pandan");
+  });
+
+  it("does not let a non-operator principal in", async () => {
+    const state = makeState();
+    state.users.robot = { password: "correct horse battery", kind: "agent" };
+    const { user } = setup(state);
+    await user.type(screen.getByLabelText("Username"), "robot");
+    await user.type(screen.getByLabelText("Password"), "correct horse battery");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Only operators",
+    );
+  });
+
+  it("returns to sign-in when the session is no longer valid", async () => {
+    signedIn("revoked");
+    setup();
+    expect(
+      await screen.findByRole("heading", { name: "Sign in" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("no longer valid");
+  });
+
+  it("signs out on the backend and locally", async () => {
+    signedIn();
+    const { user, state } = setup();
+    await user.click(await screen.findByRole("button", { name: "Sign out" }));
+    expect(
+      await screen.findByRole("heading", { name: "Sign in" }),
+    ).toBeInTheDocument();
+    expect(posts(state, "/auth/logout")).toHaveLength(1);
+    expect(window.localStorage.getItem("argus.session")).toBeNull();
+  });
+});
+
+describe("review and authorization", () => {
+  it("shows the evidence, then approves exactly the revision and hash that were reviewed", async () => {
+    signedIn();
+    const { user, state } = setup();
+    await openMission(user);
+    expect(screen.getByText(/Proposed by OpenClaw/)).toBeInTheDocument();
+    expect(screen.getByText(/describes a family stranded/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Family of four stranded on a rooftop/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/synthetic-ndrrmc · item item-1/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("(0, 0) → (-8, -8) → (8, -8) → (0, 0)"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", { name: /compiled route of 4 waypoints/ }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText(HASH_1).length).toBeGreaterThan(0);
+
+    await user.click(screen.getByRole("button", { name: "Approve" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Approve this mission?",
+    });
+    expect(dialog).toHaveTextContent(
+      `revision 1 exactly as shown, hash ${HASH_1}`,
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Approve" }));
+    await waitFor(() =>
+      expect(posts(state, `/missions/${MISSION_ID}/approve`)).toHaveLength(1),
+    );
+    expect(posts(state, `/missions/${MISSION_ID}/approve`)[0].body).toEqual({
+      expected_revision: 1,
+      authorization_hash: HASH_1,
+    });
+    expect(
+      await screen.findByRole("button", { name: "Dispatch" }),
+    ).toBeInTheDocument();
+  });
+
+  it("explains a stale revision instead of retrying", async () => {
+    signedIn();
+    const state = makeState();
+    const { user } = setup(state);
+    await openMission(user);
+    state.mission.current_revision = 2; // someone revised it meanwhile
+    await user.click(screen.getByRole("button", { name: "Approve" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: "Approve",
+      }),
+    );
+    expect(
+      await screen.findByText(/changed since you opened it \(now revision 2\)/),
+    ).toBeInTheDocument();
+    expect(posts(state, `/missions/${MISSION_ID}/approve`)).toHaveLength(1);
+  });
+
+  it("modifies a mission as a new revision with the operator's limits", async () => {
+    signedIn();
+    const { user, state } = setup();
+    await openMission(user);
+    await user.click(screen.getByRole("button", { name: "Modify" }));
+    const altitude = await screen.findByLabelText("Maximum altitude (m)");
+    await user.clear(altitude);
+    await user.type(altitude, "6");
+    await user.click(screen.getByLabelText("Return to launch"));
+    await user.click(
+      screen.getByRole("button", { name: "Save as a new revision" }),
+    );
+    await waitFor(() =>
+      expect(posts(state, `/missions/${MISSION_ID}/review`)).toHaveLength(1),
+    );
+    const sent = posts(state, `/missions/${MISSION_ID}/review`)[0].body;
+    expect(sent.action).toBe("modify");
+    expect(sent.expected_revision).toBe(1);
+    expect(sent.mission.limits.max_altitude_m).toBe(6);
+    expect(sent.mission.interruption_policy).toBe("return_to_launch");
+    expect(
+      await screen.findByText(/Route and limits \(revision 2\)/),
+    ).toBeInTheDocument();
+  });
+
+  it("defers and rejects through the review contract", async () => {
+    signedIn();
+    const { user, state } = setup();
+    await openMission(user);
+    await user.click(screen.getByRole("button", { name: "Defer" }));
+    await user.type(
+      within(await screen.findByRole("dialog")).getByLabelText(/Note/),
+      "weather",
+    );
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Defer" }),
+    );
+    await screen.findByRole("button", { name: "Reopen" });
+    expect(posts(state, `/missions/${MISSION_ID}/review`)[0].body).toEqual({
+      action: "defer",
+      expected_revision: 1,
+      note: "weather",
+    });
+    await user.click(screen.getByRole("button", { name: "Reject" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: "Reject",
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Reopen" })).toBeNull(),
+    );
+    expect(screen.getAllByText("Rejected").length).toBeGreaterThan(0);
+  });
+
+  it("shows why dispatch was refused", async () => {
+    signedIn();
+    const state = makeState();
+    state.mission.status = "approved";
+    state.mission.readiness = {
+      ...state.mission.readiness,
+      ready: false,
+      problems: [
+        { code: "telemetry_stale", detail: "uav-1: no telemetry for 30 s" },
+      ],
+    };
+    const { user } = setup(state);
+    window.location.hash = `#/missions/${MISSION_ID}`;
+    await screen.findByRole("heading", {
+      level: 1,
+      name: /Survey demo-zone-a/,
+    });
+    expect(screen.getByText(/Not ready/)).toBeInTheDocument();
+    expect(screen.getByText("telemetry stale")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Dispatch" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: "Dispatch",
+      }),
+    );
+    expect(
+      await screen.findByText(/not ready: telemetry_stale/),
+    ).toBeInTheDocument();
+    // The confirmation closes so the backend's reason is visible.
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("works from the keyboard: open a decision, cancel with Escape", async () => {
+    signedIn();
+    const { user } = setup();
+    await openMission(user);
+    const approve = screen.getByRole("button", { name: "Approve" });
+    approve.focus();
+    await user.keyboard("{Enter}");
+    expect(
+      await screen.findByRole("dialog", { name: "Approve this mission?" }),
+    ).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+});
+
+describe("supervising a flight", () => {
+  it("shows live state and telemetry, flags uncertainty and aborts on confirmation", async () => {
+    signedIn();
+    const state = makeState();
+    state.mission.status = "dispatched";
+    state.mission.executions = [execution("started")];
+    state.uav = {
+      ...state.uav,
+      armed: true,
+      landed: false,
+      flight_mode: "OFFBOARD",
+      speed_m_s: 2.1,
+    };
+    state.uav.position = {
+      frame_id: "mission_enu",
+      east_m: -4.5,
+      north_m: -4.5,
+      up_m: 5,
+    };
+    const { user } = setup(state);
+    const flight = await screen.findByRole("article", {
+      name: "Active flight",
+    });
+    expect(within(flight).getByText("Flying")).toBeInTheDocument();
+    expect(
+      within(flight).getByText("-4.5 m, -4.5 m, 5.0 m"),
+    ).toBeInTheDocument();
+    expect(within(flight).getByText("2.1 m/s")).toBeInTheDocument();
+
+    state.mission.executions = [
+      execution("uncertain", { uncertain_reason: "uav-1 telemetry is stale" }),
+    ];
+    expect(
+      await within(flight).findByRole("alert", {}, { timeout: 3000 }),
+    ).toHaveTextContent("uav-1 telemetry is stale");
+    await waitFor(() => expect(document.title).toBe("⚠ ARGUS"));
+
+    await user.selectOptions(
+      within(flight).getByLabelText("Abort action"),
+      "land_here",
+    );
+    await user.click(
+      within(flight).getByRole("button", { name: "Abort flight" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Abort and land here?",
+    });
+    await user.click(
+      within(dialog).getByRole("button", { name: "Abort flight" }),
+    );
+    await waitFor(() =>
+      expect(
+        state.calls.find(
+          (c) => c.method === "POST" && c.path.endsWith("/abort"),
+        )?.body,
+      ).toEqual({ action: "land_here" }),
+    );
+    expect(
+      await within(flight).findByText(/Abort requested \(land here\)/),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps the last data and says so when the backend becomes unreachable", async () => {
+    signedIn();
+    const state = makeState();
+    setup(state);
+    const review = await screen.findByRole("region", {
+      name: /Needs your review \(1\)/,
+    });
+    state.offline = true;
+    expect(
+      await within(review).findByRole("alert", {}, { timeout: 7000 }),
+    ).toHaveTextContent(/cannot be reached.*Last data/);
+    expect(
+      within(review).getByRole("link", { name: /Survey demo-zone-a/ }),
+    ).toBeInTheDocument();
+  }, 10000);
+});
+
+describe("operator tools", () => {
+  it("creates a manual mission for review", async () => {
+    signedIn();
+    const { user, state } = setup();
+    await user.click(
+      await screen.findByRole("link", { name: "New manual mission" }),
+    );
+    const objective = await screen.findByLabelText("Objective");
+    await user.type(objective, "Check the clinic roof");
+    await user.click(await screen.findByLabelText(/Family of four stranded/));
+    await user.click(screen.getByRole("button", { name: "Create for review" }));
+    await waitFor(() =>
+      expect(posts(state, "/missions/manual")).toHaveLength(1),
+    );
+    const sent = posts(state, "/missions/manual")[0].body;
+    expect(sent).toMatchObject({
+      objective: "Check the clinic roof",
+      zone_id: "demo-zone-a",
+      uav_ids: ["uav-1"],
+      task_classes: ["zone_survey"],
+      interruption_policy: "complete_approved_route",
+      limits: {
+        min_altitude_m: 3,
+        max_altitude_m: 10,
+        max_speed_m_s: 3,
+        max_duration_sim_s: 600,
+      },
+    });
+    expect(sent.source_report_ids).toHaveLength(1);
+    expect(
+      await screen.findByRole("heading", {
+        level: 1,
+        name: "Check the clinic roof",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("starts a run and asks OpenClaw to analyze now", async () => {
+    signedIn();
+    const state = makeState();
+    state.run = null;
+    const { user } = setup(state);
+    expect(
+      await screen.findByText(/No active run — nothing is recorded/),
+    ).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Run label"), "night watch");
+    await user.click(screen.getByRole("button", { name: "Start run" }));
+    await waitFor(() =>
+      expect(posts(state, "/runs")[0]?.body).toEqual({ label: "night watch" }),
+    );
+    await user.click(
+      await screen.findByRole("button", { name: "Analyze now" }),
+    );
+    expect(await screen.findByText(/Analysis requested/)).toBeInTheDocument();
+    expect(posts(state, "/agent/analyze")).toHaveLength(1);
+  });
+});

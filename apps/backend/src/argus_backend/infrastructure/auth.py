@@ -12,6 +12,7 @@ import hmac
 import json
 import os
 import pwd
+import re
 import secrets
 import stat
 import tempfile
@@ -50,20 +51,48 @@ def token_digest(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
+SCRYPT = {"n": 2**14, "r": 8, "p": 1}
+"""Password hashing cost (stdlib ``hashlib.scrypt``, about 50 ms per check)."""
+MIN_PASSWORD_LENGTH = 12
+_NAME = re.compile(r"^[a-z][a-z0-9._-]{1,31}$")
+
+
+def hash_password(password: str, salt: bytes | None = None, **cost: int) -> dict:
+    salt = salt or secrets.token_bytes(16)
+    cost = cost or SCRYPT
+    digest = hashlib.scrypt(password.encode("utf-8"), salt=salt, dklen=32, **cost)
+    return {"scheme": "scrypt", "salt": salt.hex(), "hash": digest.hex(), **cost}
+
+
+def password_matches(password: str, stored: dict) -> bool:
+    cost = {key: int(stored[key]) for key in ("n", "r", "p")}
+    candidate = hash_password(password, bytes.fromhex(stored["salt"]), **cost)
+    return hmac.compare_digest(candidate["hash"], stored["hash"])
+
+
 @dataclass(frozen=True)
 class StoredPrincipal:
     principal: Principal
     token_sha256: str
     created_at: datetime
     revoked_at: datetime | None = None
+    name: str | None = None
+    """Operator sign-in name for the dashboard (optional; tokens keep working)."""
+    password: dict | None = None
+    """Salted scrypt hash for dashboard sign-in; operators only. Never the password."""
 
     def to_json(self) -> dict:
-        return {
+        body = {
             "principal": self.principal.model_dump(mode="json"),
             "token_sha256": self.token_sha256,
             "created_at": self.created_at.isoformat(),
             "revoked_at": self.revoked_at.isoformat() if self.revoked_at else None,
         }
+        if self.name is not None:
+            body["name"] = self.name
+        if self.password is not None:
+            body["password"] = self.password
+        return body
 
     @classmethod
     def from_json(cls, data: dict) -> "StoredPrincipal":
@@ -71,11 +100,19 @@ class StoredPrincipal:
         if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
             raise ValueError("token_sha256 must be a lowercase SHA-256 hex digest")
         revoked = data.get("revoked_at")
+        principal = Principal.model_validate(data["principal"])
+        name, password = data.get("name"), data.get("password")
+        if name is not None and not _NAME.match(name):
+            raise ValueError(f"invalid principal name {name!r}")
+        if password is not None and principal.kind is not PrincipalKind.OPERATOR:
+            raise ValueError("only operators may have a sign-in password")
         return cls(
-            principal=Principal.model_validate(data["principal"]),
+            principal=principal,
             token_sha256=digest,
             created_at=datetime.fromisoformat(data["created_at"]),
             revoked_at=datetime.fromisoformat(revoked) if revoked else None,
+            name=name,
+            password=password,
         )
 
 
@@ -160,8 +197,13 @@ class PrincipalStore:
         records = [StoredPrincipal.from_json(item) for item in document["principals"]]
         ids = [r.principal.principal_id for r in records]
         digests = [r.token_sha256 for r in records]
-        if len(set(ids)) != len(ids) or len(set(digests)) != len(digests):
-            raise ValueError(f"duplicate principal or credential in {self.path}")
+        names = [r.name for r in records if r.name is not None]
+        if (
+            len(set(ids)) != len(ids)
+            or len(set(digests)) != len(digests)
+            or len(set(names)) != len(names)
+        ):
+            raise ValueError(f"duplicate principal, credential or name in {self.path}")
         return records
 
     def save(self, records: list[StoredPrincipal]) -> None:
@@ -210,6 +252,40 @@ class PrincipalStore:
             self.save(records)
         return principal, token
 
+    def set_password(
+        self, name: str, password: str, *, principal_id: UUID | None = None
+    ) -> StoredPrincipal:
+        """Give an operator a sign-in name and password (``principal_id`` assigns the name)."""
+
+        if not _NAME.match(name):
+            raise ValueError("names are 2–32 lowercase letters, digits, '.', '_' or '-'")
+        if len(password) < MIN_PASSWORD_LENGTH:
+            raise ValueError(f"passwords need at least {MIN_PASSWORD_LENGTH} characters")
+        with self._exclusive():
+            records = self.load()
+            for index, record in enumerate(records):
+                target = (
+                    record.principal.principal_id == principal_id
+                    if principal_id is not None
+                    else record.name == name
+                )
+                if not target:
+                    continue
+                if record.principal.kind is not PrincipalKind.OPERATOR:
+                    raise ValueError("only operators can sign in with a password")
+                if record.revoked_at is not None:
+                    raise ValueError("this principal is revoked")
+                if any(r.name == name and r is not record for r in records):
+                    raise ValueError(f"the name {name!r} is already used")
+                records[index] = replace(record, name=name, password=hash_password(password))
+                self.save(records)
+                return records[index]
+        raise KeyError(
+            f"no principal {principal_id}"
+            if principal_id
+            else f"no operator named {name!r} (pass --principal-id to name one)"
+        )
+
     def revoke(self, principal_id: UUID) -> StoredPrincipal:
         with self._exclusive():
             records = self.load()
@@ -220,6 +296,10 @@ class PrincipalStore:
                         self.save(records)
                     return records[index]
         raise KeyError(f"no principal {principal_id}")
+
+
+_DUMMY_PASSWORD = hash_password("argus-dummy-password", b"0" * 16)
+"""Checked when the name is unknown, so timing does not reveal which names exist."""
 
 
 class Authenticator:
@@ -257,6 +337,16 @@ class Authenticator:
                 return record.principal
         return None
 
+    def verify_password(self, name: str, password: str) -> Principal | None:
+        """The active operator with this name and password, or ``None`` (same cost either way)."""
+
+        record = next((r for r in self._current() if r.name == name), None)
+        stored = record.password if record else None
+        matches = password_matches(password, stored or _DUMMY_PASSWORD)
+        if record is None or stored is None or not matches or record.revoked_at is not None:
+            return None
+        return record.principal if record.principal.kind is PrincipalKind.OPERATOR else None
+
     def authenticate(self, token: str) -> Principal | None:
         digest = token_digest(token)
         match: Principal | None = None
@@ -285,6 +375,10 @@ def current_principal(
             401, RejectionReason.MALFORMED, "a bearer credential is required", authenticate=True
         )
     principal = request.app.state.authenticator.authenticate(credentials.credentials)
+    if principal is None:
+        # A dashboard sign-in session (features/auth/sessions.py), resolved to its operator.
+        resolver = getattr(request.app.state, "session_resolver", None)
+        principal = resolver(credentials.credentials) if resolver else None
     if principal is None:
         raise RejectionError(
             401,

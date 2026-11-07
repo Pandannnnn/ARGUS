@@ -17,6 +17,7 @@ from argus_backend.features.missions.schemas import (
     ExecutionView,
     MissionSummary,
     MissionView,
+    ZoneView,
 )
 from argus_contracts import RejectionResult
 from fastapi import APIRouter
@@ -70,6 +71,15 @@ router.add_api_route(
 )
 router.add_api_route(
     "", queries.list_missions, methods=["GET"], response_model=list[MissionSummary]
+)
+zone_router = APIRouter(prefix="/api/v1/zones", tags=["missions"])
+zone_router.add_api_route(
+    "",
+    queries.list_zones,
+    methods=["GET"],
+    response_model=list[ZoneView],
+    responses=REFUSALS,
+    summary="The zone catalog with caps and allowed UAVs",
 )
 router.add_api_route(
     "/{mission_id}",

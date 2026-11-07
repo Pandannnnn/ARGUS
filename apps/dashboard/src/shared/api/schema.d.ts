@@ -38,7 +38,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/api/v1/runs": {
+  "/api/v1/auth/login": {
     parameters: {
       query?: never;
       header?: never;
@@ -46,6 +46,44 @@ export interface paths {
       cookie?: never;
     };
     get?: never;
+    put?: never;
+    /** Sign in to the dashboard with an operator name and password */
+    post: operations["login_api_v1_auth_login_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/auth/logout": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Sign out: revoke this dashboard session */
+    post: operations["logout_api_v1_auth_logout_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/runs": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Runs
+     * @description Every run, newest first (the dashboard's run picker).
+     */
+    get: operations["list_runs_api_v1_runs_get"];
     put?: never;
     /**
      * Start Run
@@ -315,6 +353,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/zones": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The zone catalog with caps and allowed UAVs
+     * @description The zone catalog: what a proposal or manual mission may name, and its caps.
+     */
+    get: operations["list_zones_api_v1_zones_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/executors/{uav_id}/telemetry": {
     parameters: {
       query?: never;
@@ -446,6 +504,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/agent/status": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Agent Status
+     * @description Whether OpenClaw is configured and busy, and which reports await analysis.
+     */
+    get: operations["agent_status_api_v1_agent_status_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -480,6 +558,19 @@ export interface components {
       action: "return_home" | "land_here";
       /** Note */
       note?: string | null;
+    };
+    /** AgentStatus */
+    AgentStatus: {
+      /** Configured */
+      configured: boolean;
+      /** Busy */
+      busy: boolean;
+      /** Model */
+      model: string | null;
+      /** Openclaw Agent */
+      openclaw_agent: string | null;
+      /** Pending Report Ids */
+      pending_report_ids: string[];
     };
     /**
      * AnalysisStatus
@@ -915,6 +1006,26 @@ export interface components {
      * @enum {string}
      */
     InterruptionPolicy: "complete_approved_route" | "return_to_launch";
+    /** LoginRequest */
+    LoginRequest: {
+      /** Username */
+      username: string;
+      /** Password */
+      password: string;
+    };
+    /** LoginResponse */
+    LoginResponse: {
+      /** Token */
+      token: string;
+      /** Name */
+      name: string;
+      principal: components["schemas"]["Principal"];
+    };
+    /** LogoutResponse */
+    LogoutResponse: {
+      /** Signed Out */
+      signed_out: boolean;
+    };
     /** ManualMissionRequest */
     ManualMissionRequest: {
       /** Objective */
@@ -1040,6 +1151,11 @@ export interface components {
        * Format: uuid
        */
       mission_id: string;
+      /**
+       * Run Id
+       * Format: uuid
+       */
+      run_id: string;
       origin: components["schemas"]["MissionOrigin"];
       status: components["schemas"]["MissionStatus"];
       /** Current Revision */
@@ -1601,6 +1717,29 @@ export interface components {
       /** Polygon M */
       polygon_m: [number, number][];
     };
+    /**
+     * ZoneView
+     * @description A catalog zone as the operator and the manual-mission form see it.
+     */
+    ZoneView: {
+      /** Zone Id */
+      zone_id: string;
+      /** Frame Id */
+      frame_id: string;
+      /** Polygon M */
+      polygon_m: [number, number][];
+      /** Uav Ids */
+      uav_ids: string[];
+      caps: components["schemas"]["OperatingLimits"];
+      /** Route Altitude M */
+      route_altitude_m: number;
+      /** Route Cruise Speed M S */
+      route_cruise_speed_m_s: number;
+      /** Scenario Verified */
+      scenario_verified: boolean;
+      /** Note */
+      note: string | null;
+    };
     /** MissionRevision */
     MissionRevision: {
       /**
@@ -1708,6 +1847,142 @@ export interface operations {
       };
       /** @description Missing, unknown or revoked credential */
       401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+    };
+  };
+  login_api_v1_auth_login_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["LoginRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LoginResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  logout_api_v1_auth_logout_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LogoutResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+    };
+  };
+  list_runs_api_v1_runs_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RunView"][];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Conflict */
+      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -2338,7 +2613,10 @@ export interface operations {
   };
   list_missions_api_v1_missions_get: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Only missions of this run */
+        run_id?: string | null;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -2352,6 +2630,15 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["MissionSummary"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
         };
       };
     };
@@ -2654,6 +2941,71 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ExecutionView"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+    };
+  };
+  list_zones_api_v1_zones_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ZoneView"][];
         };
       };
       /** @description Unauthorized */
@@ -3099,6 +3451,53 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  agent_status_api_v1_agent_status_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AgentStatus"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
         };
       };
     };
