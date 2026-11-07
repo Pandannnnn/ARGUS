@@ -24,17 +24,22 @@ export function Home({
   agent,
   fleet,
   missions,
+  flights,
+  onFlightChanged,
 }: {
   run: RunView | undefined;
   activeRun: boolean;
   agent: AgentStatus | undefined;
   fleet: Polled<FleetView>;
+  /** The selected run's missions (lists). */
   missions: Polled<MissionSummary[]>;
+  /** Dispatched missions of the active run, shown whichever run is selected. */
+  flights: MissionSummary[];
+  onFlightChanged: () => void;
 }) {
   const list = missions.data ?? [];
   const review = list.filter((m) => m.status === "pending_review");
   const ready = list.filter((m) => m.status === "approved");
-  const dispatched = list.filter((m) => m.status === "dispatched");
   return (
     <main>
       <h1>Mission supervision</h1>
@@ -46,12 +51,15 @@ export function Home({
         </p>
       ) : null}
 
-      {dispatched.map((mission) => (
+      {flights.map((mission) => (
         <ActiveFlight
           key={mission.mission_id}
           missionId={mission.mission_id}
           fleet={fleet.data}
-          onChanged={() => void missions.refresh()}
+          onChanged={() => {
+            onFlightChanged();
+            void missions.refresh();
+          }}
         />
       ))}
 

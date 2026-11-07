@@ -65,7 +65,7 @@ The platform sans-serif at 1.6 line height. Page titles use `clamp(1.6rem, 3.5vw
 ## Layout
 
 - **Header:** wordmark, notification and sound controls, the signed-in name, Sign out.
-- **Run bar:** the active or selected run, the run picker, Start/End run, Download export.
+- **Run bar:** the active or selected run, the run picker, Start/End run, Download export. Browsing a past run changes the lists only: live flight cards (with Abort), notifications and the review badge always follow the active run.
 - **Home:**
   1. the status strip (tiles for run, OpenClaw and each UAV);
   2. active-flight cards;
@@ -103,7 +103,7 @@ Radii are 0.35–0.6rem. Buttons and inputs are at least 2.75rem tall (touch tar
 - **Do** pair every status colour with a symbol and a word.
 - **Do** show freshness on live data, and keep the last data visible (with its time) when refreshing fails.
 - **Do** show the backend's own refusal text, such as stale revision, not-ready problems or uncertain reasons.
-- **Do** confirm consequential actions, and show the exact revision and hash being approved.
+- **Do** confirm consequential actions, and show the exact revision and hash being approved. The decision names the revision on screen when the action started; a newer revision arriving meanwhile is flagged and left to the backend's `stale_revision`.
 
 ### Don't:
 

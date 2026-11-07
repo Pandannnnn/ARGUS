@@ -77,15 +77,31 @@ function ConsoleBody({
     ? runs.data?.find((candidate) => candidate.run_id === selectedRunId)
     : activeRun;
   const runId = run?.run_id;
-  const missions = usePoll(
+  const activeRunId = activeRun?.run_id;
+  // Live flights, notifications and the review badge always follow the active run (a run
+  // cannot end while an execution is open), whichever run the operator is browsing.
+  const activeMissions = usePoll(
     () =>
-      runId
+      activeRunId
+        ? request<MissionSummary[]>("GET", `/missions?run_id=${activeRunId}`)
+        : Promise.resolve([]),
+    5000,
+    `missions-${activeRunId ?? "none"}`,
+  );
+  const browsingPastRun = runId !== undefined && runId !== activeRunId;
+  const pastMissions = usePoll(
+    () =>
+      browsingPastRun
         ? request<MissionSummary[]>("GET", `/missions?run_id=${runId}`)
         : Promise.resolve([]),
     5000,
-    `missions-${runId ?? "none"}`,
+    `past-missions-${browsingPastRun ? runId : "none"}`,
   );
-  const flying = (missions.data ?? []).some((m) => m.status === "dispatched");
+  const missions = browsingPastRun ? pastMissions : activeMissions;
+  const flights = (activeMissions.data ?? []).filter(
+    (m) => m.status === "dispatched",
+  );
+  const flying = flights.length > 0;
   const fleet = usePoll(
     () => request<FleetView>("GET", "/fleet"),
     flying ? 1000 : 5000,
@@ -96,11 +112,15 @@ function ConsoleBody({
     5000,
     "agent",
   );
-  const pending = (missions.data ?? []).filter(
+  const pending = (activeMissions.data ?? []).filter(
     (m) => m.status === "pending_review",
   );
   const attention = useAttentionState(pending.length);
-  useMissionNotifications(missions.data, attention.context.notify);
+  useMissionNotifications(
+    activeRunId,
+    activeMissions.data,
+    attention.context.notify,
+  );
 
   async function signOut() {
     try {
@@ -164,6 +184,8 @@ function ConsoleBody({
             agent={agent.data}
             fleet={fleet}
             missions={missions}
+            flights={flights}
+            onFlightChanged={() => void activeMissions.refresh()}
           />
         )}
       </div>
@@ -174,14 +196,20 @@ function ConsoleBody({
 
 /** New proposals and finished flights, noticed from the mission list. */
 function useMissionNotifications(
+  runId: string | undefined,
   missions: MissionSummary[] | undefined,
   notify: (title: string, body: string, urgent?: boolean) => void,
 ) {
-  const previous = useRef<Map<string, string> | null>(null);
+  const previous = useRef<{
+    runId: string | undefined;
+    statuses: Map<string, string>;
+  } | null>(null);
   useEffect(() => {
     if (!missions) return;
     const now = new Map(missions.map((m) => [m.mission_id, m.status]));
-    const before = previous.current;
+    // A different run (or the first data) only sets the baseline: nothing in it is "new".
+    const last = previous.current;
+    const before = last && last.runId === runId ? last.statuses : null;
     if (before) {
       for (const mission of missions) {
         const was = before.get(mission.mission_id);
@@ -204,6 +232,6 @@ function useMissionNotifications(
         }
       }
     }
-    previous.current = now;
-  }, [missions, notify]);
+    previous.current = { runId, statuses: now };
+  }, [runId, missions, notify]);
 }

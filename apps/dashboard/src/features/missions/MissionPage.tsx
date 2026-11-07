@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { href } from "../../app/route";
 import { describeError } from "../../shared/api/client";
 import { useApi } from "../../shared/api/context";
@@ -355,11 +355,24 @@ function ReviewActions({
   const [draft, setDraft] = useState<Draft>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  // Frozen when the operator starts an action: the poll may bring a newer revision, but the
+  // decision must name the one that was on screen (the backend then answers stale_revision).
+  const [reviewed, setReviewed] = useState<{
+    revision: number;
+    hash: string;
+  }>();
   const actions = ACTIONS[mission.status] ?? [];
-  const reviewedRevision = useMemo(() => current.revision, [current.revision]);
   if (actions.length === 0) return null;
+  const snapshot = () =>
+    setReviewed({
+      revision: current.revision,
+      hash: current.authorization_hash,
+    });
+  const changedMeanwhile =
+    reviewed !== undefined && reviewed.revision !== current.revision;
 
   async function run(action: Action) {
+    if (!reviewed) return;
     setBusy(true);
     setError(undefined);
     const base = `/missions/${mission.mission_id}`;
@@ -367,18 +380,18 @@ function ReviewActions({
     try {
       if (action === "approve") {
         await request("POST", `${base}/approve`, {
-          expected_revision: reviewedRevision,
-          authorization_hash: current.authorization_hash,
+          expected_revision: reviewed.revision,
+          authorization_hash: reviewed.hash,
           note: noteValue,
         });
       } else if (action === "dispatch") {
         await request("POST", `${base}/dispatch`, {
-          expected_revision: reviewedRevision,
+          expected_revision: reviewed.revision,
         });
       } else {
         await request("POST", `${base}/review`, {
           action,
-          expected_revision: reviewedRevision,
+          expected_revision: reviewed.revision,
           note: noteValue,
           mission: action === "modify" && draft ? specFrom(draft) : undefined,
         });
@@ -441,8 +454,9 @@ function ReviewActions({
                   ? "primary"
                   : undefined
               }
-              onClick={() =>
-                action === "modify"
+              onClick={() => {
+                snapshot();
+                return action === "modify"
                   ? setDraft(
                       draftFrom(
                         {
@@ -452,8 +466,8 @@ function ReviewActions({
                         zones,
                       ),
                     )
-                  : setPending(action)
-              }
+                  : setPending(action);
+              }}
             >
               {LABEL[action]}
             </button>
@@ -474,11 +488,18 @@ function ReviewActions({
         onCancel={() => setPending(null)}
         onConfirm={() => pending && void run(pending)}
       >
+        {changedMeanwhile ? (
+          <p className="error" role="alert">
+            This mission changed to revision {current.revision} while this was
+            open. Your decision still names revision {reviewed.revision}, so the
+            backend will refuse it; cancel and review the new revision.
+          </p>
+        ) : null}
         {pending === "approve" ? (
           <p>
-            You authorize revision {current.revision} exactly as shown, hash{" "}
-            <code>{current.authorization_hash}</code>. Approval does not fly
-            anything; dispatch is a separate step.
+            You authorize revision {reviewed?.revision} exactly as shown, hash{" "}
+            <code>{reviewed?.hash}</code>. Approval does not fly anything;
+            dispatch is a separate step.
           </p>
         ) : pending === "dispatch" ? (
           <p>

@@ -167,6 +167,7 @@ export function makeState() {
       token: string | null;
     }[],
     extraMissions: [] as Json[],
+    pastRun: null as Json | null,
   };
 }
 
@@ -238,12 +239,22 @@ export function installFakeApi(state: FakeState) {
       case "POST /auth/logout":
         return reply(200, { signed_out: true });
       case "GET /runs":
-        return reply(200, state.run ? [state.run] : []);
+        return reply(
+          200,
+          [state.run, state.pastRun].filter((run): run is Json => Boolean(run)),
+        );
       case "POST /runs":
         state.run = { ...makeState().run, label: body.label ?? null };
         return reply(201, state.run);
-      case "GET /missions":
-        return reply(200, [m, ...state.extraMissions].map(summary));
+      case "GET /missions": {
+        const runId = url.searchParams.get("run_id");
+        return reply(
+          200,
+          [m, ...state.extraMissions]
+            .filter((mission) => !runId || mission.run_id === runId)
+            .map(summary),
+        );
+      }
       case "GET /fleet":
         return reply(200, {
           run_id: RUN_ID,

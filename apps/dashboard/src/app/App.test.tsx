@@ -1,10 +1,12 @@
 /** Critical operator paths against a controlled API (not evidence of the real backend). */
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   HASH_1,
+  HASH_2,
   MISSION_ID,
+  RUN_ID,
   execution,
   installFakeApi,
   makeState,
@@ -144,6 +146,45 @@ describe("review and authorization", () => {
     expect(posts(state, `/missions/${MISSION_ID}/approve`)).toHaveLength(1);
   });
 
+  it("keeps the reviewed revision and hash when a newer revision arrives during confirmation", async () => {
+    signedIn();
+    const state = makeState();
+    const { user } = setup(state);
+    await openMission(user);
+    await user.click(screen.getByRole("button", { name: "Approve" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Approve this mission?",
+    });
+    // Someone saves revision 2 while the dialog is open; the 5 s poll brings it in.
+    const second = structuredClone(state.mission.revisions[0]);
+    second.revision = 2;
+    second.authorization_hash = HASH_2;
+    second.revision_id = "99999999-9999-4999-8999-999999999999";
+    state.mission.revisions.push(second);
+    state.mission.current_revision = 2;
+    expect(
+      await within(dialog).findByText(
+        /changed to revision 2 while this was open/,
+        {},
+        { timeout: 7000 },
+      ),
+    ).toBeInTheDocument();
+    expect(dialog).toHaveTextContent(
+      `revision 1 exactly as shown, hash ${HASH_1}`,
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Approve" }));
+    await waitFor(() =>
+      expect(posts(state, `/missions/${MISSION_ID}/approve`)).toHaveLength(1),
+    );
+    expect(posts(state, `/missions/${MISSION_ID}/approve`)[0].body).toEqual({
+      expected_revision: 1,
+      authorization_hash: HASH_1,
+    });
+    expect(
+      await screen.findByText(/changed since you opened it \(now revision 2\)/),
+    ).toBeInTheDocument();
+  }, 15_000);
+
   it("modifies a mission as a new revision with the operator's limits", async () => {
     signedIn();
     const { user, state } = setup();
@@ -247,6 +288,71 @@ describe("review and authorization", () => {
 });
 
 describe("supervising a flight", () => {
+  it("keeps the live flight and its abort while a past run is browsed, without false notifications", async () => {
+    const shown: string[] = [];
+    class FakeNotification {
+      static permission = "granted";
+      static requestPermission = async () => "granted";
+      onclick: (() => void) | null = null;
+      constructor(title: string) {
+        shown.push(title);
+      }
+      close() {}
+    }
+    vi.stubGlobal("Notification", FakeNotification);
+    signedIn();
+    const state = makeState();
+    state.mission.status = "dispatched";
+    state.mission.executions = [execution("started")];
+    const PAST = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    state.pastRun = {
+      ...state.run,
+      run_id: PAST,
+      label: "yesterday",
+      status: "ended",
+      ended_at: "2026-11-06T18:00:00Z",
+    };
+    state.extraMissions = [
+      {
+        ...structuredClone(state.mission),
+        mission_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        run_id: PAST,
+        status: "pending_review",
+        executions: [],
+      },
+    ];
+    const { user } = setup(state);
+    await screen.findByRole("article", { name: "Active flight" });
+
+    await user.selectOptions(screen.getByLabelText("Show run"), PAST);
+    expect(await screen.findByText("Past run")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        state.calls.some((c) => c.path === `/missions?run_id=${PAST}`),
+      ).toBe(true),
+    );
+    const flight = screen.getByRole("article", { name: "Active flight" });
+    expect(
+      within(flight).getByRole("button", { name: "Abort flight" }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole("region", { name: /Needs your review \(1\)/ }),
+    ).toBeInTheDocument(); // the past run's pending mission is listed …
+    expect(shown).not.toContain("New mission to review"); // … but is not "new"
+
+    // A new proposal in the active run is still noticed while browsing the past run.
+    state.extraMissions.push({
+      ...structuredClone(state.mission),
+      mission_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      run_id: RUN_ID,
+      status: "pending_review",
+      executions: [],
+    });
+    await waitFor(() => expect(shown).toContain("New mission to review"), {
+      timeout: 7000,
+    });
+  }, 15_000);
+
   it("shows live state and telemetry, flags uncertainty and aborts on confirmation", async () => {
     signedIn();
     const state = makeState();
