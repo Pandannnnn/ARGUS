@@ -69,15 +69,18 @@ jobs:
           cd /tmp/px4_ws/src/px4_msgs
           git fetch -q --depth 1 https://github.com/PX4/px4_msgs.git "$PX4_MSGS_COMMIT"
           git checkout -q FETCH_HEAD
-      - name: Build px4_msgs and argus_bringup
+      - name: Build px4_msgs, argus_bringup and argus_executor
         run: |
           source /opt/ros/jazzy/setup.bash
           colcon build --base-paths /tmp/px4_ws/src runtime/ros2_ws/src/argus_bringup \
-            --packages-select px4_msgs argus_bringup --event-handlers console_cohesion-
-      - name: Test argus_bringup
+            runtime/ros2_ws/src/argus_executor \
+            --packages-select px4_msgs argus_bringup argus_executor \
+            --event-handlers console_cohesion-
+      - name: Test argus_bringup and argus_executor (controlled PX4 adapter, no simulator)
         run: |
           source /opt/ros/jazzy/setup.bash
           source install/setup.bash
-          python3 -c "import argus_bringup.sitl_smoke_route"
-          colcon test --base-paths runtime/ros2_ws/src/argus_bringup --packages-select argus_bringup
+          python3 -c "import argus_bringup.sitl_smoke_route, argus_executor.executor_node"
+          colcon test --base-paths runtime/ros2_ws/src/argus_bringup \
+            runtime/ros2_ws/src/argus_executor --packages-select argus_bringup argus_executor
           colcon test-result --verbose

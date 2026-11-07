@@ -141,7 +141,7 @@ uv run --frozen argus-admin routes export-smoke demo-zone-a --output /tmp/demo-z
 ARGUS_SMOKE_ROUTE=/tmp/demo-zone-a.route.yaml bash simulation/scripts/sitl_smoke.sh
 ```
 
-Approval and dispatch are operator actions. The executor side is HTTP until M1-EXE01. A controlled walk-through (tokens from `argus-admin principals add`):
+Approval and dispatch are operator actions. A controlled walk-through with HTTP standing in for the executor (tokens from `argus-admin principals add`):
 
 ```bash
 H="Content-Type: application/json"
@@ -164,15 +164,33 @@ ROS packages live in `runtime/ros2_ws/src`. Build and test them against ROS 2 Ja
 source /opt/ros/jazzy/setup.bash
 source ~/argus-deps/ws_px4/install/setup.bash
 cd runtime/ros2_ws
-colcon build --packages-select argus_bringup
-colcon test --packages-select argus_bringup && colcon test-result --verbose
+colcon build --packages-select argus_bringup argus_executor
+colcon test --packages-select argus_bringup argus_executor && colcon test-result --verbose
 ```
 
-The CI `ros` job builds `px4_msgs` (pinned commit) and `argus_bringup` in the `ros:jazzy-ros-base` container and runs the `argus_bringup` tests. It does not test `px4_msgs` itself or run any simulator.
+The CI `ros` job builds `px4_msgs` (pinned commit), `argus_bringup` and `argus_executor` in the `ros:jazzy-ros-base` container and runs their tests. The `argus_executor` tests use a controlled PX4 adapter and a fake backend; they do not test `px4_msgs` itself or run any simulator.
+
+## Executor in SITL (manual, not CI)
+
+`bash simulation/scripts/sitl_executor.sh <scenario>` brings up the same pinned PX4/Gazebo stack as the smoke test. Then `simulation/scripts/executor_scenario.py`:
+1. runs a scratch backend whose database and keys stay inside the run directory;
+2. creates, approves and dispatches a `demo-zone-a` mission;
+3. starts the executor through a TCP relay, so the ground link can be cut;
+4. applies the scenario and checks the outcome.
+
+The scenarios are `happy`, `duplicate` (the executor is killed after receipt, before takeoff), `restart` (killed mid-flight), `backend` (link cut, then backend restarted mid-flight) and `abort`. Artifacts go to `data/runs/exe01-<scenario>-<UTC>/`: `summary.json`, `timeline.jsonl`, `run-export.json`, the executor trace and logs, the bag and the PX4 ulog. The script exits 0 only when every check passes. The recorded runs are in [the M1-EXE01 evidence](evidence/m1-exe01.md).
+
+To run the executor against your own backend:
+
+```bash
+export ARGUS_EXECUTOR_KEY=<uav-1 executor token>
+ros2 launch argus_executor executor.launch.py bridge_config:=$PWD/simulation/configs/gz_bridge_clock.yaml \
+  api_url:=http://127.0.0.1:8000 journal_path:=$PWD/data/executor/uav-1.sqlite run_dir:=$PWD/data/executor
+```
 
 ## Simulation smoke test (manual, not CI)
 
-The one-UAV PX4/Gazebo/ROS 2 SITL stack and its exact pins are recorded in [the M1-SIM01 evidence](evidence/m1-sim01.md). After the one-time host setup and builds described there, `bash simulation/scripts/sitl_smoke.sh` runs a clean-state takeoff/box/landing and retains its artifacts under the ignored `data/runs/`. It exits 0 only when the route summary passes. It refuses to start while another PX4/Gazebo/agent stack is running or when PX4, the XRCE Agent or `px4_msgs` differ from the pinned commits, and only stops the processes it started. `ARGUS_SMOKE_TIMEOUT_S` (default 600) bounds the flight in wall-clock seconds, and `ARGUS_SMOKE_ROUTE` selects another route file (copied into the run directory). The smoke node has no ARGUS mission authority. CI builds `px4_msgs` and `argus_bringup` but never runs the simulator.
+The one-UAV PX4/Gazebo/ROS 2 SITL stack and its exact pins are recorded in [the M1-SIM01 evidence](evidence/m1-sim01.md). After the one-time host setup and builds described there, `bash simulation/scripts/sitl_smoke.sh` runs a clean-state takeoff/box/landing and retains its artifacts under the ignored `data/runs/`. It exits 0 only when the route summary passes. It refuses to start while another PX4/Gazebo/agent stack is running or when PX4, the XRCE Agent or `px4_msgs` differ from the pinned commits, and only stops the processes it started. `ARGUS_SMOKE_TIMEOUT_S` (default 600) bounds the flight in wall-clock seconds, and `ARGUS_SMOKE_ROUTE` selects another route file (copied into the run directory). The smoke node has no ARGUS mission authority. CI builds `px4_msgs`, `argus_bringup` and `argus_executor` and runs their tests, but never runs the simulator.
 
 ## Dependency handling
 

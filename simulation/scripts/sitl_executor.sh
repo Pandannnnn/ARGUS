@@ -1,0 +1,218 @@
+#!/usr/bin/env bash
+# M1-EXE01 (#19) real SITL scenario: backend-authorized flight through the ARGUS executor.
+#
+#   bash simulation/scripts/sitl_executor.sh happy|duplicate|restart|backend|abort
+#
+# Starts Micro-XRCE-DDS-Agent, PX4 v1.17.0 SITL (gz_x500, headless, Gazebo Harmonic), the
+# Gazebo /clock bridge and a bag recorder, then hands over to executor_scenario.py, which
+# runs a scratch backend (database, keys and logs inside the run directory), creates,
+# approves and dispatches a demo-zone-a mission, runs the executor and applies the scenario
+# (restart, outage or abort). Everything is recorded under data/runs/exe01-<scenario>-<UTC>/
+# (git-ignored) and every started process is torn down.
+#
+# Prerequisites as for sitl_smoke.sh (see docs/evidence/m1-sim01.md), plus
+# runtime/ros2_ws/install with argus_executor built, and `uv sync` for the backend.
+# ARGUS_EXECUTOR_TIMEOUT_S (default 900) bounds the scenario in wall-clock seconds.
+set -euo pipefail
+
+SCENARIO="${1:?usage: sitl_executor.sh happy|duplicate|restart|backend|abort}"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+DEPS="${ARGUS_DEPS:-$HOME/argus-deps}"
+PX4_DIR="$DEPS/PX4-Autopilot"
+PX4_BUILD="$PX4_DIR/build/px4_sitl_default"
+AGENT="$DEPS/xrce-install/bin/MicroXRCEAgent"
+NAMESPACE="uav_1"
+STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+RUN="${ARGUS_RUN_DIR:-$ROOT/data/runs/exe01-$SCENARIO-$STAMP}"
+TIMEOUT_S="${ARGUS_EXECUTOR_TIMEOUT_S:-900}"
+PROCESS_PATTERN='^([^ ]*/)?(MicroXRCEAgent|px4|parameter_bridge) |^(ruby [^ ]*/)?gz sim |^[^ ]*python3 [^ ]*/(sitl_smoke_route|executor|ros2 (bag record|launch argus_))'
+
+mkdir -p "$RUN/px4-rootfs"
+exec 3>&1 4>&2
+exec > >(tee -a "$RUN/sitl_executor.log") 2>&1
+LOG_TEE_PID=$!
+echo "[exe01] scenario $SCENARIO, run directory: $RUN"
+
+STARTED_GROUPS=()
+BAG_PID=""
+
+start_group() { # start_group <log file> <command...>
+  local log="$1"
+  shift
+  setsid "$@" > "$log" 2>&1 &
+  STARTED_GROUPS+=("$!")
+  LAST_GROUP=$!
+  # setsid may not have run yet when ps looks; give it a moment before refusing.
+  for _ in $(seq 1 20); do
+    [[ "$(ps -o pgid= -p "$LAST_GROUP" 2>/dev/null | tr -d ' ')" == "$LAST_GROUP" ]] && break
+    sleep 0.05
+  done
+  if [[ "$(ps -o pgid= -p "$LAST_GROUP" 2>/dev/null | tr -d ' ')" != "$LAST_GROUP" ]]; then
+    echo "[exe01] $1 did not start in its own process group; run this script with bash" >&2
+    exit 1
+  fi
+}
+
+group_alive() { kill -0 -- "-$1" 2>/dev/null; }
+
+stop_stack() {
+  local group
+  for group in "${STARTED_GROUPS[@]}"; do
+    kill -TERM -- "-$group" 2>/dev/null || true
+  done
+  for _ in $(seq 1 20); do
+    local alive=0
+    for group in "${STARTED_GROUPS[@]}"; do
+      group_alive "$group" && alive=1
+    done
+    [[ $alive -eq 0 ]] && return 0
+    sleep 0.5
+  done
+  for group in "${STARTED_GROUPS[@]}"; do
+    group_alive "$group" && kill -KILL -- "-$group" 2>/dev/null || true
+  done
+}
+
+stop_bag() {
+  [[ -n "$BAG_PID" ]] && kill -0 "$BAG_PID" 2>/dev/null || return 0
+  kill -TERM "$BAG_PID" 2>/dev/null || true
+  for _ in $(seq 1 60); do
+    kill -0 "$BAG_PID" 2>/dev/null || return 0
+    sleep 0.5
+  done
+  echo "[exe01] WARNING: bag recorder did not stop within 30 s" >&2
+}
+
+finish() {
+  local status=$?
+  echo "[exe01] tearing down (exit $status)"
+  stop_bag
+  stop_stack
+  mkdir -p "$RUN/ulog"
+  find "$RUN/px4-rootfs/log" -name '*.ulg' -exec cp {} "$RUN/ulog/" \; 2>/dev/null || true
+  echo "[exe01] artifacts: $RUN"
+  exec >&3 2>&4
+  for _ in $(seq 1 50); do
+    kill -0 "$LOG_TEE_PID" 2>/dev/null || break
+    sleep 0.1
+  done
+  (cd "$RUN" && find . -type f ! -name SHA256SUMS ! -name '*.sqlite*' ! -name '*.db*' -print0 \
+    | sort -z | xargs -0 sha256sum > SHA256SUMS) || true
+  exit "$status"
+}
+
+if pgrep -fa "$PROCESS_PATTERN"; then
+  echo "[exe01] refusing to start: the simulator processes listed above are already running." >&2
+  exit 1
+fi
+trap finish EXIT
+trap 'echo "[exe01] interrupted"; exit 130' INT
+trap 'echo "[exe01] terminated"; exit 143' TERM
+
+set +u
+source /opt/ros/jazzy/setup.bash
+source "$DEPS/ws_px4/install/setup.bash"
+source "$ROOT/runtime/ros2_ws/install/setup.bash"
+set -u
+# shellcheck source=simulation/scripts/gz_harmonic_env.sh
+source "$ROOT/simulation/scripts/gz_harmonic_env.sh"
+export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-0}"
+# Everything runs on this host. Shared-memory-only Fast DDS transport (for the XRCE agent and
+# every ROS 2 process) keeps discovery working when the host network drops multicast, e.g.
+# WSL mirrored networking on some Wi-Fi networks, where UDP discovery finds no PX4 topics.
+export FASTDDS_BUILTIN_TRANSPORTS="${FASTDDS_BUILTIN_TRANSPORTS:-SHM}"
+timeout 20 ros2 daemon stop > /dev/null 2>&1 || true
+
+read -r PIN_PX4 PIN_AGENT PIN_PX4_MSGS < <(python3 -c '
+import json, sys
+pins = json.load(open(sys.argv[1]))
+print(pins["px4"]["commit"], pins["micro_xrce_dds_agent"]["commit"], pins["px4_msgs"]["commit"])
+' "$ROOT/dependencies/simulation-candidate.json")
+require_pin() {
+  local actual
+  actual="$(git -C "$2" rev-parse HEAD)"
+  if [[ "$actual" != "$3" ]]; then
+    echo "[exe01] $1 is at $actual; dependencies/simulation-candidate.json pins $3" >&2
+    exit 1
+  fi
+}
+require_pin PX4-Autopilot "$PX4_DIR" "$PIN_PX4"
+require_pin Micro-XRCE-DDS-Agent "$DEPS/Micro-XRCE-DDS-Agent" "$PIN_AGENT"
+require_pin px4_msgs "$DEPS/ws_px4/src/px4_msgs" "$PIN_PX4_MSGS"
+{
+  echo "recorded_utc=$STAMP"
+  echo "scenario=$SCENARIO"
+  echo "argus_commit=$(git -C "$ROOT" rev-parse HEAD)$(git -C "$ROOT" diff HEAD --quiet || echo '-dirty')"
+  echo "px4=$(git -C "$PX4_DIR" describe --tags --exact-match) $(git -C "$PX4_DIR" rev-parse HEAD)"
+  echo "xrce_agent=$(git -C "$DEPS/Micro-XRCE-DDS-Agent" rev-parse HEAD)"
+  echo "px4_msgs=$(git -C "$DEPS/ws_px4/src/px4_msgs" rev-parse HEAD)"
+  echo "gz_sim_versions=$(gz sim --versions | tr '\n' ' ')"
+  echo "kernel=$(uname -r) cpus=$(nproc)"
+  echo "ROS_DOMAIN_ID=$ROS_DOMAIN_ID FASTDDS_BUILTIN_TRANSPORTS=$FASTDDS_BUILTIN_TRANSPORTS"
+} > "$RUN/env.txt"
+cat "$RUN/env.txt"
+
+start_group "$RUN/agent.log" env \
+  LD_LIBRARY_PATH="$DEPS/xrce-install/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+  "$AGENT" udp4 -p 8888
+# Same parameter deviations as M1-SIM01: UXRCE_DDS_SYNCT=0 (simulation-clock timestamps) and
+# NAV_DLL_ACT=0 (no MAVLink GCS). PX4 failsafes, including offboard loss, keep their defaults.
+cp "$PX4_BUILD/rootfs/gz_env.sh" "$RUN/px4-rootfs/gz_env.sh"
+start_group "$RUN/px4.log" env -C "$RUN/px4-rootfs" \
+  PX4_SIM_MODEL=gz_x500 GZ_IP=127.0.0.1 HEADLESS=1 \
+  PX4_UXRCE_DDS_NS="$NAMESPACE" PX4_PARAM_UXRCE_DDS_SYNCT=0 \
+  "$PX4_BUILD/bin/px4" -d -w "$RUN/px4-rootfs" "$PX4_BUILD/etc"
+
+# Bounded and daemon-free: a stale ROS 2 CLI daemon (e.g. after a network change) can make
+# `ros2 topic list` hang forever.
+topics() { timeout 20 ros2 topic list --no-daemon --spin-time 5 2>/dev/null; }
+echo "[exe01] waiting for PX4 telemetry on /$NAMESPACE/fmu/out/vehicle_status_v1"
+for _ in $(seq 1 60); do
+  topics | grep -qx "/$NAMESPACE/fmu/out/vehicle_status_v1" && break
+  sleep 1
+done
+topics | grep -qx "/$NAMESPACE/fmu/out/vehicle_status_v1" || {
+  echo "[exe01] PX4 DDS topics never appeared; see px4.log and agent.log" >&2
+  exit 1
+}
+for _ in $(seq 1 60); do
+  grep -q 'Startup script returned successfully' "$RUN/px4.log" && break
+  sleep 1
+done
+(
+  cd "$RUN/px4-rootfs"
+  "$PX4_BUILD/bin/px4-param" set NAV_DLL_ACT 0
+  for name in NAV_DLL_ACT COM_OBL_RC_ACT COM_OF_LOSS_T UXRCE_DDS_SYNCT COM_DISARM_LAND; do
+    "$PX4_BUILD/bin/px4-param" show -q "$name" | sed "s/^/$name=/"
+  done
+) > "$RUN/px4-params.txt" 2>&1
+cat "$RUN/px4-params.txt"
+grep -qx 'NAV_DLL_ACT=0' "$RUN/px4-params.txt" || {
+  echo "[exe01] could not apply NAV_DLL_ACT=0" >&2
+  exit 1
+}
+
+start_group "$RUN/clock-bridge.log" ros2 run ros_gz_bridge parameter_bridge \
+  --ros-args -p config_file:="$ROOT/simulation/configs/gz_bridge_clock.yaml"
+start_group "$RUN/bag.log" ros2 bag record -s mcap -o "$RUN/bag" \
+  /clock \
+  "/$NAMESPACE/fmu/out/vehicle_status_v1" \
+  "/$NAMESPACE/fmu/out/vehicle_local_position_v1" \
+  "/$NAMESPACE/fmu/out/vehicle_land_detected" \
+  "/$NAMESPACE/fmu/out/battery_status_v1" \
+  "/$NAMESPACE/fmu/in/offboard_control_mode" \
+  "/$NAMESPACE/fmu/in/trajectory_setpoint" \
+  "/$NAMESPACE/fmu/in/vehicle_command"
+BAG_PID=$LAST_GROUP
+
+set +e
+timeout --signal=TERM "$TIMEOUT_S" python3 "$ROOT/simulation/scripts/executor_scenario.py" \
+  --scenario "$SCENARIO" --run "$RUN" --namespace "/$NAMESPACE"
+status=$?
+set -e
+sleep 2
+stop_bag
+[[ -f "$RUN/bag/metadata.yaml" ]] && ros2 bag info "$RUN/bag" > "$RUN/bag-info.txt"
+[[ -f "$RUN/summary.json" ]] && cat "$RUN/summary.json"
+echo "[exe01] RESULT: $([[ $status -eq 0 ]] && echo passed || echo "failed ($status)")"
+exit "$status"

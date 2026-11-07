@@ -105,6 +105,7 @@ def dispatch_mission(
         uav_id=uav_id,
         authorization_revision=revision.revision,
         authorization_hash=revision.authorization_hash,
+        interruption_policy=envelope.interruption_policy,
         plan=TaskPlan(
             schema_version=1,
             plan_id=plan_id,

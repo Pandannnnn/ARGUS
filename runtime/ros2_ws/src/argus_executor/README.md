@@ -1,7 +1,21 @@
 # argus_executor
 
-ROS 2 package planned for task retrieval, PX4 integration, local execution journaling, telemetry and synchronization.
+Status: implemented for one PX4 SITL UAV (M1-EXE01). It claims backend-authorized commands, journals them locally and flies them through PX4 offboard control. SLAM, perception and observation buffers are later milestones.
 
-Status: directory contract only. No package.xml, nodes or working launch are claimed. Create real package/build metadata when implementing the corresponding issue.
+| Module | Responsibility |
+|---|---|
+| `executor_node.py` | ROS 2 node: PX4 topics in, offboard heartbeat, setpoints and commands out (10 Hz, simulation time); 1 Hz telemetry snapshot; `executor-trace.jsonl` |
+| `flight.py` | Pure flight logic: local checks, prime and arm, route, return, land, PX4-failsafe wait, restart recovery, abort and link-loss policy |
+| `carrot.py` | The moving setpoint paced at the approved cruise speed |
+| `journal.py` | SQLite journal: commands, phase, last reported state, ordered event outbox |
+| `sync.py` | HTTP thread: claim, event delivery, telemetry, link state; never touches PX4 |
 
-The approved later-milestone [VLM revision](../../../../docs/decisions/vlm-plan-revision.md) adds asynchronous crop/context descriptions, annotation status/provenance, local durability and qualified model selection. Geometry owns coordinates/association. Ground-link loss preserves local inference; replay reuses fixed visual outputs. These remain planned contracts, not implemented capabilities.
+`ARGUS_EXECUTOR_KEY` supplies the executor token, from the environment and never as a ROS parameter. The other settings are launch arguments; see `launch/executor.launch.py`. Behavior and guarantees are described in [interfaces](../../../../docs/interfaces.md#executor-and-operator-abort-m1-exe01).
+
+The [approved later-milestone VLM revision](../../../../docs/decisions/vlm-plan-revision.md) adds the following:
+- asynchronous crop/context descriptions;
+- annotation status and provenance;
+- local durability;
+- qualified model selection.
+
+These are planned contracts, not implemented capabilities.
