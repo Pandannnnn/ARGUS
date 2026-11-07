@@ -249,6 +249,14 @@ class Authenticator:
                 self._snapshot = (stamp, self._store.load() if stamp else [])
             return self._snapshot[1]
 
+    def principal(self, principal_id: UUID) -> Principal | None:
+        """The active (unrevoked) principal with this ID, e.g. the agent the backend acts for."""
+
+        for record in self._current():
+            if record.principal.principal_id == principal_id and record.revoked_at is None:
+                return record.principal
+        return None
+
     def authenticate(self, token: str) -> Principal | None:
         digest = token_digest(token)
         match: Principal | None = None

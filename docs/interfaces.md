@@ -106,6 +106,38 @@ Accepted items become reports of the active run. A unique (run, source, item) ke
 
 The run manifest records the monitor file's SHA-256. Nothing here creates a mission. A proposal or manual mission may cite only accepted reports of the active run; any other ID → 409 `unknown_report`.
 
+## Agent proposals (M1-AGT01)
+
+| Endpoint | Scope | Behavior |
+|---|---|---|
+| `POST /api/v1/agent/analyze` | `mission:review` (operator) | Analyzes the unanalyzed reports of the active run now, without the settle wait → 202 `AnalyzeAccepted{report_ids}`. Refused with 409 if the agent is not configured, no run is active, an analysis is running, or every report was already analyzed. |
+| `GET /api/v1/agent/analyses` | `context:read` | `AnalysisView[]` for the active run (or `?run_id=`), newest first. Each holds the trigger, status (`running`, `proposed`, `no_proposal`, `failed`), report IDs, reason or `failure_kind`, mission and proposal IDs, model, instructions hash, turns and refused proposals. |
+
+The backend runs OpenClaw analyses through the gateway's OpenResponses API (`/v1/responses`, dedicated `argus` agent, pinned model; see [config/openclaw](../config/openclaw/README.md)). It is off unless `ARGUS_OPENCLAW_TOKEN` and `ARGUS_AGENT_PRINCIPAL_ID` are set; the principal must be an active `agent`.
+
+**When an analysis starts:**
+- Automatically, when at least one report has never been offered to any analysis, and the newest such report is `ARGUS_AGENT_SETTLE_S` (30 s) old.
+- When the operator requests one.
+
+Each analysis takes every report of the run that no running or successful analysis took. Reports of a failed analysis carry forward, but are never retried on their own. Only one analysis runs at a time.
+
+**The tool loop:**
+- The first message holds the new reports in full plus a snapshot: zones, fleet and open missions.
+- The model may call `get_report`, `list_reports`, `list_zones`, `get_fleet` and `list_missions`. ARGUS executes them with the agent principal's scopes and returns the results.
+- It must finish with `submit_proposal` (a `MissionProposal` validated by Missions, with `zone_survey` and the default `complete_approved_route` policy) or `no_proposal(reason)`.
+
+**Limits and failures:**
+- At most `ARGUS_AGENT_MAX_TURNS` (8) model turns within `ARGUS_AGENT_TIMEOUT_S` (120 s).
+- A refused proposal (for example `unknown_report` or `out_of_envelope`) is returned to the model once; a second refusal fails the analysis.
+- Failures are recorded and never executable: `no_tool_call`, `refusal`, `malformed`, `unknown_tool` (any tool ARGUS does not offer), `timeout`, `too_many_turns`, `provider_error`, `invalid_proposal`, `configuration`, and `interrupted` (cut off by a backend restart).
+
+**What the run records:**
+- events: `AgentAnalysisStarted`, `AgentProposed`, `AgentNoProposal`, `AgentAnalysisFailed`;
+- every request and response or error, as a `ModelExchange` with credentials redacted;
+- in the manifest: the model, the instructions hash and the OpenClaw agent.
+
+The agent has no operator credential, approval or dispatch tool, PX4 interface, or native OpenClaw tools.
+
 ## Fleet (M1-FLT01)
 
 | Endpoint | Scope | Behavior |

@@ -12,6 +12,7 @@ from argus_backend.features.missions.lifecycle import (
 from argus_backend.features.missions.models import Mission, MissionOrigin
 from argus_backend.features.missions.routes import compile_for
 from argus_backend.features.missions.schemas import MissionSpec, MissionView
+from argus_backend.features.missions.zones import ZoneCatalog
 from argus_backend.infrastructure.auth import require_scope
 from argus_backend.infrastructure.database import DbSession, lock_for_write
 from argus_backend.infrastructure.rejections import RejectionError
@@ -19,6 +20,7 @@ from argus_contracts import MissionProposal, Principal, RejectionReason, Scope
 from argus_contracts.common import sha256_digest
 from fastapi import Depends, Request, Response
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 Agent = Annotated[Principal, Depends(require_scope(Scope.MISSION_PROPOSE))]
 
@@ -35,6 +37,20 @@ def submit_proposal(
     # Serialize with concurrent submissions (e.g. an agent retry while the first is in
     # flight), so a repeat finds the committed mission instead of hitting the unique index.
     lock_for_write(session)
+    mission, created = propose(session, proposal, catalog(request), agent)
+    response.status_code = 201 if created else 200
+    return mission_view(session, mission, view_context(request))
+
+
+def propose(
+    session: Session, proposal: MissionProposal, zones: ZoneCatalog, agent: Principal
+) -> tuple[Mission, bool]:
+    """Create the mission (True), or return it for an exact repeat (False); changed → 409.
+
+    Shared by the HTTP route and the OpenClaw ``submit_proposal`` tool. Call with the write
+    lock held. Never dispatches.
+    """
+
     digest = sha256_digest(proposal)
     existing = session.scalars(
         select(Mission).where(Mission.proposal_id == proposal.proposal_id)
@@ -46,8 +62,7 @@ def submit_proposal(
                 RejectionReason.DUPLICATE,
                 f"proposal {proposal.proposal_id} was already submitted with different content",
             )
-        response.status_code = 200
-        return mission_view(session, existing, view_context(request))
+        return existing, False
 
     spec = MissionSpec(
         objective=proposal.objective,
@@ -56,17 +71,16 @@ def submit_proposal(
         task_classes=proposal.requested_task_classes,
         limits=proposal.requested_limits,
     )  # interruption policy defaults to complete_approved_route (owner decision Q10)
-    envelope = build_envelope(spec, catalog(request))
+    envelope = build_envelope(spec, zones)
     mission = create_mission(
         session,
         origin=MissionOrigin.AGENT,
         envelope=envelope,
-        route=compile_for(envelope, catalog(request)),
+        route=compile_for(envelope, zones),
         principal=agent,
         source_report_ids=proposal.source_report_ids,
         proposal_id=proposal.proposal_id,
         proposal_sha256=digest,
         rationale=proposal.rationale,
     )
-    response.status_code = 201
-    return mission_view(session, mission, view_context(request))
+    return mission, True

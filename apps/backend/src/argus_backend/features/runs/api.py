@@ -140,6 +140,16 @@ def start_run(
     manifest["zone_catalog"] = zones.digest if zones is not None else None
     monitor = getattr(request.app.state, "report_monitor", None)
     manifest["report_monitor"] = monitor.manifest() if monitor is not None else None
+    runner = getattr(request.app.state, "agent_runner", None)
+    manifest["agent"] = (
+        {
+            "model": runner.config.client.model,
+            "instructions_sha256": runner.config.instructions_sha256,
+            "openclaw_agent": request.app.state.settings.openclaw_agent,
+        }
+        if runner is not None
+        else None
+    )
     try:
         run = add_run(
             session,

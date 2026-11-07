@@ -29,11 +29,15 @@ def list_reports(session: DbSession, _: Reader, run_id: RunFilter = None) -> lis
     """Accepted reports, newest published first. Empty when no run is selected or active."""
 
     selected = _run_id(session, run_id)
-    if selected is None:
-        return []
+    return [] if selected is None else report_views(session, selected)
+
+
+def report_views(session: Session, run_id: UUID) -> list[ReportView]:
+    """A run's accepted reports, newest published first (also the agent's read tools)."""
+
     rows = session.scalars(
         select(Report)
-        .where(Report.run_id == selected)
+        .where(Report.run_id == run_id)
         .order_by(Report.published_at.desc(), Report.source_id, Report.item_id)
     )
     return [ReportView.model_validate(row, from_attributes=True) for row in rows]
