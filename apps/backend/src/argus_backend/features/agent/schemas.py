@@ -34,3 +34,14 @@ class AnalyzeAccepted(_Model):
     accepted: bool
     report_ids: list[UUID]
     """The reports the requested analysis will take."""
+
+
+class AgentStatus(_Model):
+    configured: bool
+    """False when ARGUS_OPENCLAW_TOKEN or ARGUS_AGENT_PRINCIPAL_ID is unset."""
+    busy: bool
+    """An analysis is running right now."""
+    model: str | None
+    openclaw_agent: str | None
+    pending_report_ids: list[UUID]
+    """Accepted reports of the active run that no analysis has taken yet."""

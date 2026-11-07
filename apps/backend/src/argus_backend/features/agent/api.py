@@ -5,7 +5,7 @@ from typing import Annotated, Any
 from uuid import UUID
 
 from argus_backend.features.agent.models import AgentAnalysis
-from argus_backend.features.agent.schemas import AnalysisView, AnalyzeAccepted
+from argus_backend.features.agent.schemas import AgentStatus, AnalysisView, AnalyzeAccepted
 from argus_backend.features.runs.recording import active_run, require_active_run
 from argus_backend.infrastructure.auth import require_scope
 from argus_backend.infrastructure.database import DbSession
@@ -81,3 +81,21 @@ def list_analyses(
         )
         for row in rows
     ]
+
+
+@router.get("/status", response_model=AgentStatus, responses=REFUSALS)
+def agent_status(request: Request, _: Reader) -> AgentStatus:
+    """Whether OpenClaw is configured and busy, and which reports await analysis."""
+
+    runner = getattr(request.app.state, "agent_runner", None)
+    if runner is None:
+        return AgentStatus(
+            configured=False, busy=False, model=None, openclaw_agent=None, pending_report_ids=[]
+        )
+    return AgentStatus(
+        configured=True,
+        busy=runner.busy,
+        model=runner.config.client.model,
+        openclaw_agent=request.app.state.settings.openclaw_agent,
+        pending_report_ids=[UUID(r) for r in runner.pending()],
+    )

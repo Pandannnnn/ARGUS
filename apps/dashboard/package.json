@@ -15,19 +15,25 @@
     "lint": "oxlint --deny-warnings",
     "gen:api": "tools/openapi-types/node_modules/.bin/openapi-typescript src/shared/api/openapi.json -o src/shared/api/schema.d.ts && prettier --write src/shared/api/schema.d.ts",
     "gen:api:install": "npm --prefix tools/openapi-types ci",
-    "check:api": "tools/openapi-types/node_modules/.bin/openapi-typescript src/shared/api/openapi.json | prettier --stdin-filepath src/shared/api/schema.d.ts | diff -u src/shared/api/schema.d.ts - && echo \"API types match openapi.json\""
+    "check:api": "tools/openapi-types/node_modules/.bin/openapi-typescript src/shared/api/openapi.json | prettier --stdin-filepath src/shared/api/schema.d.ts | diff -u src/shared/api/schema.d.ts - && echo \"API types match openapi.json\"",
+    "test": "vitest run"
   },
   "dependencies": {
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.8",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "6.2.1",
+    "jsdom": "^26.1.0",
     "oxlint": "1.89.0",
     "prettier": "^3.0.0",
     "typescript": "7.0.2",
-    "vite": "8.3.5"
+    "vite": "8.3.5",
+    "vitest": "^5.1.0"
   }
 }

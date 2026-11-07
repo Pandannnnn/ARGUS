@@ -207,6 +207,13 @@ def end_run(run_id: UUID, request: Request, session: DbSession, operator: RunMan
     return _view(run)
 
 
+@router.get("", response_model=list[RunView], responses=REFUSALS)
+def list_runs(session: DbSession, _: ContextReader) -> list[RunView]:
+    """Every run, newest first (the dashboard's run picker)."""
+
+    return [_view(run) for run in session.scalars(select(Run).order_by(Run.created_at.desc()))]
+
+
 @router.get("/active", response_model=RunView, responses=REFUSALS)
 def read_active_run(session: DbSession, _: ContextReader) -> RunView:
     run = active_run(session)

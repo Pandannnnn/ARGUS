@@ -20,6 +20,7 @@ from argus_backend.features.agent.analysis import (
     recover_interrupted,
     run_agent,
 )
+from argus_backend.features.auth import sessions as auth_sessions
 from argus_backend.features.auth import whoami
 from argus_backend.features.fleet import api as fleet_api
 from argus_backend.features.missions import api as missions_api
@@ -55,6 +56,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             authenticator = Authenticator(PrincipalStore(settings.principals_file))
             authenticator.refresh()  # an unreadable, tampered or unsafe store stops startup
             app.state.authenticator = authenticator
+            app.state.session_resolver = auth_sessions.session_resolver(database, authenticator)
             app.state.report_monitor = None
             if settings.report_monitor is not None:
                 # An invalid monitor file stops startup, like the zone catalog.
@@ -88,9 +90,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     install_rejection_handler(app)
     app.include_router(whoami.router)
+    app.include_router(auth_sessions.router)
     app.include_router(runs_api.router)
     app.include_router(missions_api.router)
     app.include_router(missions_api.execution_router)
+    app.include_router(missions_api.zone_router)
     app.include_router(fleet_api.router)
     app.include_router(reports_api.router)
     app.include_router(agent_api.router)

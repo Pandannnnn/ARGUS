@@ -1,103 +1,112 @@
 ---
-name: ARGUS scaffold
-description: Provisional visual record of the local repository shell.
+name: ARGUS operator console
+description: Provisional, functional visual record of the M1 operator console (M1-UI01). A proper design pass is issue #70.
 colors:
   text: "#192c25"
   canvas: "#f5f7f4"
+  surface: "#ffffff"
   supporting: "#425b4e"
   divider: "#b7c8bc"
   focus: "#165b40"
-  selection-background: "#c5e4d2"
-  selection-text: "#102d20"
+  primary: "#165b40"
+  ok: "#1d6b45"
+  info: "#24557a"
+  warn: "#8a5a00"
+  bad: "#a3262a"
+  muted: "#5b6b63"
+  dark-text: "#e3ece6"
+  dark-canvas: "#101814"
+  dark-surface: "#17221c"
+  dark-primary: "#7fd1a5"
 typography:
   body:
     fontFamily: "system-ui, sans-serif"
     lineHeight: 1.6
 spacing:
-  paragraph: "0.5rem"
-  heading-after: "0.75rem"
-  section-block: "1.6rem"
-  page-gutter: "clamp(1.25rem, 5vw, 5rem)"
+  panel-block: "1.25rem"
+  page-gutter: "clamp(1rem, 4vw, 3rem)"
+  control-min-height: "2.75rem"
 components:
-  content-section:
-    textColor: "{colors.text}"
-    padding: "1.6rem 0"
+  status:
+    rule: "symbol + text, never colour alone"
 ---
 
-# Design System: ARGUS scaffold
+# Design System: ARGUS operator console (provisional)
 
 ## Overview
 
-This records the implemented local application shell in `apps/dashboard/src/App.tsx` and `styles.css`. It remains provisional: Phase 3 approved a repository scaffold and runnable entry point, not a final dashboard composition, brand identity or visual direction contract. No creative North Star, display type identity or imagery system has been approved.
+This records the operator console built in M1-UI01 (`apps/dashboard/src`, `styles.css`). It is a **functional** extension of the earlier scaffold. Its job is clear supervision on desktop and phone, in light and dark. It is not an approved visual direction, and the owner has scheduled a proper design pass with Impeccable as issue #70.
 
-The current shell uses a readable single column, system typography and restrained green/neutral colors. Future operational screens should be designed around their actual workflows under their dedicated issues; this record does not preapprove those screens.
-
-**Key Characteristics:**
-
-- Plain text hierarchy and separated content sections.
-- Responsive gutters and a stacked header on narrow screens.
-- Explicit backend connectivity alongside honest mission and telemetry empty states.
+**Key characteristics:**
+- one readable column, up to 72rem wide, using system typography;
+- quiet green and neutral tokens;
+- light and dark themes that follow the operating system (`prefers-color-scheme`);
+- status that is **always a symbol plus text**: ● ok, ◆ info, ▲ warning, ✕ problem, ○ inactive;
+- every live panel states its own freshness ("Updated N s ago"), and when it can't refresh it says so with the time of the last data;
+- backend reachability is never shown as UAV readiness.
 
 ## Colors
 
-The current palette uses green-tinted neutrals for a quiet, readable shell.
+All colours are CSS custom properties on `:root`, redefined for dark mode.
 
-### Primary
+| Token | Light | Dark | Use |
+|---|---|---|---|
+| `text` / `canvas` / `surface` | #192c25 / #f5f7f4 / #fff | #e3ece6 / #101814 / #17221c | Body text, page background, cards and controls |
+| `supporting` / `divider` | #425b4e / #b7c8bc | #a6b8ad / #2e4136 | Metadata, provenance, borders |
+| `primary` / `focus` | #165b40 | #7fd1a5 | Primary buttons (Approve, Dispatch, Sign in), focus ring |
+| `ok` / `info` / `warn` / `bad` / `muted` | #1d6b45 / #24557a / #8a5a00 / #a3262a / #5b6b63 | #7fd1a5 / #8ec3ee / #f0c060 / #ff8f8f / #9aaba1 | Status tones, always next to a symbol and a word |
 
-- **Focus green** (`focus`): the visible keyboard outline on the home link; it does not encode operational readiness.
-
-### Neutral
-
-- **Dark text** (`text`): headings, body copy and backend status.
-- **Pale canvas** (`canvas`): the continuous page background.
-- **Supporting text** (`supporting`): introduction, explanatory copy, header descriptor and footer.
-- **Soft divider** (`divider`): header boundary and section separators.
-- **Selection background and text** (`selection-background`, `selection-text`): selected text only.
+Abort uses the `bad` colour as a filled button. Alerts (uncertain, stale data, refusals) use a tinted background with a left rule.
 
 ## Typography
 
-The implemented font stack is the platform system sans-serif. Body text inherits the root line height. Paragraphs have a maximum measure of 70 characters.
-
-The scaffold heading uses a fluid size (`clamp(2rem, 4vw, 3rem)`), compact line height (1.15) and slight negative tracking (-0.025em). Section headings use 1.2rem. These describe the existing shell, not an approved display typography system for future surfaces. The home link also uses 1.2rem, with weight 750 and tracking 0.04em. Secondary metadata uses smaller text: header descriptor 0.9rem, connection status 0.95rem and footer 0.85rem.
+The platform sans-serif at 1.6 line height. Page titles use `clamp(1.6rem, 3.5vw, 2.4rem)`, panel titles 1.15rem, and metadata 0.85rem. Status words are semi-bold. Hashes and IDs use the monospace `code` style and wrap anywhere.
 
 ## Layout
 
-Main content and footer share a centered maximum width (72rem), including their horizontal padding. Their gutters use `page-gutter`; main vertical padding is fluid (`clamp(2rem, 6vw, 5rem)`). Sections remain in one column and use `section-block` above and below their content, separated by a single top border. Paragraph and heading spacing use the recorded spacing values.
-
-The header distributes its home link and descriptor across one row with a 1rem gap and 1.2rem vertical padding. At a viewport width of 560px or below, it stacks them, aligns them to the start and reduces the gap to 0.25rem. The connection paragraph has additional separation (1.8rem above, 2.5rem below). The footer keeps 2rem bottom padding.
+- **Header:** wordmark, notification and sound controls, the signed-in name, Sign out.
+- **Run bar:** the active or selected run, the run picker, Start/End run, Download export. Browsing a past run changes the lists only: live flight cards (with Abort), notifications and the review badge always follow the active run.
+- **Home:**
+  1. the status strip (tiles for run, OpenClaw and each UAV);
+  2. active-flight cards;
+  3. "Needs your review", with approved missions listed under it;
+  4. OpenClaw analyses;
+  5. Reports;
+  6. all missions.
+- **Mission page:** title and status, the flight card while one is open, "Your decision", readiness, rationale, source reports, route and limits (sketch plus facts), history.
+- **Responsive:** grids collapse into one column below 640px, and the header and run controls wrap.
 
 ## Elevation & Depth
 
-The shell is flat. It uses no shadows, gradients or raised cards. Thin dividers establish grouping on a continuous background.
+Flat, with no shadows or gradients. Cards (status tiles, the flight card, dialogs) use a surface colour and a 1px border. The flight card's 2px border turns `bad` when uncertain or failed.
 
 ## Shapes
 
-Current sections have square geometry and single-pixel separators. No rounded controls or component radius scale has been implemented. The home link has a visible focus outline (3px, offset 5px); link underlines otherwise retain native behavior, offset by 0.2em.
+Radii are 0.35–0.6rem. Buttons and inputs are at least 2.75rem tall (touch targets). The focus ring is 3px with a 3px offset on every interactive element.
 
 ## Components
 
-### Header and home link
-
-The header contains a text home link and a supporting descriptor. The link has an accessible home label and a visible keyboard focus state. This is a scaffold wordmark treatment, not finalized branding or a navigation system.
-
-### Backend status
-
-A polite live status paragraph reports checking, connected or unavailable based on the health endpoint response. Its unavailable state explains how to recover locally. All states use ordinary text; backend success does not establish flight readiness.
-
-### Content sections
-
-The two implemented sections pair a heading with an empty-state message and supporting explanation. Missions has no available review item; the fleet has no telemetry connection. There are no operational buttons, inputs, map or flight controls in this scaffold.
+- **Status** (`shared/ui/status.tsx`): a symbol (`aria-hidden`) plus a word, with fixed tables for mission, execution, availability and analysis states.
+- **Panel** (`shared/ui/panel.tsx`): a titled section with "Updated N s ago", an optional action, and a stale/error banner that keeps the last data visible.
+- **Confirm** (`shared/ui/confirm.tsx`): a native modal `<dialog>`.
+  - Focus starts on Cancel, and Escape cancels.
+  - It closes on a refusal, so the backend's reason shows in the page.
+  - Used for approve, dispatch, defer/reject, abort, resolve and ending a run.
+- **Flight card:** state, uncertainty reason, abort request, telemetry facts (freshness, position, speed, battery, mode), an Abort action selector (Return home / Land here), and Resolve when uncertain or queued.
+- **Route sketch:** an SVG of the zone outline (dashed), the compiled path and the launch point, north up. It is labelled "not a map".
+- **Mission fields:** objective, zone, UAV, the four limits with the zone caps shown, and the "if the ground link is lost" choice. Shared by Modify and the manual mission form.
 
 ## Do's and Don'ts
 
 ### Do:
 
-- **Do** preserve readable single-column flow and responsive gutters while this shell remains the repository entry point.
-- **Do** keep backend connectivity distinct from UAV readiness.
-- **Do** describe missing mission and telemetry connections honestly.
-- **Do** preserve visible keyboard focus and semantic heading order.
+- **Do** pair every status colour with a symbol and a word.
+- **Do** show freshness on live data, and keep the last data visible (with its time) when refreshing fails.
+- **Do** show the backend's own refusal text, such as stale revision, not-ready problems or uncertain reasons.
+- **Do** confirm consequential actions, and show the exact revision and hash being approved. The decision names the revision on screen when the action started; a newer revision arriving meanwhile is flagged and left to the backend's `stale_revision`.
 
 ### Don't:
 
-- **Don't** present synthetic telemetry, invented missions or actionable flight controls as implemented capabilities.
-- **Don't** interpret this scaffold record as approval of final branding, dashboard composition, raster assets or a complete visual direction.
+- **Don't** fabricate or interpolate telemetry, or imply readiness from backend connectivity.
+- **Don't** add frontend-only authorization: the backend decides every permission.
+- **Don't** treat this record as an approved brand or final composition. That is #70.

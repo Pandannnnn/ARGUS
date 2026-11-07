@@ -175,6 +175,7 @@ class DecisionView(_Model):
 
 class MissionSummary(_Model):
     mission_id: UUID
+    run_id: UUID
     origin: MissionOrigin
     status: MissionStatus
     current_revision: int
@@ -203,3 +204,18 @@ class MissionView(_Model):
     """The approval of the current revision, while it stands."""
     executions: list[ExecutionView]
     """Every execution of this mission, newest first, refreshed when this view was generated."""
+
+
+class ZoneView(_Model):
+    """A catalog zone as the operator and the manual-mission form see it."""
+
+    zone_id: str
+    frame_id: str
+    polygon_m: list[tuple[float, float]]
+    uav_ids: list[str]
+    caps: OperatingLimits
+    """Hard limits; a mission's limits must stay within them."""
+    route_altitude_m: float
+    route_cruise_speed_m_s: float
+    scenario_verified: bool
+    note: str | None

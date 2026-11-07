@@ -3,6 +3,7 @@
     argus-admin principals add --kind operator
     argus-admin principals add --kind agent
     argus-admin principals add --kind executor --uav uav-1
+    argus-admin principals set-password --name pandan --principal-id <operator id>
     argus-admin principals list
     argus-admin principals revoke <principal-id>
     argus-admin uavs add uav-1 --model gz_x500 --namespace uav_1
@@ -18,6 +19,7 @@ database at ``ARGUS_DATABASE_URL``, which must already be migrated.
 """
 
 import argparse
+import getpass
 import json
 import sys
 from pathlib import Path
@@ -54,6 +56,17 @@ def _parser() -> argparse.ArgumentParser:
     add.add_argument("--uav", help="UAV identity (required for executors), e.g. uav-1")
 
     commands.add_parser("list", help="list principals (no secrets)")
+
+    password = commands.add_parser(
+        "set-password", help="set an operator's dashboard sign-in name and password"
+    )
+    password.add_argument("--name", required=True, help="sign-in name, e.g. pandan")
+    password.add_argument(
+        "--principal-id", type=UUID, help="the operator to name (needed the first time)"
+    )
+    password.add_argument(
+        "--password-stdin", action="store_true", help="read the password from stdin (scripts)"
+    )
 
     revoke = commands.add_parser("revoke", help="revoke a principal's token")
     revoke.add_argument("principal_id", type=UUID)
@@ -144,9 +157,21 @@ def _run(args: argparse.Namespace, store: PrincipalStore) -> int:
             p = record.principal
             status = f"revoked {record.revoked_at.isoformat()}" if record.revoked_at else "active"
             print(
-                f"{p.principal_id}  {p.kind.value:<8}  {p.uav_id or '-':<7}  {status:<10}  "
+                f"{p.principal_id}  {p.kind.value:<8}  {p.uav_id or '-':<7}  "
+                f"{record.name or '-':<12}  {status:<10}  "
                 f"{','.join(scope.value for scope in p.scopes)}"
             )
+        return 0
+
+    if args.command == "set-password":
+        if args.password_stdin:
+            password = sys.stdin.readline().rstrip("\n")
+        else:
+            password = getpass.getpass("New password: ")
+            if getpass.getpass("Repeat password: ") != password:
+                raise ValueError("the passwords do not match")
+        record = store.set_password(args.name, password, principal_id=args.principal_id)
+        print(f"{record.name} ({record.principal.principal_id}) can sign in to the dashboard")
         return 0
 
     if args.command == "revoke":

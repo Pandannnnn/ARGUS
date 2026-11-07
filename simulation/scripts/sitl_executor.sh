@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # M1-EXE01 (#19) real SITL scenario: backend-authorized flight through the ARGUS executor.
 #
-#   bash simulation/scripts/sitl_executor.sh happy|duplicate|restart|backend|abort
+#   bash simulation/scripts/sitl_executor.sh happy|duplicate|restart|backend|abort|console
 #
 # Starts Micro-XRCE-DDS-Agent, PX4 v1.17.0 SITL (gz_x500, headless, Gazebo Harmonic), the
 # Gazebo /clock bridge and a bag recorder, then hands over to executor_scenario.py, which
@@ -15,7 +15,7 @@
 # ARGUS_EXECUTOR_TIMEOUT_S (default 900) bounds the scenario in wall-clock seconds.
 set -euo pipefail
 
-SCENARIO="${1:?usage: sitl_executor.sh happy|duplicate|restart|backend|abort}"
+SCENARIO="${1:?usage: sitl_executor.sh happy|duplicate|restart|backend|abort|console}"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 DEPS="${ARGUS_DEPS:-$HOME/argus-deps}"
 PX4_DIR="$DEPS/PX4-Autopilot"

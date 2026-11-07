@@ -10,12 +10,22 @@ Only `GET /api/v1/health` exists now. It returns `{ "status": "ok", "mode": "sca
 
 Requests carry `Authorization: Bearer <token>` (OpenAPI security scheme `ArgusBearer`). The backend hashes the token and resolves it to a stored `Principal`; payload or header claims never establish identity. Refusals use `RejectionResult`: 401 `malformed` (no bearer credential) or `wrong_principal` (unknown or revoked token), both with `WWW-Authenticate: Bearer`; 403 `missing_scope` when the principal lacks the route's scope; 403 `wrong_principal` when an executor addresses another UAV. `GET /api/v1/auth/whoami` returns the caller's `Principal` and never the credential. `/api/v1/health` is unauthenticated.
 
+**Dashboard sign-in (M1-UI01).** Operators can also sign in with a name and password:
+- `argus-admin principals set-password --name <name> [--principal-id <operator>]` stores a salted `scrypt` hash. Names and passwords are for operators only; passwords need at least 12 characters.
+- `POST /api/v1/auth/login {username, password}` returns `LoginResponse{token, name, principal}`.
+  - The token starts with `argus_s_`, is stored only as its SHA-256 in `operator_sessions`, and works like the operator's own key.
+  - A wrong name or password gets one generic 401, "wrong username or password", after a 0.5 s delay.
+- Sessions **never expire** (owner decision: 24/7 supervision) and survive backend restarts.
+- `POST /api/v1/auth/logout` revokes the presenting session (409 for a non-session key). Revoking the operator principal ends all of their sessions.
+- Agent and executor principals stay token-only.
+
 ## Runs (M1-RUN01)
 
 | Endpoint | Scope | Behavior |
 |---|---|---|
 | `POST /api/v1/runs` | `run:manage` | Starts the single active run (201) and records its manifest and a `RunStarted` event; 409 `invalid_transition` if one is active |
 | `POST /api/v1/runs/{id}/end` | `run:manage` | Ends the run (`RunEnded`); 409 if already ended; 404 `not_found` |
+| `GET /api/v1/runs` | `context:read` | Every run, newest first (the console's run picker) |
 | `GET /api/v1/runs/active` | `context:read` | The active run, or 404 `no_active_run` |
 | `GET /api/v1/runs/{id}/export` | `run:manage` | `RunExport`: manifest, events, model exchanges, artifacts and mission correlation |
 
@@ -28,7 +38,8 @@ Slices record through `features/runs/recording.py` (`record_event`, `record_mode
 | `POST /api/v1/missions/proposals` | `mission:propose` (agent) | `MissionProposal` → mission at revision 1, `pending_review` (201). Exact repeat of a `proposal_id` returns it (200); same ID with different content 409 `duplicate` |
 | `POST /api/v1/missions/manual` | `mission:manual` (operator) | `ManualMissionRequest` → the same lifecycle (201) |
 | `POST /api/v1/missions/{id}/review` | `mission:review` (operator) | `ReviewRequest{action, expected_revision, mission?, note?}`; returns `MissionView` |
-| `GET /api/v1/missions`, `GET /api/v1/missions/{id}` | `context:read` | Summaries; full view with every revision, decision and source report |
+| `GET /api/v1/missions`, `GET /api/v1/missions/{id}` | `context:read` | Summaries (each with its `run_id`; `?run_id=` filters to one run); full view with every revision, decision and source report |
+| `GET /api/v1/zones` | `context:read` | `ZoneView[]`: the zone catalog (polygon, allowed UAVs, caps, route altitude and speed, scene-verified flag) for the manual mission form |
 
 The backend resolves `zone_id` from the reviewed catalog in `config/zones/` and refuses (422 `out_of_envelope`) an unknown zone, a UAV the zone does not allow, or limits beyond the zone's caps. Agent proposals default to the `complete_approved_route` interruption policy; the operator can change it.
 
@@ -117,6 +128,7 @@ If any check fails, it reports `failed` without arming. A moving setpoint advanc
 | PX4 leaves offboard (failsafe) | Stop commanding; wait until PX4 has landed and disarmed | `failed` with the PX4 mode |
 | Restart before takeoff | Check again and continue the same execution | as flown |
 | Restart mid-flight | Re-enter offboard, fly home, land (only `failed` if PX4 already landed it) | `failed` "executor restarted mid-flight; …" |
+| Idle, landed and disarmed while PX4 is still in OFFBOARD | Request PX4's Hold mode (once a second until it switches), so its pre-flight checks pass for the next mission | — |
 
 The executor never starts a second flight for an execution. PX4's own Return mode is not used, because it climbs to its own altitude.
 
@@ -146,6 +158,7 @@ The run manifest records the monitor file's SHA-256. Nothing here creates a miss
 | Endpoint | Scope | Behavior |
 |---|---|---|
 | `POST /api/v1/agent/analyze` | `mission:review` (operator) | Analyzes the unanalyzed reports of the active run now, without the settle wait → 202 `AnalyzeAccepted{report_ids}`. Refused with 409 if the agent is not configured, no run is active, an analysis is running, or every report was already analyzed. |
+| `GET /api/v1/agent/status` | `context:read` | `AgentStatus{configured, busy, model, openclaw_agent, pending_report_ids}` for the console's status strip |
 | `GET /api/v1/agent/analyses` | `context:read` | `AnalysisView[]` for the active run (or `?run_id=`), newest first. Each holds the trigger, status (`running`, `proposed`, `no_proposal`, `failed`), report IDs, reason or `failure_kind`, mission and proposal IDs, model, instructions hash, turns and refused proposals. |
 
 The backend runs OpenClaw analyses through the gateway's OpenResponses API (`/v1/responses`, dedicated `argus` agent, pinned model; see [config/openclaw](../config/openclaw/README.md)). It is off unless `ARGUS_OPENCLAW_TOKEN`, `ARGUS_AGENT_PRINCIPAL_ID` and `ARGUS_OPENCLAW_MODEL` (the pinned model, recorded on every call) are set; the principal must be an active `agent`. A run cannot end while one of its analyses is running (409 naming it).

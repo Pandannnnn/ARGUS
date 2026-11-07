@@ -45,6 +45,8 @@ NAN = float("nan")
 TICK_S = 0.1
 MAV_MODE_FLAG_CUSTOM_MODE_ENABLED = 1.0
 PX4_CUSTOM_MAIN_MODE_OFFBOARD = 6.0
+PX4_CUSTOM_MAIN_MODE_AUTO = 4.0
+PX4_CUSTOM_SUB_MODE_AUTO_LOITER = 3.0
 NAV_STATES = {
     value: name.removeprefix("NAVIGATION_STATE_")
     for name, value in vars(VehicleStatus).items()
@@ -172,13 +174,21 @@ class ExecutorNode(Node):
             )
         )
 
-    def _command(self, sim_ns: int, command: int, param1: float = 0.0, param2: float = 0.0):
+    def _command(
+        self,
+        sim_ns: int,
+        command: int,
+        param1: float = 0.0,
+        param2: float = 0.0,
+        param3: float = 0.0,
+    ):
         self.pub_command.publish(
             VehicleCommand(
                 timestamp=sim_ns // 1000,
                 command=command,
                 param1=param1,
                 param2=param2,
+                param3=param3,
                 target_system=self.target_system,
                 target_component=1,
                 source_system=1,
@@ -217,6 +227,14 @@ class ExecutorNode(Node):
                 self._command(sim_ns, VehicleCommand.VEHICLE_CMD_COMPONENT_ARM_DISARM, 1.0)
             elif command is Command.LAND:
                 self._command(sim_ns, VehicleCommand.VEHICLE_CMD_NAV_LAND)
+            elif command is Command.HOLD:
+                self._command(
+                    sim_ns,
+                    VehicleCommand.VEHICLE_CMD_DO_SET_MODE,
+                    MAV_MODE_FLAG_CUSTOM_MODE_ENABLED,
+                    PX4_CUSTOM_MAIN_MODE_AUTO,
+                    PX4_CUSTOM_SUB_MODE_AUTO_LOITER,
+                )
         self._publish_telemetry(vehicle)
         self._trace(vehicle, output, link_ok)
 

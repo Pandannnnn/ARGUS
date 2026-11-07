@@ -229,3 +229,16 @@ def test_the_setpoint_waits_for_a_vehicle_that_fell_behind(journal, px4):
     lagging = type(vehicle)(**{**vehicle.__dict__, "position": behind})
     output = flight.tick(lagging, WALL, True, None)
     assert output.setpoint == held  # paused, not running away
+
+
+def test_after_a_flight_px4_is_put_in_hold_so_the_next_mission_can_start(journal, px4):
+    accept(journal, command())
+    flight = make_flight(journal)
+    run(flight, px4)
+    assert states(journal) == ["received", "started", "completed"]
+    for _ in range(30):  # idle ticks after the flight
+        px4.apply(flight.tick(px4.vehicle(), WALL, True, None))
+    assert px4.nav == "hold" and px4.preflight_ok
+    second = accept(journal, command())
+    run(flight, px4)
+    assert journal.get(second["execution_id"]).state == "completed"

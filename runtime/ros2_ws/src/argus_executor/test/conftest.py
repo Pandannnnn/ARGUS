@@ -71,6 +71,8 @@ class FakePx4:
     sim_ns: int = 1_000_000_000
     streamed_ticks: int = 0
     landed_at: int | None = None
+    selected: str = "posctl"
+    """The mode the operator/executor last selected (PX4 returns to it after landing)."""
     speeds: list[float] = field(default_factory=list)
     arm_requests: int = 0
     setpoint: tuple[float, float, float] | None = None
@@ -99,16 +101,20 @@ class FakePx4:
             self.setpoint = output.setpoint
         elif self.nav == "offboard":
             self.streamed_ticks = 0
-            self.nav = "hold"  # offboard loss failsafe
+            if self.armed:
+                self.nav = "hold"  # offboard loss failsafe (PX4 only does this when armed)
         for command in output.commands:
             if command is Command.OFFBOARD_AND_ARM:
                 self.arm_requests += 1
                 if self.streamed_ticks >= 10:
-                    self.nav, self.armed = "offboard", True
+                    self.nav, self.armed, self.selected = "offboard", True, "offboard"
             elif command is Command.LAND:
                 self.nav = "land"
+            elif command is Command.HOLD and self.landed and not self.armed:
+                self.nav = self.selected = "hold"
+                self.preflight_ok = True
         before = self.position
-        if self.nav == "offboard" and self.setpoint is not None:
+        if self.nav == "offboard" and self.armed and self.setpoint is not None:
             delta = [s - p for s, p in zip(self.setpoint, self.position, strict=True)]
             distance = math.hypot(*delta)
             step = min(distance, self.max_speed * dt)
@@ -122,7 +128,13 @@ class FakePx4:
         if self.armed and self.landed and self.nav in ("land", "hold"):
             self.landed_at = self.landed_at or self.sim_ns
             if self.sim_ns - self.landed_at >= 1_000_000_000:
-                self.armed, self.nav, self.landed_at = False, "posctl", None
+                # Like PX4: after landing it disarms and returns to the mode the user last
+                # selected (offboard). Offboard without setpoints then fails its pre-flight
+                # checks until another mode is selected.
+                self.armed, self.landed_at = False, None
+                if self.selected == "offboard":
+                    self.nav = "offboard"
+                    self.preflight_ok = False
         self.speeds.append(
             math.hypot(self.position[0] - before[0], self.position[1] - before[1]) / dt
         )
