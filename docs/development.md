@@ -87,6 +87,21 @@ curl -H "Authorization: Bearer $AGENT" http://127.0.0.1:8000/api/v1/reports/reje
 
 `emit` appends a line stamped with the current time, so the report still arrives through the poller. Use `--source` and `--item-id` to choose those fields; an unknown zone is accepted by `emit` and then rejected by the poller. Proposals must cite the `report_id`s listed here.
 
+## OpenClaw agent (proposals)
+
+The backend asks OpenClaw for mission proposals when `ARGUS_OPENCLAW_TOKEN`, `ARGUS_AGENT_PRINCIPAL_ID` and `ARGUS_OPENCLAW_MODEL` are set. Install and sign-in steps are in [config/openclaw](../config/openclaw/README.md). With the gateway running and the report monitor on, `argus-admin reports emit …` leads to an automatic analysis about 30 s after the last report. The outcome is listed at `GET /api/v1/agent/analyses`; a proposal appears as a `pending_review` mission. `POST /api/v1/agent/analyze` (operator) analyzes immediately.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `ARGUS_OPENCLAW_URL` | `http://127.0.0.1:18789` | Gateway base URL |
+| `ARGUS_OPENCLAW_TOKEN` | unset (agent off) | Gateway token, from `~/.openclaw-argus/argus-gateway.token` |
+| `ARGUS_OPENCLAW_AGENT` | `argus` | The locked-down OpenClaw agent |
+| `ARGUS_OPENCLAW_MODEL` | unset (agent off) | Pinned model (`openai/gpt-6-sol` in M1), recorded on every call; the same model must be pinned on the agent |
+| `ARGUS_AGENT_PRINCIPAL_ID` | unset (agent off) | The agent principal proposals are attributed to |
+| `ARGUS_AGENT_SETTLE_S` / `ARGUS_AGENT_TIMEOUT_S` / `ARGUS_AGENT_MAX_TURNS` | 30 / 120 / 8 | Batching and loop bounds |
+
+`apps/backend/tests/test_agent.py` uses a scripted fake OpenClaw. The real-model evidence is in [the M1-AGT01 evidence](evidence/m1-agt01.md).
+
 ## Missions (proposals and review)
 
 With a run active, the agent submits proposals and the operator creates manual missions and reviews them. Zones come from `config/zones/` (`ARGUS_ZONES_DIR`); M1 has `demo-zone-a`:

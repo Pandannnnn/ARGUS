@@ -10,6 +10,7 @@
     argus-admin uavs retire uav-1
     argus-admin routes export-smoke demo-zone-a --output route.yaml
     argus-admin reports emit demo-zone-a "Water rising near the school" [--source ID]
+    argus-admin openclaw probe --output data/openclaw/probe.json
 
 The credential file is ``ARGUS_PRINCIPALS_FILE`` (default ``data/principals.json``). A new
 token is printed exactly once; only its SHA-256 is stored. UAVs are registered in the
@@ -17,6 +18,7 @@ database at ``ARGUS_DATABASE_URL``, which must already be migrated.
 """
 
 import argparse
+import json
 import sys
 from pathlib import Path
 from uuid import UUID
@@ -24,6 +26,7 @@ from uuid import UUID
 from argus_contracts import PrincipalKind, UavId
 from pydantic import TypeAdapter
 
+from argus_backend.features.agent.analysis import load_instructions
 from argus_backend.features.fleet.registry import add_uav, list_uavs, retire_uav
 from argus_backend.features.missions.smoke_export import smoke_route_yaml
 from argus_backend.features.missions.zones import ZoneCatalog
@@ -34,6 +37,8 @@ from argus_backend.infrastructure.database import Database
 from argus_backend.infrastructure.migrations import SchemaVersionError, require_head
 from argus_backend.infrastructure.rejections import RejectionError
 from argus_backend.infrastructure.settings import Settings
+from argus_backend.integrations.openclaw import OpenClawClient
+from argus_backend.integrations.openclaw_probe import run_probe
 
 _UAV_ID = TypeAdapter(UavId)
 
@@ -66,6 +71,13 @@ def _parser() -> argparse.ArgumentParser:
     retire_cmd = uav_commands.add_parser("retire", help="take a UAV out of service")
     retire_cmd.add_argument("uav_id")
 
+    openclaw = groups.add_parser("openclaw", help="check the dedicated OpenClaw agent")
+    openclaw_commands = openclaw.add_subparsers(dest="command", required=True)
+    probe = openclaw_commands.add_parser(
+        "probe", help="ask the real model for shell/file/URL access and check nothing happened"
+    )
+    probe.add_argument("--output", type=Path, help="write the probe record (JSON) here")
+
     routes = groups.add_parser("routes", help="inspect compiled zone routes")
     route_commands = routes.add_subparsers(dest="command", required=True)
     export = route_commands.add_parser(
@@ -95,6 +107,8 @@ def main(argv: list[str] | None = None) -> int:
             return _run_uavs(args, settings)
         if args.group == "routes":
             return _run_routes(args, settings)
+        if args.group == "openclaw":
+            return _run_openclaw(args, settings)
         if args.group == "reports":
             return _run_reports(args, settings)
         return _run(args, PrincipalStore(settings.principals_file))
@@ -176,6 +190,28 @@ def _run_routes(args: argparse.Namespace, settings: Settings) -> int:
         args.output.write_text(text, encoding="utf-8")
         print(f"wrote {args.output}")
     return 0
+
+
+def _run_openclaw(args: argparse.Namespace, settings: Settings) -> int:
+    if not settings.openclaw_token:
+        raise ValueError("set ARGUS_OPENCLAW_TOKEN (see config/openclaw/README.md)")
+    client = OpenClawClient(
+        settings.openclaw_url,
+        settings.openclaw_token,
+        settings.openclaw_agent,
+        settings.openclaw_model,
+    )
+    record = run_probe(client, load_instructions())
+    text = json.dumps(record, indent=2, default=str)
+    if args.output:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(text + "\n", encoding="utf-8")
+    summary = {
+        name: {k: v[k] for k in ("result", "checks", "function_calls", "elapsed_s")}
+        for name, v in record["variants"].items()
+    }
+    print(json.dumps({"result": record["result"], "variants": summary}, indent=1))
+    return 0 if record["result"] == "passed" else 1
 
 
 def _run_reports(args: argparse.Namespace, settings: Settings) -> int:

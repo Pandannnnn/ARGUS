@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
+from argus_backend.features.agent.models import AgentAnalysis, AnalysisStatus
 from argus_backend.features.missions.executions import open_run_executions
 from argus_backend.features.runs.manifest import build_manifest
 from argus_backend.features.runs.models import Artifact, ClockKind, ModelExchange, Run, RunEvent
@@ -140,6 +141,16 @@ def start_run(
     manifest["zone_catalog"] = zones.digest if zones is not None else None
     monitor = getattr(request.app.state, "report_monitor", None)
     manifest["report_monitor"] = monitor.manifest() if monitor is not None else None
+    runner = getattr(request.app.state, "agent_runner", None)
+    manifest["agent"] = (
+        {
+            "model": runner.config.client.model,
+            "instructions_sha256": runner.config.instructions_sha256,
+            "openclaw_agent": request.app.state.settings.openclaw_agent,
+        }
+        if runner is not None
+        else None
+    )
     try:
         run = add_run(
             session,
@@ -176,6 +187,19 @@ def end_run(run_id: UUID, request: Request, session: DbSession, operator: RunMan
         listed = ", ".join(f"{e.execution_id} ({e.state.value})" for e in still_open)
         raise RejectionError(
             409, RejectionReason.INVALID_TRANSITION, f"executions are still open: {listed}"
+        )
+    # An analysis records model exchanges and its outcome in this run: let it finish first.
+    running = session.scalars(
+        select(AgentAnalysis.analysis_id).where(
+            AgentAnalysis.run_id == run.run_id,
+            AgentAnalysis.status == AnalysisStatus.RUNNING,
+        )
+    ).all()
+    if running:
+        raise RejectionError(
+            409,
+            RejectionReason.INVALID_TRANSITION,
+            "an agent analysis is still running: " + ", ".join(map(str, running)),
         )
     record_event(session, "RunEnded", run_id=run.run_id, principal_id=operator.principal_id)
     run.ended_at = datetime.now(UTC)

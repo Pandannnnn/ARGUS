@@ -8,10 +8,18 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import Any
 
-from argus_contracts import CONTRACT_MODELS, HealthResponse
+from argus_contracts import CONTRACT_MODELS, HealthResponse, PrincipalKind
 from fastapi import FastAPI
 from fastapi.openapi.utils import get_openapi
 
+from argus_backend.features.agent import api as agent_api
+from argus_backend.features.agent.analysis import (
+    AgentConfig,
+    AgentRunner,
+    load_instructions,
+    recover_interrupted,
+    run_agent,
+)
 from argus_backend.features.auth import whoami
 from argus_backend.features.fleet import api as fleet_api
 from argus_backend.features.missions import api as missions_api
@@ -25,6 +33,7 @@ from argus_backend.infrastructure.database import Database
 from argus_backend.infrastructure.migrations import require_head
 from argus_backend.infrastructure.rejections import install_rejection_handler
 from argus_backend.infrastructure.settings import Settings
+from argus_backend.integrations.openclaw import OpenClawClient
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +45,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         database = Database(settings.database_url)
         poller: asyncio.Task[None] | None = None
+        agent: asyncio.Task[None] | None = None
         try:
             require_head(database.engine)
             app.state.database = database
@@ -52,12 +62,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 poller = asyncio.create_task(run_poller(app, app.state.report_monitor))
             else:
                 logger.info("ARGUS_REPORT_MONITOR is unset: report polling is off")
+            app.state.agent_runner = _agent_runner(app, settings, authenticator)
+            if app.state.agent_runner is not None:
+                recover_interrupted(database, app.state.clock())
+                agent = asyncio.create_task(run_agent(app, app.state.agent_runner))
             yield
         finally:
-            if poller is not None:
-                poller.cancel()
-                with contextlib.suppress(asyncio.CancelledError):
-                    await poller
+            for task in (poller, agent):
+                if task is not None:
+                    task.cancel()
+                    with contextlib.suppress(asyncio.CancelledError):
+                        await task
             database.dispose()
 
     app = FastAPI(
@@ -78,8 +93,35 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(missions_api.execution_router)
     app.include_router(fleet_api.router)
     app.include_router(reports_api.router)
+    app.include_router(agent_api.router)
     _publish_contract_schemas(app)
     return app
+
+
+def _agent_runner(
+    app: FastAPI, settings: Settings, authenticator: Authenticator
+) -> AgentRunner | None:
+    """The OpenClaw agent, when a gateway token and an agent principal are configured."""
+
+    if not settings.openclaw_token or settings.agent_principal_id is None:
+        logger.info("ARGUS_OPENCLAW_TOKEN or ARGUS_AGENT_PRINCIPAL_ID is unset: the agent is off")
+        return None
+    if not settings.openclaw_model:
+        # One pinned model, recorded on every call (owner decision Q5): never run unrecorded.
+        logger.info("ARGUS_OPENCLAW_MODEL is unset: the agent is off until the model is pinned")
+        return None
+    principal = authenticator.principal(settings.agent_principal_id)
+    if principal is None or principal.kind is not PrincipalKind.AGENT:
+        # Proposals must be attributed to a real, unrevoked agent principal.
+        raise ValueError("ARGUS_AGENT_PRINCIPAL_ID must name an active agent principal")
+    client = OpenClawClient(
+        settings.openclaw_url,
+        settings.openclaw_token,
+        settings.openclaw_agent,
+        settings.openclaw_model,
+    )
+    config = AgentConfig(client, settings.agent_principal_id, load_instructions())
+    return AgentRunner(app.state, config)
 
 
 def _publish_contract_schemas(app: FastAPI) -> None:

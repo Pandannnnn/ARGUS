@@ -1,8 +1,9 @@
 """Process configuration read from the environment."""
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
+from uuid import UUID
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[5]
 DEFAULT_DATABASE_PATH = REPOSITORY_ROOT / "data" / "argus.db"
@@ -30,6 +31,23 @@ class Settings:
     """A claimed command with no receipt acknowledgement after this long becomes uncertain."""
     report_monitor: Path | None = None
     """Report monitor config (feed, sources, zones, window); unset leaves report polling off."""
+    openclaw_url: str = "http://127.0.0.1:18789"
+    """OpenClaw gateway base URL (its OpenResponses endpoint is ``/v1/responses``)."""
+    openclaw_token: str | None = field(default=None, repr=False)
+    """Gateway token; from the environment only, never logged or recorded."""
+    openclaw_agent: str = "argus"
+    """The dedicated, locked-down OpenClaw agent (config/openclaw/)."""
+    openclaw_model: str | None = None
+    """Pinned model, sent as ``x-openclaw-model`` and recorded with every call."""
+    agent_principal_id: UUID | None = None
+    """The agent principal proposals are attributed to; unset (or no token) leaves the agent off."""
+    agent_settle_s: float = 30.0
+    """New reports wait this long without newer ones before they are analyzed as one batch."""
+    agent_timeout_s: float = 120.0
+    """Wall-clock limit for one analysis, across all its model turns."""
+    agent_max_turns: int = 8
+    agent_poll_s: float = 2.0
+    """How often the backend checks for settled reports or a manual analysis request."""
 
     @classmethod
     def from_environment(cls) -> "Settings":
@@ -50,6 +68,18 @@ class Settings:
             min_battery_pct=float(os.environ.get("ARGUS_MIN_BATTERY_PCT") or 50.0),
             command_ttl_s=float(os.environ.get("ARGUS_COMMAND_TTL_S") or 600.0),
             ack_timeout_s=float(os.environ.get("ARGUS_ACK_TIMEOUT_S") or 30.0),
+            openclaw_url=os.environ.get("ARGUS_OPENCLAW_URL") or "http://127.0.0.1:18789",
+            openclaw_token=os.environ.get("ARGUS_OPENCLAW_TOKEN") or None,
+            openclaw_agent=os.environ.get("ARGUS_OPENCLAW_AGENT") or "argus",
+            openclaw_model=os.environ.get("ARGUS_OPENCLAW_MODEL") or None,
+            agent_principal_id=(
+                UUID(principal)
+                if (principal := os.environ.get("ARGUS_AGENT_PRINCIPAL_ID"))
+                else None
+            ),
+            agent_settle_s=float(os.environ.get("ARGUS_AGENT_SETTLE_S") or 30.0),
+            agent_timeout_s=float(os.environ.get("ARGUS_AGENT_TIMEOUT_S") or 120.0),
+            agent_max_turns=int(os.environ.get("ARGUS_AGENT_MAX_TURNS") or 8),
             report_monitor=(
                 REPOSITORY_ROOT / Path(monitor).expanduser()
                 if (monitor := os.environ.get("ARGUS_REPORT_MONITOR"))

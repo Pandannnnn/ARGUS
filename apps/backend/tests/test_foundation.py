@@ -38,6 +38,8 @@ EXPECTED_PATHS = {
     "/api/v1/executors/{uav_id}/telemetry": {"post"},
     "/api/v1/fleet": {"get"},
     "/api/v1/fleet/{uav_id}": {"get"},
+    "/api/v1/agent/analyze": {"post"},
+    "/api/v1/agent/analyses": {"get"},
     "/api/v1/reports": {"get"},
     "/api/v1/reports/rejections": {"get"},
 }

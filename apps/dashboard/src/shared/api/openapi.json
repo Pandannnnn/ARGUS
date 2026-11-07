@@ -1786,6 +1786,155 @@
           }
         }
       }
+    },
+    "/api/v1/agent/analyze": {
+      "post": {
+        "tags": [
+          "agent"
+        ],
+        "summary": "Analyze",
+        "description": "Analyze the unanalyzed reports now instead of waiting for them to settle.",
+        "operationId": "analyze_api_v1_agent_analyze_post",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyzeAccepted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ArgusBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/agent/analyses": {
+      "get": {
+        "tags": [
+          "agent"
+        ],
+        "summary": "List Analyses",
+        "description": "Every analysis of the run, newest first, with its outcome.",
+        "operationId": "list_analyses_api_v1_agent_analyses_get",
+        "security": [
+          {
+            "ArgusBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A past run; default: the active run",
+              "title": "Run Id"
+            },
+            "description": "A past run; default: the active run"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AnalysisView"
+                  },
+                  "title": "Response List Analyses Api V1 Agent Analyses Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1844,6 +1993,174 @@
         "type": "object",
         "title": "AbortRequest",
         "description": "Operator abort. ``return_home`` flies back to the launch origin and lands;\n``land_here`` lands in place."
+      },
+      "AnalysisStatus": {
+        "type": "string",
+        "enum": [
+          "running",
+          "proposed",
+          "no_proposal",
+          "failed"
+        ],
+        "title": "AnalysisStatus"
+      },
+      "AnalysisTrigger": {
+        "type": "string",
+        "enum": [
+          "automatic",
+          "manual"
+        ],
+        "title": "AnalysisTrigger"
+      },
+      "AnalysisView": {
+        "properties": {
+          "analysis_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Analysis Id"
+          },
+          "run_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Run Id"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/AnalysisTrigger"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AnalysisStatus"
+          },
+          "report_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Report Ids"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "failure_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Kind"
+          },
+          "mission_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mission Id"
+          },
+          "proposal_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposal Id"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "instructions_sha256": {
+            "type": "string",
+            "title": "Instructions Sha256"
+          },
+          "turns": {
+            "type": "integer",
+            "title": "Turns"
+          },
+          "refused_proposals": {
+            "type": "integer",
+            "title": "Refused Proposals"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "analysis_id",
+          "run_id",
+          "trigger",
+          "status",
+          "report_ids",
+          "reason",
+          "failure_kind",
+          "mission_id",
+          "proposal_id",
+          "model",
+          "instructions_sha256",
+          "turns",
+          "refused_proposals",
+          "started_at",
+          "finished_at"
+        ],
+        "title": "AnalysisView"
+      },
+      "AnalyzeAccepted": {
+        "properties": {
+          "accepted": {
+            "type": "boolean",
+            "title": "Accepted"
+          },
+          "report_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Report Ids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "accepted",
+          "report_ids"
+        ],
+        "title": "AnalyzeAccepted"
       },
       "ApprovalView": {
         "properties": {
