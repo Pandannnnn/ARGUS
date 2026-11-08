@@ -19,7 +19,12 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from argus_backend.features.agent.models import AgentAnalysis, AnalysisStatus, AnalysisTrigger
-from argus_backend.features.agent.toolcheck import RECHECK_AFTER_S, ToolCheck, check_tools
+from argus_backend.features.agent.toolcheck import (
+    CHECK_TIMEOUT_S,
+    RECHECK_AFTER_S,
+    ToolCheck,
+    check_tools,
+)
 from argus_backend.features.agent.tools import TOOL_NAMES, TOOLS, Toolbox
 from argus_backend.features.reports.models import Report
 from argus_backend.features.runs.recording import active_run, record_event, record_model_exchange
@@ -286,7 +291,7 @@ class AgentRunner:
                 self.tool_check = None  # re-verify passthrough before the next analysis
             self._finish(analysis_id, result)
 
-    def _verified_tools(self, run_id: UUID) -> ToolCheck:
+    def _verified_tools(self, run_id: UUID, timeout_s: float) -> ToolCheck:
         """Reuse a recent passing check; otherwise run (and record) a new one."""
 
         check = self.tool_check
@@ -295,7 +300,7 @@ class AgentRunner:
         )
         if check is not None and check.ok and fresh:
             return check
-        check = check_tools(self.config.client)
+        check = check_tools(self.config.client, max(0.1, min(CHECK_TIMEOUT_S, timeout_s)))
         self.tool_check = check
         self._record(
             run_id, check.body, check.response, check.error, check.checked_at, check.elapsed_s
@@ -310,10 +315,17 @@ class AgentRunner:
                 "configuration",
                 "the configured agent principal is missing, revoked or not an agent",
             )
-        check = self._verified_tools(run_id)
+        # The tool check counts against the analysis time limit (Q6: 120 s per analysis).
+        deadline = time.monotonic() + settings.agent_timeout_s
+        check = self._verified_tools(run_id, deadline - time.monotonic())
         if not check.ok:
             # Fail fast and say why: an analysis without tools can only answer in text.
-            kind = "provider_error" if check.error else "tools_not_forwarded"
+            if check.error_kind == "timeout":
+                kind = "timeout"
+            elif check.error:
+                kind = "provider_error"
+            else:
+                kind = "tools_not_forwarded"
             raise _fail(kind, check.detail)
         tools = Toolbox(self.state.database, self.state.zones, settings, run_id, agent, now)
         batch = [report for report in tools.reports() if report["report_id"] in report_ids]
@@ -335,7 +347,6 @@ class AgentRunner:
                 ),
             }
         ]
-        deadline = time.monotonic() + settings.agent_timeout_s
         refused = 0
         for turn in range(1, settings.agent_max_turns + 1):
             remaining = deadline - time.monotonic()

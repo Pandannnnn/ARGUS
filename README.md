@@ -159,7 +159,7 @@ Terminal 5, after you start a run in the dashboard (step 2 below). It loads the 
 
 ```bash
 R=$(ls -td data/runs/exe01-console-* | head -1)
-eval "$(python3 -c "import json; d=json.load(open('$R/console.json'))['env']; print('\n'.join(f'export {k}={v}' for k,v in d.items()))")"
+eval "$(python3 -c "import json, shlex; d=json.load(open('$R/console.json'))['env']; print('\n'.join(f'export {k}={shlex.quote(str(v))}' for k,v in d.items()))")"
 uv run --frozen argus-admin reports emit demo-zone-a "Family of four stranded on a rooftop near the school; water still rising."
 ```
 

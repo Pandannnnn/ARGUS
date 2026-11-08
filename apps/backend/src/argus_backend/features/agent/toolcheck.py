@@ -30,6 +30,8 @@ class ToolCheck:
     response: dict[str, Any] | None = None
     error: str | None = None
     elapsed_s: float = 0.0
+    error_kind: str | None = None
+    """The provider failure kind (e.g. ``timeout``) when the check could not run."""
 
 
 def check_tools(client: ResponsesClient, timeout_s: float = CHECK_TIMEOUT_S) -> ToolCheck:
@@ -75,6 +77,7 @@ def check_tools(client: ResponsesClient, timeout_s: float = CHECK_TIMEOUT_S) -> 
             None,
             str(error),
             time.monotonic() - clock,
+            error.kind,
         )
     elapsed = time.monotonic() - clock
     for item in response.get("output") or []:

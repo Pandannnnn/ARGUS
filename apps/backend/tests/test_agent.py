@@ -678,3 +678,45 @@ def test_a_passing_check_is_reused_and_redone_after_a_text_answer(backend):
     fake.script = [response(call("no_proposal", {"reason": "covered"}))]
     backend.tick()
     assert len(fake.checks) == 2  # a recent passing check is trusted
+
+
+class SlowCheck(FakeOpenClaw):
+    """Answers the tool check correctly, but only after ``delay_s``."""
+
+    def __init__(self, *script, delay_s=0.0, check_error=None):
+        super().__init__(*script)
+        self.delay_s, self.check_error = delay_s, check_error
+        self.check_timeouts: list[float] = []
+
+    def respond(self, body, timeout_s):
+        if any(tool.get("name") == "argus_tool_check" for tool in body.get("tools", [])):
+            self.check_timeouts.append(timeout_s)
+            if self.check_error is not None:
+                raise self.check_error
+            threading.Event().wait(self.delay_s)
+        return super().respond(body, timeout_s)
+
+
+def test_the_tool_check_counts_against_the_analysis_time_limit(backend):
+    backend.start_run()
+    report = backend.report()
+    state = backend.client.app.state
+    state.settings = replace(state.settings, agent_timeout_s=0.5)
+    fake = backend.use(
+        SlowCheck(response(call("submit_proposal", proposal_args([report]))), delay_s=0.6)
+    )
+    backend.tick()
+    (analysis,) = backend.analyses()
+    assert fake.check_timeouts[0] <= 0.5  # the check gets only what is left of the limit
+    assert analysis["status"] == "failed" and analysis["failure_kind"] == "timeout"
+    assert fake.bodies == [] and backend.get("/api/v1/missions") == []
+
+
+def test_a_timed_out_tool_check_is_a_timeout(backend):
+    backend.start_run()
+    backend.report()
+    backend.use(SlowCheck(check_error=ProviderError("timeout", "no response within 60 s")))
+    backend.tick()
+    (analysis,) = backend.analyses()
+    assert analysis["status"] == "failed" and analysis["failure_kind"] == "timeout"
+    assert backend.get("/api/v1/agent/status")["tool_check"]["ok"] is False

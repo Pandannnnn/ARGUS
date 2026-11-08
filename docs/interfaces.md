@@ -177,7 +177,7 @@ Each analysis takes every report of the run that no running or successful analys
 **Limits and failures:**
 - At most `ARGUS_AGENT_MAX_TURNS` (8) model turns within `ARGUS_AGENT_TIMEOUT_S` (120 s).
 - A refused proposal (for example `unknown_report` or `out_of_envelope`) is returned to the model once; a second refusal fails the analysis.
-- Before an analysis ARGUS checks that OpenClaw forwards its tools (canary `argus_tool_check` with a nonce; a pass is reused for 15 min, a `no_tool_call` clears it). The check's exchange is recorded with the analysis.
+- Before an analysis ARGUS checks that OpenClaw forwards its tools (canary `argus_tool_check` with a nonce; a pass is reused for 15 min, a `no_tool_call` clears it). The check counts against the analysis time limit, a timed-out check fails as `timeout`, and its exchange is recorded with the analysis.
 - Failures are recorded and never executable: `tools_not_forwarded` (the check failed), `no_tool_call`, `refusal`, `malformed`, `unknown_tool` (any tool ARGUS does not offer), `timeout`, `too_many_turns`, `provider_error`, `invalid_proposal`, `configuration`, and `interrupted` (cut off by a backend restart).
 
 **What the run records:**
