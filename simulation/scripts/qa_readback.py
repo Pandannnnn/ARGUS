@@ -91,6 +91,13 @@ def redeliver(api: Api, run_dir: Path, run_id: str, poll_s: float) -> dict:
     }
 
 
+def full_missions(api: Api, run_id: str) -> list[dict]:
+    """The list endpoint returns summaries; fetch each mission's full view."""
+
+    summaries = api.ok("GET", f"/missions?run_id={run_id}")
+    return [api.ok("GET", f"/missions/{m['mission_id']}") for m in summaries]
+
+
 def probe_dispatch(api: Api, missions: list[dict]) -> list[dict]:
     probes = []
     for mission in missions:
@@ -123,16 +130,19 @@ def trace_summary(run_dir: Path, execution_id: str) -> dict | None:
         return None
     compact = execution_id.replace("-", "")
     rows = []
+    after = None  # the first sample once the execution has ended (landed, disarmed, idle)
     for line in trace.open(encoding="utf-8"):
         row = json.loads(line)
         if (row.get("execution_id") or "").replace("-", "") == compact:
             rows.append(row)
+        elif rows and after is None:
+            after = row
     if not rows:
         return None
     up = [r["enu"][2] for r in rows if r.get("enu")]
     speed = sorted(r["speed_xy"] for r in rows if r.get("speed_xy") is not None)
     armed = [r for r in rows if r.get("armed")]
-    last = rows[-1]
+    last = after or rows[-1]
     return {
         "samples": len(rows),
         "phases": list(dict.fromkeys(r["phase"] for r in rows)),
@@ -284,9 +294,8 @@ def main() -> int:
     if args.redeliver:
         monitor = json.loads((run_dir / "monitor.json").read_text(encoding="utf-8"))
         redelivery = redeliver(api, run_dir, run_id, monitor.get("poll_interval_s", 5))
-    missions = api.ok("GET", f"/missions?run_id={run_id}")
-    probes = probe_dispatch(api, missions)
-    missions = api.ok("GET", f"/missions?run_id={run_id}")
+    probes = probe_dispatch(api, full_missions(api, run_id))
+    missions = full_missions(api, run_id)
     reports = api.ok("GET", f"/reports?run_id={run_id}")
     analyses = api.ok("GET", f"/agent/analyses?run_id={run_id}")
     export = api.ok("GET", f"/runs/{run_id}/export")
