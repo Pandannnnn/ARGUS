@@ -178,6 +178,8 @@ To drive the real first mission through the console in SITL and capture screensh
 
 The recorded run is in [the M1-UI01 evidence](evidence/m1-ui01.md).
 
+M1 acceptance (#21) used the same stack. Run `python3 simulation/scripts/qa_readback.py --run-dir data/runs/exe01-console-<UTC> --redeliver` against a still-active console run. It tries dispatch on rejected and completed missions (both must be refused), redelivers a report, exports the run, and writes `<run>/qa/readback.md` with a correlation table and checks. `apps/dashboard/evidence/qa-run.mjs` drives the acceptance sequence with screenshots. The runs are in [the M1-QA01 evidence](evidence/m1-qa01.md).
+
 ## ROS 2 packages
 
 ROS packages live in `runtime/ros2_ws/src`. Build and test them against ROS 2 Jazzy and the pinned `px4_msgs` workspace (see [the M1-SIM01 evidence](evidence/m1-sim01.md) for the one-time `px4_msgs` build):

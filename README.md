@@ -179,7 +179,7 @@ Everything from the session is recorded under the git-ignored `data/runs/exe01-c
 
 Each console session reads reports from a feed of its own (`<run>/feed.jsonl`), so a new session starts with no reports from earlier ones.
 
-**If the UAV will not fly again after a landing** (the console shows "pre-flight checks failing" and `px4.log` ends with `Preflight Fail: Battery unhealthy` while the battery reads high), PX4's timer-driven tasks have stalled inside SITL ([#73](https://github.com/Pandannnnn/ARGUS/issues/73)). It happened once during M1-QA01 and did not reproduce in tests. The stack now logs only from arming to disarming as a mitigation. Restart the stack (stop file, then `sitl_executor.sh console` again) to recover.
+**After one flight, restart the stack before the next.** Under the full console load (OpenClaw, dashboard), PX4's timer-driven tasks stall inside SITL shortly after the first landing ([#73](https://github.com/Pandannnnn/ARGUS/issues/73)). The console then shows "pre-flight checks failing" and `px4.log` ends with `Preflight Fail: Battery unhealthy` while the battery reads high. Stop the stack with the stop file and start `sitl_executor.sh console` again.
 
 ## Checks
 

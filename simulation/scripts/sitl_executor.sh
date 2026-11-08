@@ -190,10 +190,10 @@ done
 (
   cd "$RUN/px4-rootfs"
   "$PX4_BUILD/bin/px4-param" set NAV_DLL_ACT 0
-  # Log from arming to disarming only. SITL's SDLOG_MODE 1 logs from boot, so an idle console
-  # stack closed a ~300 MB ulog at the first disarm; a one-off stall of PX4's timer-driven
-  # tasks right after that close (#73) did not reproduce in tests, so this is a mitigation.
-  # The logger reads its mode only when it starts (rc.logging), hence the restart without -e.
+  # Log from arming to disarming only, so ulogs stay per-flight (SITL's SDLOG_MODE 1 logs from
+  # boot: an idle stack closed a ~300 MB ulog at the first disarm). Tried against the stall of
+  # PX4's timer-driven tasks after a landing (#73); it does not prevent it. The logger reads its
+  # mode only when it starts (rc.logging), hence the restart without -e.
   "$PX4_BUILD/bin/px4-param" set SDLOG_MODE 0
   "$PX4_BUILD/bin/px4-logger" stop
   "$PX4_BUILD/bin/px4-logger" start -b 1000 -t -p ekf2_timestamps
