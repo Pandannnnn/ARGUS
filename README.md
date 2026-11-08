@@ -50,7 +50,7 @@ apps/backend/              FastAPI composition and feature/use-case slices
 apps/dashboard/            React/TypeScript/Vite shell
 packages/contracts/        Small versioned shared Python/JSON contracts
 runtime/ros2_ws/src/        Planned executor, perception, SLAM and bringup packages
-simulation/                Planned worlds, vehicle/sensor models and scenarios
+simulation/                SITL scripts, the argus_flood world, planned models and scenarios
 experiments/               Planned replay/evaluation support
 fixtures/                  Controlled report, zone and contract examples
 planning/                  Original plan, approved ADR amendment and live issue links
@@ -85,6 +85,97 @@ npm --prefix apps/dashboard run dev
 Open the URL printed by Vite. `/api` requests proxy to the local backend. Backend docs are at `http://127.0.0.1:8000/docs`; health is at `/api/v1/health`. The starter health response reports `mode: scaffold`.
 
 `.env.example` documents planned configuration. The backend currently reads only `ARGUS_DATABASE_URL` from the process environment (it does not load `.env` files) and does not enable monitoring/dispatch. Copy it to `.env` only when implementing the configuration issues; never commit real credentials.
+
+## Run the M1 demo in simulation (manual)
+
+This runs the full M1 workflow on one machine: a synthetic report → a real OpenClaw proposal → operator approval and dispatch → one PX4 SITL drone flying the route in Gazebo. It needs Ubuntu 24.04 (WSL2 works), Node 24.16+ and a ChatGPT/Codex subscription for the model. Run every command from the repository root unless it says otherwise.
+
+### One-time setup
+
+1. **App dependencies:** `uv sync --frozen --all-packages` and `npm --prefix apps/dashboard ci` (see [Local setup](#local-setup)).
+
+2. **Simulator stack:** pinned PX4 v1.17.0, Micro-XRCE-DDS-Agent v2.4.3 and `px4_msgs`, all under `~/argus-deps`. The SITL scripts refuse other revisions. See [the M1-SIM01 evidence](docs/evidence/m1-sim01.md) and [dependency pins](dependencies/README.md).
+
+   ```bash
+   mkdir -p ~/argus-deps
+   git -C ~/argus-deps clone --recursive --branch v1.17.0 https://github.com/PX4/PX4-Autopilot.git
+   git -C ~/argus-deps clone --branch v2.4.3 https://github.com/eProsima/Micro-XRCE-DDS-Agent.git
+   git -C ~/argus-deps clone --branch release/1.17 https://github.com/PX4/px4_msgs.git ws_px4/src/px4_msgs
+   git -C ~/argus-deps/ws_px4/src/px4_msgs checkout 86d8239e962f6939e05c3737784f60c02fa884db
+
+   bash simulation/scripts/setup_sitl_host.sh                 # ROS 2 Jazzy + Gazebo Harmonic + PX4 toolchain (sudo prompts)
+   source simulation/scripts/gz_harmonic_env.sh
+   make -C ~/argus-deps/PX4-Autopilot px4_sitl                 # a few minutes
+   cmake -S ~/argus-deps/Micro-XRCE-DDS-Agent -B ~/argus-deps/Micro-XRCE-DDS-Agent/build \
+     -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$HOME/argus-deps/xrce-install"
+   cmake --build ~/argus-deps/Micro-XRCE-DDS-Agent/build --target install -j3
+   (cd ~/argus-deps/ws_px4 && source /opt/ros/jazzy/setup.bash && colcon build --packages-select px4_msgs)   # about 7 min
+   (cd runtime/ros2_ws && source /opt/ros/jazzy/setup.bash && source ~/argus-deps/ws_px4/install/setup.bash \
+     && colcon build --packages-select argus_bringup argus_executor)
+   ```
+
+3. **OpenClaw agent gateway**, on an isolated profile with the model pinned (see [config/openclaw](config/openclaw/README.md)):
+
+   ```bash
+   npm install -g openclaw@2026.11.1
+   bash config/openclaw/setup.sh
+   openclaw --profile argus models auth login --provider openai --method oauth --agent argus   # interactive sign-in
+   bash config/openclaw/setup.sh --model openai/gpt-6-sol
+   ```
+
+### Each session: one terminal per part
+
+| Terminal | Command | Wait for |
+|---|---|---|
+| 1. OpenClaw | `openclaw --profile argus gateway --port 18789` | `[gateway] ready` |
+| 2. Simulator + backend | see below | `console stack ready` |
+| 3. Dashboard | `ARGUS_API_URL=http://127.0.0.1:8019 npm --prefix apps/dashboard run dev` | `Local: http://127.0.0.1:5173/` |
+| 4. 3D view | see below, after terminal 2 is ready | the Gazebo window |
+| 5. Reports | see below | |
+
+Terminal 2 starts PX4/Gazebo, the XRCE agent, a scratch backend on port 8019 with the OpenClaw agent and report monitor, and the ROS 2 executor. `PX4_GZ_WORLD=argus_flood` loads the [flood scene that matches the demo report](simulation/worlds/README.md); leave it out for PX4's empty world.
+
+```bash
+export PX4_GZ_WORLD=argus_flood
+export ARGUS_OPENCLAW_TOKEN="$(cat ~/.openclaw-argus/argus-gateway.token)" ARGUS_OPENCLAW_MODEL=openai/gpt-6-sol ARGUS_EXECUTOR_TIMEOUT_S=7200
+uv run --frozen argus-admin openclaw check-tools   # optional: "ok: OpenClaw forwards ARGUS tools"
+bash simulation/scripts/sitl_executor.sh console
+```
+
+Terminal 4, the 3D view. The explicit Harmonic render plugin avoids a crash when Gazebo Jetty is also installed:
+
+```bash
+source simulation/scripts/gz_harmonic_env.sh && source ~/argus-deps/PX4-Autopilot/build/px4_sitl_default/rootfs/gz_env.sh \
+  && GZ_IP=127.0.0.1 gz sim -g --render-engine-gui /usr/lib/x86_64-linux-gnu/gz-rendering-8/engine-plugins/libgz-rendering8-ogre2.so
+```
+
+To keep the camera on the drone, run this instead of clicking "Follow" (Gazebo's own Follow lags far behind):
+
+```bash
+source simulation/scripts/gz_harmonic_env.sh >/dev/null 2>&1; for i in 1 2 3 4; do GZ_IP=127.0.0.1 gz topic -t /gui/track -m gz.msgs.CameraTrack -p 'track_mode: FOLLOW_LOOK_AT, follow_target: {name: "x500_0"}, track_target: {name: "x500_0"}, follow_offset: {x: -7, y: 0, z: 5}, follow_pgain: 0.2, track_pgain: 0.2' >/dev/null 2>&1; sleep 0.7; done
+```
+
+Terminal 5, after you start a run in the dashboard (step 2 below). It loads the run's backend settings from `console.json` and emits a synthetic report:
+
+```bash
+R=$(ls -td data/runs/exe01-console-* | head -1)
+eval "$(python3 -c "import json; d=json.load(open('$R/console.json'))['env']; print('\n'.join(f'export {k}={v}' for k,v in d.items()))")"
+uv run --frozen argus-admin reports emit demo-zone-a "Family of four stranded on a rooftop near the school; water still rising."
+```
+
+### In the console (http://127.0.0.1:5173)
+
+1. Sign in as `operator` / `operator`. This is a fixed local dev login; `ARGUS_CONSOLE_PASSWORD` changes the password.
+2. Click **Start run**. Reports are only ingested and analysed during an active run.
+3. Emit the report (terminal 5). The OpenClaw tile shows the analysis, which should end in a proposed mission. If ARGUS tools are not reaching the model, the tile says so.
+4. Open the mission, check the route, then click **Approve** (and confirm) and **Dispatch**. The drone arms, flies the route at 5 m and lands; watch it in terminal 4.
+5. Click **End run** when done, then stop the stack:
+
+```bash
+touch "$(ls -td data/runs/exe01-console-* | head -1)/control/stop"
+```
+
+Everything from the session is recorded under the git-ignored `data/runs/exe01-console-<UTC>/`. Stop the gateway and dashboard with Ctrl-C.
 
 ## Checks
 
