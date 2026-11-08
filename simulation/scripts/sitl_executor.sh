@@ -13,6 +13,8 @@
 # Prerequisites as for sitl_smoke.sh (see docs/evidence/m1-sim01.md), plus
 # runtime/ros2_ws/install with argus_executor built, and `uv sync` for the backend.
 # ARGUS_EXECUTOR_TIMEOUT_S (default 900) bounds the scenario in wall-clock seconds.
+# PX4_GZ_WORLD picks the Gazebo world (default: PX4's empty `default`); a name with a file in
+# simulation/worlds/ (e.g. argus_flood, the visual-only flood scene) loads that file.
 set -euo pipefail
 
 SCENARIO="${1:?usage: sitl_executor.sh happy|duplicate|restart|backend|abort|console}"
@@ -25,6 +27,7 @@ NAMESPACE="uav_1"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 RUN="${ARGUS_RUN_DIR:-$ROOT/data/runs/exe01-$SCENARIO-$STAMP}"
 TIMEOUT_S="${ARGUS_EXECUTOR_TIMEOUT_S:-900}"
+WORLD="${PX4_GZ_WORLD:-default}"
 PROCESS_PATTERN='^([^ ]*/)?(MicroXRCEAgent|px4|parameter_bridge) |^(ruby [^ ]*/)?gz sim |^[^ ]*python3 [^ ]*/(sitl_smoke_route|executor|ros2 (bag record|launch argus_))'
 
 mkdir -p "$RUN/px4-rootfs"
@@ -142,6 +145,7 @@ require_pin px4_msgs "$DEPS/ws_px4/src/px4_msgs" "$PIN_PX4_MSGS"
 {
   echo "recorded_utc=$STAMP"
   echo "scenario=$SCENARIO"
+  echo "gz_world=$WORLD"
   echo "argus_commit=$(git -C "$ROOT" rev-parse HEAD)$(git -C "$ROOT" diff HEAD --quiet || echo '-dirty')"
   echo "px4=$(git -C "$PX4_DIR" describe --tags --exact-match) $(git -C "$PX4_DIR" rev-parse HEAD)"
   echo "xrce_agent=$(git -C "$DEPS/Micro-XRCE-DDS-Agent" rev-parse HEAD)"
@@ -158,8 +162,12 @@ start_group "$RUN/agent.log" env \
 # Same parameter deviations as M1-SIM01: UXRCE_DDS_SYNCT=0 (simulation-clock timestamps) and
 # NAV_DLL_ACT=0 (no MAVLink GCS). PX4 failsafes, including offboard loss, keep their defaults.
 cp "$PX4_BUILD/rootfs/gz_env.sh" "$RUN/px4-rootfs/gz_env.sh"
+if [ -f "$ROOT/simulation/worlds/$WORLD.sdf" ]; then
+  # px4-rc.gzsim sources gz_env.sh and loads $PX4_GZ_WORLDS/$PX4_GZ_WORLD.sdf.
+  echo "export PX4_GZ_WORLDS=$ROOT/simulation/worlds" >> "$RUN/px4-rootfs/gz_env.sh"
+fi
 start_group "$RUN/px4.log" env -C "$RUN/px4-rootfs" \
-  PX4_SIM_MODEL=gz_x500 GZ_IP=127.0.0.1 HEADLESS=1 \
+  PX4_SIM_MODEL=gz_x500 PX4_GZ_WORLD="$WORLD" GZ_IP=127.0.0.1 HEADLESS=1 \
   PX4_UXRCE_DDS_NS="$NAMESPACE" PX4_PARAM_UXRCE_DDS_SYNCT=0 \
   "$PX4_BUILD/bin/px4" -d -w "$RUN/px4-rootfs" "$PX4_BUILD/etc"
 
