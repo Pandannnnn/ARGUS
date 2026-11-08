@@ -16,7 +16,8 @@ Scenarios:
   console    keep the whole stack up for the operator console (M1-UI01): the backend also
              runs the report monitor and the OpenClaw agent (ARGUS_OPENCLAW_TOKEN/MODEL from
              the environment), the operator signs in as operator/operator
-             (ARGUS_CONSOLE_PASSWORD overrides the password), and console.json says how
+             (ARGUS_CONSOLE_PASSWORD overrides the password), reports come from a feed of
+             its own (<run>/feed.jsonl via <run>/monitor.json), and console.json says how
              to connect. Control files in <run>/control: `cut`/`restore` the ground link,
              `stop` to finish.
 """
@@ -296,8 +297,18 @@ class Scenario:
             check=True,
             capture_output=True,
         )
+        # Each console session polls its own feed inside the run directory, so a new session
+        # never ingests reports emitted in earlier sessions. `reports emit` with this
+        # ARGUS_REPORT_MONITOR (exported from console.json) appends to the same feed.
+        monitor = json.loads((ROOT / "config/monitors/demo.json").read_text(encoding="utf-8"))
+        feed = self.run / "feed.jsonl"
+        feed.touch()
+        monitor["feed_path"] = str(feed)
+        monitor["note"] = "Console session copy of config/monitors/demo.json with a per-run feed."
+        monitor_path = self.run / "monitor.json"
+        monitor_path.write_text(json.dumps(monitor, indent=2) + "\n", encoding="utf-8")
         self.env |= {
-            "ARGUS_REPORT_MONITOR": "config/monitors/demo.json",
+            "ARGUS_REPORT_MONITOR": str(monitor_path),
             "ARGUS_AGENT_PRINCIPAL_ID": agent_id,
         }
 
