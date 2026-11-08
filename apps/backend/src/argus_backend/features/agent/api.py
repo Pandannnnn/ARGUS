@@ -5,7 +5,12 @@ from typing import Annotated, Any
 from uuid import UUID
 
 from argus_backend.features.agent.models import AgentAnalysis
-from argus_backend.features.agent.schemas import AgentStatus, AnalysisView, AnalyzeAccepted
+from argus_backend.features.agent.schemas import (
+    AgentStatus,
+    AnalysisView,
+    AnalyzeAccepted,
+    ToolCheckView,
+)
 from argus_backend.features.runs.recording import active_run, require_active_run
 from argus_backend.infrastructure.auth import require_scope
 from argus_backend.infrastructure.database import DbSession
@@ -98,4 +103,13 @@ def agent_status(request: Request, _: Reader) -> AgentStatus:
         model=runner.config.client.model,
         openclaw_agent=request.app.state.settings.openclaw_agent,
         pending_report_ids=[UUID(r) for r in runner.pending()],
+        tool_check=(
+            ToolCheckView(
+                ok=runner.tool_check.ok,
+                checked_at=runner.tool_check.checked_at,
+                detail=runner.tool_check.detail,
+            )
+            if runner.tool_check
+            else None
+        ),
     )

@@ -14,7 +14,20 @@ What `argus.patch.json5` sets up:
   - an empty workspace, no skills and no injected workspace files;
   - memory search off;
   - tool profile `minimal`, with the `runtime`, `fs`, `web`, `ui`, `sessions`, `memory` and `automation` groups, `gateway` and `session_status` denied;
-  - Code Mode, tool search and elevated mode off.
+  - Code Mode, tool search and elevated mode off;
+- the `codex` plugin off and the agent on OpenClaw's own embedded runtime (`runtime: {type: "embedded"}`; `setup.sh --model` also pins `agentRuntime.id: "openclaw"` on the chosen model).
+
+### Why the runtime is pinned
+
+OpenClaw can run `openai/*` models through the Codex app-server harness. That harness does not forward the client function tools ARGUS sends on `/v1/responses`, so the model never sees `submit_proposal` or `no_proposal` and answers in text instead (`no_tool_call`). The pins above keep the `argus` agent on the embedded runtime, which forwards them.
+
+ARGUS also checks this itself. Before an analysis it asks the model to call a canary tool, `argus_tool_check`, with a random nonce. A passing check is reused for 15 minutes, and a text answer to a real analysis clears it. If the tool doesn't come back, the analysis fails fast as `tools_not_forwarded`, `GET /api/v1/agent/status` reports `tool_check.ok: false`, and the console's OpenClaw tile says so. Check by hand with:
+
+```bash
+uv run --frozen argus-admin openclaw check-tools   # ok / FAILED, exit 0 / 1
+```
+
+If it fails after an OpenClaw upgrade, run `bash config/openclaw/setup.sh --model <model>` again and restart the gateway.
 
 ## Setup
 
@@ -28,6 +41,7 @@ openclaw --profile argus models auth login --provider openai --method oauth --ag
 openclaw --profile argus models list --agent argus --provider openai
 bash config/openclaw/setup.sh --model openai/gpt-6-sol   # pin one model, no fallback
 openclaw --profile argus gateway --port 18789            # keep running
+uv run --frozen argus-admin openclaw check-tools         # ARGUS tools reach the model
 ```
 
 Run the sign-in in an interactive terminal. If the browser callback doesn't reach `localhost:1455`, paste the redirect URL when prompted, or use `--device-code`. This sign-in is separate from the `codex` CLI login.

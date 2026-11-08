@@ -76,6 +76,7 @@ def test_agent_status(settings, keys):
             "model": None,
             "openclaw_agent": None,
             "pending_report_ids": [],
+            "tool_check": None,
         }
     configured = replace(
         settings,

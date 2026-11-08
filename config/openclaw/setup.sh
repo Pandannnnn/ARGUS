@@ -40,6 +40,9 @@ if [[ -n "$MODEL" ]]; then
   # One pinned model, no fallback (owner decision Q5).
   printf '{agents: {entries: {argus: {model: {primary: "%s", fallbacks: []}}}}}' "$MODEL" \
     | "${OC[@]}" config patch --stdin --replace-path agents.entries.argus.model
+  # Pin that model to OpenClaw's built-in runtime too, so no plugin harness can take it over.
+  printf '{agents: {entries: {argus: {models: {"%s": {agentRuntime: {id: "openclaw"}}}}}}}' \
+    "$MODEL" | "${OC[@]}" config patch --stdin
   echo "[openclaw] pinned argus to $MODEL"
 fi
 
@@ -48,6 +51,8 @@ mkdir -p "$ROOT/data/openclaw"
 "${OC[@]}" sandbox explain --agent argus --json > "$ROOT/data/openclaw/effective-policy.json"
 echo "[openclaw] effective policy: data/openclaw/effective-policy.json"
 cat << 'NEXT'
+[openclaw] after starting the gateway, confirm ARGUS tools reach the model:
+  ARGUS_OPENCLAW_TOKEN="$(cat ~/.openclaw-argus/argus-gateway.token)" uv run --frozen argus-admin openclaw check-tools
 [openclaw] next:
   openclaw --profile argus gateway --port 18789          # run the gateway (foreground)
   export ARGUS_OPENCLAW_TOKEN="$(cat ~/.openclaw-argus/argus-gateway.token)"

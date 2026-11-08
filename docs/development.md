@@ -172,8 +172,8 @@ The sign-in session lasts until "Sign out". The console only calls the backend A
 `npm --prefix apps/dashboard run test` runs the component tests (Vitest, Testing Library, jsdom) against a controlled in-memory API (`src/test/fakeApi.ts`). They don't test the real backend.
 
 To drive the real first mission through the console in SITL and capture screenshots (manual, not CI):
-1. `bash simulation/scripts/sitl_executor.sh console` (with the OpenClaw gateway running and `ARGUS_OPENCLAW_TOKEN`/`ARGUS_OPENCLAW_MODEL` set);
-2. the dev server with `ARGUS_API_URL=http://127.0.0.1:8019`;
+1. `bash simulation/scripts/sitl_executor.sh console` (with the OpenClaw gateway running and `ARGUS_OPENCLAW_TOKEN`/`ARGUS_OPENCLAW_MODEL` set). Add `PX4_GZ_WORLD=argus_flood` for the visual flood scene that matches the demo report ([simulation/worlds](../simulation/worlds/README.md));
+2. the dev server with `ARGUS_API_URL=http://127.0.0.1:8019`, and sign in as `operator` / `operator` (a fixed local dev login; set `ARGUS_CONSOLE_PASSWORD` to change it);
 3. `apps/dashboard/evidence/real-run.mjs`, which needs Playwright 1.64.0 installed outside the repo (see the script header).
 
 The recorded run is in [the M1-UI01 evidence](evidence/m1-ui01.md).

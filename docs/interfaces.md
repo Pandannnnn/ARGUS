@@ -11,7 +11,7 @@ Only `GET /api/v1/health` exists now. It returns `{ "status": "ok", "mode": "sca
 Requests carry `Authorization: Bearer <token>` (OpenAPI security scheme `ArgusBearer`). The backend hashes the token and resolves it to a stored `Principal`; payload or header claims never establish identity. Refusals use `RejectionResult`: 401 `malformed` (no bearer credential) or `wrong_principal` (unknown or revoked token), both with `WWW-Authenticate: Bearer`; 403 `missing_scope` when the principal lacks the route's scope; 403 `wrong_principal` when an executor addresses another UAV. `GET /api/v1/auth/whoami` returns the caller's `Principal` and never the credential. `/api/v1/health` is unauthenticated.
 
 **Dashboard sign-in (M1-UI01).** Operators can also sign in with a name and password:
-- `argus-admin principals set-password --name <name> [--principal-id <operator>]` stores a salted `scrypt` hash. Names and passwords are for operators only; passwords need at least 12 characters.
+- `argus-admin principals set-password --name <name> [--principal-id <operator>]` stores a salted `scrypt` hash. Names and passwords are for operators only; passwords need at least 8 characters.
 - `POST /api/v1/auth/login {username, password}` returns `LoginResponse{token, name, principal}`.
   - The token starts with `argus_s_`, is stored only as its SHA-256 in `operator_sessions`, and works like the operator's own key.
   - A wrong name or password gets one generic 401, "wrong username or password", after a 0.5 s delay.
@@ -158,7 +158,7 @@ The run manifest records the monitor file's SHA-256. Nothing here creates a miss
 | Endpoint | Scope | Behavior |
 |---|---|---|
 | `POST /api/v1/agent/analyze` | `mission:review` (operator) | Analyzes the unanalyzed reports of the active run now, without the settle wait → 202 `AnalyzeAccepted{report_ids}`. Refused with 409 if the agent is not configured, no run is active, an analysis is running, or every report was already analyzed. |
-| `GET /api/v1/agent/status` | `context:read` | `AgentStatus{configured, busy, model, openclaw_agent, pending_report_ids}` for the console's status strip |
+| `GET /api/v1/agent/status` | `context:read` | `AgentStatus{configured, busy, model, openclaw_agent, pending_report_ids, tool_check}` for the console's status strip; `tool_check{ok, checked_at, detail}` is the last tool-passthrough check (null before the first) |
 | `GET /api/v1/agent/analyses` | `context:read` | `AnalysisView[]` for the active run (or `?run_id=`), newest first. Each holds the trigger, status (`running`, `proposed`, `no_proposal`, `failed`), report IDs, reason or `failure_kind`, mission and proposal IDs, model, instructions hash, turns and refused proposals. |
 
 The backend runs OpenClaw analyses through the gateway's OpenResponses API (`/v1/responses`, dedicated `argus` agent, pinned model; see [config/openclaw](../config/openclaw/README.md)). It is off unless `ARGUS_OPENCLAW_TOKEN`, `ARGUS_AGENT_PRINCIPAL_ID` and `ARGUS_OPENCLAW_MODEL` (the pinned model, recorded on every call) are set; the principal must be an active `agent`. A run cannot end while one of its analyses is running (409 naming it).
@@ -177,7 +177,8 @@ Each analysis takes every report of the run that no running or successful analys
 **Limits and failures:**
 - At most `ARGUS_AGENT_MAX_TURNS` (8) model turns within `ARGUS_AGENT_TIMEOUT_S` (120 s).
 - A refused proposal (for example `unknown_report` or `out_of_envelope`) is returned to the model once; a second refusal fails the analysis.
-- Failures are recorded and never executable: `no_tool_call`, `refusal`, `malformed`, `unknown_tool` (any tool ARGUS does not offer), `timeout`, `too_many_turns`, `provider_error`, `invalid_proposal`, `configuration`, and `interrupted` (cut off by a backend restart).
+- Before an analysis ARGUS checks that OpenClaw forwards its tools (canary `argus_tool_check` with a nonce; a pass is reused for 15 min, a `no_tool_call` clears it). The check counts against the analysis time limit, a timed-out check fails as `timeout`, and its exchange is recorded with the analysis.
+- Failures are recorded and never executable: `tools_not_forwarded` (the check failed), `no_tool_call`, `refusal`, `malformed`, `unknown_tool` (any tool ARGUS does not offer), `timeout`, `too_many_turns`, `provider_error`, `invalid_proposal`, `configuration`, and `interrupted` (cut off by a backend restart).
 
 **What the run records:**
 - events: `AgentAnalysisStarted`, `AgentProposed`, `AgentNoProposal`, `AgentAnalysisFailed`;

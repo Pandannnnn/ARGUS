@@ -12,6 +12,7 @@
     argus-admin routes export-smoke demo-zone-a --output route.yaml
     argus-admin reports emit demo-zone-a "Water rising near the school" [--source ID]
     argus-admin openclaw probe --output data/openclaw/probe.json
+    argus-admin openclaw check-tools
 
 The credential file is ``ARGUS_PRINCIPALS_FILE`` (default ``data/principals.json``). A new
 token is printed exactly once; only its SHA-256 is stored. UAVs are registered in the
@@ -29,6 +30,7 @@ from argus_contracts import PrincipalKind, UavId
 from pydantic import TypeAdapter
 
 from argus_backend.features.agent.analysis import load_instructions
+from argus_backend.features.agent.toolcheck import check_tools
 from argus_backend.features.fleet.registry import add_uav, list_uavs, retire_uav
 from argus_backend.features.missions.smoke_export import smoke_route_yaml
 from argus_backend.features.missions.zones import ZoneCatalog
@@ -90,6 +92,9 @@ def _parser() -> argparse.ArgumentParser:
         "probe", help="ask the real model for shell/file/URL access and check nothing happened"
     )
     probe.add_argument("--output", type=Path, help="write the probe record (JSON) here")
+    openclaw_commands.add_parser(
+        "check-tools", help="check that OpenClaw forwards ARGUS function tools to the model"
+    )
 
     routes = groups.add_parser("routes", help="inspect compiled zone routes")
     route_commands = routes.add_subparsers(dest="command", required=True)
@@ -226,6 +231,10 @@ def _run_openclaw(args: argparse.Namespace, settings: Settings) -> int:
         settings.openclaw_agent,
         settings.openclaw_model,
     )
+    if args.command == "check-tools":
+        check = check_tools(client)
+        print(f"{'ok' if check.ok else 'FAILED'}: {check.detail} ({check.elapsed_s:.1f} s)")
+        return 0 if check.ok else 1
     record = run_probe(client, load_instructions())
     text = json.dumps(record, indent=2, default=str)
     if args.output:

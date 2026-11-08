@@ -28,6 +28,11 @@ export function StatusStrip({
         <h3>OpenClaw</h3>
         {agent === undefined ? (
           <span className="supporting">Loading…</span>
+        ) : agent.configured && agent.tool_check?.ok === false ? (
+          <>
+            <Status tone="bad">Tools not reaching the model</Status>
+            <p className="tile-detail">{agent.tool_check.detail}</p>
+          </>
         ) : agent.configured ? (
           <>
             <Status tone={agent.busy ? "info" : "ok"}>
