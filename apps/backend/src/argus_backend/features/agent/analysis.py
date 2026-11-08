@@ -19,6 +19,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from argus_backend.features.agent.models import AgentAnalysis, AnalysisStatus, AnalysisTrigger
+from argus_backend.features.agent.toolcheck import RECHECK_AFTER_S, ToolCheck, check_tools
 from argus_backend.features.agent.tools import TOOL_NAMES, TOOLS, Toolbox
 from argus_backend.features.reports.models import Report
 from argus_backend.features.runs.recording import active_run, record_event, record_model_exchange
@@ -159,6 +160,8 @@ class AgentRunner:
         self.config = config
         self._lock = threading.Lock()
         self._manual = threading.Event()
+        self.tool_check: ToolCheck | None = None
+        """The latest tool passthrough check (shown in the agent status)."""
 
     @property
     def busy(self) -> bool:
@@ -279,7 +282,25 @@ class AgentRunner:
         try:
             self._loop(analysis_id, run_id, report_ids, now)
         except Finished as result:
+            if result.failure_kind == "no_tool_call":
+                self.tool_check = None  # re-verify passthrough before the next analysis
             self._finish(analysis_id, result)
+
+    def _verified_tools(self, run_id: UUID) -> ToolCheck:
+        """Reuse a recent passing check; otherwise run (and record) a new one."""
+
+        check = self.tool_check
+        fresh = check is not None and (
+            (datetime.now(UTC) - check.checked_at).total_seconds() < RECHECK_AFTER_S
+        )
+        if check is not None and check.ok and fresh:
+            return check
+        check = check_tools(self.config.client)
+        self.tool_check = check
+        self._record(
+            run_id, check.body, check.response, check.error, check.checked_at, check.elapsed_s
+        )
+        return check
 
     def _loop(self, analysis_id: UUID, run_id: UUID, report_ids: list[str], now: datetime):
         settings: Settings = self.state.settings
@@ -289,6 +310,11 @@ class AgentRunner:
                 "configuration",
                 "the configured agent principal is missing, revoked or not an agent",
             )
+        check = self._verified_tools(run_id)
+        if not check.ok:
+            # Fail fast and say why: an analysis without tools can only answer in text.
+            kind = "provider_error" if check.error else "tools_not_forwarded"
+            raise _fail(kind, check.detail)
         tools = Toolbox(self.state.database, self.state.zones, settings, run_id, agent, now)
         batch = [report for report in tools.reports() if report["report_id"] in report_ids]
         context = {

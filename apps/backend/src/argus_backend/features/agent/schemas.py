@@ -36,6 +36,12 @@ class AnalyzeAccepted(_Model):
     """The reports the requested analysis will take."""
 
 
+class ToolCheckView(_Model):
+    ok: bool
+    checked_at: datetime
+    detail: str
+
+
 class AgentStatus(_Model):
     configured: bool
     """False when ARGUS_OPENCLAW_TOKEN or ARGUS_AGENT_PRINCIPAL_ID is unset."""
@@ -45,3 +51,5 @@ class AgentStatus(_Model):
     openclaw_agent: str | None
     pending_report_ids: list[UUID]
     """Accepted reports of the active run that no analysis has taken yet."""
+    tool_check: ToolCheckView | None = None
+    """Whether OpenClaw forwarded ARGUS tools at the latest check (none before the first)."""

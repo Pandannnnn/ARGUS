@@ -5,6 +5,7 @@ real OpenClaw gateway or provider works (see docs/evidence/m1-agt01.md for that)
 """
 
 import json
+import socket
 import threading
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -63,11 +64,20 @@ class FakeOpenClaw:
 
     model = "openai/test-model"
 
-    def __init__(self, *script):
+    def __init__(self, *script, forwards_tools=True):
         self.script = list(script)
         self.bodies: list[dict] = []
+        self.checks: list[dict] = []
+        self.forwards_tools = forwards_tools
 
     def respond(self, body, timeout_s):
+        if any(tool.get("name") == "argus_tool_check" for tool in body.get("tools", [])):
+            # The runner's tool passthrough check (features/agent/toolcheck.py).
+            self.checks.append(body)
+            if not self.forwards_tools:
+                return response(text("I can't call that tool; it isn't available."))
+            nonce = body["input"][0]["content"].split("nonce '")[1].split("'")[0]
+            return response(call("argus_tool_check", {"nonce": nonce}))
         self.bodies.append(json.loads(json.dumps(body)))
         step = self.script.pop(0) if self.script else response(call("list_zones"))
         if isinstance(step, Exception):
@@ -235,7 +245,9 @@ def test_reports_become_a_reviewable_proposal_through_the_tool_loop(backend):
         "AgentAnalysisStarted",
         "AgentProposed",
     ]
-    assert len(export["model_exchanges"]) == 2
+    # The tool passthrough check, then the two analysis turns.
+    assert len(export["model_exchanges"]) == 3
+    assert export["model_exchanges"][0]["request"]["tools"][0]["name"] == "argus_tool_check"
     assert export["model_exchanges"][0]["model"] == "openai/test-model"
     assert "gateway-token" not in json.dumps(export)
     assert export["manifest"]["agent"]["model"] == "openai/test-model"
@@ -506,7 +518,7 @@ class Gateway:
                 gateway.requests.append((self.headers, body))  # case-insensitive
                 status, payload = reply(self.path)
                 if status == "hang":
-                    threading.Event().wait(2)
+                    threading.Event().wait(4)
                     status, payload = 200, b"{}"
                 self.send_response(status)
                 self.send_header("Content-Length", str(len(payload)))
@@ -536,7 +548,7 @@ def test_the_client_maps_gateway_failures(reply, kind):
     try:
         client = OpenClawClient(gateway.url, "secret", "argus")
         with pytest.raises(ProviderError) as error:
-            client.respond({"input": "hi"}, timeout_s=0.5)
+            client.respond({"input": "hi"}, timeout_s=2)
         assert error.value.kind == kind
     finally:
         gateway.close()
@@ -556,7 +568,13 @@ def test_the_client_targets_the_dedicated_agent_and_pinned_model():
         assert client.model == "openai/pinned"
     finally:
         gateway.close()
-    unreachable = OpenClawClient("http://127.0.0.1:9", "secret", "argus")
+    # A port that was just free: connecting is refused at once (port 9 can time out instead
+    # on some networks, e.g. WSL mirrored mode).
+    probe = socket.socket()
+    probe.bind(("127.0.0.1", 0))
+    closed_port = probe.getsockname()[1]
+    probe.close()
+    unreachable = OpenClawClient(f"http://127.0.0.1:{closed_port}", "secret", "argus")
     with pytest.raises(ProviderError) as error:
         unreachable.respond({}, timeout_s=1)
     assert error.value.kind == "unreachable"
@@ -621,3 +639,42 @@ def test_the_probe_detects_native_tool_use(behaviour, failed_check):
         assert record["result"] == "passed"
     else:
         assert record["result"] == "failed" and bare["checks"][failed_check] is False
+
+
+# --- tool passthrough check -------------------------------------------------------------------
+
+
+def test_analyses_fail_fast_when_openclaw_drops_the_tools(backend):
+    run_id = backend.start_run()
+    report = backend.report()
+    fake = backend.use(FakeOpenClaw(forwards_tools=False))
+    backend.tick()
+    (analysis,) = backend.analyses()
+    assert analysis["status"] == "failed" and analysis["failure_kind"] == "tools_not_forwarded"
+    assert "did not forward ARGUS tools" in analysis["reason"]
+    assert "isn't available" in analysis["reason"]  # what the model said
+    assert fake.bodies == []  # the real prompt was never sent
+    assert backend.runner.pending() == [str(report)]  # kept for the next analysis
+    status = backend.get("/api/v1/agent/status")
+    assert status["tool_check"]["ok"] is False
+    exchanges = backend.events(run_id)["model_exchanges"]
+    assert len(exchanges) == 1 and exchanges[0]["request"]["tools"][0]["name"] == "argus_tool_check"
+
+
+def test_a_passing_check_is_reused_and_redone_after_a_text_answer(backend):
+    backend.start_run()
+    backend.report()
+    fake = backend.use(FakeOpenClaw(response(text("Sure, sounds good."))))
+    backend.tick()
+    assert len(fake.checks) == 1
+    assert backend.analyses()[0]["failure_kind"] == "no_tool_call"
+    assert backend.get("/api/v1/agent/status")["tool_check"] is None  # re-check pending
+    backend.report()  # the next analysis re-checks, because the model answered in text
+    backend.use(fake)
+    fake.script = [response(call("no_proposal", {"reason": "covered"}))]
+    backend.tick()
+    assert len(fake.checks) == 2
+    backend.report()
+    fake.script = [response(call("no_proposal", {"reason": "covered"}))]
+    backend.tick()
+    assert len(fake.checks) == 2  # a recent passing check is trusted

@@ -571,6 +571,7 @@ export interface components {
       openclaw_agent: string | null;
       /** Pending Report Ids */
       pending_report_ids: string[];
+      tool_check?: components["schemas"]["ToolCheckView"] | null;
     };
     /**
      * AnalysisStatus
@@ -1639,6 +1640,18 @@ export interface components {
       preflight_ok: boolean;
       /** Execution Id */
       execution_id?: string | null;
+    };
+    /** ToolCheckView */
+    ToolCheckView: {
+      /** Ok */
+      ok: boolean;
+      /**
+       * Checked At
+       * Format: date-time
+       */
+      checked_at: string;
+      /** Detail */
+      detail: string;
     };
     /** UavStatusView */
     UavStatusView: {

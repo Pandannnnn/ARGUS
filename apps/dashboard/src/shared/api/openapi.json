@@ -2368,6 +2368,16 @@
             },
             "type": "array",
             "title": "Pending Report Ids"
+          },
+          "tool_check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ToolCheckView"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -5018,6 +5028,31 @@
         ],
         "title": "TelemetryReport",
         "description": "A low-rate status summary from one UAV's executor (not raw sensor data)."
+      },
+      "ToolCheckView": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "checked_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Checked At"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ok",
+          "checked_at",
+          "detail"
+        ],
+        "title": "ToolCheckView"
       },
       "UavStatusView": {
         "properties": {
