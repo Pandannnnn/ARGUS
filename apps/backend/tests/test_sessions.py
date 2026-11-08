@@ -94,7 +94,7 @@ def test_only_operators_get_passwords_and_names_are_unique(store, operator):
     second, _ = store.add(PrincipalKind.OPERATOR)
     with pytest.raises(ValueError, match="already used"):
         store.set_password("pandan", PASSWORD, principal_id=second.principal_id)
-    with pytest.raises(ValueError, match="at least 12"):
+    with pytest.raises(ValueError, match="at least 8"):
         store.set_password("pandan", "short")
     with pytest.raises(ValueError, match="lowercase"):
         store.set_password("Pandan!", PASSWORD, principal_id=second.principal_id)

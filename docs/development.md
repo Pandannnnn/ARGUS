@@ -173,7 +173,7 @@ The sign-in session lasts until "Sign out". The console only calls the backend A
 
 To drive the real first mission through the console in SITL and capture screenshots (manual, not CI):
 1. `bash simulation/scripts/sitl_executor.sh console` (with the OpenClaw gateway running and `ARGUS_OPENCLAW_TOKEN`/`ARGUS_OPENCLAW_MODEL` set);
-2. the dev server with `ARGUS_API_URL=http://127.0.0.1:8019`;
+2. the dev server with `ARGUS_API_URL=http://127.0.0.1:8019`, and sign in as `operator` / `operator` (a fixed local dev login; set `ARGUS_CONSOLE_PASSWORD` to change it);
 3. `apps/dashboard/evidence/real-run.mjs`, which needs Playwright 1.64.0 installed outside the repo (see the script header).
 
 The recorded run is in [the M1-UI01 evidence](evidence/m1-ui01.md).

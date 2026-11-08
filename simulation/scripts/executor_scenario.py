@@ -15,7 +15,8 @@ Scenarios:
   abort      operator abort (return_home) mid-flight → home, aborted
   console    keep the whole stack up for the operator console (M1-UI01): the backend also
              runs the report monitor and the OpenClaw agent (ARGUS_OPENCLAW_TOKEN/MODEL from
-             the environment), an operator gets a sign-in password, and console.json says how
+             the environment), the operator signs in as operator/operator
+             (ARGUS_CONSOLE_PASSWORD overrides the password), and console.json says how
              to connect. Control files in <run>/control: `cut`/`restore` the ground link,
              `stop` to finish.
 """
@@ -24,7 +25,6 @@ import argparse
 import json
 import math
 import os
-import secrets
 import signal
 import socket
 import subprocess
@@ -272,7 +272,9 @@ class Scenario:
             for line in admin(self.env, "argus-admin", "principals", "list").splitlines()
             if " operator " in line
         )
-        self.console_password = secrets.token_urlsafe(18)
+        # A fixed local dev login (operator/operator) so the console sign-in is the same on
+        # every run; ARGUS_CONSOLE_PASSWORD overrides it. Not for any shared deployment.
+        self.console_password = os.environ.get("ARGUS_CONSOLE_PASSWORD", "operator")
         subprocess.run(
             [
                 "uv",

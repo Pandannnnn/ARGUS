@@ -53,7 +53,7 @@ def token_digest(token: str) -> str:
 
 SCRYPT = {"n": 2**14, "r": 8, "p": 1}
 """Password hashing cost (stdlib ``hashlib.scrypt``, about 50 ms per check)."""
-MIN_PASSWORD_LENGTH = 12
+MIN_PASSWORD_LENGTH = 8
 _NAME = re.compile(r"^[a-z][a-z0-9._-]{1,31}$")
 
 
