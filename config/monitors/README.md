@@ -19,6 +19,8 @@ Each feed line is one JSON object with exactly these fields: `source_id`, `item_
 argus-admin reports emit demo-zone-a "Water rising near the school"
 ```
 
+The SITL console stack (`sitl_executor.sh console`) writes a copy of `demo.json` to its run directory (`<run>/monitor.json`) that points at a feed of its own (`<run>/feed.jsonl`). Each session therefore starts with an empty feed. Export `ARGUS_REPORT_MONITOR` from the run's `console.json` and `reports emit` appends to that session's feed.
+
 The run's reports and rejections are listed at `GET /api/v1/reports` and `GET /api/v1/reports/rejections`.
 
 Changing a monitor is a reviewed code change. M2 Run setup (ADR 0023) will let the operator choose these values per run.

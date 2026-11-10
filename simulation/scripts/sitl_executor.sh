@@ -190,13 +190,24 @@ done
 (
   cd "$RUN/px4-rootfs"
   "$PX4_BUILD/bin/px4-param" set NAV_DLL_ACT 0
-  for name in NAV_DLL_ACT COM_OBL_RC_ACT COM_OF_LOSS_T UXRCE_DDS_SYNCT COM_DISARM_LAND; do
+  # Log from arming to disarming only, so ulogs stay per-flight (SITL's SDLOG_MODE 1 logs from
+  # boot: an idle stack closed a ~300 MB ulog at the first disarm). Tried against the stall of
+  # PX4's timer-driven tasks after a landing (#73); it does not prevent it. The logger reads its
+  # mode only when it starts (rc.logging), hence the restart without -e.
+  "$PX4_BUILD/bin/px4-param" set SDLOG_MODE 0
+  "$PX4_BUILD/bin/px4-logger" stop
+  "$PX4_BUILD/bin/px4-logger" start -b 1000 -t -p ekf2_timestamps
+  for name in NAV_DLL_ACT COM_OBL_RC_ACT COM_OF_LOSS_T UXRCE_DDS_SYNCT COM_DISARM_LAND SDLOG_MODE; do
     "$PX4_BUILD/bin/px4-param" show -q "$name" | sed "s/^/$name=/"
   done
 ) > "$RUN/px4-params.txt" 2>&1
 cat "$RUN/px4-params.txt"
 grep -qx 'NAV_DLL_ACT=0' "$RUN/px4-params.txt" || {
   echo "[exe01] could not apply NAV_DLL_ACT=0" >&2
+  exit 1
+}
+grep -qx 'SDLOG_MODE=0' "$RUN/px4-params.txt" || {
+  echo "[exe01] could not apply SDLOG_MODE=0" >&2
   exit 1
 }
 

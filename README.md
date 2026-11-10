@@ -6,12 +6,12 @@ ARGUS is an undergraduate thesis project for human-supervised multi-UAV disaster
 
 ## Current status
 
-This repository contains the **approved architecture, runnable application foundation and implementation backlog**. It does not yet execute missions or connect to cameras or SLAM. A developer smoke test flies one simulated PX4/Gazebo UAV over ROS 2, without ARGUS mission authority.
+**M1, the supervised single-UAV workflow, runs end to end in simulation.** A synthetic report is ingested automatically, OpenClaw proposes a mission through ARGUS's narrow tools, the operator reviews, approves and dispatches it in the console, and one PX4/Gazebo SITL UAV flies it under the ROS 2 executor while every step is recorded in an exportable run. The owner's acceptance of that workflow is recorded in [the M1-QA01 evidence](docs/evidence/m1-qa01.md). ARGUS does not yet connect to cameras, perception or SLAM; those start in M2.
 
 | Available now | Planned through the issues |
 |---|---|
 | FastAPI health endpoint and OpenAPI | Chat-style AI mission revision (idea, after M1) |
-| Separate operator, agent and executor credentials (hashed keys, scope checks, `whoami`) | Dashboard abort control |
+| Separate operator, agent and executor credentials (hashed keys, scope checks, `whoami`) | |
 | Operator console: password sign-in, review with route sketch and evidence, approve/modify/defer/reject/dispatch, live flight supervision with abort, manual missions, runs and exports (light/dark, desktop/phone) | Visual design pass (#70) |
 | Versioned event metadata plus mission, execution and principal contracts | Three-UAV operation |
 | SQLite persistence with Alembic migrations; run recording (manifest, events, model exchanges, artifacts, export) | Spatial-memory tables |
@@ -21,7 +21,7 @@ This repository contains the **approved architecture, runnable application found
 | Automatic polling of a controlled synthetic report feed: allowlisted sources, watched zones, rolling time window, per-run deduplication, provenance and recorded rejections | Approved real disaster-information source (M4) |
 | UAV registry, executor telemetry summaries and a fleet board with explicit freshness, availability and one execution slot per UAV | |
 | ROS 2 executor flying authorized missions with one PX4 SITL UAV: local journal, approved-speed route following, local checks, operator abort, ground-link and restart recovery | |
-| Verified one-UAV PX4/Gazebo SITL smoke flight (developer tool, no mission authority) | |
+| Verified one-UAV PX4/Gazebo SITL smoke flight (developer tool, no mission authority) and an optional flood scene for the demo zone | |
 | Python/frontend checks and lockfiles | Stereo/IMU perception, SLAM and spatial-memory revisions |
 | Architecture and dependency-ordered issue contracts | Three-UAV coordination, interruption recovery and experiments |
 
@@ -176,6 +176,10 @@ touch "$(ls -td data/runs/exe01-console-* | head -1)/control/stop"
 ```
 
 Everything from the session is recorded under the git-ignored `data/runs/exe01-console-<UTC>/`. Stop the gateway and dashboard with Ctrl-C.
+
+Each console session reads reports from a feed of its own (`<run>/feed.jsonl`), so a new session starts with no reports from earlier ones.
+
+**After one flight, restart the stack before the next.** Under the full console load (OpenClaw, dashboard), PX4's timer-driven tasks stall inside SITL shortly after the first landing ([#73](https://github.com/Pandannnnn/ARGUS/issues/73)). The console then shows "pre-flight checks failing" and `px4.log` ends with `Preflight Fail: Battery unhealthy` while the battery reads high. Stop the stack with the stop file and start `sitl_executor.sh console` again.
 
 ## Checks
 
