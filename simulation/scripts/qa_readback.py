@@ -8,13 +8,16 @@ before the run is ended:
 
 It signs in with the session's operator login from console.json and, for the active run (or
 the newest one), it:
-  1. optionally redelivers the newest feed line unchanged (--redeliver) and checks that the
-     run still has the same reports and analyses two polls later;
+  1. optionally redelivers the newest feed line unchanged (--redeliver), followed by a probe
+     line the poller must reject (source not allowlisted). Once that rejection appears (so the
+     poller has read past the redelivered line), the run must still have the same reports and
+     analyses;
   2. tries POST /dispatch on every rejected and every completed mission (both must be refused);
   3. downloads the run export and reads the executor trace in the run directory;
   4. writes <run>/qa/readback.md (correlation table and checks) and <run>/qa/run-export.json.
 
-Its only writes to ARGUS are the refused dispatch attempts (and the redelivered feed line).
+Its only writes to ARGUS are the refused dispatch attempts (and, with --redeliver, the
+redelivered feed line plus one rejected probe line).
 It never approves, rejects or dispatches anything that could fly. Standard library only.
 """
 
@@ -24,10 +27,27 @@ import time
 import urllib.error
 import urllib.request
 from collections import Counter
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 TERMINAL = {"completed", "failed", "aborted"}
+PROBE_SOURCE = "qa-readback-probe"
+"""Not allowlisted by any monitor: the poller records the probe line as a rejection."""
+
+
+def feed_items(feed: Path) -> list[dict]:
+    """The session feed's parseable items, without qa_readback's own probe lines."""
+
+    items = []
+    for line in feed.read_text(encoding="utf-8").splitlines():
+        try:
+            item = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(item, dict) and item.get("source_id") != PROBE_SOURCE:
+            items.append(item)
+    return items
 
 
 class Api:
@@ -73,21 +93,47 @@ def counts(api: Api, run_id: str) -> tuple[int, int]:
 def redeliver(api: Api, run_dir: Path, run_id: str, poll_s: float) -> dict:
     monitor = json.loads((run_dir / "monitor.json").read_text(encoding="utf-8"))
     feed = Path(monitor["feed_path"])
-    lines = [line for line in feed.read_text(encoding="utf-8").splitlines() if line.strip()]
+    content = feed.read_text(encoding="utf-8")
+    lines = [
+        line
+        for line in content.splitlines()
+        if line.strip() and PROBE_SOURCE not in line  # never redeliver an earlier probe
+    ]
     if not lines:
         return {"done": False, "detail": "the session feed is empty"}
     before = counts(api, run_id)
+    probe_id = f"probe-{int(time.time())}"
+    probe = {
+        "source_id": PROBE_SOURCE,
+        "item_id": probe_id,
+        "published_at": datetime.now(UTC).isoformat(),
+        "zone_id": "demo-zone-a",
+        "text": "qa_readback probe: must be rejected (source not allowlisted)",
+    }
     with feed.open("a", encoding="utf-8") as handle:
+        if content and not content.endswith("\n"):
+            handle.write("\n")
         handle.write(lines[-1] + "\n")
-    time.sleep(2 * poll_s + 2)
+        handle.write(json.dumps(probe) + "\n")
+    # The probe comes after the redelivered line, so once its rejection is recorded the poller
+    # has read the redelivered line too. Without it the count comparison proves nothing.
+    seen = False
+    deadline = time.monotonic() + max(30.0, 6 * poll_s)
+    while time.monotonic() < deadline:
+        rejected = api.ok("GET", f"/reports/rejections?run_id={run_id}")
+        if any(r.get("item_id") == probe_id for r in rejected):
+            seen = True
+            break
+        time.sleep(1)
     after = counts(api, run_id)
     item = json.loads(lines[-1])
     return {
         "done": True,
         "item": f"{item['source_id']}/{item['item_id']}",
+        "probe_seen": seen,
         "reports": [before[0], after[0]],
         "analyses": [before[1], after[1]],
-        "passed": before == after,
+        "passed": seen and before == after,
     }
 
 
@@ -169,6 +215,8 @@ def render(
     probes: list[dict],
     redelivery: dict | None,
     traces: dict,
+    feed: list[dict] | None = None,
+    rejections: list[dict] | None = None,
 ) -> tuple[str, list[tuple[str, bool]]]:
     events = export["events"]
     lines = [
@@ -236,8 +284,22 @@ def render(
         lines.append("")
 
     checks: list[tuple[str, bool]] = []
-    item_counts = Counter((r["source_id"], r["item_id"]) for r in reports)
-    checks.append(("each feed item ingested once", all(c == 1 for c in item_counts.values())))
+    if feed is not None:
+        # Every distinct item of the session feed became exactly one report (or was rejected),
+        # and every report came from that feed.
+        emitted = {(i.get("source_id"), i.get("item_id")) for i in feed}
+        stored = Counter((r["source_id"], r["item_id"]) for r in reports)
+        refused = {(r.get("source_id"), r.get("item_id")) for r in rejections or []}
+        once = all(
+            stored.get(k, 0) == 1 or (stored.get(k, 0) == 0 and k in refused) for k in emitted
+        )
+        checks.append(
+            (
+                f"each of the session feed's {len(emitted)} items became exactly one report "
+                f"({sum(stored.values())} reports, {len(emitted & refused)} rejected)",
+                once and set(stored) <= emitted,
+            )
+        )
     for m in missions:
         n = len(m["executions"])
         if m["status"] == "rejected":
@@ -257,7 +319,9 @@ def render(
     if redelivery and redelivery.get("done"):
         checks.append(
             (
-                f"redelivered {redelivery['item']}: reports {redelivery['reports'][0]}→{redelivery['reports'][1]}, "
+                f"redelivered {redelivery['item']}: poller read it "
+                f"({'probe rejected' if redelivery['probe_seen'] else 'probe NOT seen'}), "
+                f"reports {redelivery['reports'][0]}→{redelivery['reports'][1]}, "
                 f"analyses {redelivery['analyses'][0]}→{redelivery['analyses'][1]}",
                 redelivery["passed"],
             )
@@ -297,8 +361,15 @@ def main() -> int:
     probes = probe_dispatch(api, full_missions(api, run_id))
     missions = full_missions(api, run_id)
     reports = api.ok("GET", f"/reports?run_id={run_id}")
+    rejections = api.ok("GET", f"/reports/rejections?run_id={run_id}")
     analyses = api.ok("GET", f"/agent/analyses?run_id={run_id}")
     export = api.ok("GET", f"/runs/{run_id}/export")
+    monitor_file = run_dir / "monitor.json"
+    feed = (
+        feed_items(Path(json.loads(monitor_file.read_text(encoding="utf-8"))["feed_path"]))
+        if monitor_file.exists()
+        else None
+    )
     traces = {
         e["execution_id"]: trace_summary(run_dir, e["execution_id"])
         for m in missions
@@ -307,7 +378,9 @@ def main() -> int:
     out = run_dir / "qa"
     out.mkdir(exist_ok=True)
     (out / "run-export.json").write_text(json.dumps(export, indent=2), encoding="utf-8")
-    text, checks = render(run, export, missions, reports, analyses, probes, redelivery, traces)
+    text, checks = render(
+        run, export, missions, reports, analyses, probes, redelivery, traces, feed, rejections
+    )
     (out / "readback.md").write_text(text, encoding="utf-8")
     print(text)
     return 0 if all(ok for _, ok in checks) else 1
