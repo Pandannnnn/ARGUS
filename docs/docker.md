@@ -189,7 +189,8 @@ Run-export/read-back paths are inside `/data` and map to your selected host
 directory. Copy image IDs and nonsecret `docker version`, host architecture,
 Docker CPU/RAM allocations and actual GUI load observations into the evidence
 record. Copy `/opt/argus-deps/packages.txt` and `python-packages.txt` from the
-simulation container for installed transitive package versions. Retain image IDs:
+simulation container for installed transitive package versions, and
+`dds-dependencies.txt` for resolved DDS superbuild source revisions. Retain image IDs:
 base/upstream pins alone do not freeze every apt/Python transitive dependency.
 
 Run the same operator demo on Windows/amd64 and Mac/arm64 with real OpenClaw,

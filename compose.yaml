@@ -20,7 +20,6 @@ x-backend-environment: &backend-environment
   ARGUS_DATA_DIR: /data
   ARGUS_REPORT_MONITOR: /data/monitor.json
   ARGUS_OPENCLAW_URL: ${ARGUS_OPENCLAW_URL:-http://host.docker.internal:18789}
-  ARGUS_OPENCLAW_TOKEN: ${ARGUS_OPENCLAW_TOKEN:-}
   ARGUS_OPENCLAW_MODEL: ${ARGUS_OPENCLAW_MODEL:-openai/gpt-6-sol}
 
 services:
@@ -35,7 +34,9 @@ services:
   backend:
     <<: *app
     command: [backend]
-    environment: *backend-environment
+    environment:
+      <<: *backend-environment
+      ARGUS_OPENCLAW_TOKEN: ${ARGUS_OPENCLAW_TOKEN:-}
     ports: ["127.0.0.1:${ARGUS_BACKEND_PORT:-8000}:8000"]
     healthcheck:
       test: [CMD, /opt/argus-venv/bin/python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)"]
@@ -74,7 +75,7 @@ services:
       PX4_GZ_WORLD: ${PX4_GZ_WORLD:-argus_flood}
     # DDS stays entirely inside this container; do not share host IPC or publish DDS.
     shm_size: 1gb
-    stop_grace_period: 45s
+    stop_grace_period: 90s
     ports: ["127.0.0.1:${ARGUS_VIEWER_PORT:-6080}:6080"]
     healthcheck:
       test: [CMD, python3, /workspace/docker/simulation-health.py]

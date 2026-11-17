@@ -17,6 +17,11 @@ COPY docker/build-simulation.sh /opt/build-simulation.sh
 RUN bash /opt/build-simulation.sh "$ARGUS_BUILD_JOBS"
 COPY docker/build-dds.sh /opt/build-dds.sh
 RUN bash /opt/build-dds.sh "$ARGUS_BUILD_JOBS"
+# Preserve resolved transitive source revisions as well as the declared pins.
+RUN find "$ARGUS_DEPS/Micro-XRCE-DDS-Agent/build" -type d -name .git -print0 | \
+    while IFS= read -r -d '' metadata; do \
+      printf '%s %s\n' "${metadata%/.git}" "$(git -C "${metadata%/.git}" rev-parse HEAD)"; \
+    done > "$ARGUS_DEPS/dds-dependencies.txt"
 WORKDIR /workspace
 COPY pyproject.toml uv.lock .python-version ./
 COPY apps/backend/pyproject.toml apps/backend/pyproject.toml

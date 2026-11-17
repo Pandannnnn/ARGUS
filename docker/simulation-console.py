@@ -20,6 +20,7 @@ def main() -> None:
     run = args.run
     status_dir = Path("/tmp/argus")
     status_dir.mkdir(exist_ok=True)
+    (status_dir / "viewer-error").unlink(missing_ok=True)
     executor_dir = Path("/data/executor")
     executor_dir.mkdir(parents=True, exist_ok=True)
     children: list[tuple[str, subprocess.Popen, object]] = []
@@ -34,7 +35,11 @@ def main() -> None:
 
     def start(name: str, command: list[str], env=None) -> subprocess.Popen:
         handle = (run / f"{name}.log").open("ab")
-        process = subprocess.Popen(command, env=env, stdout=handle, stderr=subprocess.STDOUT)
+        try:
+            process = subprocess.Popen(command, env=env, stdout=handle, stderr=subprocess.STDOUT)
+        except OSError:
+            handle.close()
+            raise
         children.append((name, process, handle))
         return process
 
@@ -55,35 +60,51 @@ def main() -> None:
             ],
         )
         if os.environ.get("ARGUS_VIEWER") == "1":
-            env = os.environ | {
-                "DISPLAY": ":99",
-                "LIBGL_ALWAYS_SOFTWARE": "1",
-                "QT_X11_NO_MITSHM": "1",
-            }
-            start("xvfb", ["Xvfb", ":99", "-screen", "0", "1280x720x24", "-nolisten", "tcp"])
-            deadline = time.monotonic() + 15
-            while not Path("/tmp/.X11-unix/X99").exists() and time.monotonic() < deadline:
-                time.sleep(0.2)
-            start("window-manager", ["openbox"], env)
-            start(
-                "vnc",
-                [
-                    "x11vnc",
-                    "-display",
-                    ":99",
-                    "-localhost",
-                    "-rfbport",
-                    "5900",
-                    "-forever",
-                    "-shared",
-                    "-nopw",
-                ],
-                env,
-            )
-            start("novnc", ["websockify", "--web=/usr/share/novnc", "6080", "127.0.0.1:5900"], env)
-            # PX4 generated this configuration when it started the Gazebo server.
-            command = 'source "$ARGUS_DEPS/PX4-Autopilot/build/px4_sitl_default/rootfs/gz_env.sh"; exec gz sim -g'
-            start("gazebo-gui", ["bash", "-c", command], env | {"GZ_IP": "127.0.0.1"})
+            try:
+                env = {k: v for k, v in os.environ.items() if k != "ARGUS_EXECUTOR_KEY"} | {
+                    "DISPLAY": ":99",
+                    "LIBGL_ALWAYS_SOFTWARE": "1",
+                    "QT_X11_NO_MITSHM": "1",
+                }
+                start(
+                    "xvfb", ["Xvfb", ":99", "-screen", "0", "1280x720x24", "-nolisten", "tcp"], env
+                )
+                deadline = time.monotonic() + 15
+                while (
+                    not stopping
+                    and not Path("/tmp/.X11-unix/X99").exists()
+                    and time.monotonic() < deadline
+                ):
+                    time.sleep(0.2)
+                if stopping:
+                    raise InterruptedError("viewer startup interrupted by shutdown")
+                start("window-manager", ["openbox"], env)
+                start(
+                    "vnc",
+                    [
+                        "x11vnc",
+                        "-display",
+                        ":99",
+                        "-localhost",
+                        "-rfbport",
+                        "5900",
+                        "-forever",
+                        "-shared",
+                        "-nopw",
+                    ],
+                    env,
+                )
+                start(
+                    "novnc", ["websockify", "--web=/usr/share/novnc", "6080", "127.0.0.1:5900"], env
+                )
+                # PX4 generated this configuration when it started the Gazebo server.
+                command = 'source "$ARGUS_DEPS/PX4-Autopilot/build/px4_sitl_default/rootfs/gz_env.sh"; exec gz sim -g'
+                start("gazebo-gui", ["bash", "-c", command], env | {"GZ_IP": "127.0.0.1"})
+            except OSError as error:
+                # Display setup is independent of the already-running executor.
+                if not stopping:
+                    (status_dir / "viewer-error").write_text(str(error))
+                    print(f"[docker] DEGRADED: viewer startup failed: {error}", flush=True)
         processes = {name: p.pid for name, p, _ in children}
         processes.update(
             {
@@ -114,12 +135,21 @@ def main() -> None:
         for _, process, _ in reversed(children):
             if process.poll() is None:
                 process.terminate()
-        for _, process, handle in reversed(children):
+        deadline = time.monotonic() + 15
+        for _, process, _ in reversed(children):
             try:
-                process.wait(timeout=15)
+                process.wait(timeout=max(0, deadline - time.monotonic()))
             except subprocess.TimeoutExpired:
+                pass
+        for _, process, _ in children:
+            if process.poll() is None:
                 process.kill()
-                process.wait(timeout=5)
+        deadline = time.monotonic() + 5
+        for _, process, handle in children:
+            try:
+                process.wait(timeout=max(0, deadline - time.monotonic()))
+            except subprocess.TimeoutExpired:
+                print(f"[docker] process {process.pid} did not exit after SIGKILL", flush=True)
             handle.close()
 
 

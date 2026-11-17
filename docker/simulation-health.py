@@ -6,6 +6,8 @@ import urllib.request
 from pathlib import Path
 
 try:
+    if Path("/tmp/argus/viewer-error").exists():
+        raise RuntimeError("viewer startup failed; see simulation log")
     processes = json.loads(Path("/tmp/argus/processes.json").read_text())
     for name, pid in processes.items():
         os.kill(pid, 0)

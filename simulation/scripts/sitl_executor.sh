@@ -39,6 +39,7 @@ echo "[exe01] scenario $SCENARIO, run directory: $RUN"
 
 STARTED_GROUPS=()
 BAG_PID=""
+CONSOLE_PID=""
 
 start_group() { # start_group <log file> <command...>
   local log="$1"
@@ -90,6 +91,12 @@ stop_bag() {
 finish() {
   local status=$?
   echo "[exe01] tearing down (exit $status)"
+  # A background wait lets Bash handle TERM immediately. Forward it to the console
+  # before stopping the recorder/PX4 so ros2 launch can shut down its executor.
+  if [[ -n "$CONSOLE_PID" ]] && kill -0 "$CONSOLE_PID" 2>/dev/null; then
+    kill -TERM "$CONSOLE_PID" 2>/dev/null || true
+    wait "$CONSOLE_PID" || true
+  fi
   stop_bag
   stop_stack
   mkdir -p "$RUN/ulog"
@@ -229,7 +236,9 @@ set +e
 if [[ "$SCENARIO" == external ]]; then
   # Compose owns the backend. No scratch backend, mission creation or approval here.
   export ARGUS_SIMULATION_PIDS="${STARTED_GROUPS[*]}"
-  python3 "$ROOT/docker/simulation-console.py" --run "$RUN"
+  python3 "$ROOT/docker/simulation-console.py" --run "$RUN" &
+  CONSOLE_PID=$!
+  wait "$CONSOLE_PID"
 else
   timeout --signal=TERM "$TIMEOUT_S" python3 "$ROOT/simulation/scripts/executor_scenario.py" \
     --scenario "$SCENARIO" --run "$RUN" --namespace "/$NAMESPACE"
