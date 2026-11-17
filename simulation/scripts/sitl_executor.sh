@@ -17,7 +17,8 @@
 # simulation/worlds/ (e.g. argus_flood, the visual-only flood scene) loads that file.
 set -euo pipefail
 
-SCENARIO="${1:?usage: sitl_executor.sh happy|duplicate|restart|backend|abort|console}"
+SCENARIO="${1:?usage: sitl_executor.sh happy|duplicate|restart|backend|abort|console|external}"
+case "$SCENARIO" in happy|duplicate|restart|backend|abort|console|external) ;; *) echo 'Unknown scenario' >&2; exit 2 ;; esac
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 DEPS="${ARGUS_DEPS:-$HOME/argus-deps}"
 PX4_DIR="$DEPS/PX4-Autopilot"
@@ -115,7 +116,7 @@ trap 'echo "[exe01] terminated"; exit 143' TERM
 set +u
 source /opt/ros/jazzy/setup.bash
 source "$DEPS/ws_px4/install/setup.bash"
-source "$ROOT/runtime/ros2_ws/install/setup.bash"
+source "${ARGUS_ROS_INSTALL:-$ROOT/runtime/ros2_ws/install}/setup.bash"
 set -u
 # shellcheck source=simulation/scripts/gz_harmonic_env.sh
 source "$ROOT/simulation/scripts/gz_harmonic_env.sh"
@@ -225,8 +226,14 @@ start_group "$RUN/bag.log" ros2 bag record -s mcap -o "$RUN/bag" \
 BAG_PID=$LAST_GROUP
 
 set +e
-timeout --signal=TERM "$TIMEOUT_S" python3 "$ROOT/simulation/scripts/executor_scenario.py" \
-  --scenario "$SCENARIO" --run "$RUN" --namespace "/$NAMESPACE"
+if [[ "$SCENARIO" == external ]]; then
+  # Compose owns the backend. No scratch backend, mission creation or approval here.
+  export ARGUS_SIMULATION_PIDS="${STARTED_GROUPS[*]}"
+  python3 "$ROOT/docker/simulation-console.py" --run "$RUN"
+else
+  timeout --signal=TERM "$TIMEOUT_S" python3 "$ROOT/simulation/scripts/executor_scenario.py" \
+    --scenario "$SCENARIO" --run "$RUN" --namespace "/$NAMESPACE"
+fi
 status=$?
 set -e
 sleep 2

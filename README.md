@@ -60,7 +60,29 @@ data/                      Ignored generated run artifacts and databases
 
 Planned feature/runtime directories contain README contracts rather than pretend implementations. Upstream PX4/SLAM source and model weights are not vendored into Git.
 
+## Run with Docker
+
+Docker is the main setup path from [ADR 0024](docs/adr/0024-containerized-development-and-demo-stack.md).
+The app can run without the simulator:
+
+```bash
+docker compose build backend
+docker compose run --rm setup
+docker compose up -d --wait backend dashboard
+```
+
+Open <http://127.0.0.1:5173> and sign in as `operator` / `operator` (local demo
+credentials; set `ARGUS_CONSOLE_PASSWORD` before first setup to choose another).
+Data persists under the ignored `data/runs/docker-default/`. See the
+[Docker guide](docs/docker.md) for host OpenClaw, the full simulation/demo with a
+browser Gazebo view, fresh environments, development reload and acceptance checks.
+Container flight acceptance on Windows and Mac is tracked separately in
+[DEV-DOCKER01 evidence](docs/evidence/dev-docker01.md); native acceptance does not
+establish container behavior.
+
 ## Local setup
+
+The following native setup remains supported as the verified WSL2 baseline.
 
 Use Python **3.12**, [uv](https://docs.astral.sh/uv/), and Node **24** with npm. The dependency lockfiles are committed. Run from the repository root:
 
@@ -84,9 +106,15 @@ npm --prefix apps/dashboard run dev
 
 Open the URL printed by Vite. `/api` requests proxy to the local backend. Backend docs are at `http://127.0.0.1:8000/docs`; health is at `/api/v1/health`. The starter health response reports `mode: scaffold`.
 
-`.env.example` documents planned configuration. The backend currently reads only `ARGUS_DATABASE_URL` from the process environment (it does not load `.env` files) and does not enable monitoring/dispatch. Copy it to `.env` only when implementing the configuration issues; never commit real credentials.
+The backend reads configuration from its process environment and does not load
+`.env` files itself. See [development configuration](docs/development.md) for
+credentials, monitoring and OpenClaw. Docker Compose reads its own shell/`.env`
+configuration; never commit credentials.
 
 ## Run the M1 demo in simulation (manual)
+
+For the container path, follow [Full demo with the browser viewer](docs/docker.md#full-demo-with-the-browser-viewer).
+The instructions below retain the native WSL2 workflow and its accepted evidence.
 
 This runs the full M1 workflow on one machine: a synthetic report → a real OpenClaw proposal → operator approval and dispatch → one PX4 SITL drone flying the route in Gazebo. It needs Ubuntu 24.04 (WSL2 works), Node 24.16+ and a ChatGPT/Codex subscription for the model. Run every command from the repository root unless it says otherwise.
 

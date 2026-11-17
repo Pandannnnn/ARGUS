@@ -62,3 +62,9 @@ That install only exists on one Windows machine. The stack must also run for tea
 - **No change to flight authority:** the operator still approves before dispatch, the backend still validates, and PX4 still owns flight control and failsafes.
 
 Source: [#75 grill outcome](https://github.com/Pandannnnn/ARGUS/issues/75).
+
+Implementation supplement: the [2026-11-17 contract](../decisions/docker-implementation-contract.md)
+records approval for app-only startup, persistent environments and viewer degradation
+without changing flight behavior. See the [Docker guide](../docker.md) and
+[separate container acceptance evidence](../evidence/dev-docker01.md). The original
+architecture approval above must not be mistaken for verified container flights.

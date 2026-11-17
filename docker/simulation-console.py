@@ -1,0 +1,127 @@
+"""Run the existing executor against Compose's backend, with an independent demo viewer.
+
+Viewer exits degrade container health; they never stop the executor or PX4. This
+launcher has no mission/approval API client and cannot dispatch a flight.
+"""
+
+import argparse
+import json
+import os
+import signal
+import subprocess
+import time
+from pathlib import Path
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--run", type=Path, required=True)
+    args = parser.parse_args()
+    run = args.run
+    status_dir = Path("/tmp/argus")
+    status_dir.mkdir(exist_ok=True)
+    executor_dir = Path("/data/executor")
+    executor_dir.mkdir(parents=True, exist_ok=True)
+    children: list[tuple[str, subprocess.Popen, object]] = []
+    stopping = False
+
+    def stop(_sig, _frame):
+        nonlocal stopping
+        stopping = True
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+
+    def start(name: str, command: list[str], env=None) -> subprocess.Popen:
+        handle = (run / f"{name}.log").open("ab")
+        process = subprocess.Popen(command, env=env, stdout=handle, stderr=subprocess.STDOUT)
+        children.append((name, process, handle))
+        return process
+
+    try:
+        executor = start(
+            "executor",
+            [
+                "ros2",
+                "launch",
+                "argus_executor",
+                "executor.launch.py",
+                "with_clock_bridge:=false",
+                "px4_namespace:=/uav_1",
+                "uav_id:=uav-1",
+                f"api_url:={os.environ['ARGUS_EXTERNAL_BACKEND']}",
+                f"journal_path:={executor_dir / 'journal.sqlite'}",
+                f"run_dir:={executor_dir}",
+            ],
+        )
+        if os.environ.get("ARGUS_VIEWER") == "1":
+            env = os.environ | {
+                "DISPLAY": ":99",
+                "LIBGL_ALWAYS_SOFTWARE": "1",
+                "QT_X11_NO_MITSHM": "1",
+            }
+            start("xvfb", ["Xvfb", ":99", "-screen", "0", "1280x720x24", "-nolisten", "tcp"])
+            deadline = time.monotonic() + 15
+            while not Path("/tmp/.X11-unix/X99").exists() and time.monotonic() < deadline:
+                time.sleep(0.2)
+            start("window-manager", ["openbox"], env)
+            start(
+                "vnc",
+                [
+                    "x11vnc",
+                    "-display",
+                    ":99",
+                    "-localhost",
+                    "-rfbport",
+                    "5900",
+                    "-forever",
+                    "-shared",
+                    "-nopw",
+                ],
+                env,
+            )
+            start("novnc", ["websockify", "--web=/usr/share/novnc", "6080", "127.0.0.1:5900"], env)
+            # PX4 generated this configuration when it started the Gazebo server.
+            command = 'source "$ARGUS_DEPS/PX4-Autopilot/build/px4_sitl_default/rootfs/gz_env.sh"; exec gz sim -g'
+            start("gazebo-gui", ["bash", "-c", command], env | {"GZ_IP": "127.0.0.1"})
+        processes = {name: p.pid for name, p, _ in children}
+        processes.update(
+            {
+                f"simulation-{i}": int(pid)
+                for i, pid in enumerate(os.environ.get("ARGUS_SIMULATION_PIDS", "").split())
+            }
+        )
+        (status_dir / "processes.json").write_text(json.dumps(processes))
+        print(
+            "[docker] executor running; browser viewer: http://localhost:6080/vnc.html", flush=True
+        )
+        reported = set()
+        while not stopping:
+            if executor.poll() is not None:
+                raise RuntimeError(
+                    f"Executor exited ({executor.returncode}); see {run}/executor.log"
+                )
+            for name, process, _ in children:
+                if name != "executor" and process.poll() is not None and name not in reported:
+                    print(
+                        f"[docker] DEGRADED: {name} exited; flight continues. See {run}/{name}.log",
+                        flush=True,
+                    )
+                    reported.add(name)
+            time.sleep(1)
+    finally:
+        (status_dir / "processes.json").unlink(missing_ok=True)
+        for _, process, _ in reversed(children):
+            if process.poll() is None:
+                process.terminate()
+        for _, process, handle in reversed(children):
+            try:
+                process.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=5)
+            handle.close()
+
+
+if __name__ == "__main__":
+    main()

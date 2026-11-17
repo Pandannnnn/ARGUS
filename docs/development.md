@@ -1,5 +1,10 @@
 # Development and verification
 
+The main setup path is [Docker development and demo](docker.md). It supports
+app-only development without ROS/Gazebo, and the optional `demo` profile adds the
+single-container simulator and noVNC view. The native commands below remain
+supported; container acceptance is tracked in [DEV-DOCKER01](evidence/dev-docker01.md).
+
 Use Python 3.12 and Node 24 as recorded in the root version files. `uv sync --frozen --all-packages` installs the editable Python workspace and development tools; `npm --prefix apps/dashboard ci` installs the dashboard lockfile.
 
 Run the backend and dashboard with the commands in README.md. Both bind to loopback by default. Vite proxies `/api` to port 8000; choose a free port and update the proxy deliberately if a local service already uses it.

@@ -50,6 +50,25 @@ The gateway token is kept in `~/.openclaw-argus/argus-gateway.token` (mode 600).
 
 ## Running the backend with the agent
 
+For the container backend, use the [Docker guide](../../docs/docker.md#host-openclaw).
+It loads its own agent identity from container storage and reaches the host at
+`host.docker.internal`. Set the gateway port explicitly (18790 if another gateway
+already uses 18789). Host provider sign-in remains separate from the dashboard's
+gateway token authentication and the ARGUS operator login.
+
+On macOS, to preserve an existing global OpenClaw installation, use Node 24 and the
+pinned package without installing it globally:
+
+```bash
+source "$HOME/.nvm/nvm.sh"
+nvm use 24
+npm exec --yes --package=openclaw@2026.11.1 -- bash config/openclaw/setup.sh --model openai/gpt-6-sol
+npx --yes --package=openclaw@2026.11.1 openclaw --profile argus models auth login --provider openai --method oauth --agent argus
+npx --yes --package=openclaw@2026.11.1 openclaw --profile argus gateway --port 18790
+```
+
+The following variables are for a **native** backend:
+
 ```bash
 export ARGUS_OPENCLAW_TOKEN="$(cat ~/.openclaw-argus/argus-gateway.token)"
 export ARGUS_OPENCLAW_MODEL=openai/gpt-6-sol
