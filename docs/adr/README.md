@@ -11,7 +11,7 @@ These records were reconstructed on 2026-11-03 from the completed architecture i
 | [0003](0003-operator-authority-and-mission-envelopes.md) | Operator authority and versioned authorization |
 | [0004](0004-openclaw-objectives-and-scoped-tools.md) | OpenClaw objectives, provider route and tools |
 | [0005](0005-durable-dispatch-and-runtime-boundary.md) | Durable dispatch and independent flight loops |
-| [0006](0006-candidate-simulation-baseline.md) | Candidate stack and one-UAV validation gate |
+| [0006](0006-candidate-simulation-baseline.md) | Candidate stack and one-UAV validation gate (native-only clause superseded by 0024) |
 | [0007](0007-sqlite-and-artifact-storage.md) | Owned SQLite stores and managed artifacts |
 | [0008](0008-slam-study-and-flight-localization.md) | Study scope, fixed flight localization and isolated truth |
 | [0009](0009-independent-slam-and-bounded-coordination.md) | Independent SLAM, common frame and sector coordination |
@@ -41,3 +41,9 @@ See [the approved VLM revision](../decisions/vlm-plan-revision.md) for current l
 - [0023 — Separate run configuration from mission authority](0023-run-configuration-and-mission-authority.md)
 
 The [2026-11-04 interview and staged plan](../decisions/run-setup-plan-revision.md) add Run setup in M2–M5. M1 development and contracts remain unchanged; this is planning approval only.
+
+## Approved container revision
+
+- [0024 — Run the development and demo stack in Docker](0024-containerized-development-and-demo-stack.md)
+
+The [#75 grill](https://github.com/Pandannnnn/ARGUS/issues/75) (2026-11-10) moves the stack into Docker for Windows and macOS. It partly supersedes 0006 and cross-references 0004 and 0016. This is architecture approval only: #75 still needs its implementation grill and owner approval.
