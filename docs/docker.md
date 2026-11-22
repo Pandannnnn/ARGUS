@@ -197,5 +197,6 @@ Run the same operator demo on Windows/amd64 and Mac/arm64 with real OpenClaw,
 rejection/duplicate read-back, GUI enabled, landing, ulog and bag present. Preserve
 failed runs, including #73-style stalls. Do not claim this is a field or multi-UAV
 test. CI builds/checks the app image on both architectures and retains the existing
-ROS controlled build/test job; it neither builds the heavyweight simulator image
-nor runs a model or a flight.
+native `python` and `dashboard` jobs (required checks; the native path stays the
+verified baseline) and the ROS controlled build/test job; it neither builds the
+heavyweight simulator image nor runs a model or a flight.
