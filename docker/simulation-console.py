@@ -99,7 +99,19 @@ def main() -> None:
                 )
                 # PX4 generated this configuration when it started the Gazebo server.
                 command = 'source "$ARGUS_DEPS/PX4-Autopilot/build/px4_sitl_default/rootfs/gz_env.sh"; exec gz sim -g'
-                start("gazebo-gui", ["bash", "-c", command], env | {"GZ_IP": "127.0.0.1"})
+                # Like PX4 (sitl_executor.sh), the system Gazebo GUI must not load the Gazebo
+                # libraries ROS bundles under /opt/ros/<distro>/opt/gz_*: a differing copy fails
+                # on undefined symbols.
+                gui_libs = ":".join(
+                    path
+                    for path in env.get("LD_LIBRARY_PATH", "").split(":")
+                    if path and not (path.startswith("/opt/ros/") and "/opt/gz_" in path)
+                )
+                start(
+                    "gazebo-gui",
+                    ["bash", "-c", command],
+                    env | {"GZ_IP": "127.0.0.1", "LD_LIBRARY_PATH": gui_libs},
+                )
             except OSError as error:
                 # Display setup is independent of the already-running executor.
                 if not stopping:

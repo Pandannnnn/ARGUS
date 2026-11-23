@@ -174,7 +174,15 @@ if [ -f "$ROOT/simulation/worlds/$WORLD.sdf" ]; then
   # px4-rc.gzsim sources gz_env.sh and loads $PX4_GZ_WORLDS/$PX4_GZ_WORLD.sdf.
   echo "export PX4_GZ_WORLDS=$ROOT/simulation/worlds" >> "$RUN/px4-rootfs/gz_env.sh"
 fi
+# ROS's ros_gz packages may bundle their own Gazebo libraries (/opt/ros/<distro>/opt/gz_*_vendor)
+# and put them first on LD_LIBRARY_PATH. PX4 starts the system Gazebo Harmonic build (the pinned
+# 8.15.0, transport 13.7.0) and queries it with `gz service`; with a differing bundled copy first
+# (e.g. transport 13.6.0 in the amd64 simulation image) those binaries fail on undefined symbols
+# and PX4 times out waiting for the world. PX4 therefore runs without the bundled copies; on a
+# native host without them this changes nothing. The ROS processes keep their environment.
+PX4_LD_LIBRARY_PATH="$(tr ':' '\n' <<<"${LD_LIBRARY_PATH:-}" | grep -v '^/opt/ros/[^/]*/opt/gz_' | paste -sd: -)"
 start_group "$RUN/px4.log" env -C "$RUN/px4-rootfs" \
+  LD_LIBRARY_PATH="$PX4_LD_LIBRARY_PATH" \
   PX4_SIM_MODEL=gz_x500 PX4_GZ_WORLD="$WORLD" GZ_IP=127.0.0.1 HEADLESS=1 \
   PX4_UXRCE_DDS_NS="$NAMESPACE" PX4_PARAM_UXRCE_DDS_SYNCT=0 \
   "$PX4_BUILD/bin/px4" -d -w "$RUN/px4-rootfs" "$PX4_BUILD/etc"
