@@ -93,6 +93,10 @@ def main() -> None:
                         "-forever",
                         "-shared",
                         "-nopw",
+                        # Gazebo renders with software OpenGL, which does not reliably report
+                        # X DAMAGE: the browser then showed partial, stale tiles. Poll the
+                        # 1280x720 framebuffer instead (x11vnc's own recommendation).
+                        "-noxdamage",
                     ],
                     env,
                 )
