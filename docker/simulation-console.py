@@ -78,7 +78,9 @@ def main() -> None:
                     time.sleep(0.2)
                 if stopping:
                     raise InterruptedError("viewer startup interrupted by shutdown")
-                start("window-manager", ["openbox"], env)
+                # Opens the Gazebo GUI maximized and undecorated (docker/openbox-rc.xml).
+                rc = Path(__file__).with_name("openbox-rc.xml")
+                start("window-manager", ["openbox", "--config-file", str(rc)], env)
                 start(
                     "vnc",
                     [
@@ -126,7 +128,9 @@ def main() -> None:
         )
         (status_dir / "processes.json").write_text(json.dumps(processes))
         print(
-            "[docker] executor running; browser viewer: http://localhost:6080/vnc.html", flush=True
+            "[docker] executor running; browser viewer: "
+            "http://localhost:6080/vnc.html?autoconnect=true&resize=scale",
+            flush=True,
         )
         reported = set()
         while not stopping:
