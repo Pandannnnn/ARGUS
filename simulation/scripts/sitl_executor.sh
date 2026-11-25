@@ -17,7 +17,8 @@
 # simulation/worlds/ (e.g. argus_flood, the visual-only flood scene) loads that file.
 set -euo pipefail
 
-SCENARIO="${1:?usage: sitl_executor.sh happy|duplicate|restart|backend|abort|console}"
+SCENARIO="${1:?usage: sitl_executor.sh happy|duplicate|restart|backend|abort|console|external}"
+case "$SCENARIO" in happy|duplicate|restart|backend|abort|console|external) ;; *) echo 'Unknown scenario' >&2; exit 2 ;; esac
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 DEPS="${ARGUS_DEPS:-$HOME/argus-deps}"
 PX4_DIR="$DEPS/PX4-Autopilot"
@@ -38,6 +39,7 @@ echo "[exe01] scenario $SCENARIO, run directory: $RUN"
 
 STARTED_GROUPS=()
 BAG_PID=""
+CONSOLE_PID=""
 
 start_group() { # start_group <log file> <command...>
   local log="$1"
@@ -89,6 +91,12 @@ stop_bag() {
 finish() {
   local status=$?
   echo "[exe01] tearing down (exit $status)"
+  # A background wait lets Bash handle TERM immediately. Forward it to the console
+  # before stopping the recorder/PX4 so ros2 launch can shut down its executor.
+  if [[ -n "$CONSOLE_PID" ]] && kill -0 "$CONSOLE_PID" 2>/dev/null; then
+    kill -TERM "$CONSOLE_PID" 2>/dev/null || true
+    wait "$CONSOLE_PID" || true
+  fi
   stop_bag
   stop_stack
   mkdir -p "$RUN/ulog"
@@ -115,7 +123,7 @@ trap 'echo "[exe01] terminated"; exit 143' TERM
 set +u
 source /opt/ros/jazzy/setup.bash
 source "$DEPS/ws_px4/install/setup.bash"
-source "$ROOT/runtime/ros2_ws/install/setup.bash"
+source "${ARGUS_ROS_INSTALL:-$ROOT/runtime/ros2_ws/install}/setup.bash"
 set -u
 # shellcheck source=simulation/scripts/gz_harmonic_env.sh
 source "$ROOT/simulation/scripts/gz_harmonic_env.sh"
@@ -166,7 +174,15 @@ if [ -f "$ROOT/simulation/worlds/$WORLD.sdf" ]; then
   # px4-rc.gzsim sources gz_env.sh and loads $PX4_GZ_WORLDS/$PX4_GZ_WORLD.sdf.
   echo "export PX4_GZ_WORLDS=$ROOT/simulation/worlds" >> "$RUN/px4-rootfs/gz_env.sh"
 fi
+# ROS's ros_gz packages may bundle their own Gazebo libraries (/opt/ros/<distro>/opt/gz_*_vendor)
+# and put them first on LD_LIBRARY_PATH. PX4 starts the system Gazebo Harmonic build (the pinned
+# 8.15.0, transport 13.7.0) and queries it with `gz service`; with a differing bundled copy first
+# (e.g. transport 13.6.0 in the amd64 simulation image) those binaries fail on undefined symbols
+# and PX4 times out waiting for the world. PX4 therefore runs without the bundled copies; on a
+# native host without them this changes nothing. The ROS processes keep their environment.
+PX4_LD_LIBRARY_PATH="$(tr ':' '\n' <<<"${LD_LIBRARY_PATH:-}" | grep -v '^/opt/ros/[^/]*/opt/gz_' | paste -sd: -)"
 start_group "$RUN/px4.log" env -C "$RUN/px4-rootfs" \
+  LD_LIBRARY_PATH="$PX4_LD_LIBRARY_PATH" \
   PX4_SIM_MODEL=gz_x500 PX4_GZ_WORLD="$WORLD" GZ_IP=127.0.0.1 HEADLESS=1 \
   PX4_UXRCE_DDS_NS="$NAMESPACE" PX4_PARAM_UXRCE_DDS_SYNCT=0 \
   "$PX4_BUILD/bin/px4" -d -w "$RUN/px4-rootfs" "$PX4_BUILD/etc"
@@ -225,8 +241,16 @@ start_group "$RUN/bag.log" ros2 bag record -s mcap -o "$RUN/bag" \
 BAG_PID=$LAST_GROUP
 
 set +e
-timeout --signal=TERM "$TIMEOUT_S" python3 "$ROOT/simulation/scripts/executor_scenario.py" \
-  --scenario "$SCENARIO" --run "$RUN" --namespace "/$NAMESPACE"
+if [[ "$SCENARIO" == external ]]; then
+  # Compose owns the backend. No scratch backend, mission creation or approval here.
+  export ARGUS_SIMULATION_PIDS="${STARTED_GROUPS[*]}"
+  python3 "$ROOT/docker/simulation-console.py" --run "$RUN" &
+  CONSOLE_PID=$!
+  wait "$CONSOLE_PID"
+else
+  timeout --signal=TERM "$TIMEOUT_S" python3 "$ROOT/simulation/scripts/executor_scenario.py" \
+    --scenario "$SCENARIO" --run "$RUN" --namespace "/$NAMESPACE"
+fi
 status=$?
 set -e
 sleep 2

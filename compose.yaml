@@ -1,0 +1,92 @@
+name: argus
+
+x-app: &app
+  image: argus-app:local
+  build:
+    context: .
+    dockerfile: docker/app.Dockerfile
+  init: true
+  working_dir: /workspace
+  volumes:
+    - .:/workspace
+    - ${ARGUS_DOCKER_DATA:-./data/runs/docker-default}:/data
+    - dashboard_modules:/workspace/apps/dashboard/node_modules
+    - openapi_modules:/workspace/apps/dashboard/tools/openapi-types/node_modules
+  networks: [argus]
+
+x-backend-environment: &backend-environment
+  ARGUS_DATABASE_URL: sqlite:////data/backend/argus.db
+  ARGUS_PRINCIPALS_FILE: /data/backend/principals.json
+  ARGUS_DATA_DIR: /data
+  ARGUS_REPORT_MONITOR: /data/monitor.json
+  ARGUS_OPENCLAW_URL: ${ARGUS_OPENCLAW_URL:-http://host.docker.internal:18789}
+  ARGUS_OPENCLAW_MODEL: ${ARGUS_OPENCLAW_MODEL:-openai/gpt-6-sol}
+
+services:
+  setup:
+    <<: *app
+    profiles: [tools]
+    command: [setup]
+    environment:
+      <<: *backend-environment
+      ARGUS_CONSOLE_PASSWORD: ${ARGUS_CONSOLE_PASSWORD:-operator}
+
+  backend:
+    <<: *app
+    command: [backend]
+    environment:
+      <<: *backend-environment
+      ARGUS_OPENCLAW_TOKEN: ${ARGUS_OPENCLAW_TOKEN:-}
+    ports: ["127.0.0.1:${ARGUS_BACKEND_PORT:-8000}:8000"]
+    healthcheck:
+      test: [CMD, /opt/argus-venv/bin/python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+
+  dashboard:
+    <<: *app
+    command: [dashboard]
+    environment:
+      ARGUS_API_URL: http://backend:8000
+    depends_on:
+      backend: {condition: service_healthy}
+    ports: ["127.0.0.1:${ARGUS_DASHBOARD_PORT:-5173}:5173"]
+
+  simulation:
+    image: argus-simulation:local
+    build:
+      context: .
+      dockerfile: docker/simulation.Dockerfile
+      args:
+        ARGUS_BUILD_JOBS: ${ARGUS_BUILD_JOBS:-2}
+    profiles: [demo]
+    init: true
+    working_dir: /workspace
+    volumes:
+      - .:/workspace
+      - ${ARGUS_DOCKER_DATA:-./data/runs/docker-default}:/data
+    networks: [argus]
+    depends_on:
+      backend: {condition: service_healthy}
+    environment:
+      ARGUS_EXTERNAL_BACKEND: http://backend:8000
+      ARGUS_VIEWER: "1"
+      PX4_GZ_WORLD: ${PX4_GZ_WORLD:-argus_flood}
+    # DDS stays entirely inside this container; do not share host IPC or publish DDS.
+    shm_size: 1gb
+    stop_grace_period: 90s
+    ports: ["127.0.0.1:${ARGUS_VIEWER_PORT:-6080}:6080"]
+    healthcheck:
+      test: [CMD, python3, /workspace/docker/simulation-health.py]
+      interval: 15s
+      timeout: 5s
+      start_period: 180s
+      retries: 3
+
+networks:
+  argus:
+
+volumes:
+  dashboard_modules:
+  openapi_modules:

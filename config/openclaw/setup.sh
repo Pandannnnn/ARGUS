@@ -32,7 +32,10 @@ mkdir -p "$HOME/.openclaw-argus/workspaces/argus"
 TOKEN_FILE="$HOME/.openclaw-argus/argus-gateway.token"
 if [[ ! -s "$TOKEN_FILE" || "${ROTATE:-0}" == 1 ]]; then
   (umask 077 && python3 -c 'import secrets; print(secrets.token_urlsafe(32))' > "$TOKEN_FILE")
-  "${OC[@]}" config set gateway.auth.token "$(cat "$TOKEN_FILE")" > /dev/null
+  # Pass the token over stdin: a random token may begin with '-' and be parsed as
+  # a CLI option; credentials also should not appear in a process argument list.
+  python3 -c 'import json,sys; print(json.dumps({"gateway":{"auth":{"token":open(sys.argv[1]).read().strip()}}}))' \
+    "$TOKEN_FILE" | "${OC[@]}" config patch --stdin > /dev/null
   echo "[openclaw] wrote a new gateway token to $TOKEN_FILE (mode 600, not in Git)"
 fi
 

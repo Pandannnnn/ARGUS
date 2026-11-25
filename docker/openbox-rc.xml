@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Window manager settings for the demo viewer (Xvfb + noVNC). The Gazebo GUI opens
+     maximized and without decorations, so it fills the virtual display. Other settings
+     keep Openbox's defaults. -->
+<openbox_config xmlns="http://openbox.org/3.4/rc">
+  <applications>
+    <application name="gz-sim-gui" type="normal">
+      <decor>no</decor>
+      <maximized>yes</maximized>
+      <focus>yes</focus>
+    </application>
+  </applications>
+</openbox_config>
