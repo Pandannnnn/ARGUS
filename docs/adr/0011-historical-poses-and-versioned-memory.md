@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: partially-superseded
+superseded_by: 0025-visual-inertial-pipeline-comparison.md
 ---
 
 # Revise derived locations from corrected historical poses
@@ -11,3 +12,5 @@ Adapters must expose consistent corrected historical-pose snapshots and explicit
 Source: [Q19–Q20 and Q35](../decisions/grilling-record.md); [spatial-memory contract](../spatial-memory.md).
 
 Owner clarification during publication, 2026-11-03: the two-method target is the initial comparison scope, not a permanent upper limit. Additional pipelines require the same admission gates and an explicit later task scope.
+
+The candidate order above is historical: [ADR 0025](0025-visual-inertial-pipeline-comparison.md) supersedes it. [ADR 0026](0026-causal-pose-history-and-initialization.md) refines historical reconstruction, causal availability, covariance and initialization/reset semantics. Evidence preservation and one common memory procedure remain accepted.

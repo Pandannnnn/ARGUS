@@ -1,0 +1,48 @@
+# SLAM integration interface — planned
+
+Status: owner-approved design, unimplemented. [ADR 0025](adr/0025-visual-inertial-pipeline-comparison.md) selects the treatment; [ADR 0026](adr/0026-causal-pose-history-and-initialization.md) defines history/alignment semantics. These are transport requirements for future issue-level schemas, not implemented ROS messages or endpoints.
+
+## Small adapter interface
+
+Each adapter declares capabilities/configuration and produces pose samples, coherent historical revision batches and session/status events. Runtime instrumentation records performance. Spatial Memory consumes only these normalized records and immutable observations; it does not branch on ORB/VINS/Kimera names.
+
+| Record | Required information |
+|---|---|
+| Metadata/configuration | Schema/run/UAV/producer/estimator-instance IDs, event ID, durable sequence, pipeline/upstream/wrapper/config hashes, clock identity, simulation capture time and aware wall receipt time. |
+| Pose sample | Stable capture-pose ID, map-session ID, timestamp, translation/orientation, units and transform direction, parent/child frames, camera/body convention/extrinsics, validity/tracking status, pose revision and availability time. |
+| Historical revision | Session, monotonic revision/predecessor, coherent snapshot/batch ID, affected stable poses/anchors, corrected transforms, correction availability time, cause/provenance and reconstruction references. |
+| Tracking/session event | Initializing/tracking/degraded/lost/unavailable state with mapped native reason; reset, disconnect, reconnect/merge and exact coordinate-rebase information. |
+| Capabilities | Operational historical corrections required for primary admission; native keyframe/loop/covariance support separately declared as native, adapter-derived or unavailable. |
+| Measurements | Wall processing time, capture-to-pose availability, correction delay, queue/drop/late status and CPU/RAM/GPU/VRAM observations with measurement method. |
+
+An unsupported optional field is unavailable, never a fabricated zero covariance, synthetic loop closure or implied confidence. Native keyframe IDs supplement ARGUS identities; indices/timestamps alone cannot survive ID reuse and resets. A loop event is diagnostic; revision batches specify what geometry changed. Distinguish uncertainty of the latest local estimate from uncertainty of globally corrected historical states.
+
+## Pose history and observations
+
+Choose detector/depth/VLM inputs using the common frozen sensor-time/image policy independently of native keyframes. Retain the capture pose's native-anchor associations, frame-relative transforms, calibration and reconstructive evidence. Prefer native corrected capture poses. If only corrected anchors are available, use a pinned reconstruction rule; nearest-keyframe substitution or one latest map-to-odom transform is insufficient.
+
+Admission tests compare reconstructed poses to available native histories and quantify translation, rotation, induced person-location error at relevant ranges and unresolved coverage. Establish common tolerances on development data, then freeze them. Handle culled anchors via retained ancestry or mark dependent poses unresolved. An adapter may not drop inconvenient observations or use evaluator truth to repair history.
+
+Revision batches must be consistent under optimization; publish one complete memory revision after dependent estimates and associations are ready. Durable sequence/idempotence and dependency staging prevent repeated/out-of-order batches from replacing newer geometry. Keep capture, production, receipt and correction-availability clocks separate; a final trajectory export does not establish that a correction existed during flight.
+
+## Frames, initialization and continuity
+
+Use metric mission ENU plus explicit native map/odom/body/camera frames and calibrated extrinsics. Audit NED/ENU and FRD/camera conversions. Stereo supplies scale, not a common origin or heading.
+
+During one fixed startup motion/window, derive initial transforms from audited sensor-based PX4 navigation and common estimated geodetic references with valid altitude convention. Record reference sources/timestamps, validity/reset counters and initialization error. No direct Gazebo pose, spawn metadata, ground-truth topic or evaluator fitting is operational input. Initialization failure at the fixed gate remains a failure.
+
+Freeze external alignment after startup; genuine historical corrections must change derived mission coordinates. On a disconnected SLAM reset, preserve old evidence and keep new-session positions unresolved until native relocalization/merging establishes continuity. A declared pure native change of basis may update alignment exactly, without new measurements or scale fitting that hides error. Test a rebase preserving geometry separately from a nonuniform correction changing geometry.
+
+PX4 navigation/flight remains independent of compared SLAM. Do not interpret flight telemetry's local zero as the same origin on all UAVs or treat PX4 frame resets as SLAM correction events.
+
+## Native capability evidence and acceptance
+
+| Pipeline | Source-backed adaptation material | Unproven work |
+|---|---|---|
+| ORB-SLAM3 stereo-inertial | Tracking state, timestamped tracking return, native map/keyframe IDs and optimized trajectory/ancestry reconstruction. | Versioned online coherent history, reset/culling normalization and actual Jazzy wrapper/build; no public equivalent calibrated covariance assumed. |
+| VINS-Fusion stereo-inertial + loop_fusion | Timestamped odometry and rebuilt optimized keyframe path in native pose graph. | Stable durable anchor/session identities, causal capture-pose reconstruction, typed correction/status/reset events and actual platform build; message covariance fields do not prove populated covariance. |
+| Kimera-VIO + LCD/RPGO | LCD output with optimized states, timestamp map and loop information; latest backend covariance. | Conditional build/integration and equivalent historical-state semantics; latest local covariance is not every corrected pose's uncertainty. |
+
+See [source links and limitations](research/slam-selection.md). Pin actual commits and patches during implementation rather than assuming these current source interfaces are already ARGUS integrations.
+
+Required evidence includes actual raw-stream execution, at least one genuine historical optimization, nonuniform history updates, pose reconstruction, tracking loss/reset, removed anchors, pure rebasing, duplicate/stale/out-of-order revision delivery and one unchanged memory worker across both methods. Fakes verify deterministic contracts; real estimator runs establish admission. Missing historical capability blocks primary admission and returns the candidate choice to the owner.

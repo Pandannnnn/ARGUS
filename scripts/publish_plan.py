@@ -42,13 +42,38 @@ def api(endpoint: str, method: str = "GET", payload: dict | None = None):
     ]
     if payload is not None:
         command += ["--input", "-"]
-    result = subprocess.run(
-        command,
-        input=json.dumps(payload) if payload is not None else None,
-        capture_output=True,
-        text=True,
-        timeout=50,
-    )
+    attempts = 3 if method == "GET" else 1
+    for attempt in range(attempts):
+        try:
+            result = subprocess.run(
+                command,
+                input=json.dumps(payload) if payload is not None else None,
+                capture_output=True,
+                text=True,
+                timeout=50,
+            )
+        except subprocess.TimeoutExpired as error:
+            if attempt + 1 == attempts:
+                raise RuntimeError(
+                    f"{method} {endpoint} timed out; read target state before resuming."
+                ) from error
+            time.sleep(1)
+            continue
+        transient = any(
+            text in result.stderr.lower()
+            for text in (
+                "dial tcp",
+                "i/o timeout",
+                "error connecting",
+                "connection reset",
+                "tls handshake timeout",
+                "http 502",
+                "http 503",
+            )
+        )
+        if not result.returncode or not transient or attempt + 1 == attempts:
+            break
+        time.sleep(1)
     if method != "GET":
         LAST_WRITE = time.monotonic()
     if result.returncode:
@@ -73,6 +98,9 @@ def listing(endpoint: str) -> list:
 
 def spec_for(item: dict, plan: dict, published: dict) -> dict:
     repo = plan["repository"]
+    revised = "slam_revision" in plan and item["milestone"] not in {"M0", "M1"}
+    source = plan.get("plan_source", "planning/issues.json") if revised else "planning/issues.json"
+    reference_ref = plan.get("reference_ref", "main") if revised else "main"
     return {
         "schema": "ticket-spec/v1",
         "id": str(uuid5(NAMESPACE_URL, f"https://github.com/{repo}/planning/{item['id']}")),
@@ -97,7 +125,7 @@ def spec_for(item: dict, plan: dict, published: dict) -> dict:
                 "issue": published[dep]["number"],
                 "evidence": {
                     "source": "repository_spec",
-                    "locator": f"planning/issues.json: {item['id']} requires {dep}",
+                    "locator": f"{source}: {item['id']} requires {dep}",
                 },
             }
             for dep in item["dependencies"]
@@ -105,7 +133,7 @@ def spec_for(item: dict, plan: dict, published: dict) -> dict:
         "references": [
             {
                 "kind": "file",
-                "value": f"https://github.com/{repo}/blob/main/{path}",
+                "value": f"https://github.com/{repo}/blob/{reference_ref}/{path}",
                 "verified": True,
             }
             for path in item["references"]
@@ -175,8 +203,15 @@ def render(item: dict, plan: dict, published: dict) -> str:
     return "\n\n".join(lines) + "\n"
 
 
+def ordered_tasks(plan: dict) -> list[dict]:
+    if "slam_revision" not in plan:
+        return plan["issues"]
+    tasks = {item["id"]: item for item in plan["issues"]}
+    return [tasks[key] for key in validate_plan(plan)]
+
+
 def index_item(milestone: dict, plan: dict, published: dict) -> dict:
-    children = [item for item in plan["issues"] if item["milestone"] == milestone["id"]]
+    children = [item for item in ordered_tasks(plan) if item["milestone"] == milestone["id"]]
     scope = []
     for child in children:
         link = published.get(child["id"], {}).get(
@@ -232,7 +267,11 @@ def write_index(plan: dict, published: dict) -> None:
         "# ARGUS implementation index",
         "GitHub issues are the current work contracts. These links preserve the original publication order; labels do not launch workers.",
     ]
-    if "active_scope" in plan:
+    if "slam_revision" in plan:
+        lines.append(
+            "M1 has accepted integration evidence. M2–M5 publication is authorized by the 2026-11-25 SLAM plan revision; each runtime task still requires explicit issue-specific owner implementation approval. Stable IDs may retain their original milestone prefix; headings show current placement."
+        )
+    elif "active_scope" in plan:
         lines.append(
             "Only M1 is active/open. M2–M5 GitHub issues were deleted at the owner’s request; their unpublished task specifications remain in the local plan. Do not recreate them without explicit authorization."
         )
@@ -248,7 +287,7 @@ def write_index(plan: dict, published: dict) -> None:
             else milestone["title"] + " (publication pending)"
         )
         lines += [f"## {heading}", milestone["description"]]
-        for item in plan["issues"]:
+        for item in ordered_tasks(plan):
             if item["milestone"] != milestone["id"]:
                 continue
             issue = published.get(item["id"])

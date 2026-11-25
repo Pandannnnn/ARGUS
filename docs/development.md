@@ -48,7 +48,7 @@ A backend test fails when `apps/dashboard/src/shared/api/openapi.json` is stale,
 
 Keep Python use-case tests beside the implemented features or in backend integration tests; shared metadata and contract tests belong to packages/contracts. Temporary SQLite databases and controlled executor/model adapters should exercise meaningful contracts. Keep real model credentials and simulator requirements out of ordinary CI.
 
-The current tests verify metadata validation, mission/execution/principal contract fixtures and invariants, OpenAPI/TypeScript drift, SQLite migrations, run persistence and transaction durability, and the health-only API surface. They do not prove any mission authorization or flight behavior. The planned issues define the next tests and actual integration gates.
+Current controlled checks cover metadata/contracts, authorization/dispatch, persistence/restarts, reports/agent substitutions, console behavior and API drift. Actual OpenClaw/PX4/Gazebo acceptance is separate in [M1-QA01](evidence/m1-qa01.md). Planning validation does not establish SLAM, perception, model fit or flight integration. The [current revision](decisions/slam-plan-revision.md) and [planning workflow](../planning/README.md) define the next explicit gates.
 
 ## Credentials (operator, agent, executors)
 

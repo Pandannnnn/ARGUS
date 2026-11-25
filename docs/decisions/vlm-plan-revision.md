@@ -1,5 +1,7 @@
 # ARGUS implementation-plan revision: required VLM perception
 
+Historical approval record. The [2026-11-25 SLAM revision](slam-plan-revision.md) now governs candidate selection, scheduling and explicitly authorized backlog migration; retain the decisions below where not superseded.
+
 Current scheduling: only M1 issues remain published and active. The owner requested deletion of M2–M5 GitHub issues after this plan was approved; the later task specifications below are retained as unpublished design records, not current GitHub work. See `planning/vlm-published.json` for the live mapping.
 
 Status: approved by the owner on 2026-11-03 after revision interview Q1–Q22. The owner also requested the DAGDAG-style grill-first implementation workflow. This record authorizes documentation/planning publication, not runtime implementation or training.

@@ -47,3 +47,13 @@ The [2026-11-04 interview and staged plan](../decisions/run-setup-plan-revision.
 - [0024 — Run the development and demo stack in Docker](0024-containerized-development-and-demo-stack.md)
 
 The [#75 grill](https://github.com/Pandannnnn/ARGUS/issues/75) (2026-11-10) moves the stack into Docker for Windows and macOS. It partly supersedes 0006 and cross-references 0004 and 0016. This is architecture approval only: #75 still needs its implementation grill and owner approval.
+
+## Approved RRL-grounded SLAM revision
+
+Owner-approved on 2026-11-25 after [Q1–Q15 and the complete plan](../decisions/slam-plan-revision.md). The current plan is [slam-revision.json](../../planning/slam-revision.json); older records retain their rationale.
+
+- [0025 — Compare complete stereo-inertial pipelines](0025-visual-inertial-pipeline-comparison.md): supersedes 0011's RTAB-first candidate commitment.
+- [0026 — Causal pose history and initialization-only alignment](0026-causal-pose-history-and-initialization.md): refines 0008–0012, reconstruction, resets/rebasing and common quality policy.
+- [0027 — Early replay and controlled full-system experiments](0027-replay-first-controlled-experiments.md): supersedes late-only replay ordering while retaining 0015/0019/0022/0023 controls.
+
+Planning/GitHub migration is approved; runtime tasks and model/data/training work remain subject to separate issue-specific approval. Actual acceptance evidence, not ADR status, establishes implemented behavior.

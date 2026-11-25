@@ -1,3 +1,3 @@
-# experiments/configs
+# Experiment configurations — planned
 
-Planned assets/tooling. Add reproducible source, configuration and provenance under its implementation issue. Evaluator-only labels must remain outside online decisions.
+Development profiles remain editable; formal profiles lock actual hardware, pipeline/config/model hashes, calibration, perception scheduling, common memory/association, agent/operator policy and prescribed paired trial matrix. One selected SLAM pipeline runs fleet-wide per run. Hardware or third-method changes require a new profile version and matching comparisons. Replay readiness uses recorded evidence; interactive readiness uses actual fleet/scenario state. Profiles grant no flight authority. See [the current plan](../../docs/decisions/slam-plan-revision.md).

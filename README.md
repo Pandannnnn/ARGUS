@@ -41,7 +41,7 @@ OpenClaw proposes objectives through narrowly permitted tools. Missions owns aut
 
 Immutable person observations retain their image/depth evidence, calibration and capture-time pose references. Historical pose corrections create versioned revised locations and tentative associations. Evaluator ground truth remains outside online decisions.
 
-See [the approved architecture and full diagram](docs/architecture.md), [interfaces](docs/interfaces.md), and [spatial-memory contract](docs/spatial-memory.md). The [23 ADRs](docs/adr/README.md) record the decisions and their tradeoffs; the [recovered interview](docs/decisions/grilling-record.md) maps all 42 questions and open validation gates. Project terms are defined in [GLOSSARY.md](GLOSSARY.md).
+See [the approved architecture and full diagram](docs/architecture.md), [interfaces](docs/interfaces.md), and [spatial-memory contract](docs/spatial-memory.md). The [ADRs](docs/adr/README.md) record the decisions and their tradeoffs; the [recovered interview](docs/decisions/grilling-record.md) maps all 42 questions and open validation gates. Project terms are defined in [GLOSSARY.md](GLOSSARY.md).
 
 ## Layout
 
@@ -219,43 +219,43 @@ This runs Ruff formatting/lint, pytest, issue-plan validation, TypeScript/format
 
 See [development commands and verification limits](docs/development.md). The manual one-UAV SITL smoke test and its verified pins are in [the M1-SIM01 evidence](docs/evidence/m1-sim01.md).
 
-## Simulation candidate
+## Simulation baseline
 
-The approved starting candidate is Ubuntu 24.04 in WSL2, ROS 2 Jazzy, Gazebo Harmonic, PX4 v1.17.0 SITL, Micro-XRCE-DDS-Agent v2.4.3 and matching pinned `px4_msgs`. `ros_gz_bridge` handles Gazebo sensors/clock. This repository has **not** installed or verified that complete stack.
+The accepted native baseline uses Ubuntu 24.04 in WSL2, ROS 2 Jazzy, Gazebo Harmonic, PX4 v1.17.0 SITL, Micro-XRCE-DDS-Agent v2.4.3 and matching pinned `px4_msgs`. `ros_gz_bridge` handles supported sensors/clock. Container verification has separate platform evidence; neither baseline establishes the planned stereo/SLAM/perception or fleet behavior.
 
-The first simulation issue must establish one-UAV route execution and record working dependency revisions. Stereo/IMU calibration and three-UAV resource use have separate acceptance gates. See [dependency pins and outstanding checks](dependencies/README.md).
+The accepted M1 simulation evidence records one-UAV route execution and working dependency revisions. Stereo/IMU calibration and three-UAV resource use have separate acceptance gates. See [dependency pins and outstanding checks](dependencies/README.md).
 
 ## Active backlog
 
-Only **M1** issues are open for now. At the owner’s request, M2–M5 GitHub issues were permanently deleted. Their future task specifications and ADRs remain in the repository; publishing them again requires an explicit request. M0 remains completed.
+M1 has accepted integration evidence. The owner-approved [RRL-grounded revision](docs/decisions/slam-plan-revision.md) authorizes republishing the revised M2–M5 planning backlog with new issue numbers. [The current index](planning/issue-index.md) records publication status. Each future runtime task still requires explicit issue-specific owner approval; publication starts no workers.
 
 ## Issue workflow
 
 Use the milestone index issues and [published issue links](planning/README.md). Each task has a planning ID, scope/non-goals, acceptance criteria, verification, explicit blockers and an expandable `ticket-spec/v1` JSON contract. Priorities and areas are labels; native dependency/sub-issue links supplement the readable index where supported.
 
-Start with the [M1 supervised single-UAV index](https://github.com/Pandannnnn/ARGUS/issues/2). The first critical integration gate is [M1-SIM01: prove and pin one-UAV execution](https://github.com/Pandannnnn/ARGUS/issues/8). The [complete implementation index](planning/issue-index.md) separates this target from later sensing, memory, multi-UAV and study work.
+The [M1 supervised single-UAV index](https://github.com/Pandannnnn/ARGUS/issues/2) links accepted work. Next planned work begins with shared-resource inventory, calibrated sensing, raw replay and actual SLAM feasibility; select a bounded approved issue from the [complete implementation index](planning/issue-index.md).
 
-The GitHub issue is the current work contract. `planning/issues.json` preserves the original publication specification; [decision-amendment.json](planning/decision-amendment.json) records the approved ADR supplement and scope clarifications. Neither automatically overwrites later human edits. Select a bounded issue scope before implementation. Publishing issues or setting planning labels does not launch coding agents or authorize automatic merges.
+The GitHub issue is the current work contract. `planning/issues.json` preserves the original publication specification; [decision-amendment.json](planning/decision-amendment.json) records the approved ADR supplement and scope clarifications. The current approved plan is [slam-revision.json](planning/slam-revision.json); older snapshots never automatically overwrite later human edits. Select a bounded issue scope before implementation. Publishing issues or setting planning labels does not launch coding agents or authorize automatic merges.
 
 ## Roadmap
 
 - **M0:** repository foundation, documentation, tooling and issues.
 - **M1:** real OpenClaw → approval → one real SITL UAV workflow.
-- **M2:** calibrated sensing, pretrained detector/VLM, RTAB-Map, local observations and single-UAV synchronization.
-- **M3:** spatial-memory revisions, second SLAM admission, reviewed data, VLM fine-tuning and qualification.
-- **M4:** three-UAV semantic perception, shared inference, coordination and interruption/restart recovery.
-- **M5:** reproducible experiments and SLAM comparison, including replay, a frozen evaluation protocol, repeated trials and traceable results.
+- **M2:** calibrated stereo/IMU, early raw replay, ORB-SLAM3 stereo-inertial and VINS-Fusion with loop_fusion, paired RQ1 pilots, plus one-UAV pretrained perception/depth/storage/sync/setup.
+- **M3:** common spatial-memory/association revisions, cached-evidence RQ2 replay, memory-driven survey/revisits, VLM fine-tuning/qualification and conditional Kimera admission.
+- **M4:** measured shared-compute capacity, three-UAV frames/coordination, shared inference and interruption/restart recovery.
+- **M5:** frozen hardware/perception/memory/agent/operator policies, full scoring and repeated paired replay/interactive trials with traceable results.
 
 M1 alone is the initial solo AI-assisted implementation target. Later dates and trial counts remain unset. Completing M5 requires actual comparison evidence; thesis writing, defense and physical UAV validation remain separate. See [the experiment plan](docs/experiment-plan.md).
 
-The [approved Run setup revision](docs/decisions/run-setup-plan-revision.md) adds future dashboard configuration starting in M2, with M1 unchanged. Operators will select supported report filters, admitted SLAM, participating UAVs and scenarios; save/import/export profiles; prepare launch configuration; manually launch the runtime; and verify its configuration before starting a recorded run. M3 adds admitted-method selection, M4 validated fleet/source choices, and M5 locked experiment profiles. Mission limits stay in mission proposal/review. These are unpublished later task contracts, not available dashboard controls or authorization to implement them.
+The [approved Run setup revision](docs/decisions/run-setup-plan-revision.md) adds future dashboard configuration starting in M2, with M1 unchanged. Operators will select supported report filters, admitted SLAM, participating UAVs and scenarios; save/import/export profiles; prepare launch configuration; manually launch the runtime; and verify its configuration before starting a recorded run. M3 adds admitted-method selection, M4 validated fleet/source choices, and M5 locked experiment profiles. Mission limits stay in mission proposal/review. These remain planned dashboard capabilities, governed by the revised task contracts and actual admission gates.
 
 ## License
 
 A license has not been selected. No third-party datasets, model weights or simulation assets are included in this scaffold.
 
-See [the approved VLM revision](docs/decisions/vlm-plan-revision.md) for current later-milestone gates, model/data admission and the eight additional tasks.
+See [the current approved SLAM revision](docs/decisions/slam-plan-revision.md), [planned adapter contract](docs/slam-interface.md) and [source assessment](docs/research/slam-selection.md). VLM/data qualification requirements from the earlier revision remain in force.
 
 Before implementing an issue, follow [grill-first planning and owner approval](docs/workflows/grill.md). GitHub Actions checks code and contracts; it does not conduct an interview or establish human approval.
 
-The initial SLAM comparison targets two admitted pipelines; this is a starting scope, not a permanent limit. Additional methods may be planned later through the same sensor, historical-pose and evaluation admission gates, with the same fixed external components. No additional method is committed by this revision.
+The initial SLAM comparison targets two admitted pipelines; this is a starting scope, not a permanent limit. Additional methods may be planned later through the same sensor, historical-pose and evaluation admission gates, with the same fixed external components. Kimera-VIO with LCD/RPGO is a conditional third task; no required task depends on it and selection is not admission.

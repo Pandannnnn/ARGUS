@@ -9,3 +9,5 @@ Architecture/backlog approval authorizes planning only. Current open implementat
 After approval, follow [the one-issue/one-branch/one-PR rule](../../CONTRIBUTING.md). Split oversized work into agreed issue contracts before coding; each implementation PR targets exactly one issue, with review fixes kept in that PR.
 
 After implementation, record final commit, exact checks, real-integration limits, review and merge/acceptance evidence. Keep the issue open until merged work satisfies acceptance. Neither this process nor CI starts workers or automatically merges. GitHub Actions checks code/contracts; it does not automatically verify that a human interview occurred.
+
+For later SLAM work, read the current `planning/slam-revision.json`, ADRs 0025–0027 and `docs/slam-interface.md`. The approved 2026-11-25 planning migration does not authorize future runtime tasks. Stable task IDs may retain an older milestone prefix; use their explicit milestone and live prerequisites.

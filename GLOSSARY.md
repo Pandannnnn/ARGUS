@@ -91,3 +91,16 @@ A wider view from the same capture as a candidate-person crop, showing the surro
 
 **Model qualification**:
 Evaluation establishing whether a particular model artifact meets the declared task and operating requirements.
+
+
+**Capture-pose reference**:
+A stable observation-time pose identity that remains resolvable through historical corrections, native anchor removal and session events.
+
+**Correction availability time**:
+When a revised pose becomes usable by the online consumer, distinct from the earlier measurement time it corrects.
+
+**Coordinate rebasing**:
+An exact change of coordinate convention that preserves the mission geometry of unchanged evidence, distinct from a localization correction.
+
+**Pipeline admission**:
+Actual evidence that a configured estimator satisfies the required sensor, historical-pose, reset/reconstruction, common-memory and resource gates. Selection or installation is insufficient.

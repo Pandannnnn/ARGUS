@@ -23,6 +23,8 @@ def main() -> None:
     parser.add_argument("--write-index", action="store_true")
     args = parser.parse_args()
     plan = current_plan()
+    if "slam_revision" in plan:
+        raise ValueError("The VLM publisher is historical; use publish_slam_revision.py")
     if args.apply and "publication_scope" in plan:
         allowed = set(plan["publication_scope"])
         plan["issues"] = [item for item in plan["issues"] if item["milestone"] in allowed]
