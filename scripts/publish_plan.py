@@ -307,6 +307,8 @@ def main() -> None:
         help="Publish the initial plan; default is offline validation",
     )
     args = parser.parse_args()
+    if args.apply and (ROOT / "planning/slam-revision.json").exists():
+        raise ValueError("Initial publication is historical; use publish_slam_revision.py")
     plan = load_plan()
     order = validate_plan(plan)
     if not args.apply:

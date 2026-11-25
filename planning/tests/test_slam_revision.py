@@ -321,3 +321,12 @@ def test_only_transport_failed_reads_are_retried(monkeypatch, method, expected_c
         with pytest.raises(RuntimeError, match="without automatic write retry"):
             publish_plan.api("uncertain-write", method, {"title": "approved"})
     assert len(calls) == expected_calls
+
+
+def test_historical_initial_publisher_cannot_bypass_current_scope(monkeypatch):
+    import publish_plan
+
+    monkeypatch.setattr(sys, "argv", ["publish_plan.py", "--apply"])
+    monkeypatch.setattr(publish_plan, "api", lambda *_: pytest.fail("Unexpected external call"))
+    with pytest.raises(ValueError, match="Initial publication is historical"):
+        publish_plan.main()
