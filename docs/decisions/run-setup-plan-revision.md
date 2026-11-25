@@ -1,5 +1,7 @@
 # Run setup plan revision
 
+Historical approval record. The [2026-11-25 SLAM revision](slam-plan-revision.md) now governs candidate selection, scheduling and explicitly authorized backlog migration; retain the decisions below where not superseded.
+
 Owner-approved on 2026-11-04 after the interview below and explicit confirmation of the complete proposal. This authorizes repository planning, documentation and decision-record updates only. No runtime implementation, GitHub issue publication, merge or deployment is authorized. M1 is in development and remains unchanged, including its code, task contracts, milestone description and prerequisites. M2–M5 remain unpublished repository specifications; `publication_scope` remains M0/M1.
 
 This supplements the [VLM plan revision](vlm-plan-revision.md), preserving its required perception, fine-tuning and evaluation work. The machine-readable current plan remains `planning/vlm-revision.json`; earlier publication snapshots remain historical.

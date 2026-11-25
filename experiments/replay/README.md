@@ -1,5 +1,5 @@
-# experiments/replay
+# Sensor replay — planned
 
-Planned assets/tooling. Add reproducible source, configuration and provenance under its implementation issue. Evaluator-only labels must remain outside online decisions.
+M5-REP01 moves to M2 while retaining its ID. Early raw stereo/IMU replay preserves calibration, capture keys, clocks, permitted initialization inputs, checksums and pacing/failures. It requires no perception, memory, VLM or fleet completion and cannot dispatch flight.
 
-The approved later-milestone [VLM revision](../../docs/decisions/vlm-plan-revision.md) adds asynchronous crop/context descriptions, annotation status/provenance, local durability and qualified model selection. Geometry owns coordinates/association. Ground-link loss preserves local inference; replay reuses fixed visual outputs. These remain planned contracts, not implemented capabilities.
+M3-CON01 later qualifies identical cached image-local detector/depth/VLM evidence through both adapters and the common memory worker. Cache no SLAM-derived world coordinates, poses or associations. Actual interactive inference and resource fit remain separate evidence. Follow [the experiment plan](../../docs/experiment-plan.md).

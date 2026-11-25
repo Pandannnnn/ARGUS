@@ -1,19 +1,43 @@
 # Spatial memory — planned contract
 
-This feature is not implemented in the foundation.
+Status: unimplemented M2–M3 capability. Follow [the approved revision](decisions/slam-plan-revision.md), [SLAM interface](slam-interface.md), ADRs 0010–0012/0020 and [ADR 0026](adr/0026-causal-pose-history-and-initialization.md). One common worker handles both primary pipelines without method-name branches in projection or association.
 
-This is M2–M3 work beyond the M1 initial implementation. The governing decisions are [metric sensing/projection](adr/0010-flood-sensing-and-metric-projection.md), [historical-pose revisions](adr/0011-historical-poses-and-versioned-memory.md) and [tentative identities/degraded locations](adr/0012-tentative-person-identity-and-degraded-poses.md). See the [glossary](../GLOSSARY.md) for observation, estimate and hypothesis definitions.
+## Evidence and successive estimates
 
-Preserve immutable RGB/depth/pixel evidence, calibration, capture time, UAV/run/map-session identity and stable pose references. Store successive derived estimates rather than erasing the evidence. Keep detector confidence separate from depth quality and localization validity.
+Preserve immutable observation/run/UAV identities, capture time/clock, original RGB/crop/context artifacts/checksums, bounding box/confidence and detector/preprocessing version, local stereo depth/disparity evidence, calibration/extrinsics and stable capture-pose/anchor/session references. Observation selection follows a frozen sensor-time/image policy independent of SLAM keyframes.
 
-The common projection uses stereo evidence to obtain a camera-frame point, then the corrected capture-time camera pose and documented map-to-mission alignment to obtain a mission-frame estimate. A latest map-to-odom transform alone cannot generally reconstruct optimized historical poses.
+Store successive estimated coordinates, validity/depth/tracking quality, supporting pose/projection/alignment revisions, supersession reason and actual availability time. Native uncertainty remains diagnostic and unavailable when absent. Retain tentative membership, association revisions, splits/merges and unresolved conflicts separately from original evidence. Keep detector confidence, depth quality and localization validity distinct.
 
-The SLAM adapters must expose consistent historical revision snapshots, handle culled anchors explicitly and report map resets/new sessions. Missing depth, tracking or alignment yields an unresolved location. Revisions affect only dependent observations and preserve prior results.
+The common geometry is:
 
-Tentative person hypotheses use fixed spatial/time/quality rules, retain membership history and preserve conflicts. Online association cannot use simulator person IDs. Capture-time ground-truth IDs/poses are evaluator-only artifacts.
+```text
+camera_point = common_stereo_projection(pixel/depth evidence, calibration)
+mission_point(revision) = initial_mission_alignment
+                          × corrected_capture_camera_pose(revision)
+                          × camera_point
+```
 
-Use independent per-UAV SLAM and one metric mission frame, unique namespaces, calibrated camera extrinsics and explicit ROS/PX4 axis/origin conversions. Initial alignment procedures, error references and projection gates are tasks to resolve before formal trials.
+The initial alignment can change by an exact recorded native coordinate rebase, without adding external measurements or cancelling genuine corrections. A latest map-to-odom transform alone cannot reconstruct arbitrary historical corrections. Capture-pose reconstruction from corrected anchors is permitted only with retained relative evidence and validated error limits.
 
-Per-UAV SQLite buffering must survive restarts. Sync uses durable IDs/sequences, contiguous acknowledgements, dependency staging and checksummed artifact receipt. Reconnection does not start a new flight. Freeze the revision procedure across the two SLAM pipelines.
+Before acceptance/evaluation, pilots define the physical person reference point and matching depth/evaluator rule. Retain 3D geometry and height; horizontal location supports revisits. Reject or mark ambiguous depth unresolved; roofs/raised surfaces cannot be projected onto a single water/ground plane.
 
-The approved later-milestone [VLM revision](decisions/vlm-plan-revision.md) adds asynchronous crop/context descriptions, annotation status/provenance, local durability and qualified model selection. Geometry owns coordinates/association. Ground-link loss preserves local inference; replay reuses fixed visual outputs. These remain planned contracts, not implemented capabilities.
+## Common revision and association procedure
+
+1. Retain selected detection/local depth evidence even if pose, tracking or alignment is unavailable.
+2. Project only with a valid capture pose/session, calibration and permitted alignment; otherwise publish an unresolved location without reusing stale coordinates.
+3. On a coherent pose revision, recompute affected estimates under the same common rules and version their supporting references.
+4. Reconsider affected tentative memberships using the fixed geometry/time/quality policy. Keep ambiguous overlaps and correction-induced splits/merges inspectable.
+5. Publish a complete new memory snapshot transactionally, retaining old estimates/memberships and the revision reason.
+6. Return the latest valid snapshot to scoped agent/dashboard consumers with revision and availability. Record the snapshot each decision consumed.
+
+Native covariance cannot silently change primary association. VLM annotations remain image-linked asynchronous claims; corrections do not regenerate text, move coordinates through language, overwrite confidence or merge identities. Preserve pending/late/skipped/failed semantic states and conflicting descriptions.
+
+Tracking loss and disconnected map resets retain evidence but invalidate unavailable mission geometry. Namespace reused native IDs by estimator/UAV/session. Native relocalization/merging may reconnect sessions with a documented revision transaction; primary trials provide no new external reset alignment. Pure frame rebasing must preserve unchanged geometry, while nonuniform native corrections must revise it.
+
+## Durability, causality and tests
+
+Per-UAV SQLite buffers preserve unacknowledged observations, pose dependencies and annotation updates through restart/link loss. Sync uses stable IDs/sequences, contiguous durable acknowledgements, artifact checksums and dependency staging. Duplicate/stale/out-of-order batches cannot duplicate evidence or replace a newer revision. Reconnection does not start a new flight.
+
+Test different corrections for two historical poses, removed anchors, reconstructed captures, pure rebasing, tracking/reset/native reconnect, snapshot atomicity, idempotence/restart and out-of-order dependencies. Run the same worker and fixed image-local cache through actual ORB/VINS traces in M3-CON01. Native keyframes must not choose which evidence exists. Fakes establish deterministic behavior; real estimator history establishes admission.
+
+Online evaluation uses information actually available at the decision. Final optimized memory is a separate result and cannot be backdated. Ground-truth poses/identities belong only to the isolated evaluator. This geometry procedure does not implement P-PoseMem's stored-conditionals posterior guarantees.

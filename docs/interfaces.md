@@ -2,7 +2,7 @@
 
 Read [project terms](../GLOSSARY.md), [operator authority](adr/0003-operator-authority-and-mission-envelopes.md), [OpenClaw boundaries](adr/0004-openclaw-objectives-and-scoped-tools.md) and [durable dispatch](adr/0005-durable-dispatch-and-runtime-boundary.md) for the decisions behind these contracts. M1 implements only the initial supervised one-UAV path; later observation/synchronization interfaces remain planned.
 
-Only `GET /api/v1/health` exists now. It returns `{ "status": "ok", "mode": "scaffold" }` and is unrelated to vehicle readiness.
+The M1 interfaces below are implemented; their accepted integration evidence is in [M1-QA01](evidence/m1-qa01.md). `GET /api/v1/health` returns `{ "status": "ok", "mode": "scaffold" }` and is unrelated to vehicle readiness. Later pose/observation/synchronization contracts remain planned; use [the SLAM interface](slam-interface.md) and [current revision](decisions/slam-plan-revision.md), not native estimator topics, as their design source.
 
 `argus_contracts.EventMetadata` establishes a required `schema_version`, UUIDv4 event and run identities, producer sequence, an optional nonnegative simulation timestamp and an aware wall-clock timestamp. It confers no mission authority.
 

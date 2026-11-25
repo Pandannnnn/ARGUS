@@ -1,0 +1,1839 @@
+{
+  "repository": "Pandannnnn/ARGUS",
+  "issues": {
+    "M0-F01": {
+      "id": 6169931749,
+      "number": 7,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/7"
+    },
+    "M0-INDEX": {
+      "id": 6169926074,
+      "number": 1,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/1"
+    },
+    "M1-AGT01": {
+      "id": 6169941453,
+      "number": 18,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/18"
+    },
+    "M1-AUTH01": {
+      "id": 6169935381,
+      "number": 11,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/11"
+    },
+    "M1-CON01": {
+      "id": 6169933628,
+      "number": 9,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/9"
+    },
+    "M1-DB01": {
+      "id": 6169934548,
+      "number": 10,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/10"
+    },
+    "M1-EXE01": {
+      "id": 6169942379,
+      "number": 19,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/19"
+    },
+    "M1-FLT01": {
+      "id": 6169937100,
+      "number": 13,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/13"
+    },
+    "M1-INDEX": {
+      "id": 6169927060,
+      "number": 2,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/2"
+    },
+    "M1-MIS01": {
+      "id": 6169937970,
+      "number": 14,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/14"
+    },
+    "M1-MIS02": {
+      "id": 6169939759,
+      "number": 16,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/16"
+    },
+    "M1-QA01": {
+      "id": 6169944167,
+      "number": 21,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/21"
+    },
+    "M1-REP01": {
+      "id": 6169940529,
+      "number": 17,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/17"
+    },
+    "M1-RUN01": {
+      "id": 6169936247,
+      "number": 12,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/12"
+    },
+    "M1-SIM01": {
+      "id": 6169932761,
+      "number": 8,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/8"
+    },
+    "M1-UI01": {
+      "id": 6169943306,
+      "number": 20,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/20"
+    },
+    "M1-VAL01": {
+      "id": 6169938920,
+      "number": 15,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/15"
+    },
+    "M2-INDEX": {
+      "id": 6604147349,
+      "number": 79,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/79"
+    },
+    "M3-INDEX": {
+      "id": 6604148846,
+      "number": 80,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/80"
+    },
+    "M4-INDEX": {
+      "id": 6604150048,
+      "number": 81,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/81"
+    },
+    "M5-INDEX": {
+      "id": 6604151324,
+      "number": 82,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/82"
+    },
+    "M2-FLD01": {
+      "id": 6604152617,
+      "number": 83,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/83"
+    },
+    "M2-OBS01": {
+      "id": 6604153857,
+      "number": 84,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/84"
+    },
+    "M2-RES01": {
+      "id": 6604155208,
+      "number": 85,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/85"
+    },
+    "M2-CAM01": {
+      "id": 6604156562,
+      "number": 86,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/86"
+    },
+    "M2-DET01": {
+      "id": 6604158040,
+      "number": 87,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/87"
+    },
+    "M2-DPT01": {
+      "id": 6604159762,
+      "number": 88,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/88"
+    },
+    "M5-REP01": {
+      "id": 6604161198,
+      "number": 89,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/89"
+    },
+    "M3-ORB01": {
+      "id": 6604162597,
+      "number": 90,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/90"
+    },
+    "M2-SLM01": {
+      "id": 6604164138,
+      "number": 91,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/91"
+    },
+    "M2-OBS02": {
+      "id": 6604165497,
+      "number": 92,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/92"
+    },
+    "M2-VLM01": {
+      "id": 6604166826,
+      "number": 93,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/93"
+    },
+    "M2-VLM02": {
+      "id": 6604168122,
+      "number": 94,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/94"
+    },
+    "M2-SYN01": {
+      "id": 6604169403,
+      "number": 95,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/95"
+    },
+    "M2-CFG01": {
+      "id": 6604170754,
+      "number": 96,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/96"
+    },
+    "M2-CFG02": {
+      "id": 6604171937,
+      "number": 97,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/97"
+    },
+    "M2-UI01": {
+      "id": 6604173573,
+      "number": 98,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/98"
+    },
+    "M2-VIN01": {
+      "id": 6604175361,
+      "number": 99,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/99"
+    },
+    "M2-EVL01": {
+      "id": 6604176735,
+      "number": 100,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/100"
+    },
+    "M2-QA01": {
+      "id": 6604178164,
+      "number": 101,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/101"
+    },
+    "M3-MEM01": {
+      "id": 6604179648,
+      "number": 102,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/102"
+    },
+    "M3-ASC01": {
+      "id": 6604181178,
+      "number": 103,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/103"
+    },
+    "M3-CON01": {
+      "id": 6604182541,
+      "number": 104,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/104"
+    },
+    "M3-AGT01": {
+      "id": 6604183817,
+      "number": 105,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/105"
+    },
+    "M3-UI01": {
+      "id": 6604185344,
+      "number": 106,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/106"
+    },
+    "M3-DAT01": {
+      "id": 6604186789,
+      "number": 107,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/107"
+    },
+    "M3-DAT02": {
+      "id": 6604188280,
+      "number": 108,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/108"
+    },
+    "M3-TRN01": {
+      "id": 6604189556,
+      "number": 109,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/109"
+    },
+    "M3-VLM01": {
+      "id": 6604190901,
+      "number": 110,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/110"
+    },
+    "M3-CFG01": {
+      "id": 6604192470,
+      "number": 111,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/111"
+    },
+    "M3-KIM01": {
+      "id": 6604194228,
+      "number": 112,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/112"
+    },
+    "M4-FRM01": {
+      "id": 6604195750,
+      "number": 113,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/113"
+    },
+    "M4-COO01": {
+      "id": 6604197229,
+      "number": 114,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/114"
+    },
+    "M4-REP01": {
+      "id": 6604198720,
+      "number": 115,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/115"
+    },
+    "M4-VLM01": {
+      "id": 6604200119,
+      "number": 116,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/116"
+    },
+    "M4-SYN01": {
+      "id": 6604201629,
+      "number": 117,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/117"
+    },
+    "M4-OUT01": {
+      "id": 6604203059,
+      "number": 118,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/118"
+    },
+    "M4-CFG01": {
+      "id": 6604204585,
+      "number": 119,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/119"
+    },
+    "M4-QA01": {
+      "id": 6604206221,
+      "number": 120,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/120"
+    },
+    "M5-PRO01": {
+      "id": 6604207798,
+      "number": 121,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/121"
+    },
+    "M5-EVL01": {
+      "id": 6604209232,
+      "number": 122,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/122"
+    },
+    "M5-CFG01": {
+      "id": 6604210623,
+      "number": 123,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/123"
+    },
+    "M5-TRI01": {
+      "id": 6604212863,
+      "number": 124,
+      "html_url": "https://github.com/Pandannnnn/ARGUS/issues/124"
+    }
+  },
+  "milestones": {
+    "M0": {
+      "number": 1,
+      "title": "M0 \u2014 Repository foundation",
+      "html_url": "https://github.com/Pandannnnn/ARGUS/milestone/1"
+    },
+    "M1": {
+      "number": 2,
+      "title": "M1 \u2014 Supervised single-UAV integration",
+      "html_url": "https://github.com/Pandannnnn/ARGUS/milestone/2"
+    },
+    "M2": {
+      "number": 3,
+      "title": "M2 \u2014 Sensing and early VI-SLAM benchmarking",
+      "html_url": "https://github.com/Pandannnnn/ARGUS/milestone/3"
+    },
+    "M3": {
+      "number": 4,
+      "title": "M3 \u2014 Spatial memory and qualified perception",
+      "html_url": "https://github.com/Pandannnnn/ARGUS/milestone/4"
+    },
+    "M4": {
+      "number": 5,
+      "title": "M4 \u2014 Three-UAV reconnaissance and recovery",
+      "html_url": "https://github.com/Pandannnnn/ARGUS/milestone/5"
+    },
+    "M5": {
+      "number": 6,
+      "title": "M5 \u2014 Controlled experiments and results",
+      "html_url": "https://github.com/Pandannnnn/ARGUS/milestone/6"
+    }
+  },
+  "publication_scope": [
+    "M0",
+    "M1",
+    "M2",
+    "M3",
+    "M4",
+    "M5"
+  ],
+  "plan_source": "planning/slam-revision.json",
+  "contract_issue": 78,
+  "reference_ref": "67957f5cbd97cdd8628bdd70927a393b477ea60c",
+  "creation_intents": {
+    "M2-INDEX": {
+      "title": "[M2-INDEX] M2 \u2014 Sensing and early VI-SLAM benchmarking implementation index and acceptance",
+      "body_sha256": "4ebed0a767951afcb8b575cc12b17cdb02b1d031bb6c320223eea78c9677b05b",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 3,
+      "labels": [
+        "area:planning",
+        "priority:P1",
+        "status:planned",
+        "type:documentation"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M3-INDEX": {
+      "title": "[M3-INDEX] M3 \u2014 Spatial memory and qualified perception implementation index and acceptance",
+      "body_sha256": "5128c4c073c4ab6dd4282bae0506bd78caaf756af6db78bee653d6af94d08520",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 4,
+      "labels": [
+        "area:planning",
+        "priority:P1",
+        "status:planned",
+        "type:documentation"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M4-INDEX": {
+      "title": "[M4-INDEX] M4 \u2014 Three-UAV reconnaissance and recovery implementation index and acceptance",
+      "body_sha256": "12d23478c1cef997dd33be74c01e7f18436984381b3cc07254ab8f386f032982",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 5,
+      "labels": [
+        "area:planning",
+        "priority:P1",
+        "status:planned",
+        "type:documentation"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M5-INDEX": {
+      "title": "[M5-INDEX] M5 \u2014 Controlled experiments and results implementation index and acceptance",
+      "body_sha256": "68e00cfd472a423299cccfc87ef753a995f762352c6fd2b00c90027d898148bc",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 6,
+      "labels": [
+        "area:planning",
+        "priority:P1",
+        "status:planned",
+        "type:documentation"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M2-FLD01": {
+      "title": "[M2-FLD01] Create the controlled static flood scenario",
+      "body_sha256": "c8934ddac1105a5b94e3477f17fca27b298a41c575bcc99aee656441152b4846",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 3,
+      "labels": [
+        "area:simulation",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M2-OBS01": {
+      "title": "[M2-OBS01] Define stable observation and pose-history contracts",
+      "body_sha256": "51996757e00685967cc7210c54d43ec2f1a58d2d6a8872fefcbc6e6a8a1e40c0",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 3,
+      "labels": [
+        "area:spatial-memory",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M2-RES01": {
+      "title": "[M2-RES01] Establish the shared hardware and compute envelope",
+      "body_sha256": "89003591733a893900fa11f0d592fb61edcdb70a3a24c3c45159bd0428ef579e",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 3,
+      "labels": [
+        "area:experiments",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M2-CAM01": {
+      "title": "[M2-CAM01] Configure synchronized stereo RGB and IMU sensing",
+      "body_sha256": "578ea4a0bc887f09f60a5838102d517f34cfd4069e3ad3c8b9ba8e6f8a01c392",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 3,
+      "labels": [
+        "area:perception",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M2-DET01": {
+      "title": "[M2-DET01] Validate pretrained RGB person detection on rendered views",
+      "body_sha256": "b44dad8ead74b4a1f507b129c832023f70f74683d83d891f675c35e8d84b57df",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 3,
+      "labels": [
+        "area:perception",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M2-DPT01": {
+      "title": "[M2-DPT01] Implement the common stereo-depth projection procedure",
+      "body_sha256": "d183551f52377ee357697df332ef0278fd8577af986fb28d1581ff072ab71183",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 3,
+      "labels": [
+        "area:spatial-memory",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M5-REP01": {
+      "title": "[M5-REP01] Record and replay common raw stereo and IMU inputs early",
+      "body_sha256": "64a4b550f01dffe9fcef7444598243642e05c62e36b0c3e8314b81f54910d797",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 3,
+      "labels": [
+        "area:experiments",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M3-ORB01": {
+      "title": "[M3-ORB01] Prove ORB-SLAM3 stereo-inertial build and online history feasibility",
+      "body_sha256": "efddb4e6378b8a4285674bb763f81bd8f82d93bbf4bcc3345500cf96960596fb",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 3,
+      "labels": [
+        "area:slam",
+        "priority:P1",
+        "status:planned",
+        "type:research"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M2-SLM01": {
+      "title": "[M2-SLM01] Integrate ORB-SLAM3 stereo-inertial tracking and corrected history",
+      "body_sha256": "12f3e86f8e6b916118aa595b7ded9ad8e9ae5a79677aee2b98ba7919fc907f98",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 3,
+      "labels": [
+        "area:slam",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M2-OBS02": {
+      "title": "[M2-OBS02] Store and project immutable person observations",
+      "body_sha256": "c89e06a8eaf0cb2327ce30265c5425d137956ee76482672ca49bf929ae84d817",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 3,
+      "labels": [
+        "area:spatial-memory",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M2-VLM01": {
+      "title": "[M2-VLM01] Admit a pretrained crop/context VLM",
+      "body_sha256": "3d365f5e6dd2a25d169ae11e8ddabf3d250dfff40a04a7c38d1c1311b2134ff7",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 3,
+      "labels": [
+        "area:perception",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M2-VLM02": {
+      "title": "[M2-VLM02] Implement bounded asynchronous semantic annotations",
+      "body_sha256": "39c862a4f1c18ba1988f76f44c42b7183cd52a06583eb38c32cd164b02d88792",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 3,
+      "labels": [
+        "area:perception",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M2-SYN01": {
+      "title": "[M2-SYN01] Persist and synchronize single-UAV semantic observations",
+      "body_sha256": "6cfa933448a49a0493928816bf974893f4f117cdca3461ed9973c4bfa8d47ddc",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 3,
+      "labels": [
+        "area:perception",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M2-CFG01": {
+      "title": "[M2-CFG01] Persist reusable profiles and immutable run configurations",
+      "body_sha256": "b9135b6166a3518208f92c5514aecc20817dafe156f9e4fc6ce0afdd061fe4b0",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 3,
+      "labels": [
+        "area:runs",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M2-CFG02": {
+      "title": "[M2-CFG02] Prepare launch configuration and verify runtime matching",
+      "body_sha256": "65be74c7b7900a76907dde6f7b14954831e74325ec74db5e38b3c406bf6befd0",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 3,
+      "labels": [
+        "area:runs",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M2-UI01": {
+      "title": "[M2-UI01] Build the single-UAV Run setup dashboard",
+      "body_sha256": "65dd46015f36db3aa5405a28866c123958abdda64e8cb7f321debed3598fef2b",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 3,
+      "labels": [
+        "area:dashboard",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M2-VIN01": {
+      "title": "[M2-VIN01] Integrate VINS-Fusion stereo-inertial with visual loop fusion",
+      "body_sha256": "778499841cc90d8ee5bb3062871dae9ca5b2610d6c60ce6483ae95128a81281a",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 3,
+      "labels": [
+        "area:slam",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M2-EVL01": {
+      "title": "[M2-EVL01] Score early paired raw-stream localization pilots",
+      "body_sha256": "1fe02b9003e088c2519c72be116008dfbe4a33a33dc0d3718a32b1fa7ba1564c",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 3,
+      "labels": [
+        "area:experiments",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M2-QA01": {
+      "title": "[M2-QA01] Verify first perception and SLAM observation pipeline",
+      "body_sha256": "8484142866c2473efe4d3f5a8d9ef18b6f53ce72c0c99fff253701f69bb9f8db",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 3,
+      "labels": [
+        "area:verification",
+        "priority:P1",
+        "status:planned",
+        "type:verification"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M3-MEM01": {
+      "title": "[M3-MEM01] Reproject dependent observations after pose corrections",
+      "body_sha256": "163b74bf9c258cb2b421ab6c907e22e049b7a56eb5204357b5f096d1b3d12fc5",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 4,
+      "labels": [
+        "area:spatial-memory",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M3-ASC01": {
+      "title": "[M3-ASC01] Maintain tentative person hypotheses and conflicts",
+      "body_sha256": "58b63fa8f147a946c8ed28fec454106981512c80b76866e00532dd06da029d81",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 4,
+      "labels": [
+        "area:spatial-memory",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M3-CON01": {
+      "title": "[M3-CON01] Verify both SLAM adapters against one revision interface",
+      "body_sha256": "110257364863b5268d3bcfd106280c04b9a7bb3d08d73d0b055fdbb284ab4124",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 4,
+      "labels": [
+        "area:verification",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M3-AGT01": {
+      "title": "[M3-AGT01] Use memory snapshots for bounded search and revisit proposals",
+      "body_sha256": "75c68ff8ebe31543aa55014677421518a1ca8fe475b6c75d0d7f4c07b8c42388",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 4,
+      "labels": [
+        "area:agent",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M3-UI01": {
+      "title": "[M3-UI01] Display observations, revisions and uncertain targets",
+      "body_sha256": "d5ebbcb6df37904f805d39d087a43501b3803d857b137213bae96fc163cba68f",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 4,
+      "labels": [
+        "area:dashboard",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M3-DAT01": {
+      "title": "[M3-DAT01] Admit public dataset releases and leakage-controlled splits",
+      "body_sha256": "222682b3b016ce1bbc88d301830d72dc4431d5d957a302fcb6d121415877f3c2",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 4,
+      "labels": [
+        "area:experiments",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M3-DAT02": {
+      "title": "[M3-DAT02] Prepare reviewed crop/context instruction examples",
+      "body_sha256": "fb293e73114527e6a56520482ca858f89125005c6ad69a8e4ee962b18e3ea8ed",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 4,
+      "labels": [
+        "area:experiments",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M3-TRN01": {
+      "title": "[M3-TRN01] Run reproducible VLM fine-tuning and artifact reload",
+      "body_sha256": "67de4690e0a52f9f1f07ab56f7e7616201f7309b0113a50006f7d84ec11fb477",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 4,
+      "labels": [
+        "area:experiments",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M3-VLM01": {
+      "title": "[M3-VLM01] Qualify and select the final VLM artifact",
+      "body_sha256": "fed63e239f94d0f8d192845c5b1348fe2d1569e9f9759b368ead9e5ca5676c2d",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 4,
+      "labels": [
+        "area:perception",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M3-CFG01": {
+      "title": "[M3-CFG01] Select admitted ORB-SLAM3 or VINS-Fusion pipelines for configured runs",
+      "body_sha256": "781748fc96f719f7d5c1ed99162109d604956f3b4c1fc38c4bb30defa6d7e83e",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 4,
+      "labels": [
+        "area:runs",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M3-KIM01": {
+      "title": "[M3-KIM01] Conditionally admit Kimera-VIO with LCD and RPGO",
+      "body_sha256": "a9e1d1256d12346d363e84b59ef9f0bab137c6d4d3dff27732c19303938238fd",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 4,
+      "labels": [
+        "area:slam",
+        "priority:P2",
+        "status:planned",
+        "type:research"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M4-FRM01": {
+      "title": "[M4-FRM01] Bring up three UAVs with unique identities and aligned frames",
+      "body_sha256": "9f2dc503f483ffda4f7f0cfda2ed4bbbf1c0bc971e9e0b48699ef45ed7a9b1c4",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 5,
+      "labels": [
+        "area:simulation",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M4-COO01": {
+      "title": "[M4-COO01] Coordinate sectors and bounded multi-UAV task ownership",
+      "body_sha256": "d2f82ac65b9ba87a867a73f42e3fa6cfb54b39380869ef148f217c1c289c085f",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 5,
+      "labels": [
+        "area:missions",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M4-REP01": {
+      "title": "[M4-REP01] Add one real approved disaster-source connector",
+      "body_sha256": "0adbbddd84bfaebe6eab3034e2605306bfef767207d0d5226519d9e7a6d63b1f",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 5,
+      "labels": [
+        "area:reports",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M4-VLM01": {
+      "title": "[M4-VLM01] Accept three-UAV shared inference and queue isolation",
+      "body_sha256": "8aa781c4d6061fae55b0517dd89f23dc8bec45363c1ddf90d02c3319640285cd",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 5,
+      "labels": [
+        "area:perception",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M4-SYN01": {
+      "title": "[M4-SYN01] Persist observation buffers and idempotent synchronization",
+      "body_sha256": "bc0abcabe82f0c9132aca236e2c35ac58c86dacb1633f93ef8d041d73e54fdcd",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 5,
+      "labels": [
+        "area:execution",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M4-OUT01": {
+      "title": "[M4-OUT01] Exercise ground-link interruption and recovery",
+      "body_sha256": "ee34f07050b8fd9774d8cbc712aef34b723386514ffbd5cd40689f036ee12371",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 5,
+      "labels": [
+        "area:verification",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M4-CFG01": {
+      "title": "[M4-CFG01] Configure validated UAV subsets and approved report monitoring",
+      "body_sha256": "46ef10093a018accd30cdece8a138c9f88d0729d17baaa8865bb50cbcc1e951e",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 5,
+      "labels": [
+        "area:runs",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M4-QA01": {
+      "title": "[M4-QA01] Accept three-UAV reconnaissance and recovery",
+      "body_sha256": "14629c3cfc8c00b68898ba4cebef7bfa1087c6a090134702c3c0faf98ae9e689",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 5,
+      "labels": [
+        "area:verification",
+        "priority:P1",
+        "status:planned",
+        "type:verification"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M5-PRO01": {
+      "title": "[M5-PRO01] Define and freeze the pilot-informed evaluation protocol",
+      "body_sha256": "c5d3e3d4097c335ea18b579364e5c2ad722a7328fcb43ad309717a61408c1ae2",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 6,
+      "labels": [
+        "area:experiments",
+        "priority:P1",
+        "status:planned",
+        "type:research"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M5-EVL01": {
+      "title": "[M5-EVL01] Implement isolated ground-truth scoring and exports",
+      "body_sha256": "30089c040ebc5787d3e7d3d2298967bf457e83a4031bc08b125ac8ee4236ffe4",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 6,
+      "labels": [
+        "area:experiments",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M5-CFG01": {
+      "title": "[M5-CFG01] Version and lock formal experiment profiles",
+      "body_sha256": "e6724d3e93dd5adea12ea6451e7c37c49db10da2ab04774de5b809cd67bc5426",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 6,
+      "labels": [
+        "area:runs",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M5-TRI01": {
+      "title": "[M5-TRI01] Run repeated comparisons and report reproducibility limits",
+      "body_sha256": "3e4175e9bb810a08eaeccd783cef0d1d7183d89254e705d3027d69ba27c0c069",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 6,
+      "labels": [
+        "area:experiments",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    }
+  },
+  "created_signatures": {
+    "M2-INDEX": {
+      "title": "[M2-INDEX] M2 \u2014 Sensing and early VI-SLAM benchmarking implementation index and acceptance",
+      "body_sha256": "4ebed0a767951afcb8b575cc12b17cdb02b1d031bb6c320223eea78c9677b05b",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 3,
+      "labels": [
+        "area:planning",
+        "priority:P1",
+        "status:planned",
+        "type:documentation"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M3-INDEX": {
+      "title": "[M3-INDEX] M3 \u2014 Spatial memory and qualified perception implementation index and acceptance",
+      "body_sha256": "5128c4c073c4ab6dd4282bae0506bd78caaf756af6db78bee653d6af94d08520",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 4,
+      "labels": [
+        "area:planning",
+        "priority:P1",
+        "status:planned",
+        "type:documentation"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M4-INDEX": {
+      "title": "[M4-INDEX] M4 \u2014 Three-UAV reconnaissance and recovery implementation index and acceptance",
+      "body_sha256": "12d23478c1cef997dd33be74c01e7f18436984381b3cc07254ab8f386f032982",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 5,
+      "labels": [
+        "area:planning",
+        "priority:P1",
+        "status:planned",
+        "type:documentation"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M5-INDEX": {
+      "title": "[M5-INDEX] M5 \u2014 Controlled experiments and results implementation index and acceptance",
+      "body_sha256": "68e00cfd472a423299cccfc87ef753a995f762352c6fd2b00c90027d898148bc",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 6,
+      "labels": [
+        "area:planning",
+        "priority:P1",
+        "status:planned",
+        "type:documentation"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M2-FLD01": {
+      "title": "[M2-FLD01] Create the controlled static flood scenario",
+      "body_sha256": "c8934ddac1105a5b94e3477f17fca27b298a41c575bcc99aee656441152b4846",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 3,
+      "labels": [
+        "area:simulation",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M2-OBS01": {
+      "title": "[M2-OBS01] Define stable observation and pose-history contracts",
+      "body_sha256": "51996757e00685967cc7210c54d43ec2f1a58d2d6a8872fefcbc6e6a8a1e40c0",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 3,
+      "labels": [
+        "area:spatial-memory",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M2-RES01": {
+      "title": "[M2-RES01] Establish the shared hardware and compute envelope",
+      "body_sha256": "89003591733a893900fa11f0d592fb61edcdb70a3a24c3c45159bd0428ef579e",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 3,
+      "labels": [
+        "area:experiments",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M2-CAM01": {
+      "title": "[M2-CAM01] Configure synchronized stereo RGB and IMU sensing",
+      "body_sha256": "578ea4a0bc887f09f60a5838102d517f34cfd4069e3ad3c8b9ba8e6f8a01c392",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 3,
+      "labels": [
+        "area:perception",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M2-DET01": {
+      "title": "[M2-DET01] Validate pretrained RGB person detection on rendered views",
+      "body_sha256": "b44dad8ead74b4a1f507b129c832023f70f74683d83d891f675c35e8d84b57df",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 3,
+      "labels": [
+        "area:perception",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M2-DPT01": {
+      "title": "[M2-DPT01] Implement the common stereo-depth projection procedure",
+      "body_sha256": "d183551f52377ee357697df332ef0278fd8577af986fb28d1581ff072ab71183",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 3,
+      "labels": [
+        "area:spatial-memory",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M5-REP01": {
+      "title": "[M5-REP01] Record and replay common raw stereo and IMU inputs early",
+      "body_sha256": "64a4b550f01dffe9fcef7444598243642e05c62e36b0c3e8314b81f54910d797",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 3,
+      "labels": [
+        "area:experiments",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M3-ORB01": {
+      "title": "[M3-ORB01] Prove ORB-SLAM3 stereo-inertial build and online history feasibility",
+      "body_sha256": "efddb4e6378b8a4285674bb763f81bd8f82d93bbf4bcc3345500cf96960596fb",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 3,
+      "labels": [
+        "area:slam",
+        "priority:P1",
+        "status:planned",
+        "type:research"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M2-SLM01": {
+      "title": "[M2-SLM01] Integrate ORB-SLAM3 stereo-inertial tracking and corrected history",
+      "body_sha256": "12f3e86f8e6b916118aa595b7ded9ad8e9ae5a79677aee2b98ba7919fc907f98",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 3,
+      "labels": [
+        "area:slam",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M2-OBS02": {
+      "title": "[M2-OBS02] Store and project immutable person observations",
+      "body_sha256": "c89e06a8eaf0cb2327ce30265c5425d137956ee76482672ca49bf929ae84d817",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 3,
+      "labels": [
+        "area:spatial-memory",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M2-VLM01": {
+      "title": "[M2-VLM01] Admit a pretrained crop/context VLM",
+      "body_sha256": "3d365f5e6dd2a25d169ae11e8ddabf3d250dfff40a04a7c38d1c1311b2134ff7",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 3,
+      "labels": [
+        "area:perception",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M2-VLM02": {
+      "title": "[M2-VLM02] Implement bounded asynchronous semantic annotations",
+      "body_sha256": "39c862a4f1c18ba1988f76f44c42b7183cd52a06583eb38c32cd164b02d88792",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 3,
+      "labels": [
+        "area:perception",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M2-SYN01": {
+      "title": "[M2-SYN01] Persist and synchronize single-UAV semantic observations",
+      "body_sha256": "6cfa933448a49a0493928816bf974893f4f117cdca3461ed9973c4bfa8d47ddc",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 3,
+      "labels": [
+        "area:perception",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M2-CFG01": {
+      "title": "[M2-CFG01] Persist reusable profiles and immutable run configurations",
+      "body_sha256": "b9135b6166a3518208f92c5514aecc20817dafe156f9e4fc6ce0afdd061fe4b0",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 3,
+      "labels": [
+        "area:runs",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M2-CFG02": {
+      "title": "[M2-CFG02] Prepare launch configuration and verify runtime matching",
+      "body_sha256": "65be74c7b7900a76907dde6f7b14954831e74325ec74db5e38b3c406bf6befd0",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 3,
+      "labels": [
+        "area:runs",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M2-UI01": {
+      "title": "[M2-UI01] Build the single-UAV Run setup dashboard",
+      "body_sha256": "65dd46015f36db3aa5405a28866c123958abdda64e8cb7f321debed3598fef2b",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 3,
+      "labels": [
+        "area:dashboard",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M2-VIN01": {
+      "title": "[M2-VIN01] Integrate VINS-Fusion stereo-inertial with visual loop fusion",
+      "body_sha256": "778499841cc90d8ee5bb3062871dae9ca5b2610d6c60ce6483ae95128a81281a",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 3,
+      "labels": [
+        "area:slam",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M2-EVL01": {
+      "title": "[M2-EVL01] Score early paired raw-stream localization pilots",
+      "body_sha256": "1fe02b9003e088c2519c72be116008dfbe4a33a33dc0d3718a32b1fa7ba1564c",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 3,
+      "labels": [
+        "area:experiments",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M2-QA01": {
+      "title": "[M2-QA01] Verify first perception and SLAM observation pipeline",
+      "body_sha256": "8484142866c2473efe4d3f5a8d9ef18b6f53ce72c0c99fff253701f69bb9f8db",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 3,
+      "labels": [
+        "area:verification",
+        "priority:P1",
+        "status:planned",
+        "type:verification"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M3-MEM01": {
+      "title": "[M3-MEM01] Reproject dependent observations after pose corrections",
+      "body_sha256": "163b74bf9c258cb2b421ab6c907e22e049b7a56eb5204357b5f096d1b3d12fc5",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 4,
+      "labels": [
+        "area:spatial-memory",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M3-ASC01": {
+      "title": "[M3-ASC01] Maintain tentative person hypotheses and conflicts",
+      "body_sha256": "58b63fa8f147a946c8ed28fec454106981512c80b76866e00532dd06da029d81",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 4,
+      "labels": [
+        "area:spatial-memory",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M3-CON01": {
+      "title": "[M3-CON01] Verify both SLAM adapters against one revision interface",
+      "body_sha256": "110257364863b5268d3bcfd106280c04b9a7bb3d08d73d0b055fdbb284ab4124",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 4,
+      "labels": [
+        "area:verification",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M3-AGT01": {
+      "title": "[M3-AGT01] Use memory snapshots for bounded search and revisit proposals",
+      "body_sha256": "75c68ff8ebe31543aa55014677421518a1ca8fe475b6c75d0d7f4c07b8c42388",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 4,
+      "labels": [
+        "area:agent",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M3-UI01": {
+      "title": "[M3-UI01] Display observations, revisions and uncertain targets",
+      "body_sha256": "d5ebbcb6df37904f805d39d087a43501b3803d857b137213bae96fc163cba68f",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 4,
+      "labels": [
+        "area:dashboard",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M3-DAT01": {
+      "title": "[M3-DAT01] Admit public dataset releases and leakage-controlled splits",
+      "body_sha256": "222682b3b016ce1bbc88d301830d72dc4431d5d957a302fcb6d121415877f3c2",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 4,
+      "labels": [
+        "area:experiments",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M3-DAT02": {
+      "title": "[M3-DAT02] Prepare reviewed crop/context instruction examples",
+      "body_sha256": "fb293e73114527e6a56520482ca858f89125005c6ad69a8e4ee962b18e3ea8ed",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 4,
+      "labels": [
+        "area:experiments",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M3-TRN01": {
+      "title": "[M3-TRN01] Run reproducible VLM fine-tuning and artifact reload",
+      "body_sha256": "67de4690e0a52f9f1f07ab56f7e7616201f7309b0113a50006f7d84ec11fb477",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 4,
+      "labels": [
+        "area:experiments",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M3-VLM01": {
+      "title": "[M3-VLM01] Qualify and select the final VLM artifact",
+      "body_sha256": "fed63e239f94d0f8d192845c5b1348fe2d1569e9f9759b368ead9e5ca5676c2d",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 4,
+      "labels": [
+        "area:perception",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M3-CFG01": {
+      "title": "[M3-CFG01] Select admitted ORB-SLAM3 or VINS-Fusion pipelines for configured runs",
+      "body_sha256": "781748fc96f719f7d5c1ed99162109d604956f3b4c1fc38c4bb30defa6d7e83e",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 4,
+      "labels": [
+        "area:runs",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M3-KIM01": {
+      "title": "[M3-KIM01] Conditionally admit Kimera-VIO with LCD and RPGO",
+      "body_sha256": "a9e1d1256d12346d363e84b59ef9f0bab137c6d4d3dff27732c19303938238fd",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 4,
+      "labels": [
+        "area:slam",
+        "priority:P2",
+        "status:planned",
+        "type:research"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M4-FRM01": {
+      "title": "[M4-FRM01] Bring up three UAVs with unique identities and aligned frames",
+      "body_sha256": "9f2dc503f483ffda4f7f0cfda2ed4bbbf1c0bc971e9e0b48699ef45ed7a9b1c4",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 5,
+      "labels": [
+        "area:simulation",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M4-COO01": {
+      "title": "[M4-COO01] Coordinate sectors and bounded multi-UAV task ownership",
+      "body_sha256": "d2f82ac65b9ba87a867a73f42e3fa6cfb54b39380869ef148f217c1c289c085f",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 5,
+      "labels": [
+        "area:missions",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M4-REP01": {
+      "title": "[M4-REP01] Add one real approved disaster-source connector",
+      "body_sha256": "0adbbddd84bfaebe6eab3034e2605306bfef767207d0d5226519d9e7a6d63b1f",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 5,
+      "labels": [
+        "area:reports",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M4-VLM01": {
+      "title": "[M4-VLM01] Accept three-UAV shared inference and queue isolation",
+      "body_sha256": "8aa781c4d6061fae55b0517dd89f23dc8bec45363c1ddf90d02c3319640285cd",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 5,
+      "labels": [
+        "area:perception",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M4-SYN01": {
+      "title": "[M4-SYN01] Persist observation buffers and idempotent synchronization",
+      "body_sha256": "bc0abcabe82f0c9132aca236e2c35ac58c86dacb1633f93ef8d041d73e54fdcd",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 5,
+      "labels": [
+        "area:execution",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M4-OUT01": {
+      "title": "[M4-OUT01] Exercise ground-link interruption and recovery",
+      "body_sha256": "ee34f07050b8fd9774d8cbc712aef34b723386514ffbd5cd40689f036ee12371",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 5,
+      "labels": [
+        "area:verification",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M4-CFG01": {
+      "title": "[M4-CFG01] Configure validated UAV subsets and approved report monitoring",
+      "body_sha256": "46ef10093a018accd30cdece8a138c9f88d0729d17baaa8865bb50cbcc1e951e",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 5,
+      "labels": [
+        "area:runs",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M4-QA01": {
+      "title": "[M4-QA01] Accept three-UAV reconnaissance and recovery",
+      "body_sha256": "14629c3cfc8c00b68898ba4cebef7bfa1087c6a090134702c3c0faf98ae9e689",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 5,
+      "labels": [
+        "area:verification",
+        "priority:P1",
+        "status:planned",
+        "type:verification"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M5-PRO01": {
+      "title": "[M5-PRO01] Define and freeze the pilot-informed evaluation protocol",
+      "body_sha256": "c5d3e3d4097c335ea18b579364e5c2ad722a7328fcb43ad309717a61408c1ae2",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 6,
+      "labels": [
+        "area:experiments",
+        "priority:P1",
+        "status:planned",
+        "type:research"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M5-EVL01": {
+      "title": "[M5-EVL01] Implement isolated ground-truth scoring and exports",
+      "body_sha256": "30089c040ebc5787d3e7d3d2298967bf457e83a4031bc08b125ac8ee4236ffe4",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 6,
+      "labels": [
+        "area:experiments",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M5-CFG01": {
+      "title": "[M5-CFG01] Version and lock formal experiment profiles",
+      "body_sha256": "e6724d3e93dd5adea12ea6451e7c37c49db10da2ab04774de5b809cd67bc5426",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 6,
+      "labels": [
+        "area:runs",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "M5-TRI01": {
+      "title": "[M5-TRI01] Run repeated comparisons and report reproducibility limits",
+      "body_sha256": "3e4175e9bb810a08eaeccd783cef0d1d7183d89254e705d3027d69ba27c0c069",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 6,
+      "labels": [
+        "area:experiments",
+        "priority:P1",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    }
+  }
+}

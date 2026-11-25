@@ -7,6 +7,11 @@ from validate_plan import validate_plan
 
 def main() -> None:
     plan = current_plan()
+    if "slam_revision" in plan:
+        from publish_slam_revision import verify
+
+        verify(plan, publication())
+        return
     validate_plan(plan)
     snapshot = publication()
     published = snapshot["issues"]

@@ -1,0 +1,582 @@
+{
+  "schema": "argus-slam-migration/v1",
+  "repository": "Pandannnnn/ARGUS",
+  "contract_issue": 78,
+  "plan_sha256": "a95c7f7c7d6fca53ced63ac2177c9bf4c7765e81820524c65c9cd3ce393f4c38",
+  "managed_task_ids": [
+    "M2-FLD01",
+    "M2-CAM01",
+    "M2-OBS01",
+    "M2-DET01",
+    "M2-DPT01",
+    "M2-SLM01",
+    "M2-OBS02",
+    "M2-QA01",
+    "M3-MEM01",
+    "M3-ASC01",
+    "M3-ORB01",
+    "M3-CON01",
+    "M3-AGT01",
+    "M3-UI01",
+    "M4-FRM01",
+    "M4-COO01",
+    "M4-SYN01",
+    "M4-OUT01",
+    "M4-REP01",
+    "M4-QA01",
+    "M5-REP01",
+    "M5-PRO01",
+    "M5-EVL01",
+    "M5-TRI01",
+    "M2-VLM01",
+    "M2-VLM02",
+    "M2-SYN01",
+    "M3-DAT01",
+    "M3-DAT02",
+    "M3-TRN01",
+    "M3-VLM01",
+    "M4-VLM01",
+    "M2-CFG01",
+    "M2-CFG02",
+    "M2-UI01",
+    "M3-CFG01",
+    "M4-CFG01",
+    "M5-CFG01",
+    "M2-RES01",
+    "M2-VIN01",
+    "M2-EVL01",
+    "M3-KIM01"
+  ],
+  "managed_index_ids": [
+    "M2-INDEX",
+    "M3-INDEX",
+    "M4-INDEX",
+    "M5-INDEX"
+  ],
+  "preserved_issues": {
+    "78": {
+      "title": "[PLAN-SLAM01] Apply the approved RRL-grounded SLAM plan revision",
+      "body_sha256": "961e9725cfb4f47e7e7e01a59524fccc2a2191b99e9c5780d654f80d64320454",
+      "state": "open",
+      "state_reason": null,
+      "milestone": null,
+      "labels": [
+        "area:planning",
+        "type:documentation"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "75": {
+      "title": "[DEV-DOCKER01] Migrate the development and demo stack to Docker",
+      "body_sha256": "2528457baf6dd4e41be17938a6da2fa575dd8e4630456b48c917b04de1744c2a",
+      "state": "open",
+      "state_reason": null,
+      "milestone": null,
+      "labels": [
+        "area:foundation",
+        "area:simulation",
+        "priority:P0",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "oiggg"
+      ]
+    },
+    "73": {
+      "title": "SITL: PX4 timer-driven tasks stalled after a landing (Battery unhealthy, no second flight)",
+      "body_sha256": "b81e3e6503cb836fd904512dcd880308d1d65c19bfbc232f53646fd5a4c8cd55",
+      "state": "open",
+      "state_reason": null,
+      "milestone": null,
+      "labels": [
+        "area:verification"
+      ],
+      "assignees": []
+    },
+    "70": {
+      "title": "Design pass for the operator console with Impeccable (after M1)",
+      "body_sha256": "d200944a849c30840f6777a283864e13342595ec85f0950f82ee44c798f84cbe",
+      "state": "open",
+      "state_reason": null,
+      "milestone": null,
+      "labels": [
+        "area:dashboard",
+        "priority:P2",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": []
+    },
+    "21": {
+      "title": "[M1-QA01] Accept the real supervised single-UAV workflow",
+      "body_sha256": "e4f1d11dda0ac9ae9f468037c682ec11217a4d2ff560dfd42c404535a604df10",
+      "state": "closed",
+      "state_reason": "completed",
+      "milestone": 2,
+      "labels": [
+        "area:verification",
+        "priority:P0",
+        "status:blocked",
+        "type:verification"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "20": {
+      "title": "[M1-UI01] Build operator review and mission supervision",
+      "body_sha256": "53d4fb8318f5dc22704ddbaf32223d809540ccf6c2c44cc340eac9c8c4a282e9",
+      "state": "closed",
+      "state_reason": "completed",
+      "milestone": 2,
+      "labels": [
+        "area:dashboard",
+        "priority:P0",
+        "status:blocked",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "19": {
+      "title": "[M1-EXE01] Connect the ROS 2 executor to authorized tasks",
+      "body_sha256": "f01a4b57491d95ccaa3657854b51f0b5ba3fbf655650c6b66b9051a8c7374cc5",
+      "state": "closed",
+      "state_reason": "completed",
+      "milestone": 2,
+      "labels": [
+        "area:execution",
+        "priority:P0",
+        "status:blocked",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "18": {
+      "title": "[M1-AGT01] Integrate real OpenClaw reasoning through scoped tools",
+      "body_sha256": "11b56ab337455a68b485b4f3d0e16c0b9de3389a12c4f3dd1931c2c5651aa464",
+      "state": "closed",
+      "state_reason": "completed",
+      "milestone": 2,
+      "labels": [
+        "area:agent",
+        "priority:P0",
+        "status:blocked",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "17": {
+      "title": "[M1-REP01] Poll and normalize the controlled report feed",
+      "body_sha256": "fddabb53caba29941c54e40074309cd72056ee3e78ad346437df52e81cc25921",
+      "state": "closed",
+      "state_reason": "completed",
+      "milestone": 2,
+      "labels": [
+        "area:reports",
+        "priority:P0",
+        "status:blocked",
+        "type:feature"
+      ],
+      "assignees": [
+        "oiggg"
+      ]
+    },
+    "16": {
+      "title": "[M1-MIS02] Enforce approval and durable execution dispatch",
+      "body_sha256": "dd67200a1326e1b8f4b35fb54d7905599a4086d9081f14cce99f9d21aa2e187b",
+      "state": "closed",
+      "state_reason": "completed",
+      "milestone": 2,
+      "labels": [
+        "area:missions",
+        "priority:P0",
+        "status:blocked",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "15": {
+      "title": "[M1-VAL01] Compile and validate bounded deterministic routes",
+      "body_sha256": "24ad68e4213c7a3522204baae6a4bb5ff388ce09a95d66bba41ffb2e6db8aff4",
+      "state": "closed",
+      "state_reason": "completed",
+      "milestone": 2,
+      "labels": [
+        "area:missions",
+        "priority:P0",
+        "status:blocked",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "14": {
+      "title": "[M1-MIS01] Persist proposals, manual missions and review revisions",
+      "body_sha256": "f6ad020e98159bf1dabaea67a136f9c76efee010b8c23d96d16feaf416585840",
+      "state": "closed",
+      "state_reason": "completed",
+      "milestone": 2,
+      "labels": [
+        "area:missions",
+        "priority:P0",
+        "status:blocked",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "13": {
+      "title": "[M1-FLT01] Track UAV availability and fresh telemetry",
+      "body_sha256": "2536b94e5c576225dd31434d1be756aec9dbc22ebf5c42f7831a6c6e8b4e18ff",
+      "state": "closed",
+      "state_reason": "completed",
+      "milestone": 2,
+      "labels": [
+        "area:fleet",
+        "priority:P0",
+        "status:blocked",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "12": {
+      "title": "[M1-RUN01] Record run manifests and consequential events",
+      "body_sha256": "94b04ec75c07aab4776710d2dd844b9b9e77ae07f97e41e616f37dabfd564d30",
+      "state": "closed",
+      "state_reason": "completed",
+      "milestone": 2,
+      "labels": [
+        "area:runs",
+        "priority:P0",
+        "status:blocked",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "11": {
+      "title": "[M1-AUTH01] Separate operator and executor authority",
+      "body_sha256": "d3222bc1c9bdba8fa51fb8c7748b5d0fd82251523e79c4935ee7ea6ea10a227d",
+      "state": "closed",
+      "state_reason": "completed",
+      "milestone": 2,
+      "labels": [
+        "area:missions",
+        "priority:P0",
+        "status:blocked",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "10": {
+      "title": "[M1-DB01] Initialize SQLite persistence and migrations",
+      "body_sha256": "7dcc72fd642c9a436ac644c6faf9dc28149dd6da3cd26791389e8f761548c4a0",
+      "state": "closed",
+      "state_reason": "completed",
+      "milestone": 2,
+      "labels": [
+        "area:foundation",
+        "priority:P0",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "9": {
+      "title": "[M1-CON01] Define mission, execution and principal contracts",
+      "body_sha256": "c7289fd52a7b812aef4577ce2464ad63cce3aab7e8203f5dc99e1a088205b3e7",
+      "state": "closed",
+      "state_reason": "completed",
+      "milestone": 2,
+      "labels": [
+        "area:missions",
+        "priority:P0",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "8": {
+      "title": "[M1-SIM01] Prove and pin one-UAV ROS 2/PX4/Gazebo execution",
+      "body_sha256": "57be352f54a4ece583c9f63b062562b61d65bef66445eb7a44686e1dddf6bfac",
+      "state": "closed",
+      "state_reason": "completed",
+      "milestone": 2,
+      "labels": [
+        "area:simulation",
+        "priority:P0",
+        "status:planned",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "7": {
+      "title": "[M0-F01] Establish and verify the approved repository foundation",
+      "body_sha256": "06b7bc27a4dc571bd01f7255f4c64d56a94084a3e041efc8d1563d22b9311721",
+      "state": "closed",
+      "state_reason": "completed",
+      "milestone": 1,
+      "labels": [
+        "area:foundation",
+        "priority:P0",
+        "status:verified",
+        "type:feature"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "2": {
+      "title": "[M1-INDEX] M1 \u2014 Supervised single-UAV integration implementation index and acceptance",
+      "body_sha256": "425b497da70b9a670c2a40c4799b7dde9e86d214b27ee36a68cc4f725897a683",
+      "state": "open",
+      "state_reason": null,
+      "milestone": 2,
+      "labels": [
+        "area:planning",
+        "priority:P0",
+        "status:planned",
+        "type:documentation"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    },
+    "1": {
+      "title": "[M0-INDEX] M0 \u2014 Repository foundation implementation index and acceptance",
+      "body_sha256": "0380ad43ab8fc732e9cc0cf5ad27f11d6e40104d2492f115fc8005e7e7a15337",
+      "state": "closed",
+      "state_reason": "completed",
+      "milestone": 1,
+      "labels": [
+        "area:planning",
+        "priority:P0",
+        "status:verified",
+        "type:documentation"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    }
+  },
+  "milestones": {
+    "M0": {
+      "number": 1,
+      "signature": {
+        "title": "M0 \u2014 Repository foundation",
+        "description": "Completed repository foundation: approved scaffold, documentation, lockfiles, checks and verified planning artifacts. ADR documentation is a supplement, not a new runtime deliverable.",
+        "state": "closed"
+      }
+    },
+    "M1": {
+      "number": 2,
+      "signature": {
+        "title": "M1 \u2014 Supervised single-UAV integration",
+        "description": "Initial implementation only: synthetic report \u2192 real OpenClaw proposal \u2192 operator approval \u2192 validation \u2192 one real SITL UAV route/landing \u2192 dashboard telemetry and an inspectable run. No SLAM, person detection, VLM or model-training dataset is required.",
+        "state": "open"
+      }
+    },
+    "M2": {
+      "number": 3,
+      "signature": {
+        "title": "M2 \u2014 Sensing, pretrained VLM and first SLAM",
+        "description": "Later work: calibrated sensing, detector plus pretrained crop/context VLM, projection, first SLAM, local persistence and single-UAV synchronization.",
+        "state": "open"
+      }
+    },
+    "M3": {
+      "number": 4,
+      "signature": {
+        "title": "M3 \u2014 Spatial memory, second SLAM and VLM qualification",
+        "description": "Later work: geometric memory revision, second SLAM admission, reviewed public data, reproducible fine-tuning/evaluation and qualified final VLM selection.",
+        "state": "open"
+      }
+    },
+    "M4": {
+      "number": 5,
+      "signature": {
+        "title": "M4 \u2014 Three-UAV semantic reconnaissance and recovery",
+        "description": "Later work: three logical perception pipelines, shared inference measurements, coordination, real-source monitoring and durable semantic/geometry recovery.",
+        "state": "open"
+      }
+    },
+    "M5": {
+      "number": 6,
+      "signature": {
+        "title": "M5 \u2014 Reproducible experiments and SLAM comparison",
+        "description": "Frozen detector/VLM, projection, memory and agent policies; cached visual outputs in controlled replay and actual inference in repeated interactive SLAM comparisons. Preserve failures, timing and traceable results.",
+        "state": "open"
+      }
+    }
+  },
+  "preserved_relationships": {
+    "7": {
+      "blocked_by": []
+    },
+    "1": {
+      "blocked_by": [],
+      "children": [
+        7
+      ]
+    },
+    "18": {
+      "blocked_by": [
+        11,
+        12,
+        13,
+        14,
+        17
+      ]
+    },
+    "11": {
+      "blocked_by": [
+        9
+      ]
+    },
+    "9": {
+      "blocked_by": [
+        7
+      ]
+    },
+    "10": {
+      "blocked_by": [
+        7
+      ]
+    },
+    "19": {
+      "blocked_by": [
+        8,
+        13,
+        16
+      ]
+    },
+    "13": {
+      "blocked_by": [
+        9,
+        10,
+        11
+      ]
+    },
+    "2": {
+      "blocked_by": [],
+      "children": [
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21
+      ]
+    },
+    "14": {
+      "blocked_by": [
+        9,
+        10
+      ]
+    },
+    "16": {
+      "blocked_by": [
+        11,
+        12,
+        14,
+        15
+      ]
+    },
+    "21": {
+      "blocked_by": [
+        12,
+        17,
+        19,
+        20
+      ]
+    },
+    "17": {
+      "blocked_by": [
+        9,
+        10,
+        12
+      ]
+    },
+    "12": {
+      "blocked_by": [
+        9,
+        10
+      ]
+    },
+    "8": {
+      "blocked_by": [
+        7
+      ]
+    },
+    "20": {
+      "blocked_by": [
+        13,
+        16,
+        18
+      ]
+    },
+    "15": {
+      "blocked_by": [
+        9,
+        13
+      ]
+    }
+  },
+  "m1_evidence": {
+    "path": "docs/evidence/m1-qa01.md",
+    "sha256": "97d8f5dc8ca74c4a9275d7b49d7d7e2469bd5c4d8b7efd198ccd154cd64b4170"
+  },
+  "m1_completion": {
+    "body": "<!-- ticket-spec:start -->\n<!-- ticket-spec:id=20bfec93-541b-5de5-85bd-c60b7bffff4e -->\n\n## Goal\n\nInitial implementation only: synthetic report \u2192 real OpenClaw proposal \u2192 operator approval \u2192 validation \u2192 one real SITL UAV route/landing \u2192 dashboard telemetry and an inspectable run. No SLAM, person detection, VLM or model-training dataset is required.\n\n## Context\n\n- Planning ID: M1-INDEX; milestone: M1; priority: P0.\n- Accountable owner: @Pandannnnn. Human review; no separate reviewer is assigned.\n- Approved ARGUS architecture and DAGDAG-style issue setup, 2026-11-03.\n- Approved VLM revision: M1 unchanged; later VLM integration and fine-tuning/evaluation required.\n\n## Scope\n\n- M1-SIM01: Prove and pin one-UAV ROS 2/PX4/Gazebo execution \u2014 https://github.com/Pandannnnn/ARGUS/issues/8\n- M1-CON01: Define mission, execution and principal contracts \u2014 https://github.com/Pandannnnn/ARGUS/issues/9\n- M1-DB01: Initialize SQLite persistence and migrations \u2014 https://github.com/Pandannnnn/ARGUS/issues/10\n- M1-AUTH01: Separate operator and executor authority \u2014 https://github.com/Pandannnnn/ARGUS/issues/11\n- M1-RUN01: Record run manifests and consequential events \u2014 https://github.com/Pandannnnn/ARGUS/issues/12\n- M1-FLT01: Track UAV availability and fresh telemetry \u2014 https://github.com/Pandannnnn/ARGUS/issues/13\n- M1-MIS01: Persist proposals, manual missions and review revisions \u2014 https://github.com/Pandannnnn/ARGUS/issues/14\n- M1-VAL01: Compile and validate bounded deterministic routes \u2014 https://github.com/Pandannnnn/ARGUS/issues/15\n- M1-MIS02: Enforce approval and durable execution dispatch \u2014 https://github.com/Pandannnnn/ARGUS/issues/16\n- M1-REP01: Poll and normalize the controlled report feed \u2014 https://github.com/Pandannnnn/ARGUS/issues/17\n- M1-AGT01: Integrate real OpenClaw reasoning through scoped tools \u2014 https://github.com/Pandannnnn/ARGUS/issues/18\n- M1-EXE01: Connect the ROS 2 executor to authorized tasks \u2014 https://github.com/Pandannnnn/ARGUS/issues/19\n- M1-UI01: Build operator review and mission supervision \u2014 https://github.com/Pandannnnn/ARGUS/issues/20\n- M1-QA01: Accept the real supervised single-UAV workflow \u2014 https://github.com/Pandannnnn/ARGUS/issues/21\n\n## Non-goals\n\n- Implementing all child tasks through issue publication.\n- Automatically starting agents or merging code.\n\n## Acceptance criteria\n\n- [x] Every child task has scope, verification, acceptance criteria and linked prerequisite issues.\n- [x] The index links all milestone tasks and preserves their implementation order.\n- [x] Milestone acceptance records actual completed criteria, final commits and real-integration evidence where required.\n\n## Constraints\n\n- Follow docs/architecture.md and preserve operator authorization before flight dispatch.\n- Keep model tools scoped, evaluator ground truth isolated, and credentials/artifacts out of Git.\n- Distinguish controlled-adapter checks from actual model/simulator integration evidence.\n\n## Verification\n\n- Read back children, labels, milestone and native dependency relationships.\n- Review each child's acceptance evidence before marking the milestone complete.\n\n## Risks\n\n- An index is a planning record and does not prove its children are implemented.\n\n## Dependencies\n\nNone.\n\n## References\n\n- https://github.com/Pandannnnn/ARGUS/blob/main/docs/architecture.md\n- https://github.com/Pandannnnn/ARGUS/blob/main/planning/issues.json\n- https://github.com/Pandannnnn/ARGUS/blob/main/docs/adr/README.md\n- https://github.com/Pandannnnn/ARGUS/blob/main/docs/decisions/vlm-plan-revision.md\n- https://github.com/Pandannnnn/ARGUS/blob/main/docs/workflows/grill.md\n\n## Source\n\nUser-approved ARGUS architecture, initial implementation scope and DAGDAG-style issue contracts.\n\n## Ticket policy\n\nThis issue is a planning/work contract. Publication and planning labels do not start agent workers or authorize automatic merging. Implement only the user-selected scope; record acceptance evidence against the final commit.\n\n## Grilling record\n\nOriginal interview and VLM revision Q1\u2013Q22 recorded in docs/decisions/. Index publication does not implement its children.\n\n## Human approval\n\nPlanning/documentation approval recorded in the owner conversation. Open child tasks require explicit issue-specific implementation authorization.\n\n## Completion evidence\n\nPending for open implementation tasks; record final commit, checks, review, merge and verified acceptance.\n\n## TicketSpec\n\n<details><summary>Canonical ticket-spec/v1</summary>\n\n```json\n{\n  \"schema\": \"ticket-spec/v1\",\n  \"id\": \"20bfec93-541b-5de5-85bd-c60b7bffff4e\",\n  \"repository\": \"Pandannnnn/ARGUS\",\n  \"title\": \"[M1-INDEX] M1 \\u2014 Supervised single-UAV integration implementation index and acceptance\",\n  \"goal\": \"Initial implementation only: synthetic report \\u2192 real OpenClaw proposal \\u2192 operator approval \\u2192 validation \\u2192 one real SITL UAV route/landing \\u2192 dashboard telemetry and an inspectable run. No SLAM, person detection, VLM or model-training dataset is required.\",\n  \"context\": [\n    \"Planning ID: M1-INDEX; milestone: M1; priority: P0.\",\n    \"Accountable owner: @Pandannnnn. Human review; no separate reviewer is assigned.\",\n    \"Approved ARGUS architecture and DAGDAG-style issue setup, 2026-11-03.\",\n    \"Approved VLM revision: M1 unchanged; later VLM integration and fine-tuning/evaluation required.\"\n  ],\n  \"scope\": [\n    \"M1-SIM01: Prove and pin one-UAV ROS 2/PX4/Gazebo execution \\u2014 https://github.com/Pandannnnn/ARGUS/issues/8\",\n    \"M1-CON01: Define mission, execution and principal contracts \\u2014 https://github.com/Pandannnnn/ARGUS/issues/9\",\n    \"M1-DB01: Initialize SQLite persistence and migrations \\u2014 https://github.com/Pandannnnn/ARGUS/issues/10\",\n    \"M1-AUTH01: Separate operator and executor authority \\u2014 https://github.com/Pandannnnn/ARGUS/issues/11\",\n    \"M1-RUN01: Record run manifests and consequential events \\u2014 https://github.com/Pandannnnn/ARGUS/issues/12\",\n    \"M1-FLT01: Track UAV availability and fresh telemetry \\u2014 https://github.com/Pandannnnn/ARGUS/issues/13\",\n    \"M1-MIS01: Persist proposals, manual missions and review revisions \\u2014 https://github.com/Pandannnnn/ARGUS/issues/14\",\n    \"M1-VAL01: Compile and validate bounded deterministic routes \\u2014 https://github.com/Pandannnnn/ARGUS/issues/15\",\n    \"M1-MIS02: Enforce approval and durable execution dispatch \\u2014 https://github.com/Pandannnnn/ARGUS/issues/16\",\n    \"M1-REP01: Poll and normalize the controlled report feed \\u2014 https://github.com/Pandannnnn/ARGUS/issues/17\",\n    \"M1-AGT01: Integrate real OpenClaw reasoning through scoped tools \\u2014 https://github.com/Pandannnnn/ARGUS/issues/18\",\n    \"M1-EXE01: Connect the ROS 2 executor to authorized tasks \\u2014 https://github.com/Pandannnnn/ARGUS/issues/19\",\n    \"M1-UI01: Build operator review and mission supervision \\u2014 https://github.com/Pandannnnn/ARGUS/issues/20\",\n    \"M1-QA01: Accept the real supervised single-UAV workflow \\u2014 https://github.com/Pandannnnn/ARGUS/issues/21\"\n  ],\n  \"non_goals\": [\n    \"Implementing all child tasks through issue publication.\",\n    \"Automatically starting agents or merging code.\"\n  ],\n  \"acceptance_criteria\": [\n    \"Every child task has scope, verification, acceptance criteria and linked prerequisite issues.\",\n    \"The index links all milestone tasks and preserves their implementation order.\",\n    \"Milestone acceptance records actual completed criteria, final commits and real-integration evidence where required.\"\n  ],\n  \"constraints\": [\n    \"Follow docs/architecture.md and preserve operator authorization before flight dispatch.\",\n    \"Keep model tools scoped, evaluator ground truth isolated, and credentials/artifacts out of Git.\",\n    \"Distinguish controlled-adapter checks from actual model/simulator integration evidence.\"\n  ],\n  \"verification\": [\n    \"Read back children, labels, milestone and native dependency relationships.\",\n    \"Review each child's acceptance evidence before marking the milestone complete.\"\n  ],\n  \"risks\": [\n    \"An index is a planning record and does not prove its children are implemented.\"\n  ],\n  \"dependencies\": [],\n  \"references\": [\n    {\n      \"kind\": \"file\",\n      \"value\": \"https://github.com/Pandannnnn/ARGUS/blob/main/docs/architecture.md\",\n      \"verified\": true\n    },\n    {\n      \"kind\": \"file\",\n      \"value\": \"https://github.com/Pandannnnn/ARGUS/blob/main/planning/issues.json\",\n      \"verified\": true\n    },\n    {\n      \"kind\": \"file\",\n      \"value\": \"https://github.com/Pandannnnn/ARGUS/blob/main/docs/adr/README.md\",\n      \"verified\": true\n    },\n    {\n      \"kind\": \"file\",\n      \"value\": \"https://github.com/Pandannnnn/ARGUS/blob/main/docs/decisions/vlm-plan-revision.md\",\n      \"verified\": true\n    },\n    {\n      \"kind\": \"file\",\n      \"value\": \"https://github.com/Pandannnnn/ARGUS/blob/main/docs/workflows/grill.md\",\n      \"verified\": true\n    }\n  ],\n  \"source\": {\n    \"mode\": \"conversation\",\n    \"summary\": \"User-approved ARGUS architecture, initial implementation scope and DAGDAG-style issue contracts.\",\n    \"grilling_record\": \"Original interview and VLM revision Q1\\u2013Q22 recorded in docs/decisions/. Index publication does not implement its children.\",\n    \"human_approval\": \"Planning/documentation approval recorded in the owner conversation. Open child tasks require explicit issue-specific implementation authorization.\",\n    \"completion_evidence\": \"Pending for open implementation tasks; record final commit, checks, review, merge and verified acceptance.\",\n    \"decisions\": [\n      \"Repository setup and planning only; implementation follows selected issues.\",\n      \"This issue is a planning/work contract. Publication and planning labels do not start agent workers or authorize automatic merging. Implement only the user-selected scope; record acceptance evidence against the final commit.\"\n    ]\n  },\n  \"open_questions\": []\n}\n```\n\n</details>\n\n<!-- ticket-spec:end -->\n\n## Index reconciliation \u2014 2026-11-25\n\nAll 14 M1 child contracts are closed, their index/native prerequisite links were read back, and accepted real-integration evidence remains in #21 and docs/evidence/m1-qa01.md. This reconciles milestone administration under #78; it adds no runtime capability or new flight claim. The separate second-flight issue #73 and platform work #75 remain independent.\n",
+    "signature": {
+      "title": "[M1-INDEX] M1 \u2014 Supervised single-UAV integration implementation index and acceptance",
+      "body_sha256": "ce98cbdad752f006eada2290f65a65af4ed7a3fccc9557994f073126095d750a",
+      "state": "closed",
+      "state_reason": "completed",
+      "milestone": 2,
+      "labels": [
+        "area:planning",
+        "priority:P0",
+        "status:planned",
+        "type:documentation"
+      ],
+      "assignees": [
+        "Pandannnnn"
+      ]
+    }
+  },
+  "m1_milestone_close_intent": true,
+  "m1_milestone_closed": true
+}

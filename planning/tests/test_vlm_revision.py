@@ -45,11 +45,16 @@ def test_current_plan_has_approved_supplements_and_no_backward_training_dependen
         "M4-CFG01",
         "M5-CFG01",
     }
-    assert set(validate_plan(plan)) - original == vlm_tasks | setup_tasks
+    slam_tasks = {"M2-RES01", "M2-VIN01", "M2-EVL01", "M3-KIM01"}
+    assert set(validate_plan(plan)) - original == vlm_tasks | setup_tasks | slam_tasks
     assert set(plan["run_setup_revision"]["task_ids"]) == setup_tasks
+    from publish_slam_revision import ancestors
+
+    tasks = {item["id"]: item for item in plan["issues"]}
+    training = {"M3-DAT01", "M3-DAT02", "M3-TRN01", "M3-VLM01"}
     for item in plan["issues"]:
         if item["milestone"] == "M2":
-            assert not any(dep.startswith("M3-") for dep in item["dependencies"])
+            assert not ancestors(tasks, item["id"]) & training
 
 
 def test_current_issue_workflow_is_present_in_readable_and_canonical_source():
@@ -74,8 +79,9 @@ def test_deleted_roadmap_issues_are_not_reintroduced_in_current_mapping_or_index
 
     import publish_plan
 
-    plan = MODULE.current_plan()
-    mapping = MODULE.publication()["issues"]
+    # Preserve the historical restriction in its own immutable layer.
+    plan = json.loads((ROOT / "planning/vlm-revision.json").read_text())
+    mapping = json.loads((ROOT / "planning/vlm-published.json").read_text())["issues"]
     assert plan["publication_scope"] == ["M0", "M1"]
     assert len(mapping) == 17
     assert all(key[:2] in {"M0", "M1"} for key in mapping)

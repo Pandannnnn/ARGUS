@@ -1,14 +1,14 @@
 # ARGUS — Approved architecture
 
-Status: approved by the project owner on 2026-11-03. Repository setup and DAGDAG-style issue publication are authorized. See README.md for implemented versus planned capabilities.
+Status: initial architecture approved on 2026-11-03; RRL-grounded SLAM revision and Phase 3 planning migration approved on 2026-11-25. M1 has accepted real-integration evidence; sensing, SLAM and memory remain planned. See README.md for actual status.
 
-Decision rationale is recorded in [ADRs 0001–0022](adr/README.md), with a [42-question interview map](decisions/grilling-record.md) and [project glossary](../GLOSSARY.md). These retrospective records preserve the approved direction and open evidence gates. **M1 alone is the initial implementation**; M2–M5 are later work and VLM integration and fine-tuning/evaluation are required in M2–M5.
+Decision rationale is recorded in [ADRs 0001–0027](adr/README.md), with a [42-question interview map](decisions/grilling-record.md) and [project glossary](../GLOSSARY.md). These retrospective records preserve the approved direction and open evidence gates. **M1 alone is the initial implementation**; M2–M5 are later work and VLM integration and fine-tuning/evaluation are required in M2–M5.
 
 ARGUS will be a local, human-supervised reconnaissance application in one monorepo: a feature-organized FastAPI backend, a React dashboard, OpenClaw integration, and a ROS 2 runtime for each simulated UAV. PX4 owns flight control and failsafes. The backend owns mission authorization. The spatial-memory module owns observation projection, revisions, and tentative person associations.
 
 The [owner-approved Run setup supplement](decisions/run-setup-plan-revision.md), recorded in [ADR 0023](adr/0023-run-configuration-and-mission-authority.md), adds later M2–M5 configuration requirements. M1 development and its task contracts remain unchanged. These later controls are planned, not implemented.
 
-The first implementation milestone is one complete supervised mission through real OpenClaw and one real Gazebo/PX4 SITL UAV. The eventual thesis system still requires three concurrent UAVs, approved-source monitoring, interruption recovery, person detection, spatial-memory revision, and initially two SLAM comparison candidates. Those capabilities remain in the roadmap.
+The first implementation milestone demonstrated one complete supervised mission through real OpenClaw and one real Gazebo/PX4 SITL UAV; [M1 acceptance](evidence/m1-qa01.md) records its evidence. The eventual thesis system still requires three concurrent UAVs, approved-source monitoring, interruption recovery, person detection, spatial-memory revision, and initially two SLAM comparison candidates. Those capabilities remain in the roadmap.
 
 **1. Architecture and scope**
 
@@ -31,17 +31,19 @@ OpenClaw, each UAV runtime, PX4 SITL instances, and Gazebo run in their appropri
 | Flight localization | One fixed PX4 localization configuration across SLAM comparisons |
 | SLAM sensing | Fixed stereo RGB + IMU configuration, identical across UAVs and comparisons |
 | SLAM organization | Independent SLAM per UAV, connected to a shared mission frame |
-| Initial SLAM candidates | RTAB-Map first; ORB-SLAM3 second, subject to adapter feasibility |
+| Primary SLAM targets | ORB-SLAM3 stereo-inertial, then VINS-Fusion stereo-inertial with loop_fusion; actual admission required |
+| Conditional third | Kimera-VIO with enabled LCD/RPGO, localization only |
+| Current plan | planning/slam-revision.json; 57 stable task IDs, including one conditional task |
 | Person perception | Pretrained RGB detector; one common stereo-depth/projection procedure |
 | Initial environment | Static flooded outdoor scene; stationary persons on roofs/raised dry surfaces; daylight |
 | Initial communications | REST and low-rate polling for application traffic; ROS 2 in UAV runtimes |
 | Model training | None in M1; required VLM fine-tuning/evaluation in M3; final artifact selected by qualification |
 
-The ROS/Gazebo pairing is supported by the [Gazebo compatibility table](https://gazebosim.org/docs/latest/ros_installation/). The [versioned PX4 DDS guide](https://docs.px4.io/v1.17/en/middleware/uxrce_dds) lists Jazzy with Agent v2.4.3. PX4's stable and development ROS guides differ in their recommended OS/ROS defaults, so the complete combination is an integration candidate until the one-UAV smoke test passes. Record actual working tags/commits and package versions rather than tracking moving branches. See the [PX4 release](https://github.com/PX4/PX4-Autopilot/releases/tag/v1.17.0) and [WSL2 guidance](https://docs.px4.io/main/en/dev_setup/dev_env_windows_wsl).
+The pinned ROS/Gazebo/PX4 stack and one-UAV workflow have [native M1 evidence](evidence/m1-qa01.md) and separate [container evidence](evidence/dev-docker01.md). Docker is the main development/demo route under ADR 0024; the native WSL2 path remains supported. Existing flight acceptance does not establish cameras, SLAM, perception or three-UAV capacity. The stereo rig needs its own synchronization, calibration and resource evidence.
 
-Run directly inside the Linux filesystem in WSL2 initially. Three-UAV performance, graphical rendering, and camera throughput remain unbenchmarked. The stereo-equipped UAV model will require its own sensor configuration and calibration work; do not assume the base vehicle already supplies the agreed stereo rig.
+The [2026-11-25 revision](decisions/slam-plan-revision.md), [ADRs 0025–0027](adr/README.md), [common SLAM interface](slam-interface.md) and [source assessment](research/slam-selection.md) supersede the earlier candidate order and late-only replay schedule. M1 contracts and working behavior remain unchanged. One shared workstation/GPU models fleet compute; target hardware can change during development, then formal profiles freeze actual CPU/RAM/GPU/rendering and scheduling.
 
-For the first milestone, implement automatic polling of a synthetic report feed, a known search zone, structured mission proposals, operator review, validation, persistent dispatch, one UAV executor, telemetry, a minimal dashboard, and run recording. No SLAM, person detector, VLM image reasoning, image annotation, training-dataset preprocessing, or formal study conclusions are required for that milestone.
+The accepted first milestone implemented automatic polling of a synthetic report feed, a known search zone, structured mission proposals, operator review, validation, persistent dispatch, one UAV executor, telemetry, a minimal dashboard, and run recording. No SLAM, person detector, VLM image reasoning, image annotation, training-dataset preprocessing, or formal study conclusions are required for that milestone.
 
 **2. Proposed monorepo structure**
 
@@ -278,9 +280,9 @@ Retain 3D estimates and height information; use horizontal position for search/r
 
 The SLAM interface must provide current tracking status, stable map-session IDs, capture-time pose references and consistent historical pose revisions. Each adapter must resolve observation references after graph optimization and handle culled anchors/map changes explicitly. Unsupported history or missing alignment makes a location unavailable until resolved.
 
-A latest `map → odom` transform does not generally reconstruct a nonuniformly optimized pose history. RTAB-Map exposes optimized historical graph poses separately from that transform; ORB-SLAM3 adapter feasibility includes exporting/reconstructing its optimized history. See [RTAB-Map graph interfaces](https://github.com/introlab/rtabmap_ros/blob/ros2/rtabmap_slam/doc/rtabmap.md) and [ORB-SLAM3 trajectory reconstruction](https://github.com/UZ-SLAMLab/ORB_SLAM3/blob/master/src/System.cc). Adapter differences must remain history translation; the memory-revision procedure stays common.
+A latest `map → odom` transform does not reconstruct arbitrary optimized history. ORB-SLAM3 and VINS-Fusion require explicit coherent historical capture-pose adaptation, including validated reconstruction and removed-anchor/session handling. The [SLAM interface](slam-interface.md) specifies required history and optional native loop/covariance capabilities. One unchanged memory worker consumes both. Keep observation selection independent of native keyframes, retain availability times and use native covariance diagnostically.
 
-Use a metric mission frame with per-UAV map/odom/body/camera frames and calibrated extrinsics. Initialize each map-to-mission relationship using one documented procedure and the same permitted initialization information across methods. Measure initial alignment error. Never continuously align online estimates with evaluator ground truth. Explicitly test ROS/PX4 ENU/NED, body-axis, camera-axis and origin conversions. Give every UAV unique namespaces and PX4/DDS identities. Follow [ROS frame conventions](https://reps.openrobotics.org/rep-0105/).
+Use a metric mission frame with per-UAV map/odom/body/camera frames and calibrated extrinsics. Initialize each map-to-mission relationship in one fixed startup motion/window using audited sensor-derived PX4 navigation and explicit common-reference conversion; use yaw/translation for gravity-aligned maps without scale fitting. Measure and retain initial error, then freeze external alignment. Direct simulator poses, spawn coordinates and evaluator truth are excluded. Unconnected resets remain unresolved until native recovery; exact mathematical native rebasing is distinct from new external alignment. Never continuously align online estimates with PX4 or evaluator truth. Explicitly test ROS/PX4 ENU/NED, body-axis, camera-axis and origin conversions. Give every UAV unique namespaces and PX4/DDS identities. Follow [ROS frame conventions](https://reps.openrobotics.org/rep-0105/).
 
 SLAM tracking loss preserves detections with invalid/uncertain position. A reset starts a new map session, requiring explicit alignment before global projection. Never attach new observations to the previous session's coordinates or silently substitute the last good pose. Preserve failure periods in evaluation records.
 
@@ -315,34 +317,25 @@ The later study supports two modes. Recorded sensor replay measures localization
 
 Record world/scenario/target placement, sensor calibration and noise, seeds, simulator/PX4/ROS versions, selected SLAM settings, detector weights/configuration, common projection/revision rules, agent model/configuration/context, actual model responses, operator actions, CPU/GPU conditions and simulation speed. Keep per-run context isolated. Provider fallback or context changes must be controlled or explicitly recorded. Do not claim model determinism from temperature alone.
 
-Before formal trials, specify the person-location reference, revisit tolerance, discovery criteria, tracking-loss handling, mission completion criteria, timeout policy, operator approval policy and trial repetitions. Keep failed runs and tracking-loss intervals visible. Both methods use identical available sensor streams and fixed external settings; describe differences in their internal IMU processing as part of the configured pipeline comparison. RTAB-Map's documented IMU use differs from ORB-SLAM3's stereo-inertial estimation, so avoid claiming identical inertial fusion. Pin its odometry strategy and any IMU orientation preprocessing as part of the selected pipeline. See [RTAB-Map IMU behavior](https://github.com/introlab/rtabmap_ros/blob/ros2/rtabmap_odom/README.md#imu) and [ORB-SLAM3 supported modes](https://github.com/UZ-SLAMLab/ORB_SLAM3).
+Before formal trials, specify the person-location reference, revisit tolerance, discovery criteria, tracking-loss handling, mission completion criteria, timeout policy, operator approval policy and trial repetitions. Keep failed runs and tracking-loss intervals visible. Both primary pipelines use identical available stereo/IMU streams and fixed external settings; their native estimation, optimization and recovery differences are the configured pipeline treatment. Pin actual upstream/wrapper versions and settings. A common-back-end front-end study or method-specific semantics/depth would answer a different question.
 
 **8. Roadmap and acceptance gates**
 
-| Phase | Scope | Exit gate |
-|---|---|---|
-| Repository setup, after approval | Starter VSA structure, README/docs, examples, development tooling, CI, issue templates, labels, milestones and dependency-ordered issues | Repository/scaffold/check configuration and issue URLs verified; implemented vs planned status explicit |
-| Initial implementation, this week | Synthetic monitoring → real OpenClaw proposal → operator approval → validation → one real SITL UAV → dashboard and run recording | One complete mission including landing; rejected mission never dispatched; duplicate delivery safe; run inspectable |
-| Sensing and first SLAM | Static flood scene, stereo/IMU rig, timestamps/calibration, pretrained detector, common depth projection, RTAB-Map pose/history integration | Usable rendered detections and metric observations; capture-time pose references; demonstrated historical correction |
-| Spatial memory and second candidate | Revision/association procedure, tracking/reset behavior, ORB-SLAM3 feasibility, common adapter contracts | Both candidates provide reliable historical revisions; the same memory procedure reprojects both |
-| Three-UAV operation and recovery | Unique namespaces/frames, fixed sector coordination, bounded adaptations, persistent buffers and synchronization | Three concurrent UAVs; controlled interruption/restart recovery; no duplicate execution or observation ingestion |
-| M5: reproducible experiments and SLAM comparison | Replay, interactive scenarios, controlled policies, frozen settings, pilot-derived criteria, repeated trials | Actual comparison runs, reproducible exports and appropriately qualified results; thesis writing/defense remain separate |
+| Milestone | Scope and actual exit evidence |
+|---|---|
+| M0/M1 | Preserve completed foundation and accepted report → real OpenClaw → approval → real SITL route/landing → inspectable export. |
+| M2 | Shared-resource inventory, calibrated stereo/IMU, raw replay, actual ORB/VINS corrected-history integrations and early paired RQ1 scoring; preserve one-UAV pretrained detector/VLM/depth/storage/sync/setup acceptance. |
+| M3 | Common versioned memory/association and cached image-local RQ2 replay, bounded survey/revisit proposals, VLM data/tuning/qualification and conditional Kimera decision. |
+| M4 | Measured three-UAV capacity/common frames, shared inference, sector/revisit coordination, approved source monitoring and durable interruption/restart recovery. |
+| M5 | Full frozen protocol/hardware/profiles, qualified RQ1–RQ3 scoring, repeated paired replay and interactive trials, failures and traceable analysis. |
 
-For the remaining-week implementation, work in this order:
+`M3-ORB01` and `M5-REP01` move to M2 while keeping stable IDs. The new M2-RES01/VIN01/EVL01 tasks establish resources, VINS integration and early localization scoring. Early RQ1 has no detector/depth/memory/VLM/fleet/full-M2-QA prerequisite. M3-CON01 later proves the same worker/association with fixed image-local evidence for both methods; full M5-EVL01 remains after the final protocol. No required task depends on conditional M3-KIM01.
 
-1. Establish the real one-UAV takeoff/route/landing and telemetry path. Pin working dependencies. This is the first critical integration gate.
-2. Implement mission contracts, SQLite persistence, operator authority and validation with a controlled executor. Make rejection and duplicate-request tests pass.
-3. Connect synthetic-feed monitoring and the real OpenClaw tool loop. Validate malformed/refused/timeout responses without issuing flight commands.
-4. Replace the controlled executor with the ROS/PX4 runtime, including persistent execution IDs, status polling and reconciliation.
-5. Complete the minimal dashboard, run the real supervised scenario, exercise rejection/duplicate cases and document exact results.
+Interactive tasks begin with survey and then memory-dependent person-hypothesis revisits. Use standardized approval/intervention rules and retain source memory revisions, model responses, actual delays, missing outputs and failures. Paired static daylight scene challenges retain stationary targets. Causal online accuracy is distinct from final optimized accuracy. [The experiment plan](experiment-plan.md) defines scoring and pilot gates.
 
-This is an ordered target for a solo AI-assisted sprint, not a verified effort estimate. Do not spend the week on visual polish, VLM training, complete experiment tooling or three-UAV expansion while the critical integration path is unfinished. Full-thesis dates remain unspecified; later phases should therefore be scheduled by exit gates until actual deadlines and capacity are known.
+Dates and exact physical person references, reconstruction tolerances, queue limits, trial counts and thresholds remain measured development gates before formal freezing. VLM integration and reproducible fine-tuning/evaluation remain required; a qualified pretrained artifact may win. Model selection can proceed alongside early localization work. Hardware changes after freezing require new profiles and matching comparisons.
 
-The highest remaining feasibility checks are the native simulation stack, OpenClaw provider/tool integration, rendered-person detection, historical-pose export for both candidates, valid stereo geometry over elevated targets, and three-UAV resource use. Resolve these through bounded implementation milestones. Precise stereo calibration, projection gates, study thresholds and complete dependency lockfiles require measured inputs and remain explicit tasks before their respective acceptance gates.
-
-Architecture approval will authorize Phase 3: create ARGUS, add the agreed starter scaffold/documentation/tooling, and create prioritized issues with dependencies, acceptance criteria, labels and milestones. It will not represent completion of the runtime or the study. The repository foundation is implemented separately; operational capabilities remain governed by their issues.
-
-See [the approved VLM revision](decisions/vlm-plan-revision.md) for current later-milestone gates, model/data admission and the eight additional tasks.
+The [current approved plan](../planning/slam-revision.json) and [migration record](decisions/slam-plan-revision.md) authorize planning/GitHub updates only. Each runtime task still needs its own current contract and owner implementation approval. [Historical VLM requirements](decisions/vlm-plan-revision.md) remain in force where not superseded.
 
 **Approved later perception flow**
 
@@ -362,4 +355,4 @@ flowchart TD
 
 The shared VLM worker belongs to simulated vehicle-local compute and remains available during the modeled ground-link outage. Descriptions are asynchronous image claims; pose corrections revise geometry without regenerating text. Resource contention and skipped/failed outputs remain visible. See the approved VLM revision for exact milestone gates.
 
-The initial SLAM comparison targets two admitted pipelines; this is a starting scope, not a permanent limit. Additional methods may be planned later through the same sensor, historical-pose and evaluation admission gates, with the same fixed external components. No additional method is committed by this revision.
+The initial SLAM comparison targets two admitted pipelines; this is a starting scope, not a permanent limit. Additional methods may be planned later through the same sensor, historical-pose and evaluation admission gates, with the same fixed external components. Kimera-VIO with LCD/RPGO is a conditional third candidate with no mandatory downstream prerequisite.

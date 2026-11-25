@@ -1,8 +1,7 @@
-"""Validate the current plan; --apply publishes its explicitly approved amendment.
+"""Validate the current plan and route explicitly approved publication by plan layer.
 
-The original ADR supplement is retained by legacy_plan/legacy_items. The current
-VLM revision delegates publication to publish_vlm_revision, including its new
-tasks and dependencies. Original planning snapshots remain immutable.
+The SLAM migration is current; VLM and original ADR helpers preserve historical
+snapshots. External writes require the current scoped publisher's preflight.
 """
 
 import argparse
@@ -73,11 +72,17 @@ def legacy_items(plan: dict, published: dict) -> list[dict]:
 
 
 def current_plan() -> dict:
+    slam_path = ROOT / "planning/slam-revision.json"
+    if slam_path.exists():
+        return json.loads(slam_path.read_text())
     path = ROOT / "planning/vlm-revision.json"
     return json.loads(path.read_text()) if path.exists() else legacy_plan()
 
 
 def publication() -> dict:
+    slam_path = ROOT / "planning/slam-published.json"
+    if (ROOT / "planning/slam-revision.json").exists() and slam_path.exists():
+        return json.loads(slam_path.read_text())
     path = ROOT / "planning/vlm-published.json"
     return (
         json.loads(path.read_text())
@@ -106,6 +111,27 @@ def current_items(plan: dict, published: dict) -> list[dict]:
         item["human_approval"] = (
             "Planning/documentation approval recorded in the owner conversation. Open child tasks require explicit issue-specific implementation authorization."
         )
+        if "slam_revision" in plan and milestone["id"] in {"M2", "M3", "M4", "M5"}:
+            item["references"] += [
+                "docs/decisions/slam-plan-revision.md",
+                "docs/slam-interface.md",
+                "docs/adr/0025-visual-inertial-pipeline-comparison.md",
+                "docs/adr/0026-causal-pose-history-and-initialization.md",
+                "docs/adr/0027-replay-first-controlled-experiments.md",
+            ]
+            item["references"] = [
+                plan["plan_source"] if path == "planning/issues.json" else path
+                for path in item["references"]
+            ]
+            item["decision_context"] += [
+                "Owner-approved SLAM revision, 2026-11-25: planning migration only; no runtime worker or implementation authorization."
+            ]
+            item["grilling_record"] = (
+                "SLAM revision Q1-Q15 and complete-plan approval are recorded in docs/decisions/slam-plan-revision.md."
+            )
+            item["human_approval"] = (
+                "Phase 3 planning/GitHub migration approved on 2026-11-25 (#78). Child runtime tasks require separate owner implementation approval."
+            )
         items.append(item)
     return items
 
@@ -137,10 +163,16 @@ def replacement(existing: dict, original: dict, desired: dict) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apply", action="store_true", help="Amend existing GitHub contracts")
+    parser.add_argument("--reference-ref", help="Pushed document commit for current publication")
     parser.add_argument(
         "--write-index", action="store_true", help="Regenerate the local issue index"
     )
     args = parser.parse_args()
+    if (ROOT / "planning/slam-revision.json").exists():
+        from publish_slam_revision import main as slam_main
+
+        slam_main()
+        return
     if (ROOT / "planning/vlm-revision.json").exists():
         from publish_vlm_revision import main as revision_main
 

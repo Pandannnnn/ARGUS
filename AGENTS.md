@@ -2,7 +2,7 @@
 
 Read `GLOSSARY.md` for project terms. Before changing mission authorization, flight integration, frames, spatial memory or research assumptions, read `docs/architecture.md` and the relevant records indexed in `docs/adr/README.md`. Read the selected live GitHub issue as the current work contract; `planning/issues.json` is the original publication snapshot and `planning/decision-amendment.json` records the approved ADR supplement.
 
-M1 alone is the initial implementation. M2–M5 require later VLM integration and fine-tuning/evaluation. `planning/vlm-revision.json` is the current plan; earlier plan files remain historical snapshots. Documentation and issue updates do not authorize runtime implementation.
+M1 alone is the initial implementation. M2–M5 require later VLM integration and fine-tuning/evaluation. `planning/slam-revision.json` is the current plan; earlier plan files remain historical snapshots. For SLAM, pose-history/alignment or experiments, read ADRs 0025–0027 and `docs/slam-interface.md`. Documentation and issue updates do not authorize runtime implementation.
 
 - Implement only the selected issue's scope. The repository foundation does not implement its planned operational capabilities.
 - Use one implementation issue, one scoped branch and one PR; keep review fixes in that PR. See `CONTRIBUTING.md` for the issue/branch contract.
@@ -14,4 +14,4 @@ M1 alone is the initial implementation. M2–M5 require later VLM integration an
 - Do not add AI attribution (`Co-Authored-By` AI trailers, "Generated with" footers) to commits, merges, PRs or issue comments; see `CONTRIBUTING.md`.
 - Issue publication or a planning label does not start agent workers or authorize merging. Follow the user's selected implementation scope and review instructions.
 
-Before implementing an issue, follow `docs/workflows/grill.md`: record settled requirements and explicit owner approval of the current issue contract. Re-grill material changes; labels and architecture approval do not authorize implementation. Read `planning/vlm-revision.json` for the current plan layer.
+Before implementing an issue, follow `docs/workflows/grill.md`: record settled requirements and explicit owner approval of the current issue contract. Re-grill material changes; labels and architecture approval do not authorize implementation. Read `planning/slam-revision.json` for the current plan layer. Planning publication does not authorize a future runtime task.
