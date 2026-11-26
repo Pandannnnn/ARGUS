@@ -253,7 +253,7 @@ Conventions:
 - **Clocks:** capture time, availability time and wall receipt (`metadata.recorded_at`) stay separate. A pose, a correction (each corrected pose carries its `capture_time_ns`) or an observation estimate cannot be available before its capture.
 - **Closed lists:** `UnresolvedReason` is pose not yet available, awaiting predecessor revision, session reset, anchor culled, alignment missing, depth unavailable or tracking lost. `BatchDisposition` is applied, awaiting predecessor, duplicate or stale. Unknown values are rejected.
 
-  How the grill's single list of error states maps onto these values (the split and the two additions await the owner's confirmation in #84):
+  How the grill's single list of error states maps onto these values. The owner approved the split, the two additions and covariance represented as a value in the active session on 2026-11-26 for #84:
 
   | #84 grill error state | Represented as |
   |---|---|
