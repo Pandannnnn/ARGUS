@@ -66,6 +66,14 @@ The owner chose **overcast / low light**: a dim (0.45), grey sun, higher ambient
 
 ## Verification
 
+**Build-time asset fetching (owner-confirmed review decision, 2026-11-26):**
+- `docker/simulation.Dockerfile` runs `docker/cache-scene-assets.py` against the versioned asset list and preserves the cache outside source/data mounts. A failed download or a missing pinned model fails the build.
+- Controlled regression checks cover failed downloads, missing model files, unpinned versions, undeclared nested dependencies, geometry preservation and preparation provenance.
+- The first offline load exposed an upstream, unpinned SubT `Artifact Proximity Detector` include in Rescue Randy Sitting v8. Cache preparation removes only that include, as declared in `assets.json`, and records the source URI, original/prepared SDF hashes and removed include in `argus-source.json`. Person visual/collision geometry stays intact. Unknown nested model dependencies fail preparation.
+- Native verification: downloaded all five pinned people into an initially empty isolated cache with Fuel 9.1.1, then prepared it. Gazebo Harmonic loaded `flood-dev-a` baseline and completed two server iterations in a fresh network namespace with only loopback enabled (`unshare -Urn`); it had no access to Fuel. This is a development-world load, not a render or flight. The host Fuel CLI logged duplicate protobuf-descriptor warnings but returned success; the prepared offline world initialized successfully.
+- Simulator-image rebuilding is unverified in this session: Docker is unavailable in this WSL distro. Native Fuel-cache verification above does not establish a container build or flight.
+
+
 **Rendered aerial views** (`inspect_flood_scene.sh`, `flood-dev-a`, NVIDIA RTX 3050 through D3D12, two views per variant):
 - `baseline`: varied walls and roofs with windows and doors, trees, the red school, the dry pad, and people visible on several roofs;
 - `low_texture`: uniform grey buildings and trees, no windows or doors;
@@ -95,5 +103,5 @@ These tests are controlled checks; the renders and the PX4 start above are the r
 
 - Synthetic rendering does not reproduce real flood reflections, people or aerial detector behaviour.
 - `overcast` is not haze.
-- Fuel models need internet on first use, then load from Gazebo's cache.
+- The simulator image fetches the five pinned Fuel models at build time into `/opt/argus-fuel`; `GZ_FUEL_CACHE_PATH` selects that cache in every fresh container. Source and data mounts cannot hide it. Native runs should prefetch with `docker/cache-scene-assets.py` and export its project-specific `GZ_FUEL_CACHE_PATH` before going offline.
 - `flood-eval-a` must stay unrendered and uninspected until the formal trials.

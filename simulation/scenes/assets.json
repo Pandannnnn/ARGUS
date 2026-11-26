@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "note": "Pinned Gazebo Fuel assets for generated flood scenes (M2-FLD01, #83). Downloaded into Gazebo's Fuel cache at build/run time, never committed. Heights are approximate standing/sitting heights used for the minimum safe altitude.",
+  "note": "Pinned Gazebo Fuel assets for generated flood scenes (M2-FLD01, #83). Fetched into the simulator image's Fuel cache at build time; native runs may prefetch or download on first use. Never committed. Heights are approximate standing/sitting heights used for the minimum safe altitude.",
   "people": {
     "standing_person": {
       "uri": "https://fuel.gazebosim.org/1.0/OpenRobotics/models/Standing person/3",
@@ -25,6 +25,10 @@
     },
     "rescue_randy_sitting": {
       "uri": "https://fuel.gazebosim.org/1.0/OpenRobotics/models/Rescue Randy Sitting/8",
+      "excluded_includes": [
+        "https://fuel.ignitionrobotics.org/1.0/OpenRobotics/models/Artifact Proximity Detector"
+      ],
+      "preparation_note": "Remove the unrelated, unpinned SubT proximity-detector include while preparing the cache. The person's visual/collision geometry is unchanged; argus-source.json records upstream/prepared SDF hashes.",
       "license": "CC0-1.0",
       "owner": "OpenRobotics",
       "height_m": 1.1,

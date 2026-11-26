@@ -4,7 +4,7 @@ Versioned configurations for the controlled static flood scenes of [#83](https:/
 
 | File | Purpose |
 |---|---|
-| `assets.json` | Pinned Gazebo Fuel people (OpenRobotics, CC0, plus one CC-BY 4.0 with attribution). Gazebo downloads them into its own cache (`~/.gz/fuel`) on first use; they are never committed. |
+| `assets.json` | Pinned Gazebo Fuel people (OpenRobotics, CC0, plus one CC-BY 4.0 with attribution). The simulator image fetches them at build time into `/opt/argus-fuel`, selected by `GZ_FUEL_CACHE_PATH`. Native runs use Gazebo's cache (`~/.gz/fuel`) and fetch on first use unless prefetched; assets are never committed. |
 | `flood-dev-a.json`, `flood-dev-b.json` | development layouts, each about 50 × 50 m |
 | `flood-eval-a.json` | the **sealed** evaluation layout. Do not render, inspect or tune against it before the formal trials. |
 
@@ -33,6 +33,18 @@ python3 simulation/scripts/generate_flood_scene.py simulation/scenes/flood-dev-a
 | `data/evaluation/scenes/<scene>/<variant>/targets.json` | the **answer key**, for the evaluator only. It is never written next to the world, and the world names people neutrally (`person_00`…), so only the answer key maps them to target IDs. A CI test fails if online code (backend, dashboard, ROS runtime, contracts, OpenClaw config, the `ros_gz_bridge` configs and Docker launchers) references it or bridges Gazebo's ground-truth pose topics. |
 
 ## Inspect and fly
+
+For native runs, prefetch the same pinned models before disconnecting from the internet:
+
+```bash
+export GZ_FUEL_CACHE_PATH="$PWD/data/fuel"
+python3 docker/cache-scene-assets.py --assets simulation/scenes/assets.json --cache-dir "$GZ_FUEL_CACHE_PATH"
+```
+
+Cache preparation removes the sitting person's unrelated, unpinned SubT proximity-detector
+include, as declared in `assets.json`, leaving its visual and collision geometry intact.
+The cached `argus-source.json` records the upstream URI, original/prepared SDF hashes and
+removed include. Unexpected nested model dependencies fail preparation.
 
 ```bash
 bash simulation/scripts/inspect_flood_scene.sh simulation/scenes/flood-dev-a.json   # renders aerial views on the GPU

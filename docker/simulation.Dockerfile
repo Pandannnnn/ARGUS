@@ -17,6 +17,12 @@ COPY docker/build-simulation.sh /opt/build-simulation.sh
 RUN bash /opt/build-simulation.sh "$ARGUS_BUILD_JOBS"
 COPY docker/build-dds.sh /opt/build-dds.sh
 RUN bash /opt/build-dds.sh "$ARGUS_BUILD_JOBS"
+# Cache the pinned people at build time. Keep the cache outside /workspace and /data
+# so source/data mounts cannot hide it and fresh containers need no Fuel download.
+ENV GZ_FUEL_CACHE_PATH=/opt/argus-fuel
+COPY simulation/scenes/assets.json /opt/argus-scene-assets.json
+COPY docker/cache-scene-assets.py /opt/cache-scene-assets.py
+RUN python3 /opt/cache-scene-assets.py --assets /opt/argus-scene-assets.json --cache-dir "$GZ_FUEL_CACHE_PATH"
 # Preserve resolved transitive source revisions as well as the declared pins.
 RUN find "$ARGUS_DEPS/Micro-XRCE-DDS-Agent/build" -type d -name .git -print0 | \
     while IFS= read -r -d '' metadata; do \
