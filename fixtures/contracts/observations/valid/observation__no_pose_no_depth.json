@@ -1,0 +1,47 @@
+{
+  "metadata": {
+    "schema_version": 1,
+    "event_id": "00000000-0000-4000-8000-000000000100",
+    "run_id": "4b7b8a1e-0f1d-4c8e-9a54-3d0c2f7a9e11",
+    "producer_id": "uav-1/perception",
+    "sequence": 100,
+    "simulation_time_ns": 2060000000,
+    "recorded_at": "2026-11-26T05:00:00Z"
+  },
+  "observation_id": "8b4f2a6c-3a2d-4e7f-8a9b-1c2d3e4f5a6b",
+  "uav_id": "uav-1",
+  "capture_time_ns": 2000000000,
+  "left_image": {
+    "path": "artifacts/uav-1/left-000040.png",
+    "sha256": "sha256:abababababababababababababababababababababababababababababababab",
+    "media_type": "image/png"
+  },
+  "right_image": {
+    "path": "artifacts/uav-1/right-000040.png",
+    "sha256": "sha256:abababababababababababababababababababababababababababababababab",
+    "media_type": "image/png"
+  },
+  "image_width_px": 640,
+  "image_height_px": 480,
+  "calibration_sha256": "sha256:abababababababababababababababababababababababababababababababab",
+  "camera_frame": "uav_1/left_camera_optical",
+  "detection": {
+    "box": {
+      "x_px": 300.0,
+      "y_px": 200.0,
+      "width_px": 24.0,
+      "height_px": 48.0
+    },
+    "confidence": 0.71,
+    "detector": "pretrained-person-detector",
+    "detector_version": "pinned-1",
+    "preprocessing_sha256": "sha256:abababababababababababababababababababababababababababababababab"
+  },
+  "depth": {
+    "method_version": "common-stereo-v1",
+    "disparity_px": null,
+    "depth_m": null,
+    "valid_pixel_fraction": 0.05
+  },
+  "capture_pose": null
+}

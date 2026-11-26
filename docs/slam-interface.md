@@ -1,6 +1,6 @@
 # SLAM integration interface — planned
 
-Status: owner-approved design, unimplemented. [ADR 0025](adr/0025-visual-inertial-pipeline-comparison.md) selects the treatment; [ADR 0026](adr/0026-causal-pose-history-and-initialization.md) defines history/alignment semantics. These are transport requirements for future issue-level schemas, not implemented ROS messages or endpoints.
+Status: owner-approved design. The normalized records below exist as versioned contracts in `packages/contracts/src/argus_contracts/observations.py` (M2-OBS01, #84); adapters, ROS messages and endpoints are still unimplemented. [ADR 0025](adr/0025-visual-inertial-pipeline-comparison.md) selects the treatment; [ADR 0026](adr/0026-causal-pose-history-and-initialization.md) defines history/alignment semantics. These are transport requirements for future issue-level schemas, not implemented ROS messages or endpoints.
 
 ## Small adapter interface
 

@@ -1,0 +1,22 @@
+{
+  "estimate_id": "9c5a3b7d-4b3e-4f8a-9b0c-2d3e4f5a6b7c",
+  "observation_id": "7a3e1f5b-2f1c-4d6e-9f8a-0b1c2d3e4f5a",
+  "memory_revision": 1,
+  "status": "resolved",
+  "position": {
+    "frame_id": "mission_enu",
+    "east_m": 4.6,
+    "north_m": 5.4,
+    "up_m": 3.0
+  },
+  "capture_pose": {
+    "uav_id": "uav-1",
+    "estimator_instance_id": "orbslam3-a",
+    "map_session_id": "6f1c2d3e-4a5b-4c6d-8e7f-90a1b2c3d4e5",
+    "capture_sequence": 40,
+    "capture_time_ns": 2000000000
+  },
+  "pose_revision": 0,
+  "alignment_revision": 1,
+  "availability_time_ns": 2100000000
+}

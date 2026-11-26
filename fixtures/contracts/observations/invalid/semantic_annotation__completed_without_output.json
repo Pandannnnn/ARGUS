@@ -1,0 +1,16 @@
+{
+  "annotation_id": "3a9e7f1b-8f7c-4d2e-9f4a-6b7c8d9e0f1a",
+  "capture_id": "2f8d6e0a-7e6b-4c1d-8e3f-5a6b7c8d9e0f",
+  "capture_time_ns": 2000000000,
+  "status": "completed",
+  "model": "HuggingFaceTB/SmolVLM2-500M-Instruct",
+  "model_revision": "pinned",
+  "precision": "fp16",
+  "prompt_sha256": "sha256:abababababababababababababababababababababababababababababababab",
+  "requested_at": "2026-11-26T05:00:01Z",
+  "finished_at": "2026-11-26T05:00:03Z",
+  "structured": {
+    "people_visible": 2,
+    "activity": "waving"
+  }
+}
