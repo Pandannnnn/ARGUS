@@ -1,0 +1,214 @@
+{
+  "$defs": {
+    "CapturePoseRef": {
+      "additionalProperties": false,
+      "description": "Stable reference to the estimator's pose at one capture.",
+      "properties": {
+        "capture_sequence": {
+          "minimum": 0,
+          "title": "Capture Sequence",
+          "type": "integer"
+        },
+        "capture_time_ns": {
+          "minimum": 0,
+          "title": "Capture Time Ns",
+          "type": "integer"
+        },
+        "estimator_instance_id": {
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+          "title": "Estimator Instance Id",
+          "type": "string"
+        },
+        "map_session_id": {
+          "format": "uuid4",
+          "title": "Map Session Id",
+          "type": "string"
+        },
+        "uav_id": {
+          "pattern": "^uav-[1-9][0-9]{0,2}$",
+          "title": "Uav Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "uav_id",
+        "estimator_instance_id",
+        "map_session_id",
+        "capture_sequence",
+        "capture_time_ns"
+      ],
+      "title": "CapturePoseRef",
+      "type": "object"
+    },
+    "Position": {
+      "additionalProperties": false,
+      "properties": {
+        "east_m": {
+          "title": "East M",
+          "type": "number"
+        },
+        "frame_id": {
+          "const": "mission_enu",
+          "title": "Frame Id",
+          "type": "string"
+        },
+        "north_m": {
+          "title": "North M",
+          "type": "number"
+        },
+        "up_m": {
+          "title": "Up M",
+          "type": "number"
+        }
+      },
+      "required": [
+        "frame_id",
+        "east_m",
+        "north_m",
+        "up_m"
+      ],
+      "title": "Position",
+      "type": "object"
+    },
+    "UnresolvedReason": {
+      "description": "The closed list of reasons a location (or a staged batch) cannot be resolved yet.",
+      "enum": [
+        "pose_not_yet_available",
+        "awaiting_predecessor_revision",
+        "session_reset",
+        "anchor_culled",
+        "alignment_missing",
+        "depth_unavailable",
+        "tracking_lost"
+      ],
+      "title": "UnresolvedReason",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "An observation estimate: where one observation is, under one memory revision.\n\nAn unresolved estimate is the glossary's *unresolved location*.",
+  "properties": {
+    "alignment_revision": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Alignment Revision"
+    },
+    "availability_time_ns": {
+      "minimum": 0,
+      "title": "Availability Time Ns",
+      "type": "integer"
+    },
+    "capture_pose": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CapturePoseRef"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "estimate_id": {
+      "format": "uuid4",
+      "title": "Estimate Id",
+      "type": "string"
+    },
+    "memory_revision": {
+      "minimum": 1,
+      "title": "Memory Revision",
+      "type": "integer"
+    },
+    "observation_id": {
+      "format": "uuid4",
+      "title": "Observation Id",
+      "type": "string"
+    },
+    "pose_revision": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Pose Revision"
+    },
+    "position": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Position"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "status": {
+      "enum": [
+        "resolved",
+        "unresolved"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "supersedes_estimate_id": {
+      "anyOf": [
+        {
+          "format": "uuid4",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Supersedes Estimate Id"
+    },
+    "supersession_reason": {
+      "anyOf": [
+        {
+          "maxLength": 200,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Supersession Reason"
+    },
+    "unresolved_reason": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/UnresolvedReason"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "estimate_id",
+    "observation_id",
+    "memory_revision",
+    "status",
+    "availability_time_ns"
+  ],
+  "title": "ObservationEstimate",
+  "type": "object"
+}

@@ -1,0 +1,26 @@
+{
+  "metadata": {
+    "schema_version": 1,
+    "event_id": "00000000-0000-4000-8000-000000000030",
+    "run_id": "4b7b8a1e-0f1d-4c8e-9a54-3d0c2f7a9e11",
+    "producer_id": "uav-1/orbslam3-a",
+    "sequence": 30,
+    "simulation_time_ns": 61000000000,
+    "recorded_at": "2026-11-26T05:00:00Z"
+  },
+  "session": {
+    "uav_id": "uav-1",
+    "estimator_instance_id": "orbslam3-a",
+    "map_session_id": "6f1c2d3e-4a5b-4c6d-8e7f-90a1b2c3d4e5"
+  },
+  "processing_ms": 38.5,
+  "capture_to_pose_ms": 30.0,
+  "correction_delay_ms": 100.0,
+  "queue_depth": 1,
+  "dropped_inputs": 0,
+  "late_inputs": 0,
+  "cpu_pct": 140.0,
+  "rss_mb": 620.0,
+  "gpu_mem_mb": null,
+  "method": "resource_sampler.py per-process scheduler time"
+}

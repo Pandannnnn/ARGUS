@@ -1,0 +1,21 @@
+{
+  "capture_id": "2f8d6e0a-7e6b-4c1d-8e3f-5a6b7c8d9e0f",
+  "observation_id": "7a3e1f5b-2f1c-4d6e-9f8a-0b1c2d3e4f5a",
+  "crop": {
+    "path": "artifacts/uav-1/crop-000040.png",
+    "sha256": "sha256:abababababababababababababababababababababababababababababababab",
+    "media_type": "image/png"
+  },
+  "context": {
+    "path": "artifacts/uav-1/context-000040.png",
+    "sha256": "sha256:abababababababababababababababababababababababababababababababab",
+    "media_type": "image/png"
+  },
+  "crop_box": {
+    "x_px": 280.0,
+    "y_px": 180.0,
+    "width_px": 64.0,
+    "height_px": 96.0
+  },
+  "selection": "keyframe"
+}

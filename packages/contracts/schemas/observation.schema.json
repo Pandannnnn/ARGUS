@@ -1,0 +1,339 @@
+{
+  "$defs": {
+    "ArtifactRef": {
+      "additionalProperties": false,
+      "description": "An immutable image or data artifact, identified by its content.",
+      "properties": {
+        "media_type": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Media Type",
+          "type": "string"
+        },
+        "path": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256",
+        "media_type"
+      ],
+      "title": "ArtifactRef",
+      "type": "object"
+    },
+    "CapturePoseRef": {
+      "additionalProperties": false,
+      "description": "Stable reference to the estimator's pose at one capture.",
+      "properties": {
+        "capture_sequence": {
+          "minimum": 0,
+          "title": "Capture Sequence",
+          "type": "integer"
+        },
+        "capture_time_ns": {
+          "minimum": 0,
+          "title": "Capture Time Ns",
+          "type": "integer"
+        },
+        "estimator_instance_id": {
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+          "title": "Estimator Instance Id",
+          "type": "string"
+        },
+        "map_session_id": {
+          "format": "uuid4",
+          "title": "Map Session Id",
+          "type": "string"
+        },
+        "uav_id": {
+          "pattern": "^uav-[1-9][0-9]{0,2}$",
+          "title": "Uav Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "uav_id",
+        "estimator_instance_id",
+        "map_session_id",
+        "capture_sequence",
+        "capture_time_ns"
+      ],
+      "title": "CapturePoseRef",
+      "type": "object"
+    },
+    "DepthEvidence": {
+      "additionalProperties": false,
+      "description": "Common stereo depth at the detection; quality is separate from detector confidence.",
+      "properties": {
+        "depth_m": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Depth M"
+        },
+        "disparity_px": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Disparity Px"
+        },
+        "method_version": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Method Version",
+          "type": "string"
+        },
+        "valid_pixel_fraction": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Valid Pixel Fraction",
+          "type": "number"
+        }
+      },
+      "required": [
+        "method_version",
+        "valid_pixel_fraction"
+      ],
+      "title": "DepthEvidence",
+      "type": "object"
+    },
+    "Detection": {
+      "additionalProperties": false,
+      "properties": {
+        "box": {
+          "$ref": "#/$defs/PixelBox"
+        },
+        "confidence": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "detector": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Detector",
+          "type": "string"
+        },
+        "detector_version": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Detector Version",
+          "type": "string"
+        },
+        "preprocessing_sha256": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Preprocessing Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "box",
+        "confidence",
+        "detector",
+        "detector_version",
+        "preprocessing_sha256"
+      ],
+      "title": "Detection",
+      "type": "object"
+    },
+    "EventMetadata": {
+      "additionalProperties": false,
+      "description": "Identity and clock context; neither this DTO nor a label grants execution authority.",
+      "properties": {
+        "event_id": {
+          "format": "uuid4",
+          "title": "Event Id",
+          "type": "string"
+        },
+        "producer_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Producer Id",
+          "type": "string"
+        },
+        "recorded_at": {
+          "format": "date-time",
+          "title": "Recorded At",
+          "type": "string"
+        },
+        "run_id": {
+          "format": "uuid4",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "sequence": {
+          "minimum": 0,
+          "title": "Sequence",
+          "type": "integer"
+        },
+        "simulation_time_ns": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Simulation Time Ns"
+        }
+      },
+      "required": [
+        "schema_version",
+        "event_id",
+        "run_id",
+        "producer_id",
+        "sequence",
+        "recorded_at"
+      ],
+      "title": "EventMetadata",
+      "type": "object"
+    },
+    "PixelBox": {
+      "additionalProperties": false,
+      "description": "Axis-aligned box in the left rectified image, in pixels (origin top-left).",
+      "properties": {
+        "height_px": {
+          "exclusiveMinimum": 0,
+          "title": "Height Px",
+          "type": "number"
+        },
+        "width_px": {
+          "exclusiveMinimum": 0,
+          "title": "Width Px",
+          "type": "number"
+        },
+        "x_px": {
+          "minimum": 0,
+          "title": "X Px",
+          "type": "number"
+        },
+        "y_px": {
+          "minimum": 0,
+          "title": "Y Px",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x_px",
+        "y_px",
+        "width_px",
+        "height_px"
+      ],
+      "title": "PixelBox",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Immutable evidence of one sighting. Later location estimates never change it.",
+  "properties": {
+    "calibration_sha256": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Calibration Sha256",
+      "type": "string"
+    },
+    "camera_frame": {
+      "pattern": "^[a-z][a-z0-9_]*(/[a-z0-9_]+)*$",
+      "title": "Camera Frame",
+      "type": "string"
+    },
+    "capture_pose": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CapturePoseRef"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "capture_time_ns": {
+      "minimum": 0,
+      "title": "Capture Time Ns",
+      "type": "integer"
+    },
+    "depth": {
+      "$ref": "#/$defs/DepthEvidence"
+    },
+    "detection": {
+      "$ref": "#/$defs/Detection"
+    },
+    "image_height_px": {
+      "exclusiveMinimum": 0,
+      "title": "Image Height Px",
+      "type": "integer"
+    },
+    "image_width_px": {
+      "exclusiveMinimum": 0,
+      "title": "Image Width Px",
+      "type": "integer"
+    },
+    "left_image": {
+      "$ref": "#/$defs/ArtifactRef"
+    },
+    "metadata": {
+      "$ref": "#/$defs/EventMetadata"
+    },
+    "observation_id": {
+      "format": "uuid4",
+      "title": "Observation Id",
+      "type": "string"
+    },
+    "right_image": {
+      "$ref": "#/$defs/ArtifactRef"
+    },
+    "uav_id": {
+      "pattern": "^uav-[1-9][0-9]{0,2}$",
+      "title": "Uav Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "metadata",
+    "observation_id",
+    "uav_id",
+    "capture_time_ns",
+    "left_image",
+    "right_image",
+    "image_width_px",
+    "image_height_px",
+    "calibration_sha256",
+    "camera_frame",
+    "detection",
+    "depth",
+    "capture_pose"
+  ],
+  "title": "Observation",
+  "type": "object"
+}
