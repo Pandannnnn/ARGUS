@@ -115,7 +115,8 @@
       "enum": [
         "complete",
         "incremental",
-        "both"
+        "both",
+        "none"
       ],
       "title": "Correction Batches",
       "type": "string"

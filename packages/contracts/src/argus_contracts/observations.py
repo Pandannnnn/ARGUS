@@ -44,6 +44,12 @@ FrameName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]*(/[a-z0-9
 QUATERNION_TOLERANCE = 1e-6
 
 
+def _frame_tokens(frame: str) -> list[str]:
+    """Name tokens of a frame's last path segment: ``uav_1/body_frd`` → ``["body", "frd"]``."""
+
+    return frame.rsplit("/", 1)[-1].split("_")
+
+
 class Vector3(ContractModel):
     x: FiniteFloat
     y: FiniteFloat
@@ -79,7 +85,8 @@ class Transform(ContractModel):
         if self.parent_frame == self.child_frame:
             raise ValueError("parent_frame and child_frame must differ")
         for frame in (self.parent_frame, self.child_frame):
-            if frame.endswith(("ned", "frd")):
+            # Whole tokens only: ``uav_1/aligned`` is not an NED frame, ``local_ned`` is.
+            if {"ned", "frd"} & set(_frame_tokens(frame)):
                 raise ValueError(
                     f"frame {frame!r}: PX4 NED/FRD frames are converted at the adapter boundary"
                 )
@@ -193,11 +200,17 @@ class EstimatorDeclaration(ContractModel):
     wrapper_sha256: Sha256Digest
     clock: Literal["simulation"]
     capabilities: EstimatorCapabilities
-    correction_batches: Literal["complete", "incremental", "both"]
+    correction_batches: Literal["complete", "incremental", "both", "none"]
+    """Which correction batches it emits; ``none`` exactly when it has no historical corrections."""
 
     @model_validator(mode="after")
     def _producer(self) -> Self:
         _require_uav_producer(self.metadata, self.uav_id, "estimator")
+        no_history = self.capabilities.historical_corrections is Capability.UNAVAILABLE
+        if no_history != (self.correction_batches == "none"):
+            raise ValueError(
+                'correction_batches is "none" exactly when historical_corrections is unavailable'
+            )
         return self
 
 
@@ -224,6 +237,8 @@ class PoseSample(ContractModel):
 
 class CorrectedPose(ContractModel):
     capture_sequence: int = Field(ge=0)
+    capture_time_ns: int = Field(ge=0)
+    """The capture this pose belongs to (with the sequence, as in :class:`CapturePoseRef`)."""
     pose: Transform
     origin: Literal["native", "reconstructed"]
     anchor_sequence: int | None = Field(default=None, ge=0)
@@ -239,6 +254,8 @@ class CorrectedPose(ContractModel):
             raise ValueError(
                 "reconstruction_rule is required for, and only for, reconstructed poses"
             )
+        if self.anchor_sequence is not None and self.anchor_sequence == self.capture_sequence:
+            raise ValueError("a reconstructed pose cannot be anchored on itself")
         return self
 
 
@@ -287,6 +304,16 @@ class PoseRevisionBatch(ContractModel):
             raise ValueError("a capture pose may appear only once per batch")
         if len(set(self.culled_anchors)) != len(self.culled_anchors):
             raise ValueError("culled_anchors must be unique")
+        culled = set(self.culled_anchors)
+        if culled & set(sequences):
+            raise ValueError("a capture pose cannot be both corrected and culled in one batch")
+        if any(pose.anchor_sequence in culled for pose in self.corrected):
+            raise ValueError(
+                "a reconstructed pose cannot use an anchor culled in the same batch; "
+                "it is unresolved instead"
+            )
+        if any(self.correction_available_time_ns < p.capture_time_ns for p in self.corrected):
+            raise ValueError("a correction cannot be available before the capture it corrects")
         return self
 
 
@@ -420,7 +447,7 @@ class Observation(ContractModel):
                 raise ValueError("the capture pose must belong to the observing UAV")
             if self.capture_pose.capture_time_ns != self.capture_time_ns:
                 raise ValueError("the capture pose must be for this observation's capture time")
-        if not self.camera_frame.endswith("optical"):
+        if _frame_tokens(self.camera_frame)[-1] != "optical":
             raise ValueError("camera_frame must be an optical frame (z forward, x right, y down)")
         return self
 
@@ -457,6 +484,11 @@ class ObservationEstimate(ContractModel):
             raise ValueError("an unresolved estimate has an unresolved_reason and no position")
         if (self.supersedes_estimate_id is None) != (self.supersession_reason is None):
             raise ValueError("supersedes_estimate_id and supersession_reason go together")
+        if (
+            self.capture_pose is not None
+            and self.availability_time_ns < self.capture_pose.capture_time_ns
+        ):
+            raise ValueError("an estimate cannot be available before its capture")
         return self
 
 

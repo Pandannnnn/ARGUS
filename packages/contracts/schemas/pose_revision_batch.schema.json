@@ -21,6 +21,11 @@
           "title": "Capture Sequence",
           "type": "integer"
         },
+        "capture_time_ns": {
+          "minimum": 0,
+          "title": "Capture Time Ns",
+          "type": "integer"
+        },
         "origin": {
           "enum": [
             "native",
@@ -49,6 +54,7 @@
       },
       "required": [
         "capture_sequence",
+        "capture_time_ns",
         "pose",
         "origin"
       ],

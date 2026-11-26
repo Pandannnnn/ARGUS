@@ -235,9 +235,9 @@ The approved later-milestone [VLM revision](decisions/vlm-plan-revision.md) adds
 
 | Record | Purpose |
 |---|---|
-| `EstimatorDeclaration` | estimator identity, upstream/config/wrapper hashes and declared capabilities. Historical corrections must not be `unavailable` for primary admission. |
+| `EstimatorDeclaration` | estimator identity, upstream/config/wrapper hashes and declared capabilities. Historical corrections must not be `unavailable` for primary admission; `correction_batches` is `none` exactly when they are. |
 | `PoseSample` | the pose at one capture, with tracking state, pose revision and the time it actually became available |
-| `PoseRevisionBatch` | one coherent historical correction. `complete` replaces the session's earlier poses; `incremental` names its `predecessor_revision` and is staged until that revision is applied. Reconstructed poses name their anchor and rule, and culled anchors are listed. |
+| `PoseRevisionBatch` | one coherent historical correction. `complete` replaces the session's earlier poses; `incremental` names its `predecessor_revision` and is staged until that revision is applied. Reconstructed poses name their anchor and rule, and culled anchors are listed. A pose cannot be both corrected and culled in one batch, and a reconstructed pose cannot use an anchor culled in the same batch or itself. |
 | `SessionEvent` | tracking status, resets, disconnects, reconnects or merges (linked to the previous session) and pure rebases (a transform that moves no geometry) |
 | `EstimatorMeasurement` | processing and correction delays, queue, drops and late inputs, and resource use with its measurement method |
 | `Observation` | immutable sighting evidence: stereo image artifacts, detection box and confidence, common depth evidence, calibration hash, optical camera frame and the capture pose (or none yet) |
@@ -245,10 +245,24 @@ The approved later-milestone [VLM revision](decisions/vlm-plan-revision.md) adds
 | `CropCapture`, `SemanticAnnotation` | **provisional** until #93/#94: VLM inputs and asynchronous `pending`/`completed`/`failed`/`skipped` descriptions with model, prompt and raw output. Annotations never move coordinates. |
 
 Conventions:
-- **Frames:** ROS REP-103/105. The world frame is `mission_enu` (x east, y north, z up), bodies are FLU and cameras use optical frames (z forward, x right, y down). Frame names ending in `ned`/`frd` are rejected; PX4 frames are converted at the adapter.
+- **Frames:** ROS REP-103/105. The world frame is `mission_enu` (x east, y north, z up), bodies are FLU and cameras use optical frames (z forward, x right, y down). A frame whose last path segment has a `ned` or `frd` token (split on `_`, e.g. `px4_local_ned`, `uav_1/body_frd`) is rejected, while `uav_1/aligned` is fine; camera frames must end in an `optical` token. PX4 frames are converted at the adapter.
 - **Transforms:** a `Transform` is the pose of `child_frame` in `parent_frame` (`T_parent_child`). Quaternions are `x, y, z, w` and unit length.
 - **Units:** metres, radians and simulation time in nanoseconds.
 - **Covariance:** a full 6×6 upper triangle or `"unavailable"`; an all-zero covariance is rejected.
 - **References:** capture-pose references are structured (UAV, estimator instance, map session, sequence), never parsed from strings.
-- **Clocks:** capture time, availability time and wall receipt (`metadata.recorded_at`) stay separate, and a pose or correction cannot be available before its capture.
+- **Clocks:** capture time, availability time and wall receipt (`metadata.recorded_at`) stay separate. A pose, a correction (each corrected pose carries its `capture_time_ns`) or an observation estimate cannot be available before its capture.
 - **Closed lists:** `UnresolvedReason` is pose not yet available, awaiting predecessor revision, session reset, anchor culled, alignment missing, depth unavailable or tracking lost. `BatchDisposition` is applied, awaiting predecessor, duplicate or stale. Unknown values are rejected.
+
+  How the grill's single list of error states maps onto these values (the split and the two additions await the owner's confirmation in #84):
+
+  | #84 grill error state | Represented as |
+  |---|---|
+  | pose not yet available | `UnresolvedReason.pose_not_yet_available` |
+  | waiting for predecessor | `UnresolvedReason.awaiting_predecessor_revision` and `BatchDisposition.awaiting_predecessor_revision` |
+  | session reset | `UnresolvedReason.session_reset` |
+  | anchor culled | `UnresolvedReason.anchor_culled` |
+  | alignment missing | `UnresolvedReason.alignment_missing` |
+  | covariance unavailable | the covariance value `"unavailable"` (not a reason a location is unresolved) |
+  | stale or out-of-order batch | `BatchDisposition.stale` or `duplicate` |
+  | *(added)* no stereo depth at the detection | `UnresolvedReason.depth_unavailable` |
+  | *(added)* tracking lost at capture | `UnresolvedReason.tracking_lost` |

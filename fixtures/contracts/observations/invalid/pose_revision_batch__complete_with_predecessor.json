@@ -19,6 +19,7 @@
   "corrected": [
     {
       "capture_sequence": 40,
+      "capture_time_ns": 2000000000,
       "pose": {
         "parent_frame": "orbslam3_a/map",
         "child_frame": "uav_1/base_link",
@@ -38,6 +39,7 @@
     },
     {
       "capture_sequence": 41,
+      "capture_time_ns": 2100000000,
       "pose": {
         "parent_frame": "orbslam3_a/map",
         "child_frame": "uav_1/base_link",

@@ -19,6 +19,7 @@
   "corrected": [
     {
       "capture_sequence": 42,
+      "capture_time_ns": 2200000000,
       "pose": {
         "parent_frame": "orbslam3_a/map",
         "child_frame": "uav_1/base_link",

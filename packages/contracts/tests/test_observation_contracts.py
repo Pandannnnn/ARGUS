@@ -23,6 +23,7 @@ from argus_contracts.observations import (
     SemanticAnnotation,
     SessionEvent,
     SessionRef,
+    Transform,
 )
 from pydantic import ValidationError
 
@@ -43,8 +44,10 @@ MODELS = {
 # Each invalid fixture must fail for its intended reason, not incidentally.
 EXPECTED_REJECTIONS = {
     "crop_capture__unknown_selection": "Input should be 'first_sighting'",
+    "estimator_declaration__batches_without_history": 'correction_batches is "none" exactly',
     "estimator_declaration__wrong_producer": "producer_id must name the UAV",
     "estimator_measurement__negative_queue": "greater than or equal to 0",
+    "observation_estimate__available_before_capture": "cannot be available before its capture",
     "observation_estimate__resolved_without_pose": "names its capture pose",
     "observation_estimate__unknown_reason": "Input should be 'pose_not_yet_available'",
     "observation_estimate__unresolved_with_position": "has an unresolved_reason and no position",
@@ -52,7 +55,11 @@ EXPECTED_REJECTIONS = {
     "observation__depth_half_missing": "both present or both unavailable",
     "observation__non_optical_camera": "must be an optical frame",
     "observation__pose_from_other_capture": "for this observation's capture time",
+    "pose_revision_batch__anchor_culled_in_same_batch": "anchor culled in the same batch",
+    "pose_revision_batch__anchored_on_itself": "cannot be anchored on itself",
     "pose_revision_batch__complete_with_predecessor": "has no predecessor",
+    "pose_revision_batch__corrected_and_culled": "both corrected and culled",
+    "pose_revision_batch__correction_before_capture": "before the capture it corrects",
     "pose_revision_batch__duplicate_pose": "only once per batch",
     "pose_revision_batch__empty": "must correct poses or cull anchors",
     "pose_revision_batch__incremental_without_predecessor": "must name its predecessor_revision",
@@ -144,3 +151,30 @@ def test_quaternions_allow_float_rounding_but_not_unnormalized_values():
     Quaternion(x=0.0, y=0.0, z=0.7071068, w=0.7071068)
     with pytest.raises(ValidationError, match="unit length"):
         Quaternion(x=0.0, y=0.0, z=0.0, w=1.01)
+
+
+def _transform(parent: str, child: str) -> Transform:
+    rotation = {"x": 0.0, "y": 0.0, "z": 0.0, "w": 1.0}
+    origin = {"x": 0.0, "y": 0.0, "z": 0.0}
+    return Transform(
+        parent_frame=parent, child_frame=child, translation_m=origin, rotation_xyzw=rotation
+    )
+
+
+@pytest.mark.parametrize("frame", ["uav_1/aligned", "orbslam3_a/planned", "mission_enu"])
+def test_frame_names_merely_ending_in_ned_or_frd_are_allowed(frame):
+    _transform("orbslam3_a/map", frame)
+
+
+@pytest.mark.parametrize("frame", ["px4_local_ned", "uav_1/body_frd", "uav_1/ned_origin"])
+def test_px4_ned_and_frd_frames_are_rejected(frame):
+    with pytest.raises(ValidationError, match="converted at the adapter boundary"):
+        _transform("orbslam3_a/map", frame)
+
+
+@pytest.mark.parametrize("frame", ["uav_1/nonoptical", "uav_1/optical_link", "uav_1/camera"])
+def test_camera_frame_must_end_in_an_optical_token(frame):
+    observation = json.loads((FIXTURES / "valid" / "observation__with_pose.json").read_text())
+    observation["camera_frame"] = frame
+    with pytest.raises(ValidationError, match="must be an optical frame"):
+        Observation.model_validate(observation)
