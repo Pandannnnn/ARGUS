@@ -75,7 +75,7 @@ def test_variants_change_only_what_they_name(tmp_path):
     assert "window_0" in world(base) and "window_0" not in low
     assert "<intensity>0.45</intensity>" in overcast and "<shadows>false</shadows>" in overcast
     assert "<intensity>1.0</intensity>" in world(base) and "<shadows>true</shadows>" in world(base)
-    assert "awning_target_00" in occluded and "awning_" not in world(base)
+    assert "awning_person_00" in occluded and "awning_" not in world(base)
     truths = {
         v: json.loads(
             (tmp_path / "a" / "evaluation" / CONFIGS[0].stem / v / "targets.json").read_text()
@@ -121,8 +121,36 @@ ONLINE = [
     "runtime/ros2_ws/src",
     "packages/contracts/src",
     "config/openclaw",
+    # The ros_gz_bridge configs are the only path from Gazebo state into ROS, and the Docker
+    # launchers start the online stack: neither may bridge or read ground truth.
+    "simulation/configs",
+    "docker",
+    "compose.yaml",
 ]
-FORBIDDEN = ("evaluation/scenes", "targets.json", "evaluator_only")
+FORBIDDEN = (
+    "evaluation/scenes",
+    "targets.json",
+    "evaluator_only",
+    # Gazebo's ground-truth entity pose topics would hand online code every person's pose.
+    "/pose/info",
+    "dynamic_pose",
+    "pose_static",
+)
+SUFFIXES = {
+    ".py",
+    ".ts",
+    ".tsx",
+    ".json",
+    ".json5",
+    ".md",
+    ".yaml",
+    ".yml",
+    ".cpp",
+    ".hpp",
+    ".sh",
+    ".xml",
+    ".Dockerfile",
+}
 
 
 def test_online_code_never_references_the_answer_key():
@@ -130,19 +158,40 @@ def test_online_code_never_references_the_answer_key():
 
     offenders = []
     for root in ONLINE:
-        for path in (ROOT / root).rglob("*"):
-            if not path.is_file() or path.suffix not in {
-                ".py",
-                ".ts",
-                ".tsx",
-                ".json",
-                ".json5",
-                ".md",
-                ".yaml",
-                ".cpp",
-                ".hpp",
-            }:
+        start = ROOT / root
+        for path in [start] if start.is_file() else start.rglob("*"):
+            if not path.is_file() or path.suffix not in SUFFIXES:
                 continue
             text = path.read_text(errors="ignore")
             offenders += [f"{path.relative_to(ROOT)}: {word}" for word in FORBIDDEN if word in text]
     assert not offenders, offenders
+
+
+def test_every_variant_of_a_layout_flies_the_same_zone(tmp_path):
+    """Paired variants differ only in their named factor, never in flight altitude."""
+
+    for config in CONFIGS:
+        zones = {
+            v: (generate(tmp_path, config, v)[0] / "zones" / f"{config.stem}.json").read_bytes()
+            for v in gen.VARIANTS
+        }
+        assert len(set(zones.values())) == 1, f"{config.stem}: zones differ across variants"
+
+
+def test_people_stand_on_the_roof_top(tmp_path):
+    scene = json.loads(CONFIGS[0].read_text())
+    assets = json.loads((SCENES / "assets.json").read_text())
+    layout = gen.layout(scene, assets)
+    roofs = {b.name: b.height + gen.ROOF_THICKNESS_M for b in layout.buildings}
+    _, truth, _ = generate(tmp_path, CONFIGS[0], "baseline")
+    for target in json.loads((truth / "targets.json").read_text())["targets"]:
+        assert target["position_m"]["up_m"] == pytest.approx(roofs[target["on"]], abs=1e-3)
+
+
+def test_the_world_carries_no_answer_key_labels(tmp_path):
+    for variant in gen.VARIANTS:
+        world, truth, _ = generate(tmp_path, CONFIGS[0], variant)
+        sdf = next(world.glob("*.sdf")).read_text()
+        assert "target_" not in sdf, f"{variant}: target IDs leak into the world"
+        targets = json.loads((truth / "targets.json").read_text())["targets"]
+        assert all(f"<name>{t['model_name']}</name>" in sdf for t in targets)

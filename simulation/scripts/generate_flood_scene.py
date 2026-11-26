@@ -32,6 +32,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 GENERATOR_VERSION = 1
+ROOF_THICKNESS_M = 0.2
+"""Roof slabs sit on top of the walls; people stand on the slab's top surface."""
 VARIANTS = ("baseline", "low_texture", "overcast", "occluded")
 
 # PX4 v1.17.0 server.config systems. A world that lists any plugin replaces the server config,
@@ -96,6 +98,8 @@ class Tree:
 @dataclass
 class Person:
     target_id: str
+    model_name: str
+    """Neutral Gazebo model name: the world must not carry answer-key labels."""
     asset: str
     x: float
     y: float
@@ -198,10 +202,11 @@ def layout(config: dict, assets: dict) -> Layout:
         out.people.append(
             Person(
                 f"target_{i:02d}",
+                f"person_{i:02d}",
                 names[i % len(names)],
                 building.x + c * lx - s * ly,
                 building.y + s * lx + c * ly,
-                building.height,
+                building.height + ROOF_THICKNESS_M,  # on the roof's top surface
                 rng.uniform(-math.pi, math.pi),
                 on=building.name,
                 occluded=(i % 2 == 0),
@@ -212,7 +217,7 @@ def layout(config: dict, assets: dict) -> Layout:
             # An awning 2.2 m above the roof covering about half of the person from above.
             out.awnings.append(
                 Box(
-                    f"awning_{person.target_id}",
+                    f"awning_{person.model_name}",
                     person.x + 0.35,
                     person.y,
                     1.2,
@@ -264,7 +269,16 @@ def building_sdf(b: Box, low_texture: bool) -> str:
     roof = FLAT if low_texture else (b.roof_color if b.kind != "school" else (0.55, 0.16, 0.12))
     parts = [
         box_link("walls", 0, 0, b.height / 2, b.sx, b.sy, b.height, wall),
-        box_link("roof", 0, 0, b.height + 0.1, b.sx + 0.3, b.sy + 0.3, 0.2, roof),
+        box_link(
+            "roof",
+            0,
+            0,
+            b.height + ROOF_THICKNESS_M / 2,
+            b.sx + 0.3,
+            b.sy + 0.3,
+            ROOF_THICKNESS_M,
+            roof,
+        ),
     ]
     if not low_texture:  # windows and doors give corners and texture for visual tracking
         for i, wx in enumerate((-b.sx / 4, b.sx / 4)):
@@ -365,7 +379,7 @@ def water_sdf(level: float, pad: float) -> str:
 def person_sdf(p: Person, assets: dict) -> str:
     uri = assets["people"][p.asset]["uri"]
     return (
-        f"<include><name>{p.target_id}</name><uri>{uri}</uri><static>true</static>"
+        f"<include><name>{p.model_name}</name><uri>{uri}</uri><static>true</static>"
         f"<pose>{p.x:.3f} {p.y:.3f} {p.z:.3f} 0 0 {p.yaw:.4f}</pose></include>"
     )
 
@@ -466,7 +480,7 @@ def world_sdf(
 
 
 def a_z(lay: Layout, awning: Box) -> float:
-    person = next(p for p in lay.people if f"awning_{p.target_id}" == awning.name)
+    person = next(p for p in lay.people if f"awning_{p.model_name}" == awning.name)
     return person.z + 2.2
 
 
@@ -475,7 +489,9 @@ def heights_in_area(config: dict, assets: dict, lay: Layout, variant: str) -> fl
 
     half = config["search_area_m"] / 2
     inside = lambda x, y, r: abs(x) - r < half and abs(y) - r < half  # noqa: E731
-    tops = [b.height + 0.2 for b in lay.buildings if inside(b.x, b.y, b.footprint_radius())]
+    tops = [
+        b.height + ROOF_THICKNESS_M for b in lay.buildings if inside(b.x, b.y, b.footprint_radius())
+    ]
     tops += [t.height for t in lay.trees if inside(t.x, t.y, t.canopy_r)]
     tops += [
         p.z + assets["people"][p.asset]["height_m"] for p in lay.people if inside(p.x, p.y, 0.5)
@@ -483,6 +499,17 @@ def heights_in_area(config: dict, assets: dict, lay: Layout, variant: str) -> fl
     if variant == "occluded":
         tops += [a_z(lay, a) + a.height for a in lay.awnings]
     return max(tops)
+
+
+def layout_min_safe_altitude(config: dict, assets: dict, lay: Layout) -> float:
+    """One minimum safe altitude per layout: the tallest object of any variant plus the margin.
+
+    Every variant gets the same zone, so paired variants differ only in their named factor
+    (not also in flight altitude, which would change image scale and SLAM geometry).
+    """
+
+    tallest = max(heights_in_area(config, assets, lay, variant) for variant in VARIANTS)
+    return round(tallest + config["safe_altitude_margin_m"], 1)
 
 
 def zone_entry(config: dict, min_safe: float) -> dict:
@@ -531,6 +558,7 @@ def targets(config: dict, assets: dict, lay: Layout, variant: str) -> dict:
         "targets": [
             {
                 "target_id": p.target_id,
+                "model_name": p.model_name,
                 "asset": p.asset,
                 "on": p.on,
                 "position_m": {
@@ -558,9 +586,7 @@ def generate(
     world = f"{scene}_{variant}".replace("-", "_")
     out = out_root / scene / variant
     (out / "zones").mkdir(parents=True, exist_ok=True)
-    min_safe = round(
-        heights_in_area(config, assets, lay, variant) + config["safe_altitude_margin_m"], 1
-    )
+    min_safe = layout_min_safe_altitude(config, assets, lay)
     sdf = world_sdf(world, config, assets, lay, variant, (out, inspect) if inspect else None)
     (out / f"{world}.sdf").write_text(sdf, encoding="utf-8")
     zone = json.dumps(zone_entry(config, min_safe), indent=2) + "\n"

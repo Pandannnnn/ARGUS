@@ -46,18 +46,20 @@ The owner chose **overcast / low light**: a dim (0.45), grey sun, higher ambient
 
 | Scene | Split | Minimum safe altitude | Driven by |
 |---|---|---|---|
-| `flood-dev-a` | development | **11.3 m** (`occluded` 11.8 m, because of the awnings) | a person standing on the 6.5 m school roof (8.3 m) plus 3 m |
-| `flood-dev-b` | development | 9.7 m | trees and roof-top people |
-| `flood-eval-a` | evaluation (sealed) | 9.7 m | generated and checked by tests only; not rendered or inspected |
+| `flood-dev-a` | development | **12.0 m**, the same for every variant | the tallest object of any variant: an `occluded` awning at 8.96 m (a person on the school roof reaches 8.5 m), plus 3 m |
+| `flood-dev-b` | development | 9.7 m | the school roof (6.7 m) plus 3 m |
+| `flood-eval-a` | evaluation (sealed) | 9.8 m | an `occluded` awning (6.78 m) plus 3 m; generated and checked by tests only, not rendered or inspected |
 
 **Safe route assumptions:**
 - A route in a generated scene must use that scene's generated zone, which starts with the route at the minimum safe altitude.
-- The M1 demo zone (5 m, ±8 m) is **not** safe here: people on roofs reach about 6.3 m.
+- The M1 demo zone (5 m, ±8 m) is **not** safe here: people on house roofs reach about 6.5 m.
+- The minimum safe altitude is computed once per layout, as the maximum over its variants, so every paired variant gets the identical zone and flies at the same altitude.
 - Takeoff and landing use the dry 6 m pad at the origin. The generator keeps every object at least 5.5 m from its centre.
 - #86 picks the survey height within the zone's caps (minimum safe altitude up to +12 m) and the track spacing.
 
 **Target visibility assumptions:**
-- People stand or sit on roofs above the water. Every target's `z` is the roof height.
+- People stand or sit on roofs above the water. Every target's `z` is the top surface of its roof slab.
+- In the world, people are named neutrally (`person_00`…). Only the evaluator-only answer key maps those names to target IDs.
 - In `occluded`, half of them sit under an awning 2.2 m above the roof, which covers about half of the person from above.
 - With #86's starting camera (640 px, 90° horizontal field of view, tilted 45° down), a 1.8 m person about 15 m away is roughly 35–40 px tall. This is an estimate for #86 and #87 to check, not a measurement.
 - Which physical point of a person counts as their location stays a pilot decision (`experiment-plan.md`).
@@ -83,7 +85,7 @@ No flight was flown in a generated scene. Flights need #86's survey height and t
 **Checks:** `bash scripts/check`:
 - Ruff;
 - backend tests including the new minimum-safe-altitude test;
-- the 12 new flood-scene tests;
+- the 15 new flood-scene tests;
 - API drift;
 - dashboard checks.
 
