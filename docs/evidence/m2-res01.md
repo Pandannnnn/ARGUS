@@ -15,6 +15,8 @@ Issue: [#85](https://github.com/Pandannnnn/ARGUS/issues/85). The contract was gr
 
 Hardware may still change before the formal trials; a change becomes a new profile. The 6–8 GB VRAM target stays provisional. No downloads, training or paid provisioning were used.
 
+On 2026-11-26, the owner explicitly accepted this provisional baseline in the active review session with Discord left open, as recorded above and in `machine.json`. This accepts the recorded measurement conditions; it does not establish formal resource limits or resolve #73, whose two-flight acceptance condition remains unmet.
+
 ## What was built
 
 - **`simulation/scripts/resource_sampler.py`** runs with every `sitl_executor.sh` run and writes `<run>/resources.jsonl` at about 1 Hz:
