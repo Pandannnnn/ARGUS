@@ -1,0 +1,8 @@
+{
+  "estimate_id": "1e7c5d9f-6d5a-4b0c-9d2e-4f5a6b7c8d9e",
+  "observation_id": "8b4f2a6c-3a2d-4e7f-8a9b-1c2d3e4f5a6b",
+  "memory_revision": 3,
+  "status": "unresolved",
+  "unresolved_reason": "session_reset",
+  "availability_time_ns": 95000000000
+}

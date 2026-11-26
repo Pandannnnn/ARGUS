@@ -39,6 +39,21 @@ from argus_contracts.missions import (
     authorization_hash,
     route_hash,
 )
+from argus_contracts.observations import (
+    OBSERVATION_CONTRACT_MODELS,
+    BatchDisposition,
+    CapturePoseRef,
+    EstimatorDeclaration,
+    EstimatorMeasurement,
+    Observation,
+    ObservationEstimate,
+    PoseRevisionBatch,
+    PoseSample,
+    SessionEvent,
+    SessionRef,
+    Transform,
+    UnresolvedReason,
+)
 from argus_contracts.principals import (
     PERMITTED_SCOPES,
     Principal,
@@ -59,28 +74,41 @@ CONTRACT_MODELS = (
     Principal,
     RejectionResult,
 )
-"""Top-level transport contracts published in the backend OpenAPI components."""
+"""Top-level transport contracts published in the backend OpenAPI components.
+
+Observation contracts (``OBSERVATION_CONTRACT_MODELS``) are not published there until an
+endpoint uses them; their JSON Schemas are committed in ``packages/contracts/schemas/``.
+"""
 
 __all__ = [
     "ALLOWED_TRANSITIONS",
     "CONTRACT_MODELS",
     "EXECUTOR_REPORTED_STATES",
+    "OBSERVATION_CONTRACT_MODELS",
     "PERMITTED_SCOPES",
     "TERMINAL_STATES",
     "ApprovalRecord",
     "AuthorizationHash",
+    "BatchDisposition",
+    "CapturePoseRef",
     "CompiledRoute",
+    "EstimatorDeclaration",
+    "EstimatorMeasurement",
     "EventMetadata",
     "ExecutionCommand",
     "ExecutionEvent",
     "ExecutionState",
     "HealthResponse",
     "InterruptionPolicy",
+    "ObservationEstimate",
     "MissionEnvelope",
     "MissionFrameId",
     "MissionProposal",
     "MissionRevision",
+    "Observation",
     "OperatingLimits",
+    "PoseRevisionBatch",
+    "PoseSample",
     "Position",
     "Principal",
     "PrincipalKind",
@@ -88,10 +116,14 @@ __all__ = [
     "RejectionResult",
     "RoutePattern",
     "Scope",
+    "SessionEvent",
+    "SessionRef",
     "Sha256Digest",
     "TaskClass",
     "TaskPlan",
+    "Transform",
     "UavId",
+    "UnresolvedReason",
     "Waypoint",
     "Zone",
     "ZoneId",

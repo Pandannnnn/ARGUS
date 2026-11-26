@@ -1,0 +1,204 @@
+{
+  "$defs": {
+    "EventMetadata": {
+      "additionalProperties": false,
+      "description": "Identity and clock context; neither this DTO nor a label grants execution authority.",
+      "properties": {
+        "event_id": {
+          "format": "uuid4",
+          "title": "Event Id",
+          "type": "string"
+        },
+        "producer_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Producer Id",
+          "type": "string"
+        },
+        "recorded_at": {
+          "format": "date-time",
+          "title": "Recorded At",
+          "type": "string"
+        },
+        "run_id": {
+          "format": "uuid4",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "sequence": {
+          "minimum": 0,
+          "title": "Sequence",
+          "type": "integer"
+        },
+        "simulation_time_ns": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Simulation Time Ns"
+        }
+      },
+      "required": [
+        "schema_version",
+        "event_id",
+        "run_id",
+        "producer_id",
+        "sequence",
+        "recorded_at"
+      ],
+      "title": "EventMetadata",
+      "type": "object"
+    },
+    "SessionRef": {
+      "additionalProperties": false,
+      "description": "One estimator map session. Native IDs are only meaningful inside it.",
+      "properties": {
+        "estimator_instance_id": {
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+          "title": "Estimator Instance Id",
+          "type": "string"
+        },
+        "map_session_id": {
+          "format": "uuid4",
+          "title": "Map Session Id",
+          "type": "string"
+        },
+        "uav_id": {
+          "pattern": "^uav-[1-9][0-9]{0,2}$",
+          "title": "Uav Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "uav_id",
+        "estimator_instance_id",
+        "map_session_id"
+      ],
+      "title": "SessionRef",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Runtime cost and timeliness of an estimator, with how it was measured.",
+  "properties": {
+    "capture_to_pose_ms": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Capture To Pose Ms"
+    },
+    "correction_delay_ms": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Correction Delay Ms"
+    },
+    "cpu_pct": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Cpu Pct"
+    },
+    "dropped_inputs": {
+      "minimum": 0,
+      "title": "Dropped Inputs",
+      "type": "integer"
+    },
+    "gpu_mem_mb": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Gpu Mem Mb"
+    },
+    "late_inputs": {
+      "minimum": 0,
+      "title": "Late Inputs",
+      "type": "integer"
+    },
+    "metadata": {
+      "$ref": "#/$defs/EventMetadata"
+    },
+    "method": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Method",
+      "type": "string"
+    },
+    "processing_ms": {
+      "minimum": 0,
+      "title": "Processing Ms",
+      "type": "number"
+    },
+    "queue_depth": {
+      "minimum": 0,
+      "title": "Queue Depth",
+      "type": "integer"
+    },
+    "rss_mb": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Rss Mb"
+    },
+    "session": {
+      "$ref": "#/$defs/SessionRef"
+    }
+  },
+  "required": [
+    "metadata",
+    "session",
+    "processing_ms",
+    "queue_depth",
+    "dropped_inputs",
+    "late_inputs",
+    "method"
+  ],
+  "title": "EstimatorMeasurement",
+  "type": "object"
+}

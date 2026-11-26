@@ -228,3 +228,27 @@ Mission approval binds the immutable authorization revision; bounded adaptations
 Backend OpenAPI is the source for frontend transport types. Native ROS messages are translated by runtime adapters, with contract tests for frame, timestamp and identity fields.
 
 The approved later-milestone [VLM revision](decisions/vlm-plan-revision.md) adds asynchronous crop/context descriptions, annotation status/provenance, local durability and qualified model selection. Geometry owns coordinates/association. Ground-link loss preserves local inference; replay reuses fixed visual outputs. These remain planned contracts, not implemented capabilities.
+
+## Observation and pose-history contracts (M2-OBS01)
+
+`argus_contracts.observations` defines the records SLAM adapters and perception hand to Spatial Memory (`docs/slam-interface.md`, ADRs 0011, 0012, 0020, 0026). They carry no estimator names, so one common memory worker handles every pipeline. Fixtures are in `fixtures/contracts/observations/` and JSON Schemas in `packages/contracts/schemas/`.
+
+| Record | Purpose |
+|---|---|
+| `EstimatorDeclaration` | estimator identity, upstream/config/wrapper hashes and declared capabilities. Historical corrections must not be `unavailable` for primary admission. |
+| `PoseSample` | the pose at one capture, with tracking state, pose revision and the time it actually became available |
+| `PoseRevisionBatch` | one coherent historical correction. `complete` replaces the session's earlier poses; `incremental` names its `predecessor_revision` and is staged until that revision is applied. Reconstructed poses name their anchor and rule, and culled anchors are listed. |
+| `SessionEvent` | tracking status, resets, disconnects, reconnects or merges (linked to the previous session) and pure rebases (a transform that moves no geometry) |
+| `EstimatorMeasurement` | processing and correction delays, queue, drops and late inputs, and resource use with its measurement method |
+| `Observation` | immutable sighting evidence: stereo image artifacts, detection box and confidence, common depth evidence, calibration hash, optical camera frame and the capture pose (or none yet) |
+| `ObservationEstimate` | one estimate under one memory revision: `resolved` with a mission-frame position and its supporting capture pose, pose and alignment revisions, or `unresolved` with a reason from a closed list; it may supersede an earlier estimate |
+| `CropCapture`, `SemanticAnnotation` | **provisional** until #93/#94: VLM inputs and asynchronous `pending`/`completed`/`failed`/`skipped` descriptions with model, prompt and raw output. Annotations never move coordinates. |
+
+Conventions:
+- **Frames:** ROS REP-103/105. The world frame is `mission_enu` (x east, y north, z up), bodies are FLU and cameras use optical frames (z forward, x right, y down). Frame names ending in `ned`/`frd` are rejected; PX4 frames are converted at the adapter.
+- **Transforms:** a `Transform` is the pose of `child_frame` in `parent_frame` (`T_parent_child`). Quaternions are `x, y, z, w` and unit length.
+- **Units:** metres, radians and simulation time in nanoseconds.
+- **Covariance:** a full 6×6 upper triangle or `"unavailable"`; an all-zero covariance is rejected.
+- **References:** capture-pose references are structured (UAV, estimator instance, map session, sequence), never parsed from strings.
+- **Clocks:** capture time, availability time and wall receipt (`metadata.recorded_at`) stay separate, and a pose or correction cannot be available before its capture.
+- **Closed lists:** `UnresolvedReason` is pose not yet available, awaiting predecessor revision, session reset, anchor culled, alignment missing, depth unavailable or tracking lost. `BatchDisposition` is applied, awaiting predecessor, duplicate or stale. Unknown values are rejected.

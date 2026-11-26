@@ -1,0 +1,110 @@
+{
+  "$defs": {
+    "ArtifactRef": {
+      "additionalProperties": false,
+      "description": "An immutable image or data artifact, identified by its content.",
+      "properties": {
+        "media_type": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Media Type",
+          "type": "string"
+        },
+        "path": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256",
+        "media_type"
+      ],
+      "title": "ArtifactRef",
+      "type": "object"
+    },
+    "PixelBox": {
+      "additionalProperties": false,
+      "description": "Axis-aligned box in the left rectified image, in pixels (origin top-left).",
+      "properties": {
+        "height_px": {
+          "exclusiveMinimum": 0,
+          "title": "Height Px",
+          "type": "number"
+        },
+        "width_px": {
+          "exclusiveMinimum": 0,
+          "title": "Width Px",
+          "type": "number"
+        },
+        "x_px": {
+          "minimum": 0,
+          "title": "X Px",
+          "type": "number"
+        },
+        "y_px": {
+          "minimum": 0,
+          "title": "Y Px",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x_px",
+        "y_px",
+        "width_px",
+        "height_px"
+      ],
+      "title": "PixelBox",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "**Provisional** (#93/#94): the crop and context images selected for a VLM request.",
+  "properties": {
+    "capture_id": {
+      "format": "uuid4",
+      "title": "Capture Id",
+      "type": "string"
+    },
+    "context": {
+      "$ref": "#/$defs/ArtifactRef"
+    },
+    "crop": {
+      "$ref": "#/$defs/ArtifactRef"
+    },
+    "crop_box": {
+      "$ref": "#/$defs/PixelBox"
+    },
+    "observation_id": {
+      "format": "uuid4",
+      "title": "Observation Id",
+      "type": "string"
+    },
+    "selection": {
+      "enum": [
+        "first_sighting",
+        "reinspection",
+        "periodic"
+      ],
+      "title": "Selection",
+      "type": "string"
+    }
+  },
+  "required": [
+    "capture_id",
+    "observation_id",
+    "crop",
+    "context",
+    "crop_box",
+    "selection"
+  ],
+  "title": "CropCapture",
+  "type": "object"
+}

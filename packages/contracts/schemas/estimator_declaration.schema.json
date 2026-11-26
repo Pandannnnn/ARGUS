@@ -1,0 +1,168 @@
+{
+  "$defs": {
+    "Capability": {
+      "enum": [
+        "native",
+        "adapter_derived",
+        "unavailable"
+      ],
+      "title": "Capability",
+      "type": "string"
+    },
+    "EstimatorCapabilities": {
+      "additionalProperties": false,
+      "properties": {
+        "covariance": {
+          "$ref": "#/$defs/Capability"
+        },
+        "historical_corrections": {
+          "$ref": "#/$defs/Capability"
+        },
+        "keyframes": {
+          "$ref": "#/$defs/Capability"
+        },
+        "loop_closure": {
+          "$ref": "#/$defs/Capability"
+        }
+      },
+      "required": [
+        "historical_corrections",
+        "keyframes",
+        "loop_closure",
+        "covariance"
+      ],
+      "title": "EstimatorCapabilities",
+      "type": "object"
+    },
+    "EventMetadata": {
+      "additionalProperties": false,
+      "description": "Identity and clock context; neither this DTO nor a label grants execution authority.",
+      "properties": {
+        "event_id": {
+          "format": "uuid4",
+          "title": "Event Id",
+          "type": "string"
+        },
+        "producer_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Producer Id",
+          "type": "string"
+        },
+        "recorded_at": {
+          "format": "date-time",
+          "title": "Recorded At",
+          "type": "string"
+        },
+        "run_id": {
+          "format": "uuid4",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "sequence": {
+          "minimum": 0,
+          "title": "Sequence",
+          "type": "integer"
+        },
+        "simulation_time_ns": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Simulation Time Ns"
+        }
+      },
+      "required": [
+        "schema_version",
+        "event_id",
+        "run_id",
+        "producer_id",
+        "sequence",
+        "recorded_at"
+      ],
+      "title": "EventMetadata",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "An estimator's identity, configuration and declared capabilities for one run.",
+  "properties": {
+    "capabilities": {
+      "$ref": "#/$defs/EstimatorCapabilities"
+    },
+    "clock": {
+      "const": "simulation",
+      "title": "Clock",
+      "type": "string"
+    },
+    "config_sha256": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Config Sha256",
+      "type": "string"
+    },
+    "correction_batches": {
+      "enum": [
+        "complete",
+        "incremental",
+        "both"
+      ],
+      "title": "Correction Batches",
+      "type": "string"
+    },
+    "estimator_instance_id": {
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+      "title": "Estimator Instance Id",
+      "type": "string"
+    },
+    "metadata": {
+      "$ref": "#/$defs/EventMetadata"
+    },
+    "pipeline": {
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Pipeline",
+      "type": "string"
+    },
+    "uav_id": {
+      "pattern": "^uav-[1-9][0-9]{0,2}$",
+      "title": "Uav Id",
+      "type": "string"
+    },
+    "upstream_ref": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Upstream Ref",
+      "type": "string"
+    },
+    "wrapper_sha256": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Wrapper Sha256",
+      "type": "string"
+    }
+  },
+  "required": [
+    "metadata",
+    "uav_id",
+    "estimator_instance_id",
+    "pipeline",
+    "upstream_ref",
+    "config_sha256",
+    "wrapper_sha256",
+    "clock",
+    "capabilities",
+    "correction_batches"
+  ],
+  "title": "EstimatorDeclaration",
+  "type": "object"
+}

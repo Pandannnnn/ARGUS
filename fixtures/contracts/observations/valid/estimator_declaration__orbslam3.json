@@ -1,0 +1,25 @@
+{
+  "metadata": {
+    "schema_version": 1,
+    "event_id": "00000000-0000-4000-8000-000000000001",
+    "run_id": "4b7b8a1e-0f1d-4c8e-9a54-3d0c2f7a9e11",
+    "producer_id": "uav-1/orbslam3-a",
+    "sequence": 1,
+    "simulation_time_ns": 1000000000,
+    "recorded_at": "2026-11-26T05:00:00Z"
+  },
+  "uav_id": "uav-1",
+  "estimator_instance_id": "orbslam3-a",
+  "pipeline": "orb-slam3 stereo-inertial",
+  "upstream_ref": "v1.0-pinned",
+  "config_sha256": "sha256:abababababababababababababababababababababababababababababababab",
+  "wrapper_sha256": "sha256:abababababababababababababababababababababababababababababababab",
+  "clock": "simulation",
+  "capabilities": {
+    "historical_corrections": "adapter_derived",
+    "keyframes": "native",
+    "loop_closure": "native",
+    "covariance": "unavailable"
+  },
+  "correction_batches": "complete"
+}

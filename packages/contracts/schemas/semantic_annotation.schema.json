@@ -1,0 +1,130 @@
+{
+  "$defs": {
+    "AnnotationStatus": {
+      "enum": [
+        "pending",
+        "completed",
+        "failed",
+        "skipped"
+      ],
+      "title": "AnnotationStatus",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "**Provisional** (#93/#94): an asynchronous VLM description bound to its capture.\n\nAnnotations never move coordinates, change detector confidence or merge identities\n(ADR 0020). ``structured`` stays an open object until real model output is known.",
+  "properties": {
+    "annotation_id": {
+      "format": "uuid4",
+      "title": "Annotation Id",
+      "type": "string"
+    },
+    "capture_id": {
+      "format": "uuid4",
+      "title": "Capture Id",
+      "type": "string"
+    },
+    "capture_time_ns": {
+      "minimum": 0,
+      "title": "Capture Time Ns",
+      "type": "integer"
+    },
+    "finished_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Finished At"
+    },
+    "model": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Model",
+      "type": "string"
+    },
+    "model_revision": {
+      "maxLength": 100,
+      "minLength": 1,
+      "title": "Model Revision",
+      "type": "string"
+    },
+    "precision": {
+      "maxLength": 20,
+      "minLength": 1,
+      "title": "Precision",
+      "type": "string"
+    },
+    "prompt_sha256": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Prompt Sha256",
+      "type": "string"
+    },
+    "raw_output": {
+      "anyOf": [
+        {
+          "maxLength": 20000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Raw Output"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reason"
+    },
+    "requested_at": {
+      "format": "date-time",
+      "title": "Requested At",
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/$defs/AnnotationStatus"
+    },
+    "structured": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Structured"
+    }
+  },
+  "required": [
+    "annotation_id",
+    "capture_id",
+    "capture_time_ns",
+    "status",
+    "model",
+    "model_revision",
+    "precision",
+    "prompt_sha256",
+    "requested_at"
+  ],
+  "title": "SemanticAnnotation",
+  "type": "object"
+}

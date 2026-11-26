@@ -1,0 +1,331 @@
+{
+  "$defs": {
+    "CorrectedPose": {
+      "additionalProperties": false,
+      "properties": {
+        "anchor_sequence": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Anchor Sequence"
+        },
+        "capture_sequence": {
+          "minimum": 0,
+          "title": "Capture Sequence",
+          "type": "integer"
+        },
+        "origin": {
+          "enum": [
+            "native",
+            "reconstructed"
+          ],
+          "title": "Origin",
+          "type": "string"
+        },
+        "pose": {
+          "$ref": "#/$defs/Transform"
+        },
+        "reconstruction_rule": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reconstruction Rule"
+        }
+      },
+      "required": [
+        "capture_sequence",
+        "pose",
+        "origin"
+      ],
+      "title": "CorrectedPose",
+      "type": "object"
+    },
+    "EventMetadata": {
+      "additionalProperties": false,
+      "description": "Identity and clock context; neither this DTO nor a label grants execution authority.",
+      "properties": {
+        "event_id": {
+          "format": "uuid4",
+          "title": "Event Id",
+          "type": "string"
+        },
+        "producer_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Producer Id",
+          "type": "string"
+        },
+        "recorded_at": {
+          "format": "date-time",
+          "title": "Recorded At",
+          "type": "string"
+        },
+        "run_id": {
+          "format": "uuid4",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "sequence": {
+          "minimum": 0,
+          "title": "Sequence",
+          "type": "integer"
+        },
+        "simulation_time_ns": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Simulation Time Ns"
+        }
+      },
+      "required": [
+        "schema_version",
+        "event_id",
+        "run_id",
+        "producer_id",
+        "sequence",
+        "recorded_at"
+      ],
+      "title": "EventMetadata",
+      "type": "object"
+    },
+    "Quaternion": {
+      "additionalProperties": false,
+      "description": "Rotation in ROS ``x, y, z, w`` order; must be unit length.",
+      "properties": {
+        "w": {
+          "title": "W",
+          "type": "number"
+        },
+        "x": {
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "title": "Y",
+          "type": "number"
+        },
+        "z": {
+          "title": "Z",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "z",
+        "w"
+      ],
+      "title": "Quaternion",
+      "type": "object"
+    },
+    "RevisionCause": {
+      "enum": [
+        "loop_closure",
+        "global_optimization",
+        "relocalization",
+        "map_merge",
+        "other"
+      ],
+      "title": "RevisionCause",
+      "type": "string"
+    },
+    "SessionRef": {
+      "additionalProperties": false,
+      "description": "One estimator map session. Native IDs are only meaningful inside it.",
+      "properties": {
+        "estimator_instance_id": {
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+          "title": "Estimator Instance Id",
+          "type": "string"
+        },
+        "map_session_id": {
+          "format": "uuid4",
+          "title": "Map Session Id",
+          "type": "string"
+        },
+        "uav_id": {
+          "pattern": "^uav-[1-9][0-9]{0,2}$",
+          "title": "Uav Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "uav_id",
+        "estimator_instance_id",
+        "map_session_id"
+      ],
+      "title": "SessionRef",
+      "type": "object"
+    },
+    "Transform": {
+      "additionalProperties": false,
+      "description": "Pose of ``child_frame`` in ``parent_frame`` (``T_parent_child``).",
+      "properties": {
+        "child_frame": {
+          "pattern": "^[a-z][a-z0-9_]*(/[a-z0-9_]+)*$",
+          "title": "Child Frame",
+          "type": "string"
+        },
+        "parent_frame": {
+          "pattern": "^[a-z][a-z0-9_]*(/[a-z0-9_]+)*$",
+          "title": "Parent Frame",
+          "type": "string"
+        },
+        "rotation_xyzw": {
+          "$ref": "#/$defs/Quaternion"
+        },
+        "translation_m": {
+          "$ref": "#/$defs/Vector3"
+        }
+      },
+      "required": [
+        "parent_frame",
+        "child_frame",
+        "translation_m",
+        "rotation_xyzw"
+      ],
+      "title": "Transform",
+      "type": "object"
+    },
+    "Vector3": {
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "title": "Y",
+          "type": "number"
+        },
+        "z": {
+          "title": "Z",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "z"
+      ],
+      "title": "Vector3",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "One coherent historical correction of a map session.\n\n``complete`` replaces every earlier pose of the session; ``incremental`` names the\nrevision it builds on and is staged until that predecessor is applied.",
+  "properties": {
+    "batch_id": {
+      "format": "uuid4",
+      "title": "Batch Id",
+      "type": "string"
+    },
+    "cause": {
+      "$ref": "#/$defs/RevisionCause"
+    },
+    "cause_detail": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Cause Detail"
+    },
+    "corrected": {
+      "items": {
+        "$ref": "#/$defs/CorrectedPose"
+      },
+      "title": "Corrected",
+      "type": "array"
+    },
+    "correction_available_time_ns": {
+      "minimum": 0,
+      "title": "Correction Available Time Ns",
+      "type": "integer"
+    },
+    "culled_anchors": {
+      "default": [],
+      "items": {
+        "type": "integer"
+      },
+      "title": "Culled Anchors",
+      "type": "array"
+    },
+    "kind": {
+      "enum": [
+        "complete",
+        "incremental"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "metadata": {
+      "$ref": "#/$defs/EventMetadata"
+    },
+    "predecessor_revision": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Predecessor Revision"
+    },
+    "revision": {
+      "minimum": 1,
+      "title": "Revision",
+      "type": "integer"
+    },
+    "session": {
+      "$ref": "#/$defs/SessionRef"
+    }
+  },
+  "required": [
+    "metadata",
+    "session",
+    "batch_id",
+    "revision",
+    "kind",
+    "corrected",
+    "correction_available_time_ns",
+    "cause"
+  ],
+  "title": "PoseRevisionBatch",
+  "type": "object"
+}
