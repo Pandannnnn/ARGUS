@@ -1,0 +1,97 @@
+# M2-FLD01 evidence: the controlled static flood scenes
+
+Issue: [#83](https://github.com/Pandannnnn/ARGUS/issues/83). The contract was grilled and approved in the owner session on 2026-11-25 ([comment](https://github.com/Pandannnnn/ARGUS/issues/83#issuecomment-7166808326)). Recorded on 2026-11-26 on the M2 reference machine ([M2-RES01](m2-res01.md)). Generated worlds, answer keys and rendered images stay in the git-ignored `data/`.
+
+## What was built
+
+- **`simulation/scenes/`**:
+  - `assets.json`: pinned Gazebo Fuel people;
+  - two development layouts (`flood-dev-a`, `flood-dev-b`) and one sealed evaluation layout (`flood-eval-a`), each with its own seed.
+- **`simulation/scripts/generate_flood_scene.py`** writes, per variant:
+  - the world;
+  - a zone-catalog entry with `min_safe_altitude_m`;
+  - a manifest with hashes;
+  - and, **separately**, the evaluator-only `targets.json`.
+- **`simulation/scripts/inspect_flood_scene.sh`** renders aerial views of every variant on the GPU.
+- **Missions:** `CatalogZone.min_safe_altitude_m` refuses a zone whose route flies below the scene's minimum safe altitude. It is part of the route's flight digest.
+- **`sitl_executor.sh`:** `ARGUS_GZ_WORLDS_DIR` loads a generated world.
+- **`simulation/tests/test_flood_scene.py`:**
+  - the same config reproduces byte-identical worlds and answer keys;
+  - the answer key is never next to the world;
+  - paired variants keep the layout and change only their factor;
+  - every generated zone flies above the tallest object and is accepted by the backend;
+  - development and evaluation layouts differ;
+  - online code never references the answer key.
+
+## Settled decisions, and one change
+
+| Decision (grill) | As built |
+|---|---|
+| A new generator; `argus_flood` stays the M1 demo world | ✅ |
+| Solid structures, visual-only water | ✅ Buildings, trees, awnings and people have collision. The water is opaque and visual only. |
+| A minimum safe altitude per scene, enforced by Missions | ✅ See below. Survey height and spacing come in #86. |
+| Pinned, licensed Fuel people, not committed | ✅ OpenRobotics *Standing person* v3, *Male visitor* v2, *Casual female* v4 and *Rescue Randy Sitting* v8 (CC0); *VisitorKidSit* v2 (CC BY 4.0, attribution recorded) |
+| 2 development layouts with paired variants, plus 1 sealed evaluation layout | ✅ Variants: `baseline`, `low_texture`, `occluded`, and `overcast` instead of haze (below) |
+| Answer key in an evaluator-only folder, CI-guarded, never given to runs | ✅ `data/evaluation/scenes/…/targets.json` |
+| About 50 × 50 m search areas | ✅ |
+
+**The visibility variant changed from haze to overcast (owner decision, 2026-11-26).** Gazebo Harmonic's OGRE2 renderer has no fog. Three attempts failed:
+1. The Fuel *Fog Generator* particle model drew each particle with a dark square background.
+2. A custom particle emitter using its texture showed the same artifact.
+3. Faint see-through layers did not render at all, and also broke the then semi-transparent water.
+
+The owner chose **overcast / low light**: a dim (0.45), grey sun, higher ambient light and no hard shadows. It lowers contrast evenly and is fully deterministic. The limitation is that real haze thickens with distance and this does not. From a drone at about 10–12 m that difference is small, and a true haze variant can be added through the same generator if a later Gazebo gains fog.
+
+## Scenes
+
+| Scene | Split | Minimum safe altitude | Driven by |
+|---|---|---|---|
+| `flood-dev-a` | development | **11.3 m** (`occluded` 11.8 m, because of the awnings) | a person standing on the 6.5 m school roof (8.3 m) plus 3 m |
+| `flood-dev-b` | development | 9.7 m | trees and roof-top people |
+| `flood-eval-a` | evaluation (sealed) | 9.7 m | generated and checked by tests only; not rendered or inspected |
+
+**Safe route assumptions:**
+- A route in a generated scene must use that scene's generated zone, which starts with the route at the minimum safe altitude.
+- The M1 demo zone (5 m, ±8 m) is **not** safe here: people on roofs reach about 6.3 m.
+- Takeoff and landing use the dry 6 m pad at the origin. The generator keeps every object at least 5.5 m from its centre.
+- #86 picks the survey height within the zone's caps (minimum safe altitude up to +12 m) and the track spacing.
+
+**Target visibility assumptions:**
+- People stand or sit on roofs above the water. Every target's `z` is the roof height.
+- In `occluded`, half of them sit under an awning 2.2 m above the roof, which covers about half of the person from above.
+- With #86's starting camera (640 px, 90° horizontal field of view, tilted 45° down), a 1.8 m person about 15 m away is roughly 35–40 px tall. This is an estimate for #86 and #87 to check, not a measurement.
+- Which physical point of a person counts as their location stays a pilot decision (`experiment-plan.md`).
+
+## Verification
+
+**Rendered aerial views** (`inspect_flood_scene.sh`, `flood-dev-a`, NVIDIA RTX 3050 through D3D12, two views per variant):
+- `baseline`: varied walls and roofs with windows and doors, trees, the red school, the dry pad, and people visible on several roofs;
+- `low_texture`: uniform grey buildings and trees, no windows or doors;
+- `overcast`: dim and flat, with no shadows; people still present at lower contrast;
+- `occluded`: tan awnings partly covering half of the people.
+
+Two Gazebo quirks found while rendering:
+- Only the first saving camera in a world starts, so the script renders one view per world.
+- The water was made opaque, because its transparency also hid the ground behind other transparent objects.
+
+**PX4 in a generated world** (`ARGUS_GZ_WORLDS_DIR=data/scenes/flood-dev-a/baseline PX4_GZ_WORLD=flood_dev_a_baseline sitl_executor.sh console`, run `fld01-spawn`):
+- Gazebo loaded the generated world.
+- The x500 spawned on the pad at (0.00, 0.01, 0.01) m, PX4 reported *Ready for takeoff*, and ARGUS showed uav-1 available with fresh telemetry.
+
+No flight was flown in a generated scene. Flights need #86's survey height and the generated zone wired into the stack (#97).
+
+**Checks:** `bash scripts/check`:
+- Ruff;
+- backend tests including the new minimum-safe-altitude test;
+- the 12 new flood-scene tests;
+- API drift;
+- dashboard checks.
+
+These tests are controlled checks; the renders and the PX4 start above are the real evidence.
+
+## Limits
+
+- Synthetic rendering does not reproduce real flood reflections, people or aerial detector behaviour.
+- `overcast` is not haze.
+- Fuel models need internet on first use, then load from Gazebo's cache.
+- `flood-eval-a` must stay unrendered and uninspected until the formal trials.

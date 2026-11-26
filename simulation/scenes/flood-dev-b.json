@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "scene_id": "flood-dev-b",
+  "split": "development",
+  "seed": 4127,
+  "search_area_m": 50,
+  "origin_pad_m": 6,
+  "water_level_m": 0.6,
+  "safe_altitude_margin_m": 3.0,
+  "school": {"footprint_m": [16, 7], "height_m": 6.5},
+  "houses": {"count": 12, "footprint_m": [4.5, 7.5], "roof_m": [2.8, 4.5]},
+  "trees": {"count": 14, "height_m": [4.0, 6.5]},
+  "people": {"count": 6, "assets": ["standing_person", "rescue_randy_sitting", "casual_female", "visitor_kid_sit", "male_visitor", "standing_person"]}
+}
