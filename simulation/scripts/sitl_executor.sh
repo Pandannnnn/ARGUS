@@ -17,6 +17,9 @@
 # simulation/worlds/ (e.g. argus_flood, the visual-only flood scene) loads that file.
 # ARGUS_GZ_WORLDS_DIR points at another folder, e.g. a generated flood scene (M2-FLD01):
 #   ARGUS_GZ_WORLDS_DIR=data/scenes/flood-dev-a/baseline PX4_GZ_WORLD=flood_dev_a_baseline
+# M2-RES01 (#85): every run records machine.json, resources.jsonl (about 1 Hz) and
+# resources-summary.{json,md}. ARGUS_RESOURCE_SAMPLER=0 turns the sampler off. Rendering uses the
+# GPU from gpu_render_env.sh (ARGUS_RENDER_ADAPTER=NVIDIA by default; AMD or cpu).
 set -euo pipefail
 
 SCENARIO="${1:?usage: sitl_executor.sh happy|duplicate|restart|backend|abort|console|external}"
@@ -104,6 +107,10 @@ finish() {
   fi
   stop_bag
   stop_stack
+  if [[ -s "$RUN/resources.jsonl" ]]; then
+    python3 "$ROOT/simulation/scripts/resource_sampler.py" --summarize "$RUN" \
+      > "$RUN/resources-summary.md" 2>&1 || true
+  fi
   mkdir -p "$RUN/ulog"
   find "$RUN/px4-rootfs/log" -name '*.ulg' -exec cp {} "$RUN/ulog/" \; 2>/dev/null || true
   echo "[exe01] artifacts: $RUN"
@@ -132,6 +139,8 @@ source "${ARGUS_ROS_INSTALL:-$ROOT/runtime/ros2_ws/install}/setup.bash"
 set -u
 # shellcheck source=simulation/scripts/gz_harmonic_env.sh
 source "$ROOT/simulation/scripts/gz_harmonic_env.sh"
+# shellcheck source=simulation/scripts/gpu_render_env.sh
+source "$ROOT/simulation/scripts/gpu_render_env.sh"
 export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-0}"
 # Everything runs on this host. Shared-memory-only Fast DDS transport (for the XRCE agent and
 # every ROS 2 process) keeps discovery working when the host network drops multicast, e.g.
@@ -166,8 +175,11 @@ require_pin px4_msgs "$DEPS/ws_px4/src/px4_msgs" "$PIN_PX4_MSGS"
   echo "gz_sim_versions=$(gz sim --versions | tr '\n' ' ')"
   echo "kernel=$(uname -r) cpus=$(nproc)"
   echo "ROS_DOMAIN_ID=$ROS_DOMAIN_ID FASTDDS_BUILTIN_TRANSPORTS=$FASTDDS_BUILTIN_TRANSPORTS"
+  echo "render_adapter=$ARGUS_RENDER_ADAPTER GALLIUM_DRIVER=${GALLIUM_DRIVER:-} LIBGL_ALWAYS_SOFTWARE=${LIBGL_ALWAYS_SOFTWARE:-}"
 } > "$RUN/env.txt"
 cat "$RUN/env.txt"
+python3 "$ROOT/simulation/scripts/machine_inventory.py" --out "$RUN/machine.json" > /dev/null 2>&1 \
+  || echo "[exe01] WARNING: machine inventory failed; see machine_inventory.py" >&2
 
 start_group "$RUN/agent.log" env \
   LD_LIBRARY_PATH="$DEPS/xrce-install/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
@@ -232,6 +244,12 @@ grep -qx 'SDLOG_MODE=0' "$RUN/px4-params.txt" || {
   exit 1
 }
 
+if [[ "${ARGUS_RESOURCE_SAMPLER:-1}" != 0 ]]; then
+  # Its `gz topic` call needs the system Gazebo libraries, as PX4 does (see above).
+  start_group "$RUN/resource-sampler.log" env LD_LIBRARY_PATH="$PX4_LD_LIBRARY_PATH" GZ_IP=127.0.0.1 \
+    python3 "$ROOT/simulation/scripts/resource_sampler.py" --run "$RUN" \
+    --px4-rootfs "$RUN/px4-rootfs" --px4-bin "$PX4_BUILD/bin"
+fi
 start_group "$RUN/clock-bridge.log" ros2 run ros_gz_bridge parameter_bridge \
   --ros-args -p config_file:="$ROOT/simulation/configs/gz_bridge_clock.yaml"
 start_group "$RUN/bag.log" ros2 bag record -s mcap -o "$RUN/bag" \
