@@ -170,11 +170,12 @@ uv run --frozen argus-admin openclaw check-tools   # optional: "ok: OpenClaw for
 bash simulation/scripts/sitl_executor.sh console
 ```
 
-Terminal 4, the 3D view. The explicit Harmonic render plugin avoids a crash when Gazebo Jetty is also installed:
+Terminal 4, the 3D view. `gpu_render_env.sh` makes Gazebo draw on the NVIDIA GPU; without it, WSL2 falls back to software rendering on the CPU, which competes with PX4. Use `ARGUS_RENDER_ADAPTER=AMD` for the integrated GPU or `cpu` for software rendering. The explicit Harmonic render plugin avoids a crash when Gazebo Jetty is also installed:
 
 ```bash
-source simulation/scripts/gz_harmonic_env.sh && source ~/argus-deps/PX4-Autopilot/build/px4_sitl_default/rootfs/gz_env.sh \
-  && GZ_IP=127.0.0.1 gz sim -g --render-engine-gui /usr/lib/x86_64-linux-gnu/gz-rendering-8/engine-plugins/libgz-rendering8-ogre2.so
+source simulation/scripts/gz_harmonic_env.sh && source simulation/scripts/gpu_render_env.sh \
+  && source ~/argus-deps/PX4-Autopilot/build/px4_sitl_default/rootfs/gz_env.sh \
+  && GZ_IP=127.0.0.1 gz sim -g --render-engine-gui "$ARGUS_GZ_RENDER_PLUGIN"
 ```
 
 To keep the camera on the drone, run this instead of clicking "Follow" (Gazebo's own Follow lags far behind):
