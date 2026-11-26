@@ -7,8 +7,8 @@ Records what the measurements ran on:
 - the Linux view: CPU model, visible processors, memory, swap and kernel;
 - under WSL2, the limits in Windows' .wslconfig and the host's own processors and memory;
 - the NVIDIA GPU (nvidia-smi) and the rendering selection (gpu_render_env.sh);
-- the other heavy Windows applications open at the time (over 300 MB), because the owner
-  agreed that measurement runs record them. This only reads; it never changes a setting.
+- whether the laptop ran on mains power, and the other heavy Windows applications open at the time
+  (over 300 MB), because the owner agreed that measurement runs record them. This only reads; it never changes a setting.
 """
 
 import argparse
@@ -71,6 +71,8 @@ def windows_host() -> dict | None:
         "memory_gb=[math]::Round($cs.TotalPhysicalMemory/1GB,1);"
         "logical_processors=($p|Measure-Object NumberOfLogicalProcessors -Sum).Sum;"
         "gpus=@(Get-CimInstance Win32_VideoController|ForEach-Object Name);"
+        # Win32_Battery.BatteryStatus 2 means on mains power; no battery reports nothing.
+        "on_mains_power=(@(Get-CimInstance Win32_Battery|Where-Object BatteryStatus -ne 2).Count -eq 0);"
         f"heavy_apps=@(Get-Process|Where-Object {{$_.WorkingSet64 -gt {HEAVY_MB}MB}}|"
         "Sort-Object WorkingSet64 -Descending|"
         "ForEach-Object {[pscustomobject]@{name=$_.ProcessName;"
