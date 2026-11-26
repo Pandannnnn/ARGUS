@@ -206,7 +206,8 @@ Every `sitl_executor.sh` run records what it used, next to its other artifacts i
 - **`machine.json`:**
   - the CPU, the processors and memory visible to Linux;
   - under WSL2, the limits from Windows' `.wslconfig`, the host's own processors, memory and GPUs, and the other heavy Windows apps open (over 300 MB);
-  - the GPU driver and the rendering selection.
+  - the GPU driver and the rendering selection;
+  - whether it ran inside a container (the Docker simulator shares the WSL2 kernel, so Windows is not probed there).
 - **`resources.jsonl`:** about one sample per second:
   - CPU (100 % = one core) and memory per component: PX4, Gazebo server and GUI, the XRCE agent, bridges, executor, backend, OpenClaw, dashboard, browser, scenario and everything else as `other`;
   - system CPU, as the sum over all processes;
@@ -214,7 +215,7 @@ Every `sitl_executor.sh` run records what it used, next to its other artifacts i
   - NVIDIA load and memory;
   - Gazebo's real-time factor;
   - the age of PX4's `battery_status`. A stale value is how the post-landing stall in #73 shows.
-- **`resources-summary.{json,md}`:** means, 95th percentiles and peaks.
+- **`resources-summary.{json,md}`:** means, 95th percentiles and peaks. An incomplete last line (a sampler stopped mid-write) is skipped and counted, so the summary is still written.
 
 Set `ARGUS_RESOURCE_SAMPLER=0` to turn the sampler off. On WSL2, the tick-sampled system figure in `/proc/stat` undercounts PX4's lockstep load (about 4× in tests), so system CPU is taken from exact per-process scheduler time.
 

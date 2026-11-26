@@ -47,10 +47,48 @@ def is_wsl() -> bool:
     return "microsoft" in platform.release().lower()
 
 
+def in_container() -> bool:
+    """A Docker/OCI container. On WSL2 it shares the WSL kernel, so is_wsl() alone would
+    report a container run as a native WSL measurement."""
+
+    if Path("/.dockerenv").exists() or Path("/run/.containerenv").exists():
+        return True
+    try:
+        return any(
+            marker in Path("/proc/1/cgroup").read_text() for marker in ("docker", "containerd")
+        )
+    except OSError:
+        return False
+
+
 def parse_wslconfig(text: str) -> dict:
-    parser = configparser.ConfigParser()
-    parser.read_string(text)
+    """The [wsl2] settings. Windows tolerates repeated keys (the last wins) and stray lines;
+    a file this parser still cannot read is recorded as such instead of losing machine.json."""
+
+    parser = configparser.ConfigParser(strict=False)
+    try:
+        parser.read_string(text)
+    except configparser.Error as error:
+        return {"unparsed": type(error).__name__}
     return dict(parser["wsl2"]) if parser.has_section("wsl2") else {}
+
+
+AC_BATTERY_STATUSES = {2, 3, 6, 7, 8, 9, 11}
+"""Win32_Battery.BatteryStatus values that mean external power: 2 on AC, 3 fully charged,
+6-9 charging, 11 partially charged (not discharging). 1, 4 and 5 are discharging."""
+
+
+def mains_power(power_online: list, battery_statuses: list) -> bool | None:
+    """Windows' own AC-line flag (root/wmi BatteryStatus.PowerOnline) when present; otherwise
+    the Win32_Battery codes. No battery at all means a mains-powered machine."""
+
+    flags = [bool(v) for v in power_online if v is not None]
+    if flags:
+        return any(flags)
+    codes = [int(v) for v in battery_statuses if v is not None]
+    if not codes:
+        return True
+    return all(code in AC_BATTERY_STATUSES for code in codes)
 
 
 def wslconfig() -> dict | None:
@@ -71,8 +109,9 @@ def windows_host() -> dict | None:
         "memory_gb=[math]::Round($cs.TotalPhysicalMemory/1GB,1);"
         "logical_processors=($p|Measure-Object NumberOfLogicalProcessors -Sum).Sum;"
         "gpus=@(Get-CimInstance Win32_VideoController|ForEach-Object Name);"
-        # Win32_Battery.BatteryStatus 2 means on mains power; no battery reports nothing.
-        "on_mains_power=(@(Get-CimInstance Win32_Battery|Where-Object BatteryStatus -ne 2).Count -eq 0);"
+        "power_online=@(Get-CimInstance -Namespace root/wmi -ClassName BatteryStatus"
+        " -ErrorAction SilentlyContinue|ForEach-Object PowerOnline);"
+        "battery_statuses=@(Get-CimInstance Win32_Battery|ForEach-Object BatteryStatus);"
         f"heavy_apps=@(Get-Process|Where-Object {{$_.WorkingSet64 -gt {HEAVY_MB}MB}}|"
         "Sort-Object WorkingSet64 -Descending|"
         "ForEach-Object {[pscustomobject]@{name=$_.ProcessName;"
@@ -81,9 +120,14 @@ def windows_host() -> dict | None:
     )
     out = run(["powershell.exe", "-NoProfile", "-Command", script], timeout=30).strip()
     try:
-        return json.loads(out) if out else None
+        host = json.loads(out) if out else None
     except json.JSONDecodeError:
         return None
+    if isinstance(host, dict):
+        host["on_mains_power"] = mains_power(
+            host.pop("power_online", None) or [], host.pop("battery_statuses", None) or []
+        )
+    return host
 
 
 def nvidia() -> dict | None:
@@ -101,6 +145,9 @@ def nvidia() -> dict | None:
 
 
 def inventory() -> dict:
+    container = in_container()
+    # Inside a container (even on the WSL2 kernel) Windows is not reachable: skip its probes.
+    on_windows = is_wsl() and not container
     return {
         "linux": {
             "cpu_model": cpu_model(),
@@ -109,9 +156,10 @@ def inventory() -> dict:
             "swap_total_mb": meminfo_mb("SwapTotal"),
             "kernel": platform.release(),
             "wsl": is_wsl(),
+            "container": container,
         },
-        "wslconfig": wslconfig() if is_wsl() else None,
-        "windows_host": windows_host() if is_wsl() else None,
+        "wslconfig": wslconfig() if on_windows else None,
+        "windows_host": windows_host() if on_windows else None,
         "nvidia": nvidia(),
         "rendering": {
             key: os.environ.get(key)

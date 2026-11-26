@@ -302,6 +302,26 @@ def stats(values: list[float]) -> dict:
     }
 
 
+def read_rows(source: Path) -> tuple[list[dict], int]:
+    """The samples, skipping lines that are not complete JSON objects (for example the last line
+    of a sampler killed mid-write), so a run still gets its summary."""
+
+    rows, skipped = [], 0
+    for line in source.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            skipped += 1
+            continue
+        if isinstance(row, dict) and "system" in row and "wall" in row:
+            rows.append(row)
+        else:
+            skipped += 1
+    return rows, skipped
+
+
 def summarize(rows: list[dict]) -> dict:
     names = sorted({name for row in rows for name in row.get("components", {})})
     components = {}
@@ -371,6 +391,11 @@ def markdown(summary: dict) -> str:
         f"- PX4 battery_status stale (> {STALE_AFTER_S:g} s): "
         f"{summary['px4_battery_stale']['samples']} samples.",
     ]
+    if summary.get("skipped_lines"):
+        lines.append(
+            f"- Skipped {summary['skipped_lines']} incomplete line(s) in resources.jsonl"
+            " (for example a sampler stopped mid-write)."
+        )
     return "\n".join(lines) + "\n"
 
 
@@ -384,11 +409,9 @@ def main() -> int:
     parser.add_argument("--interval", type=float, default=1.0)
     args = parser.parse_args()
     if args.summarize:
-        source = args.summarize / "resources.jsonl"
-        rows = [
-            json.loads(line) for line in source.read_text(encoding="utf-8").splitlines() if line
-        ]
+        rows, skipped = read_rows(args.summarize / "resources.jsonl")
         summary = summarize(rows)
+        summary["skipped_lines"] = skipped
         (args.summarize / "resources-summary.json").write_text(
             json.dumps(summary, indent=2), encoding="utf-8"
         )

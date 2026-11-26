@@ -104,7 +104,7 @@ Each later issue records its own cost with the sampler as part of its acceptance
 
 `bash scripts/check`:
 - Ruff;
-- backend, contract and plan tests, plus the new `simulation/tests/test_resources.py` (sampler component classification, `nvidia-smi` and PX4 listener parsing, summaries, `.wslconfig` parsing);
+- backend, contract and plan tests, plus the new `simulation/tests/test_resources.py` (sampler component classification, `nvidia-smi` and PX4 listener parsing, summaries including a cut-off last line, `.wslconfig` parsing including malformed files, mains-power detection while charging, and container detection);
 - API drift;
 - dashboard lint, tests and build.
 

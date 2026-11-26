@@ -123,3 +123,66 @@ def test_wslconfig_limits_parse():
         "networkingmode": "mirrored",
     }
     assert inventory.parse_wslconfig("[other]\nx=1\n") == {}
+
+
+def test_a_cut_off_last_line_still_summarizes(tmp_path):
+    import json
+
+    lines = [json.dumps(row(0, cpu=10)), json.dumps(row(1, cpu=30))]
+    (tmp_path / "resources.jsonl").write_text(
+        "\n".join(lines) + "\n" + json.dumps(row(2))[:40], encoding="utf-8"
+    )
+    rows, skipped = sampler.read_rows(tmp_path / "resources.jsonl")
+    assert len(rows) == 2 and skipped == 1
+    import subprocess
+    import sys
+
+    result = subprocess.run(
+        [sys.executable, str(SCRIPTS / "resource_sampler.py"), "--summarize", str(tmp_path)],
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    summary = json.loads((tmp_path / "resources-summary.json").read_text())
+    assert summary["samples"] == 2 and summary["skipped_lines"] == 1
+    assert "Skipped 1 incomplete line" in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("power_online", "statuses", "expected"),
+    [
+        ([True], [1], True),  # Windows' own AC flag wins
+        ([False], [2], False),
+        ([], [2], True),  # on AC
+        ([], [3], True),  # fully charged on AC
+        ([], [6], True),  # charging
+        ([], [1], False),  # discharging
+        ([], [4], False),  # low, discharging
+        ([], [], True),  # no battery: a mains-powered machine
+    ],
+)
+def test_mains_power_is_read_correctly_while_charging(power_online, statuses, expected):
+    assert inventory.mains_power(power_online, statuses) is expected
+
+
+def test_a_malformed_wslconfig_does_not_lose_the_inventory():
+    # Windows accepts a repeated key (the last wins).
+    assert inventory.parse_wslconfig("[wsl2]\nmemory=6GB\nmemory=8GB\n")["memory"] == "8GB"
+    assert inventory.parse_wslconfig("memory=8GB\n[wsl2]\nprocessors=8\n") == {
+        "unparsed": "MissingSectionHeaderError"
+    }
+
+
+def test_a_container_on_the_wsl_kernel_skips_the_windows_probes(monkeypatch):
+    monkeypatch.setattr(inventory, "is_wsl", lambda: True)
+    monkeypatch.setattr(inventory, "in_container", lambda: True)
+    monkeypatch.setattr(inventory, "nvidia", lambda: None)
+
+    def windows_probe(*_args, **_kwargs):
+        raise AssertionError("Windows probed from inside a container")
+
+    monkeypatch.setattr(inventory, "wslconfig", windows_probe)
+    monkeypatch.setattr(inventory, "windows_host", windows_probe)
+    data = inventory.inventory()
+    assert data["linux"]["wsl"] is True and data["linux"]["container"] is True
+    assert data["wslconfig"] is None and data["windows_host"] is None
