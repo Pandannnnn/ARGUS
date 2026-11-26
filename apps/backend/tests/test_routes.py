@@ -181,6 +181,18 @@ def test_catalog_refuses_non_convex_lawnmower_zones_and_unsafe_settings():
         entry(cruise_speed_m_s=5)
 
 
+def test_a_generated_scene_zone_must_fly_above_its_minimum_safe_altitude():
+    """M2-FLD01: a scene's tallest object plus margin bounds the route from below."""
+
+    data = DEMO.model_dump()  # demo-zone-a flies at 5 m
+    data["min_safe_altitude_m"] = 6.0
+    with pytest.raises(ValidationError, match="below the scene's minimum safe altitude 6 m"):
+        CatalogZone.model_validate(data)
+    data["min_safe_altitude_m"] = 5.0
+    safe = CatalogZone.model_validate(data)
+    assert safe.flight_digest() != DEMO.flight_digest()  # part of what shapes the route
+
+
 def test_invalid_frames_are_refused(tmp_path):
     with pytest.raises(ValidationError):
         Zone(zone_id="z", frame_id="map", polygon_m=[(0, 0), (1, 0), (0, 1)])

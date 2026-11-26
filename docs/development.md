@@ -239,6 +239,16 @@ ros2 launch argus_executor executor.launch.py bridge_config:=$PWD/simulation/con
   api_url:=http://127.0.0.1:8000 journal_path:=$PWD/data/executor/uav-1.sqlite run_dir:=$PWD/data/executor
 ```
 
+## Flood scenes (M2-FLD01)
+
+`python3 simulation/scripts/generate_flood_scene.py simulation/scenes/<scene>.json` generates the controlled flood scenes:
+- worlds, zone entries with a minimum safe altitude, and manifests under `data/scenes/`;
+- the evaluator-only answer key under `data/evaluation/scenes/`.
+
+To view a scene, run `bash simulation/scripts/inspect_flood_scene.sh <config>` to render aerial images. To fly it, run `sitl_executor.sh` with `ARGUS_GZ_WORLDS_DIR` and `PX4_GZ_WORLD`.
+
+The generator and the answer-key isolation rule are tested in `simulation/tests/test_flood_scene.py`. See [the scenes README](../simulation/scenes/README.md) and [the M2-FLD01 evidence](evidence/m2-fld01.md).
+
 ## Simulation smoke test (manual, not CI)
 
 The one-UAV PX4/Gazebo/ROS 2 SITL stack and its exact pins are recorded in [the M1-SIM01 evidence](evidence/m1-sim01.md). After the one-time host setup and builds described there, `bash simulation/scripts/sitl_smoke.sh` runs a clean-state takeoff/box/landing and retains its artifacts under the ignored `data/runs/`. It exits 0 only when the route summary passes. It refuses to start while another PX4/Gazebo/agent stack is running or when PX4, the XRCE Agent or `px4_msgs` differ from the pinned commits, and only stops the processes it started. `ARGUS_SMOKE_TIMEOUT_S` (default 600) bounds the flight in wall-clock seconds, and `ARGUS_SMOKE_ROUTE` selects another route file (copied into the run directory). The smoke node has no ARGUS mission authority. CI builds `px4_msgs`, `argus_bringup` and `argus_executor` and runs their tests, but never runs the simulator.

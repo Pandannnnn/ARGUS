@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "note": "Pinned Gazebo Fuel assets for generated flood scenes (M2-FLD01, #83). Fetched into the simulator image's Fuel cache at build time; native runs may prefetch or download on first use. Never committed. Heights are approximate standing/sitting heights used for the minimum safe altitude.",
+  "people": {
+    "standing_person": {
+      "uri": "https://fuel.gazebosim.org/1.0/OpenRobotics/models/Standing person/3",
+      "license": "CC0-1.0",
+      "owner": "OpenRobotics",
+      "height_m": 1.8,
+      "pose": "standing"
+    },
+    "male_visitor": {
+      "uri": "https://fuel.gazebosim.org/1.0/OpenRobotics/models/Male visitor/2",
+      "license": "CC0-1.0",
+      "owner": "OpenRobotics",
+      "height_m": 1.8,
+      "pose": "standing"
+    },
+    "casual_female": {
+      "uri": "https://fuel.gazebosim.org/1.0/OpenRobotics/models/Casual female/4",
+      "license": "CC0-1.0",
+      "owner": "OpenRobotics",
+      "height_m": 1.7,
+      "pose": "standing"
+    },
+    "rescue_randy_sitting": {
+      "uri": "https://fuel.gazebosim.org/1.0/OpenRobotics/models/Rescue Randy Sitting/8",
+      "excluded_includes": [
+        "https://fuel.ignitionrobotics.org/1.0/OpenRobotics/models/Artifact Proximity Detector"
+      ],
+      "preparation_note": "Remove the unrelated, unpinned SubT proximity-detector include while preparing the cache. The person's visual/collision geometry is unchanged; argus-source.json records upstream/prepared SDF hashes.",
+      "license": "CC0-1.0",
+      "owner": "OpenRobotics",
+      "height_m": 1.1,
+      "pose": "sitting"
+    },
+    "visitor_kid_sit": {
+      "uri": "https://fuel.gazebosim.org/1.0/OpenRobotics/models/VisitorKidSit/2",
+      "license": "CC-BY-4.0",
+      "owner": "OpenRobotics",
+      "attribution": "VisitorKidSit by Open Robotics, Gazebo Fuel, CC BY 4.0",
+      "height_m": 0.8,
+      "pose": "sitting"
+    }
+  }
+}

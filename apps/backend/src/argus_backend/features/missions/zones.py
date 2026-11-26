@@ -74,6 +74,11 @@ class CatalogZone(BaseModel):
     caps: ZoneCaps
     route: RouteSettings
     scenario_verification: ScenarioVerification | None = None
+    min_safe_altitude_m: Annotated[float, Field(gt=0, le=120)] | None = None
+    """Tallest object in the search area plus a margin, from a generated scene (M2-FLD01).
+
+    When set, the route must fly at or above it; the catalog refuses a zone that does not.
+    """
     note: str | None = None
 
     @model_validator(mode="after")
@@ -85,6 +90,14 @@ class CatalogZone(BaseModel):
             raise ValueError("route altitude_m must lie within the altitude caps")
         if self.route.cruise_speed_m_s > caps.max_speed_m_s:
             raise ValueError("route cruise_speed_m_s must not exceed max_speed_m_s")
+        if (
+            self.min_safe_altitude_m is not None
+            and self.route.altitude_m < self.min_safe_altitude_m
+        ):
+            raise ValueError(
+                f"route altitude_m {self.route.altitude_m:g} is below the scene's minimum safe "
+                f"altitude {self.min_safe_altitude_m:g} m"
+            )
         return self
 
     def flight_digest(self) -> str:
