@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "rig_id": "stereo-v1",
-  "rig_sha256": "sha256:155da9659f3d5d89c1fd9194cb3bac78902dcf1ab1c230011c6c1d58acfe5549",
+  "rig_sha256": "sha256:778d7a827e0637926265850ba3ca99e550e99d7bf924d11abd3f8b0aab9b890c",
   "source": "model values; verified against rendered checkerboard images by simulation/scripts/check_stereo_calibration.py",
   "frames": {
     "body": "uav_1/base_link",
@@ -120,6 +120,36 @@
         "z": -0.27059805,
         "w": 0.27059805
       }
+    },
+    {
+      "parent_frame": "uav_1/stereo_imu",
+      "child_frame": "uav_1/left_camera_optical",
+      "translation_m": {
+        "x": 0.0,
+        "y": 0.125,
+        "z": 0.0
+      },
+      "rotation_xyzw": {
+        "x": -0.5,
+        "y": 0.5,
+        "z": -0.5,
+        "w": 0.5
+      }
+    },
+    {
+      "parent_frame": "uav_1/stereo_imu",
+      "child_frame": "uav_1/right_camera_optical",
+      "translation_m": {
+        "x": 0.0,
+        "y": -0.125,
+        "z": 0.0
+      },
+      "rotation_xyzw": {
+        "x": -0.5,
+        "y": 0.5,
+        "z": -0.5,
+        "w": 0.5
+      }
     }
   ],
   "rates_hz": {
@@ -129,7 +159,10 @@
   "noise": {
     "image_gaussian_stddev": 0.007,
     "gyro_stddev_rad_s": 0.0008726646,
-    "accel_stddev_m_s2": 0.00637
+    "accel_stddev_m_s2": 0.00637,
+    "gyro_noise_density_rad_s_sqrt_hz": 6.1706706e-05,
+    "accel_noise_density_m_s2_sqrt_hz": 0.00045042702,
+    "imu_bias": "none modelled (zero bias and bias random walk)"
   },
   "topics": {
     "left_image": "/uav_1/stereo/left/image_raw",

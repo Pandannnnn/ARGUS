@@ -3,10 +3,11 @@
 
     python3 simulation/scripts/generate_stereo_rig.py [simulation/rigs/stereo-v1.json]
 
-Writes simulation/models/<model>/model.sdf, model.config and calibration.json (committed; a
-test fails if they drift from the rig file). The model includes PX4's stock ``x500`` unchanged
-and adds one rigid stereo rig: two RGB cameras triggered together, a dedicated IMU on the same
-mount and, on a GUI-only visibility layer, vision cones the cameras themselves never render.
+Writes simulation/models/<model>/model.sdf, model.config, calibration.json and
+meshes/frustum.obj (committed; a test fails if they drift from the rig file). The model includes
+PX4's stock ``x500`` unchanged and adds one rigid stereo rig: two RGB cameras triggered together,
+a dedicated IMU on the same mount and, on a GUI-only visibility layer, vision cones (each
+camera's rectangular view frustum) the cameras themselves never render.
 
 Frames follow REP-103/105 and the M2-OBS01 contracts: the body is FLU, the rig link is the
 body pitched nose-down by ``pitch_down_deg``, Gazebo cameras look along their link's +x, and
@@ -72,9 +73,13 @@ def rounded(transform: dict, parent: str, child: str) -> dict:
     }
 
 
+def focal_px(cameras: dict) -> float:
+    return (cameras["width_px"] / 2) / math.tan(math.radians(cameras["horizontal_fov_deg"]) / 2)
+
+
 def intrinsics(cameras: dict) -> dict:
     width, height = cameras["width_px"], cameras["height_px"]
-    fx = (width / 2) / math.tan(math.radians(cameras["horizontal_fov_deg"]) / 2)
+    fx = focal_px(cameras)
     return {
         "width_px": width,
         "height_px": height,
@@ -92,9 +97,14 @@ def calibration(rig: dict, rig_text: str) -> dict:
     mount = rig["mount"]
     half = rig["cameras"]["baseline_m"] / 2
     body_rig = {"t": tuple(mount["xyz_m"]), "q": pitch(mount["pitch_down_deg"])}
-    left = compose(body_rig, {"t": (0.0, half, 0.0), "q": LINK_TO_OPTICAL})
-    right = compose(body_rig, {"t": (0.0, -half, 0.0), "q": LINK_TO_OPTICAL})
+    # The IMU frame is the rig link, so the IMU→camera extrinsics both VI pipelines need
+    # (ORB-SLAM3 IMU.T_b_c1, VINS-Fusion body_T_cam0/1) are the camera offsets on the rig.
+    imu_left = {"t": (0.0, half, 0.0), "q": LINK_TO_OPTICAL}
+    imu_right = {"t": (0.0, -half, 0.0), "q": LINK_TO_OPTICAL}
+    left = compose(body_rig, imu_left)
+    right = compose(body_rig, imu_right)
     k = intrinsics(rig["cameras"])
+    imu = rig["imu"]
     return {
         "schema_version": 1,
         "rig_id": rig["rig_id"],
@@ -120,12 +130,23 @@ def calibration(rig: dict, rig_text: str) -> dict:
             rounded(body_rig, f"{ns}/base_link", f"{ns}/stereo_imu"),
             rounded(left, f"{ns}/base_link", f"{ns}/left_camera_optical"),
             rounded(right, f"{ns}/base_link", f"{ns}/right_camera_optical"),
+            rounded(imu_left, f"{ns}/stereo_imu", f"{ns}/left_camera_optical"),
+            rounded(imu_right, f"{ns}/stereo_imu", f"{ns}/right_camera_optical"),
         ],
-        "rates_hz": {"cameras": rig["cameras"]["rate_hz"], "imu": rig["imu"]["rate_hz"]},
+        "rates_hz": {"cameras": rig["cameras"]["rate_hz"], "imu": imu["rate_hz"]},
         "noise": {
             "image_gaussian_stddev": rig["cameras"]["noise_stddev"],
-            "gyro_stddev_rad_s": rig["imu"]["gyro_noise_stddev_rad_s"],
-            "accel_stddev_m_s2": rig["imu"]["accel_noise_stddev_m_s2"],
+            "gyro_stddev_rad_s": imu["gyro_noise_stddev_rad_s"],
+            "accel_stddev_m_s2": imu["accel_noise_stddev_m_s2"],
+            # Continuous-time densities (per-sample stddev / sqrt(rate)), the unit ORB-SLAM3
+            # (IMU.NoiseGyro/NoiseAcc) and VINS-Fusion (gyr_n/acc_n) configs take.
+            "gyro_noise_density_rad_s_sqrt_hz": round(
+                imu["gyro_noise_stddev_rad_s"] / math.sqrt(imu["rate_hz"]), 12
+            ),
+            "accel_noise_density_m_s2_sqrt_hz": round(
+                imu["accel_noise_stddev_m_s2"] / math.sqrt(imu["rate_hz"]), 12
+            ),
+            "imu_bias": "none modelled (zero bias and bias random walk)",
         },
         "topics": topics(ns),
         "clock": "simulation time (Gazebo sensor header stamps)",
@@ -168,19 +189,64 @@ def camera_sdf(rig: dict, side: str, y: float) -> str:
       </sensor>"""
 
 
+def frustum_corners(rig: dict) -> list[tuple[float, float, float]]:
+    """The far corners of one camera's view frustum in its Gazebo link frame (x forward, y left,
+    z up), at the vision-cone length: half-extents follow the intrinsics, so the shape is the
+    rectangular pyramid the image covers (45° wide, 36.9° tall, 51.3° to the corners)."""
+
+    cam, length = rig["cameras"], rig["vision_cones"]["length_m"]
+    fx = focal_px(cam)
+    half_w = length * (cam["width_px"] / 2) / fx
+    half_h = length * (cam["height_px"] / 2) / fx
+    return [
+        (length, half_w, half_h),
+        (length, -half_w, half_h),
+        (length, -half_w, -half_h),
+        (length, half_w, -half_h),
+    ]
+
+
+def frustum_obj(rig: dict) -> str:
+    """The frustum's four sides as an OBJ mesh, apex at the camera. Each side is written with
+    both windings, each with its own face normal (without normals Gazebo renders the mesh opaque
+    white), so it shows from inside and outside; the far end is left open."""
+
+    vertices = [(0.0, 0.0, 0.0), *frustum_corners(rig)]
+    faces = []
+    for i in range(4):
+        a, b = 1 + i, 1 + (i + 1) % 4
+        faces += [(0, a, b), (0, b, a)]
+    lines = [
+        f"# Generated by simulation/scripts/generate_stereo_rig.py from {rig['rig_id']} (M2-CAM01).",
+        "# One camera's view frustum (x forward, y left, z up), apex at the camera. Do not edit.",
+        *(f"v {x:.6f} {y:.6f} {z:.6f}" for x, y, z in vertices),
+    ]
+    for i, j, k in faces:
+        u = [vertices[j][n] - vertices[i][n] for n in range(3)]
+        v = [vertices[k][n] - vertices[i][n] for n in range(3)]
+        normal = (
+            u[1] * v[2] - u[2] * v[1],
+            u[2] * v[0] - u[0] * v[2],
+            u[0] * v[1] - u[1] * v[0],
+        )
+        size = math.sqrt(sum(c * c for c in normal))
+        lines.append("vn " + " ".join(f"{c / size:.6f}" for c in normal))
+    lines += [
+        f"f {i + 1}//{n} {j + 1}//{n} {k + 1}//{n}" for n, (i, j, k) in enumerate(faces, start=1)
+    ]
+    return "\n".join(lines) + "\n"
+
+
 def cone_sdf(rig: dict, side: str, y: float) -> str:
-    cones, cam = rig["vision_cones"], rig["cameras"]
-    length = cones["length_m"]
-    radius = length * math.tan(math.radians(cam["horizontal_fov_deg"]) / 2)
+    cones = rig["vision_cones"]
     r, g, b, a = cones["rgba"]
-    # A cone's apex is at +z/2; pitch -90° points +z at -x, so the apex sits at the camera.
     return f"""
       <visual name="{side}_vision_cone">
-        <pose>{length / 2} {y} 0 0 -1.5707963 0</pose>
+        <pose>0 {y} 0 0 0 0</pose>
         <cast_shadows>false</cast_shadows>
         <visibility_flags>{cones["visibility_flag"]}</visibility_flags>
         <transparency>{1 - a:.2f}</transparency>
-        <geometry><cone><radius>{radius:.4f}</radius><length>{length}</length></cone></geometry>
+        <geometry><mesh><uri>model://{rig["vehicle"]["model_name"]}/meshes/frustum.obj</uri></mesh></geometry>
         <material><ambient>{r} {g} {b} {a}</ambient><diffuse>{r} {g} {b} {a}</diffuse><emissive>{r} {g} {b} {a}</emissive></material>
       </visual>"""
 
@@ -270,6 +336,7 @@ def outputs(rig_path: Path) -> dict[Path, str]:
         out / "model.sdf": model_sdf(rig),
         out / "model.config": model_config(rig),
         out / "calibration.json": json.dumps(calibration(rig, text), indent=2) + "\n",
+        out / "meshes" / "frustum.obj": frustum_obj(rig),
         ROOT / "simulation" / "configs" / "gz_bridge_stereo.yaml": bridge_yaml(rig),
     }
 

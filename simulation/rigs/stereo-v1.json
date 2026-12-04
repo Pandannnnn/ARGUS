@@ -16,7 +16,7 @@
       -0.045
     ],
     "pitch_down_deg": 45.0,
-    "note": "Just ahead of and below the body plate (ends at x 0.18 m): the front propeller disks (x 0.03-0.31 m, z +0.06 m) and the skids (x <= 0.125 m) stay out of view, since the topmost view ray points 8 degrees below horizontal (45 deg pitch minus 36.9 deg half vertical FOV)."
+    "note": "Just ahead of and below the body plate (ends at x 0.18 m): the front propeller disks (x 0.03-0.31 m, z +0.06 m) and the skids (x <= 0.125 m) stay out of view: every view ray points below horizontal, the highest (the top image corners) 6.3 degrees below and the top-centre ray 8.1 degrees below (45 deg pitch minus the 36.9 deg half vertical FOV)."
   },
   "cameras": {
     "baseline_m": 0.25,

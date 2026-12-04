@@ -56,19 +56,19 @@
         </imu>
       </sensor>
       <visual name="left_vision_cone">
-        <pose>1.5 0.125 0 0 -1.5707963 0</pose>
+        <pose>0 0.125 0 0 0 0</pose>
         <cast_shadows>false</cast_shadows>
         <visibility_flags>2</visibility_flags>
         <transparency>0.65</transparency>
-        <geometry><cone><radius>3.0000</radius><length>3.0</length></cone></geometry>
+        <geometry><mesh><uri>model://x500_stereo/meshes/frustum.obj</uri></mesh></geometry>
         <material><ambient>0.2 0.8 1.0 0.35</ambient><diffuse>0.2 0.8 1.0 0.35</diffuse><emissive>0.2 0.8 1.0 0.35</emissive></material>
       </visual>
       <visual name="right_vision_cone">
-        <pose>1.5 -0.125 0 0 -1.5707963 0</pose>
+        <pose>0 -0.125 0 0 0 0</pose>
         <cast_shadows>false</cast_shadows>
         <visibility_flags>2</visibility_flags>
         <transparency>0.65</transparency>
-        <geometry><cone><radius>3.0000</radius><length>3.0</length></cone></geometry>
+        <geometry><mesh><uri>model://x500_stereo/meshes/frustum.obj</uri></mesh></geometry>
         <material><ambient>0.2 0.8 1.0 0.35</ambient><diffuse>0.2 0.8 1.0 0.35</diffuse><emissive>0.2 0.8 1.0 0.35</emissive></material>
       </visual>
     </link>

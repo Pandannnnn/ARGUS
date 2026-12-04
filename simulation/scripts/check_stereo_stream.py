@@ -8,13 +8,18 @@ Records the topics in calibration.json plus /clock with the C++ `ros2 bag` recor
 time, then analyses the bag offline. (A live Python subscriber cannot keep up with two 640x480 RGB
 streams: it saw ~13 Hz where the bag and Gazebo both see 20 Hz.) Checks: left/right frames share
 identical simulation stamps at the configured rate; the IMU runs at its rate and brackets every
-image; camera_info matches the model calibration; frame IDs, encoding and size are as configured;
+image (a sample at or before and one at or after it, each within two IMU periods, which both VI
+pipelines need to integrate across the frame); camera_info matches the model calibration; frame IDs, encoding and size are as configured;
 stamps follow the simulation clock. Writes <run>/stereo-stream.json and one matched image pair
 (stereo-left.ppm, stereo-right.ppm). Needs the ROS 2 environment sourced and the stack's DDS
-transport settings (FASTDDS_BUILTIN_TRANSPORTS=SHM).
+transport settings (FASTDDS_BUILTIN_TRANSPORTS=SHM). The ROS modules are imported where they
+are used, so the checks themselves can be tested without ROS.
 """
 
+from __future__ import annotations
+
 import argparse
+import bisect
 import json
 import os
 import shutil
@@ -23,11 +28,6 @@ import statistics
 import subprocess
 import time
 from pathlib import Path
-
-import rosbag2_py
-from rclpy.serialization import deserialize_message
-from rosgraph_msgs.msg import Clock
-from sensor_msgs.msg import CameraInfo, Image, Imu
 
 
 def ns(stamp) -> int:
@@ -39,12 +39,17 @@ class Recorder:
 
     def __init__(self) -> None:
         self.images: dict[str, list[tuple[int, str, str, int, int]]] = {"left": [], "right": []}
-        self.info: dict[str, CameraInfo] = {}
+        self.info: dict = {}  # side → sensor_msgs CameraInfo
         self.imu: list[tuple[int, str]] = []
         self.clock: list[int] = []
-        self.sample: dict[str, dict[int, Image]] = {"left": {}, "right": {}}
+        self.sample: dict[str, dict] = {"left": {}, "right": {}}  # side → stamp → Image
 
     def load(self, bag: Path, topics: dict) -> None:
+        import rosbag2_py
+        from rclpy.serialization import deserialize_message
+        from rosgraph_msgs.msg import Clock
+        from sensor_msgs.msg import CameraInfo, Image, Imu
+
         reader = rosbag2_py.SequentialReader()
         reader.open(
             rosbag2_py.StorageOptions(uri=str(bag), storage_id="mcap"),
@@ -113,7 +118,7 @@ def rate(stamps: list[int]) -> dict:
     }
 
 
-def write_ppm(path: Path, msg: Image) -> None:
+def write_ppm(path: Path, msg) -> None:
     path.write_bytes(f"P6 {msg.width} {msg.height} 255\n".encode() + bytes(msg.data))
 
 
@@ -124,7 +129,10 @@ WARMUP_NS = 2 * 10**9
 def steady(rec: Recorder) -> int:
     """Drop the recorder's first two seconds (by simulation stamp) from every stream."""
 
-    first = min(s for side in rec.images.values() for s, *_ in side)
+    stamps = [s for side in rec.images.values() for s, *_ in side]
+    if not stamps:
+        return 0  # nothing recorded: the checks below fail instead of raising
+    first = min(stamps)
     cutoff = first + WARMUP_NS
     dropped = 0
     for side in rec.images:
@@ -133,6 +141,19 @@ def steady(rec: Recorder) -> int:
         dropped += before - len(rec.images[side])
     rec.imu = [m for m in rec.imu if m[0] >= cutoff]
     return dropped
+
+
+def brackets(imu: list[int], stamp: int, window: float) -> bool:
+    """An IMU sample at or before ``stamp`` and one at or after it, each within ``window`` ns."""
+
+    after = bisect.bisect_left(imu, stamp)
+    before = bisect.bisect_right(imu, stamp) - 1
+    return (
+        before >= 0
+        and stamp - imu[before] <= window
+        and after < len(imu)
+        and imu[after] - stamp <= window
+    )
 
 
 def check(rec: Recorder, calibration: dict) -> dict:
@@ -147,8 +168,9 @@ def check(rec: Recorder, calibration: dict) -> dict:
     # Topics stop recording at slightly different moments; judge images inside the IMU's span.
     covered = sorted(s for s in paired if imu and imu[0] <= s <= imu[-1])
     # Sensors fire on the 4 ms physics step, so a 200 Hz IMU arrives 4 or 8 ms apart (and frames
-    # 48 or 52 ms apart): allow two IMU periods between an image and its nearest IMU sample.
-    bracketed = sum(1 for s in covered if min(abs(i - s) for i in imu) <= 2e9 / expected_imu)
+    # 48 or 52 ms apart): allow two IMU periods on each side of an image.
+    window = 2e9 / expected_imu
+    bracketed = sum(1 for s in covered if brackets(imu, s, window))
     results = {
         "left": rate(left),
         "right": rate(right),
@@ -158,7 +180,7 @@ def check(rec: Recorder, calibration: dict) -> dict:
         "imu_brackets_images": {
             "images_in_imu_span": len(covered),
             "outside_span": len(paired) - len(covered),
-            "bracketed_within_two_imu_periods": bracketed,
+            "bracketed_within_two_imu_periods_each_side": bracketed,
         },
         "clock": {
             "samples": len(rec.clock),
