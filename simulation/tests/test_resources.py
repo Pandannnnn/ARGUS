@@ -197,7 +197,19 @@ def test_a_host_without_proc_records_unknowns_instead_of_failing(monkeypatch):
         return real_read_text(path, *args, **kwargs)
 
     monkeypatch.setattr(Path, "read_text", read_text)
+    monkeypatch.setattr(inventory, "is_wsl", lambda: False)
     monkeypatch.setattr(inventory, "nvidia", lambda: None)
     linux = inventory.inventory()["linux"]
     assert linux["cpu_model"] is None
     assert linux["memory_total_mb"] is None and linux["swap_total_mb"] is None
+
+
+def test_proc_cpu_and_memory_are_parsed(monkeypatch):
+    files = {
+        "/proc/cpuinfo": "processor\t: 0\nmodel name\t: Test CPU\n",
+        "/proc/meminfo": "MemTotal:        2048 kB\nSwapTotal:       0 kB\n",
+    }
+    monkeypatch.setattr(Path, "read_text", lambda path, *a, **k: files[str(path)])
+    assert inventory.cpu_model() == "Test CPU"
+    assert inventory.meminfo_mb("MemTotal") == 2
+    assert inventory.meminfo_mb("Missing") is None
