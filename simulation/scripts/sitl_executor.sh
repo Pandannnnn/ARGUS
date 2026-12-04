@@ -20,6 +20,8 @@
 # M2-RES01 (#85): every run records machine.json, resources.jsonl (about 1 Hz) and
 # resources-summary.{json,md}. ARGUS_RESOURCE_SAMPLER=0 turns the sampler off. Rendering uses the
 # GPU from gpu_render_env.sh (ARGUS_RENDER_ADAPTER=NVIDIA by default; AMD or cpu).
+# ARGUS_VEHICLE=x500_stereo (M2-CAM01) flies the stereo RGB + IMU rig from simulation/models/ on
+# PX4's stock x500 airframe and bridges its topics to ROS 2; ARGUS_RECORD_STEREO=1 also bags them.
 set -euo pipefail
 
 SCENARIO="${1:?usage: sitl_executor.sh happy|duplicate|restart|backend|abort|console|external}"
@@ -34,6 +36,8 @@ STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 RUN="${ARGUS_RUN_DIR:-$ROOT/data/runs/exe01-$SCENARIO-$STAMP}"
 TIMEOUT_S="${ARGUS_EXECUTOR_TIMEOUT_S:-900}"
 WORLD="${PX4_GZ_WORLD:-default}"
+VEHICLE="${ARGUS_VEHICLE:-x500}"
+case "$VEHICLE" in x500|x500_stereo) ;; *) echo "Unknown ARGUS_VEHICLE: $VEHICLE" >&2; exit 2 ;; esac
 WORLDS_DIR="$(cd "${ARGUS_GZ_WORLDS_DIR:-simulation/worlds}" 2>/dev/null && pwd || echo "$ROOT/simulation/worlds")"
 [[ -n "${ARGUS_GZ_WORLDS_DIR:-}" && ! -f "$WORLDS_DIR/$WORLD.sdf" ]] && {
   echo "ARGUS_GZ_WORLDS_DIR has no $WORLD.sdf" >&2; exit 2; }
@@ -167,7 +171,7 @@ require_pin px4_msgs "$DEPS/ws_px4/src/px4_msgs" "$PIN_PX4_MSGS"
 {
   echo "recorded_utc=$STAMP"
   echo "scenario=$SCENARIO"
-  echo "gz_world=$WORLD gz_worlds_dir=$WORLDS_DIR"
+  echo "gz_world=$WORLD gz_worlds_dir=$WORLDS_DIR vehicle=$VEHICLE"
   echo "argus_commit=$(git -C "$ROOT" rev-parse HEAD)$(git -C "$ROOT" diff HEAD --quiet || echo '-dirty')"
   echo "px4=$(git -C "$PX4_DIR" describe --tags --exact-match) $(git -C "$PX4_DIR" rev-parse HEAD)"
   echo "xrce_agent=$(git -C "$DEPS/Micro-XRCE-DDS-Agent" rev-parse HEAD)"
@@ -191,6 +195,25 @@ if [ -f "$WORLDS_DIR/$WORLD.sdf" ]; then
   # px4-rc.gzsim sources gz_env.sh and loads $PX4_GZ_WORLDS/$PX4_GZ_WORLD.sdf.
   echo "export PX4_GZ_WORLDS=$WORLDS_DIR" >> "$RUN/px4-rootfs/gz_env.sh"
 fi
+# Camera sensors render inside the Gazebo server. PX4's server.config names the engine `ogre2`,
+# which resolves to Gazebo Jetty's plugin when Jetty is also installed and crashes the sensors;
+# this run's copy names the Harmonic plugin explicitly. PX4's own file stays unchanged.
+if [[ -n "${ARGUS_GZ_RENDER_PLUGIN:-}" ]]; then
+  sed "s|<render_engine>ogre2</render_engine>|<render_engine>$ARGUS_GZ_RENDER_PLUGIN</render_engine>|" \
+    "$PX4_DIR/src/modules/simulation/gz_bridge/server.config" > "$RUN/px4-rootfs/server.config"
+  echo "export GZ_SIM_SERVER_CONFIG_PATH=$RUN/px4-rootfs/server.config" >> "$RUN/px4-rootfs/gz_env.sh"
+fi
+PX4_VEHICLE_ENV=(PX4_SIM_MODEL=gz_x500)
+if [[ "$VEHICLE" == x500_stereo ]]; then
+  # PX4 spawns $PX4_GZ_MODELS/<model>/model.sdf; the model includes the stock x500 by name, which
+  # Gazebo still finds on its resource path. The x500 airframe (4001) keeps PX4's parameters.
+  {
+    echo "export PX4_GZ_MODELS=$ROOT/simulation/models"
+    echo "export GZ_SIM_RESOURCE_PATH=\$GZ_SIM_RESOURCE_PATH:$ROOT/simulation/models"
+  } >> "$RUN/px4-rootfs/gz_env.sh"
+  PX4_VEHICLE_ENV=(PX4_SIM_MODEL=gz_x500_stereo PX4_SYS_AUTOSTART=4001)
+  cp "$ROOT/simulation/models/x500_stereo/calibration.json" "$RUN/calibration.json"
+fi
 # ROS's ros_gz packages may bundle their own Gazebo libraries (/opt/ros/<distro>/opt/gz_*_vendor)
 # and put them first on LD_LIBRARY_PATH. PX4 starts the system Gazebo Harmonic build (the pinned
 # 8.15.0, transport 13.7.0) and queries it with `gz service`; with a differing bundled copy first
@@ -200,7 +223,7 @@ fi
 PX4_LD_LIBRARY_PATH="$(tr ':' '\n' <<<"${LD_LIBRARY_PATH:-}" | grep -v '^/opt/ros/[^/]*/opt/gz_' | paste -sd: -)"
 start_group "$RUN/px4.log" env -C "$RUN/px4-rootfs" \
   LD_LIBRARY_PATH="$PX4_LD_LIBRARY_PATH" \
-  PX4_SIM_MODEL=gz_x500 PX4_GZ_WORLD="$WORLD" GZ_IP=127.0.0.1 HEADLESS=1 \
+  "${PX4_VEHICLE_ENV[@]}" PX4_GZ_WORLD="$WORLD" GZ_IP=127.0.0.1 HEADLESS=1 \
   PX4_UXRCE_DDS_NS="$NAMESPACE" PX4_PARAM_UXRCE_DDS_SYNCT=0 \
   "$PX4_BUILD/bin/px4" -d -w "$RUN/px4-rootfs" "$PX4_BUILD/etc"
 
@@ -252,7 +275,17 @@ if [[ "${ARGUS_RESOURCE_SAMPLER:-1}" != 0 ]]; then
 fi
 start_group "$RUN/clock-bridge.log" ros2 run ros_gz_bridge parameter_bridge \
   --ros-args -p config_file:="$ROOT/simulation/configs/gz_bridge_clock.yaml"
+STEREO_TOPICS=()
+if [[ "$VEHICLE" == x500_stereo ]]; then
+  start_group "$RUN/stereo-bridge.log" ros2 run ros_gz_bridge parameter_bridge \
+    --ros-args -p config_file:="$ROOT/simulation/configs/gz_bridge_stereo.yaml"
+  if [[ "${ARGUS_RECORD_STEREO:-0}" == 1 ]]; then
+    mapfile -t STEREO_TOPICS < <(python3 -c 'import json,sys; print("\n".join(json.load(open(sys.argv[1]))["topics"].values()))' \
+      "$ROOT/simulation/models/x500_stereo/calibration.json")
+  fi
+fi
 start_group "$RUN/bag.log" ros2 bag record -s mcap -o "$RUN/bag" \
+  "${STEREO_TOPICS[@]}" \
   /clock \
   "/$NAMESPACE/fmu/out/vehicle_status_v1" \
   "/$NAMESPACE/fmu/out/vehicle_local_position_v1" \

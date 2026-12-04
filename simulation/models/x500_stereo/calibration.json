@@ -1,0 +1,142 @@
+{
+  "schema_version": 1,
+  "rig_id": "stereo-v1",
+  "rig_sha256": "sha256:155da9659f3d5d89c1fd9194cb3bac78902dcf1ab1c230011c6c1d58acfe5549",
+  "source": "model values; verified against rendered checkerboard images by simulation/scripts/check_stereo_calibration.py",
+  "frames": {
+    "body": "uav_1/base_link",
+    "rig": "uav_1/stereo_rig",
+    "left": "uav_1/left_camera_optical",
+    "right": "uav_1/right_camera_optical",
+    "imu": "uav_1/stereo_imu"
+  },
+  "cameras": {
+    "left": {
+      "width_px": 640,
+      "height_px": 480,
+      "fx_px": 320.0,
+      "fy_px": 320.0,
+      "cx_px": 320.0,
+      "cy_px": 240.0,
+      "distortion_model": "none",
+      "distortion": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "right": {
+      "width_px": 640,
+      "height_px": 480,
+      "fx_px": 320.0,
+      "fy_px": 320.0,
+      "cx_px": 320.0,
+      "cy_px": 240.0,
+      "distortion_model": "none",
+      "distortion": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    }
+  },
+  "baseline_m": 0.25,
+  "stereo": {
+    "parent_frame": "uav_1/left_camera_optical",
+    "child_frame": "uav_1/right_camera_optical",
+    "translation_m": {
+      "x": 0.25,
+      "y": 0.0,
+      "z": 0.0
+    },
+    "rotation_xyzw": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0,
+      "w": 1.0
+    }
+  },
+  "extrinsics": [
+    {
+      "parent_frame": "uav_1/base_link",
+      "child_frame": "uav_1/stereo_rig",
+      "translation_m": {
+        "x": 0.19,
+        "y": 0.0,
+        "z": -0.045
+      },
+      "rotation_xyzw": {
+        "x": 0.0,
+        "y": 0.382683432,
+        "z": 0.0,
+        "w": 0.923879533
+      }
+    },
+    {
+      "parent_frame": "uav_1/base_link",
+      "child_frame": "uav_1/stereo_imu",
+      "translation_m": {
+        "x": 0.19,
+        "y": 0.0,
+        "z": -0.045
+      },
+      "rotation_xyzw": {
+        "x": 0.0,
+        "y": 0.382683432,
+        "z": 0.0,
+        "w": 0.923879533
+      }
+    },
+    {
+      "parent_frame": "uav_1/base_link",
+      "child_frame": "uav_1/left_camera_optical",
+      "translation_m": {
+        "x": 0.19,
+        "y": 0.125,
+        "z": -0.045
+      },
+      "rotation_xyzw": {
+        "x": -0.653281482,
+        "y": 0.653281482,
+        "z": -0.27059805,
+        "w": 0.27059805
+      }
+    },
+    {
+      "parent_frame": "uav_1/base_link",
+      "child_frame": "uav_1/right_camera_optical",
+      "translation_m": {
+        "x": 0.19,
+        "y": -0.125,
+        "z": -0.045
+      },
+      "rotation_xyzw": {
+        "x": -0.653281482,
+        "y": 0.653281482,
+        "z": -0.27059805,
+        "w": 0.27059805
+      }
+    }
+  ],
+  "rates_hz": {
+    "cameras": 20,
+    "imu": 200
+  },
+  "noise": {
+    "image_gaussian_stddev": 0.007,
+    "gyro_stddev_rad_s": 0.0008726646,
+    "accel_stddev_m_s2": 0.00637
+  },
+  "topics": {
+    "left_image": "/uav_1/stereo/left/image_raw",
+    "left_camera_info": "/uav_1/stereo/left/camera_info",
+    "right_image": "/uav_1/stereo/right/image_raw",
+    "right_camera_info": "/uav_1/stereo/right/camera_info",
+    "imu": "/uav_1/stereo/imu"
+  },
+  "clock": "simulation time (Gazebo sensor header stamps)"
+}
