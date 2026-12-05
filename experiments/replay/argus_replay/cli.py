@@ -322,7 +322,10 @@ def parser() -> argparse.ArgumentParser:
     )
     r.add_argument("--max-seconds", type=float, default=900.0)
     r.add_argument(
-        "--max-gb", type=float, default=6.0, help="size cap (also <= half the free space)"
+        "--max-gb",
+        type=float,
+        default=6.0,
+        help="size cap (also <= the free space: half of it on disk, all but 512 MB in RAM)",
     )
     r.add_argument("--storage", choices=("disk", "ram"), default="disk")
     r.add_argument("--no-sentinel", action="store_true")

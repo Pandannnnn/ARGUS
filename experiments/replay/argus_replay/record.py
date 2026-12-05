@@ -33,6 +33,7 @@ from .mcap import McapError, McapReader
 from .ulog import ULogError, assess_ulog
 
 NS = 1_000_000_000
+RAM_RESERVE_BYTES = 512 * 1024 * 1024
 STOP_ESCALATION = ((signal.SIGINT, 15.0), (signal.SIGTERM, 10.0), (signal.SIGKILL, 5.0))
 
 CommandFactory = Callable[[Path, Sequence[str]], list[str]]
@@ -321,8 +322,10 @@ def record(
     (archive / "logs").mkdir()
     shutil.copy2(calibration_path, archive / "calibration.json")
     if opts.storage == "ram":
+        # /dev/shm is already bounded (by default to half the machine's memory); keep a fixed
+        # reserve instead of halving it again, so one landed flight (~2.8 GB) fits on 8 GB.
         free = shutil.disk_usage(opts.ram_dir).free
-        cap = min(opts.max_bytes, free // 2)
+        cap = min(opts.max_bytes, max(0, free - RAM_RESERVE_BYTES))
         bag = opts.ram_dir / f"argus-raw-{recording_id}" / "bag"
         bag.parent.mkdir(parents=True)
     elif opts.storage == "disk":
