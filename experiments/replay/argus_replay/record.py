@@ -33,14 +33,53 @@ from .mcap import McapError, McapReader
 from .ulog import ULogError, assess_ulog
 
 NS = 1_000_000_000
-RAM_RESERVE_BYTES = 512 * 1024 * 1024
+COMPRESSION_PRESET = "zstd_fast"
+"""rosbag2 MCAP preset: lossless zstd chunk compression at the fastest level. Raw rendered stereo
+shrinks ~30-125x (measured on argus_flood), so a flight writes ~1 MB/s instead of ~37 MB/s, the
+rate that stalled the disk and froze the simulator. RAM capture was removed: holding a flight in
+/dev/shm exhausted WSL's memory and crashed the VM (owner decision, 2026-12-05)."""
+HOST_RESERVE_BYTES = 5 * 1024**3
+"""Free space to keep on the host drive that holds the WSL disk image (it grows, never shrinks)."""
+MIN_CAP_BYTES = 256 * 1024**2
 STOP_ESCALATION = ((signal.SIGINT, 15.0), (signal.SIGTERM, 10.0), (signal.SIGKILL, 5.0))
 
 CommandFactory = Callable[[Path, Sequence[str]], list[str]]
 
 
 def ros2_bag_record(bag: Path, topics: Sequence[str]) -> list[str]:
-    return ["ros2", "bag", "record", "-s", "mcap", "-o", str(bag), *topics]
+    return [
+        "ros2",
+        "bag",
+        "record",
+        "-s",
+        "mcap",
+        "--storage-preset-profile",
+        COMPRESSION_PRESET,
+        "-o",
+        str(bag),
+        *topics,
+    ]
+
+
+def default_host_path() -> Path | None:
+    """The Windows drive under WSL (/mnt/c), whose free space bounds the WSL disk image."""
+
+    host = Path("/mnt/c")
+    return host if host.is_dir() else None
+
+
+def size_cap(where: Path, opts: Options) -> tuple[int, dict]:
+    """The recording's size cap: the requested maximum, at most half the free space where the
+    archive goes and the host drive's free space minus a reserve."""
+
+    archive_free = shutil.disk_usage(where).free
+    space = {"archive_free_bytes": archive_free}
+    cap = min(opts.max_bytes, archive_free // 2)
+    if opts.host_free_path is not None:
+        host_free = shutil.disk_usage(opts.host_free_path).free
+        space |= {"host_path": str(opts.host_free_path), "host_free_bytes": host_free}
+        cap = min(cap, max(0, host_free - HOST_RESERVE_BYTES))
+    return cap, space
 
 
 def ros2_topics() -> set[str]:
@@ -70,9 +109,9 @@ class Options:
     after_landing_s: float = 1.0
     wait_for_topics_s: float = 0.0
     max_seconds: float = 900.0
-    max_bytes: int = 6 * 1024**3
-    storage: str = "disk"  # "disk" or "ram"
-    ram_dir: Path = Path("/dev/shm")
+    max_bytes: int = 2 * 1024**3
+    storage: str = "disk"  # disk only: RAM capture crashed WSL (2026-12-05)
+    host_free_path: Path | None = field(default_factory=default_host_path)
     sentinel: bool = True
     post_stop_observe_s: float = 20.0
     poll_s: float = 0.25
@@ -318,21 +357,23 @@ def record(
         waited = round(time.monotonic() - t_wait, 3)
     recording_id = str(uuid.uuid4())
     attempt_id = str(uuid.uuid4())
+    if opts.storage != "disk":
+        raise ValueError("storage must be 'disk': RAM capture exhausted WSL's memory (2026-12-05)")
+    cap, space = size_cap(archive.parent, opts)
+    if cap < MIN_CAP_BYTES:
+        raise arc.Refused(
+            [
+                arc.refusal(
+                    "insufficient_space",
+                    f"size cap {cap / 1e9:.2f} GB is below {MIN_CAP_BYTES / 1e9:.2f} GB: {space} "
+                    f"(host reserve {HOST_RESERVE_BYTES / 1e9:.0f} GB)",
+                )
+            ]
+        )
     archive.mkdir(parents=True)
     (archive / "logs").mkdir()
     shutil.copy2(calibration_path, archive / "calibration.json")
-    if opts.storage == "ram":
-        # /dev/shm is already bounded (by default to half the machine's memory); keep a fixed
-        # reserve instead of halving it again, so one landed flight (~2.8 GB) fits on 8 GB.
-        free = shutil.disk_usage(opts.ram_dir).free
-        cap = min(opts.max_bytes, max(0, free - RAM_RESERVE_BYTES))
-        bag = opts.ram_dir / f"argus-raw-{recording_id}" / "bag"
-        bag.parent.mkdir(parents=True)
-    elif opts.storage == "disk":
-        cap = min(opts.max_bytes, shutil.disk_usage(archive).free // 2)
-        bag = archive / "bag"
-    else:
-        raise ValueError("storage must be 'disk' or 'ram'")
+    bag = archive / "bag"
     topics = inputs.topics()
     imu_topic = next(s.topic for s in inputs.streams if s.stream == "imu")
     clock_topic = next(s.topic for s in inputs.streams if s.role == "clock")
@@ -378,15 +419,13 @@ def record(
             time.sleep(opts.poll_s)
         observe_end_ns = time.time_ns()
         sentinel_stop = sentinel.stop()
-    storage = {"mode": opts.storage, "bag_bytes": bytes_under(bag) if bag.exists() else 0}
-    if opts.storage == "ram":
-        moved = time.monotonic()
-        storage["ram_path"] = str(bag)
-        if bag.exists():
-            shutil.move(str(bag), str(archive / "bag"))
-        shutil.rmtree(bag.parent, ignore_errors=True)
-        storage["move_to_disk_s"] = round(time.monotonic() - moved, 3)
-    storage["size_cap_bytes"] = cap
+    storage = {
+        "mode": "disk",
+        "compression": COMPRESSION_PRESET,
+        "bag_bytes": bytes_under(bag) if bag.exists() else 0,
+        "size_cap_bytes": cap,
+        "free_space_at_start": space,
+    }
     recording = {
         "recording_id": recording_id,
         "kind": opts.kind,

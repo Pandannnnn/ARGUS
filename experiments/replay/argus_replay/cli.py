@@ -19,7 +19,7 @@ from pathlib import Path
 from . import archive as arc
 from . import checks, consumer, inputs, report
 from .mcap import McapReader, McapWriter
-from .record import Options, assess, record, write_attempt
+from .record import Options, assess, default_host_path, record, write_attempt
 from .replay import ReplayOptions, replay
 from .ulog import ULogError, assess_ulog
 
@@ -56,6 +56,7 @@ def cmd_record(args: argparse.Namespace) -> int:
         max_seconds=args.max_seconds,
         max_bytes=int(args.max_gb * 1024**3),
         storage=args.storage,
+        host_free_path=args.host_free_path or default_host_path(),
         sentinel=not args.no_sentinel,
         post_stop_observe_s=args.post_stop_observe_s,
         thresholds=thresholds,
@@ -220,6 +221,17 @@ def cmd_check_ulog(args: argparse.Namespace) -> int:
     return 0 if passed else 1
 
 
+def cmd_prune(args: argparse.Namespace) -> int:
+    try:
+        result = arc.prune(args.archive, args.reason)
+    except arc.Refused as error:
+        _print({"status": "refused", "refusals": error.refusals})
+        return 2
+    freed = sum(d["bytes"] for d in result["deleted"])
+    _print({"status": "pruned", "freed_bytes": freed, "deleted": result["deleted"]})
+    return 0
+
+
 def cmd_derive_fault(args: argparse.Namespace) -> int:
     """A labelled faulty copy of an archive, to exercise the refusals on real data."""
 
@@ -324,10 +336,21 @@ def parser() -> argparse.ArgumentParser:
     r.add_argument(
         "--max-gb",
         type=float,
-        default=6.0,
-        help="size cap (also <= the free space: half of it on disk, all but 512 MB in RAM)",
+        default=2.0,
+        help="size cap (also <= half the archive disk's free space and the host drive's free "
+        "space minus 5 GB)",
     )
-    r.add_argument("--storage", choices=("disk", "ram"), default="disk")
+    r.add_argument(
+        "--storage",
+        choices=("disk",),
+        default="disk",
+        help="disk, with lossless zstd chunk compression (RAM capture crashed WSL, 2026-12-05)",
+    )
+    r.add_argument(
+        "--host-free-path",
+        type=Path,
+        help="drive whose free space bounds the recording (default: /mnt/c under WSL)",
+    )
     r.add_argument("--no-sentinel", action="store_true")
     r.add_argument("--post-stop-observe-s", type=float, default=20.0)
     r.add_argument("--with-init-refs", action="store_true", help="also record PX4 init references")
@@ -357,7 +380,7 @@ def parser() -> argparse.ArgumentParser:
     rp.add_argument("--sink", choices=("inprocess", "ros", "ros-bag-consumer"), default="inprocess")
     rp.add_argument("--rate", type=float, default=1.0)
     rp.add_argument("--debug-pacing", action="store_true", help="allow a rate below 1x (labelled)")
-    rp.add_argument("--queue-depth", type=int, default=64)
+    rp.add_argument("--queue-depth", type=int, default=512)
     rp.add_argument("--max-lateness-s", type=float, default=0.25)
     rp.add_argument(
         "--consumer-delay-ms", type=float, default=0.0, help="slow consumer (overflow test)"
@@ -383,6 +406,16 @@ def parser() -> argparse.ArgumentParser:
     d.add_argument("out", type=Path)
     d.add_argument("--fault", required=True, help=", ".join(FAULTS) + " (drop-stream:<stream>)")
     d.set_defaults(func=cmd_derive_fault)
+    pr = sub.add_parser(
+        "prune", help="after verify, replays and compare: delete the bag, keep the evidence"
+    )
+    pr.add_argument("archive", type=Path)
+    pr.add_argument(
+        "--reason",
+        default="verified, replayed twice and compared; bag deleted to save disk space "
+        "(owner decision, 2026-12-05)",
+    )
+    pr.set_defaults(func=cmd_prune)
     return p
 
 

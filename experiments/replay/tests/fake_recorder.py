@@ -25,6 +25,7 @@ def main() -> int:
     p.add_argument("--pause-at", type=float)
     p.add_argument("--pause-for", type=float, default=0.0)
     p.add_argument("--ignore-sigint", action="store_true")
+    p.add_argument("--zstd", action="store_true", help="zstd chunks, as the zstd_fast preset")
     p.add_argument("bag", type=Path)
     p.add_argument("topics", nargs="+")
     args = p.parse_args()
@@ -61,7 +62,7 @@ def main() -> int:
             sim += step
             for topic, data in messages_at(sim, step, topics=want):
                 rows.append((topic, time.time_ns(), data))
-    with McapWriter(args.bag / "bag_0.mcap") as w:
+    with McapWriter(args.bag / "bag_0.mcap", compression="zstd" if args.zstd else "") as w:
         channels = {}
         for topic, recv, data in rows:
             if topic not in channels:

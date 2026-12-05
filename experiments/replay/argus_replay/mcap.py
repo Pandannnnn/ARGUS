@@ -1,12 +1,14 @@
 """A small standard-library MCAP reader and writer for rosbag2 recordings.
 
-rosbag2's MCAP storage (``ros2 bag record -s mcap``) writes uncompressed chunks by default. This
-module reads exactly that, validates every CRC the file carries and refuses anything else
-explicitly (compressed chunks, a truncated file, a bad magic or a CRC mismatch). It needs no ROS,
-so verification, inspection and in-process replay also run in CI and in a plain container.
+rosbag2's MCAP storage writes uncompressed chunks by default and zstd-compressed chunks with the
+``zstd_fast`` preset, which raw recordings use. This module reads both (zstd through the system
+libzstd, see ``zstd.py``), validates every CRC the file carries and refuses anything else
+explicitly (another compression, a truncated file, a bad magic, a CRC or size mismatch). It needs
+no ROS, so verification, inspection and in-process replay also run in CI and in a plain container.
 
-Each message is returned with the absolute file offset of its payload, so a replay can read a
-payload again later without rescanning the file. Format: https://mcap.dev/spec
+Each message is returned with where its payload lives: an absolute file offset for an uncompressed
+chunk, or its chunk's location plus the offset inside the decompressed chunk. ``PayloadReader``
+reads a payload again later without rescanning the file. Format: https://mcap.dev/spec
 """
 
 from __future__ import annotations
@@ -17,6 +19,8 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import BinaryIO
+
+from . import zstd
 
 MAGIC = b"\x89MCAP0\r\n"
 
@@ -56,7 +60,33 @@ class Message:
     """When the publisher sent it (rosbag2: DDS source timestamp, ns), or 0 if unknown."""
     data: bytes
     data_offset: int
-    """Absolute file offset of ``data``."""
+    """Absolute file offset of ``data``; inside the decompressed chunk if ``chunk.compression``."""
+    chunk: ChunkRef | None = None
+    """Set for a message in a compressed chunk."""
+
+
+@dataclass(frozen=True)
+class ChunkRef:
+    """A compressed chunk's records: file offset and length on disk, and decompressed size."""
+
+    offset: int
+    length: int
+    size: int
+    compression: str
+
+
+SUPPORTED_COMPRESSION = ("", "zstd")
+
+
+def decompress(compression: str, data: bytes, size: int) -> bytes:
+    if compression == "":
+        return data
+    if compression == "zstd":
+        try:
+            return zstd.decompress(data, size)
+        except zstd.ZstdError as error:
+            raise McapError(f"zstd chunk: {error}") from error
+    raise McapError(f"chunk compression {compression!r} is not supported (zstd or none)")
 
 
 class _Cursor:
@@ -108,6 +138,7 @@ class McapReader:
         self.schemas: dict[int, tuple[str, str]] = {}
         self.channels: dict[int, Channel] = {}
         self.chunks = 0
+        self.compressions: set[str] = set()
 
     def _channel(self, cur: _Cursor) -> Channel:
         cid = cur.u16()
@@ -127,7 +158,7 @@ class McapReader:
         cur.take(cur.u32())  # schema text: not needed to read raw payloads
         self.schemas[sid] = (name, encoding)
 
-    def _message(self, cur: _Cursor, base: int) -> Message:
+    def _message(self, cur: _Cursor, base: int, chunk: ChunkRef | None = None) -> Message:
         cid = cur.u16()
         seq = cur.u32()
         log_time = cur.u64()
@@ -136,10 +167,11 @@ class McapReader:
             raise McapError(f"message on unknown channel {cid}")
         offset = cur.pos
         data = cur.buf[offset:]
-        return Message(self.channels[cid], seq, log_time, publish_time, data, base + offset)
+        return Message(self.channels[cid], seq, log_time, publish_time, data, base + offset, chunk)
 
-    def _records(self, buf: bytes, base: int) -> Iterator[Message]:
-        """Records inside one uncompressed chunk; ``base`` is the file offset of ``buf``."""
+    def _records(self, buf: bytes, base: int, chunk: ChunkRef | None = None) -> Iterator[Message]:
+        """Records inside one (decompressed) chunk; ``base`` is the file offset of ``buf`` for an
+        uncompressed chunk and 0 for a compressed one."""
 
         pos = 0
         while pos < len(buf):
@@ -158,7 +190,7 @@ class McapReader:
                 channel = self._channel(cur)
                 self.channels[channel.id] = channel
             elif op == OP_MESSAGE:
-                yield self._message(cur, base + start)
+                yield self._message(cur, base + start, chunk)
             pos = end
 
     def messages(self) -> Iterator[Message]:
@@ -215,14 +247,22 @@ class McapReader:
                 records_len = cur.u64()
                 records_offset = content_offset + cur.pos
                 records = cur.take(records_len)
-                if compression:
-                    raise McapError(f"compressed chunks ({compression}) are not supported")
-                if size != records_len:
+                if compression not in SUPPORTED_COMPRESSION:
+                    raise McapError(f"chunk compression {compression!r} is not supported")
+                if not compression and size != records_len:
                     raise McapError("chunk size mismatch")
-                if chunk_crc and zlib.crc32(records) != chunk_crc:
+                if size > MAX_RECORD:
+                    raise McapError(f"chunk at offset {offset} claims {size} bytes decompressed")
+                plain = decompress(compression, records, size)
+                if chunk_crc and zlib.crc32(plain) != chunk_crc:
                     raise McapError(f"chunk CRC mismatch at offset {offset}")
                 self.chunks += 1
-                yield from self._records(records, records_offset)
+                if compression:
+                    self.compressions.add(compression)
+                    ref = ChunkRef(records_offset, records_len, size, compression)
+                    yield from self._records(plain, 0, ref)
+                else:
+                    yield from self._records(plain, records_offset)
             # Other records (indexes, attachments, metadata, statistics) carry no messages.
             offset = content_offset + length
         rest = f.read()
@@ -238,10 +278,32 @@ def read_payload(f: BinaryIO, offset: int, length: int) -> bytes:
     return data
 
 
-class McapWriter:
-    """Writes the subset ``McapReader`` reads: uncompressed chunks with CRCs (tests and faults)."""
+class PayloadReader:
+    """Reads payloads by their index location; keeps the last decompressed chunk."""
 
-    def __init__(self, path: Path, chunk_bytes: int = 768 * 1024) -> None:
+    def __init__(self, f: BinaryIO) -> None:
+        self.f = f
+        self._chunk: tuple[int, bytes] | None = None
+
+    def read(self, offset: int, length: int, chunk: ChunkRef | None = None) -> bytes:
+        if chunk is None:
+            return read_payload(self.f, offset, length)
+        if self._chunk is None or self._chunk[0] != chunk.offset:
+            raw = read_payload(self.f, chunk.offset, chunk.length)
+            self._chunk = (chunk.offset, decompress(chunk.compression, raw, chunk.size))
+        plain = self._chunk[1]
+        if offset + length > len(plain):
+            raise McapError(f"payload at chunk offset {offset} runs past its chunk")
+        return plain[offset : offset + length]
+
+
+class McapWriter:
+    """Writes the subset ``McapReader`` reads: chunks with CRCs, optionally zstd (tests, faults)."""
+
+    def __init__(self, path: Path, chunk_bytes: int = 768 * 1024, compression: str = "") -> None:
+        if compression not in SUPPORTED_COMPRESSION:
+            raise ValueError(f"unsupported compression {compression!r}")
+        self.compression = compression
         self.f = Path(path).open("wb")
         self.crc = 0
         self.chunk = bytearray()
@@ -298,11 +360,12 @@ class McapWriter:
         if not self.chunk:
             return
         records = bytes(self.chunk)
+        stored = zstd.compress(records) if self.compression == "zstd" else records
         content = (
             struct.pack("<QQQI", self.chunk_start or 0, self.chunk_end, len(records), 0)
-            + _string("")
-            + struct.pack("<Q", len(records))
-            + records
+            + _string(self.compression)
+            + struct.pack("<Q", len(stored))
+            + stored
         )
         crc = zlib.crc32(records)
         content = content[:24] + struct.pack("<I", crc) + content[28:]

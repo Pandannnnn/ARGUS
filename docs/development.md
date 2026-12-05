@@ -273,7 +273,13 @@ Recording raw stereo during a flight (the stream check, or `ARGUS_RECORD_STEREO=
 
 `experiments/replay/raw_replay.py` records the rig's allowlisted raw inputs from a running `x500_stereo` stack, seals and checks them, and replays them at 1×. Commands and archive layout are in [its README](../experiments/replay/README.md); results are in [the M5-REP01 evidence](evidence/m5-rep01.md). Its controlled tests are part of `pytest`.
 
-Recording uses the system Python with ROS 2 sourced and the stack's DDS settings. Start it only when no other PX4/Gazebo stack is running, and keep archives under the git-ignored `data/`:
+Recording uses the system Python with ROS 2 sourced and the stack's DDS settings. Start it only when no other PX4/Gazebo stack is running, and keep archives under the git-ignored `data/`.
+
+**Storage (owner decision, 2026-12-05).** Recordings go to disk with lossless zstd chunk compression, the MCAP preset `zstd_fast`. Decompressed payloads, stamps and hashes are bit-identical to what was published. Two other approaches failed on the 8 GB reference machine:
+- uncompressed raw stereo (~37 MB/s) to disk stalled WSL and froze the simulator;
+- RAM capture in `/dev/shm` exhausted WSL's memory and crashed the VM.
+
+Before recording, the tool refuses if the archive's drive, or the Windows drive (`/mnt/c`) holding the WSL disk image, would keep less than 5 GB free. Remember that the WSL disk image grows and never shrinks on its own. **Once a recording has been verified, replayed twice and compared, prune its bag** with `rr prune <archive>`. That deletes the MCAP files and keeps the evidence: manifest with every message's hash, index, attempt and replay results, plus `pruned.json`.
 
 ```bash
 source /opt/ros/jazzy/setup.bash
@@ -289,19 +295,17 @@ rr() { PYTHONNOUSERSITE=1 python3 experiments/replay/raw_replay.py "$@"; }
      ```
    - Terminal 2, once `data/runs/rep01-static-1/console.json` exists:
      ```bash
-     rr record --px4-run data/runs/rep01-static-1 --out data/replay/rep01-static-1-disk \
-       --flight none --kind freeze-repro --seconds 45 --wait-for-topics-s 120 --post-stop-observe-s 40 --storage disk
-     rr record --px4-run data/runs/rep01-static-1 --out data/replay/rep01-static-1-ram \
-       --flight none --kind freeze-repro --seconds 45 --post-stop-observe-s 40 --storage ram
+     rr record --px4-run data/runs/rep01-static-1 --out data/replay/rep01-static-1 \
+       --flight none --kind freeze-repro --seconds 45 --wait-for-topics-s 120 --post-stop-observe-s 40
      touch data/runs/rep01-static-1/control/stop
      ```
    - `record-attempt.md` → *After the stop request* shows whether the clock froze when the raw recorder disconnected. Compare it with `battery_age_s` in the run's `resources.jsonl`.
 2. **Calibration/low-motion recording: idle on the ground, no flight.**
    - Use a fresh `console` stack (`rep01-cal-1`) as in step 1.
-   - Then run, with the storage mode chosen in step 1:
+   - Then run:
      ```bash
      rr record --px4-run data/runs/rep01-cal-1 --out data/replay/rep01-cal-1 --flight none --kind calibration \
-       --label "idle on the ground, argus_flood" --seconds 30 --wait-for-topics-s 120 --storage <disk|ram>
+       --label "idle on the ground, argus_flood" --seconds 30 --wait-for-topics-s 120
      ```
 3. **Development recording: the demo-zone-a route, with translation and turns. The recorder stops after landing.**
    - Terminal 1:
@@ -309,11 +313,11 @@ rr() { PYTHONNOUSERSITE=1 python3 experiments/replay/raw_replay.py "$@"; }
      ARGUS_HOLD_AFTER_S=90 ARGUS_RUN_DIR=$PWD/data/runs/rep01-dev-1 ARGUS_VEHICLE=x500_stereo PX4_GZ_WORLD=argus_flood \
        bash simulation/scripts/sitl_executor.sh happy
      ```
-   - Terminal 2, started right after terminal 1:
+   - Terminal 2, started right after terminal 1. It starts recording when the mission is approved, not when the stack comes up:
      ```bash
-     until [ -f data/runs/rep01-dev-1/calibration.json ]; do sleep 1; done
+     until grep -q ' approved$' data/runs/rep01-dev-1/sitl_executor.log 2>/dev/null; do sleep 0.5; done
      rr record --px4-run data/runs/rep01-dev-1 --out data/replay/rep01-dev-1 --flight dispatched \
-       --kind development --stop-after-landing --wait-for-topics-s 300 --post-stop-observe-s 40 --storage <disk|ram>
+       --kind development --stop-after-landing --after-landing-s 3 --wait-for-topics-s 120 --post-stop-observe-s 40
      ```
    - `ARGUS_HOLD_AFTER_S` keeps the stack up after landing, so the recorder stops and observes it before teardown.
    - (a) reads the flight's ulog from `px4-rootfs/log` and the scenario's `summary.json`. If `summary.json` appeared late, re-run `rr assess data/replay/rep01-dev-1 --px4-run data/runs/rep01-dev-1`.
@@ -336,6 +340,7 @@ rr() { PYTHONNOUSERSITE=1 python3 experiments/replay/raw_replay.py "$@"; }
      rr replay $A --queue-depth 4 --consumer-delay-ms 50 --out $A/replays/overflow-1   # exit 1, buffer_overflow
      ```
    - Repeat the replay and compare steps for `rep01-cal-1`.
+   - Then prune each checked recording: `rr prune $A`.
 5. **Freeze check on a deliberately paused world. It must fail (b); the unpaused control must pass.**
    - On a static `console` stack (`rep01-pause-1`), from terminal 2:
      ```bash

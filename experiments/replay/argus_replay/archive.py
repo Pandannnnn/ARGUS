@@ -27,11 +27,12 @@ import platform
 import subprocess
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 
 from . import cdr
 from .inputs import Inputs, check_against_calibration, forbidden, sha256_file
-from .mcap import McapError, McapReader
+from .mcap import ChunkRef, McapError, McapReader
 
 MANIFEST_SCHEMA = "argus-raw-recording/v1"
 UNSEALED = {"manifest.json", "record-attempt.json", "record-attempt.md"}
@@ -78,6 +79,17 @@ class IndexEntry:
     size: int
     file: str
     offset: int
+    """File offset of the payload, or its offset inside the decompressed chunk below."""
+    chunk_offset: int = -1
+    """For a compressed chunk: file offset and on-disk length of its records, decompressed size."""
+    chunk_length: int = 0
+    chunk_size: int = 0
+    compression: str = ""
+
+    def chunk(self) -> ChunkRef | None:
+        if not self.compression:
+            return None
+        return ChunkRef(self.chunk_offset, self.chunk_length, self.chunk_size, self.compression)
 
     def as_json(self) -> str:
         return json.dumps(self.__dict__, separators=(",", ":"))
@@ -163,6 +175,16 @@ def scan_bag(archive: Path, recording_id: str, inputs: Inputs) -> ScanResult:
                     size=len(msg.data),
                     file=rel,
                     offset=msg.data_offset,
+                    **(
+                        {
+                            "chunk_offset": msg.chunk.offset,
+                            "chunk_length": msg.chunk.length,
+                            "chunk_size": msg.chunk.size,
+                            "compression": msg.chunk.compression,
+                        }
+                        if msg.chunk
+                        else {}
+                    ),
                 )
                 result.entries.append(entry)
                 s = result.streams.setdefault(
@@ -358,6 +380,44 @@ def read_index(archive: Path) -> list[IndexEntry]:
     return entries
 
 
+PRUNED = "pruned.json"
+
+
+def prune(archive: Path, reason: str) -> dict:
+    """Delete a checked archive's bag files and keep its evidence.
+
+    The manifest, index, calibration, attempt results, replay results and sentinel stay. Each
+    deleted file is listed with its sealed size and hash, so the record still says exactly what
+    was recorded. A pruned archive is refused by ``verify`` and ``replay`` (``bag_pruned``)."""
+
+    archive = Path(archive)
+    manifest = load_manifest(archive)
+    if not (archive / "record-attempt.json").exists():
+        raise Refused([refusal("not_assessed", "prune only an assessed recording")])
+    sealed = manifest.get("files", {})
+    deleted = []
+    for path in sorted((archive / "bag").glob("*.mcap")):
+        rel = str(path.relative_to(archive))
+        meta = sealed.get(rel, {})
+        deleted.append(
+            {
+                "file": rel,
+                "bytes": path.stat().st_size,
+                "sealed_bytes": meta.get("bytes"),
+                "sealed_sha256": meta.get("sha256"),
+            }
+        )
+        path.unlink()
+    record = {
+        "pruned_utc": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "reason": reason,
+        "deleted": deleted,
+        "kept": sorted(str(p.relative_to(archive)) for p in archive.rglob("*") if p.is_file()),
+    }
+    (archive / PRUNED).write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+    return record
+
+
 def verify(archive: Path) -> dict:
     """Integrity, completeness and calibration checks. Never raises for a bad archive."""
 
@@ -367,6 +427,11 @@ def verify(archive: Path) -> dict:
         manifest = load_manifest(archive)
     except Refused as error:
         return report | {"ok": False, "refusals": error.refusals}
+    if (archive / PRUNED).exists():
+        pruned = json.loads((archive / PRUNED).read_text(encoding="utf-8"))
+        files = ", ".join(d["file"] for d in pruned.get("deleted", []))
+        detail = f"bag deleted {pruned.get('pruned_utc')} ({files}): {pruned.get('reason')}"
+        return report | {"ok": False, "refusals": [refusal("bag_pruned", detail)]}
     refusals = report["refusals"]
     refusals += manifest.get("seal_refusals", [])
     try:

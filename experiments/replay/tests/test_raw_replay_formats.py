@@ -4,7 +4,7 @@ import struct
 
 import pytest
 from argus_replay import cdr
-from argus_replay.mcap import McapError, McapReader, McapWriter, read_payload
+from argus_replay.mcap import McapError, McapReader, McapWriter, PayloadReader, read_payload
 from argus_replay.ulog import assess_ulog, read_ulog
 from synth import FRAMES, write_bag, write_ulog
 
@@ -48,17 +48,55 @@ def test_mcap_damage_is_refused_explicitly(tmp_path, damage, message):
         list(McapReader(path).messages())
 
 
-def test_mcap_compressed_chunks_are_refused(tmp_path):
+def test_mcap_zstd_chunks_roundtrip_byte_for_byte(tmp_path):
+    payloads = [bytes([i % 251]) * (1000 + i) for i in range(40)]
+    plain, packed = tmp_path / "plain.mcap", tmp_path / "zstd.mcap"
+    for path, compression in ((plain, ""), (packed, "zstd")):
+        with McapWriter(path, chunk_bytes=4000, compression=compression) as w:
+            ch = w.channel("/a", "t")
+            for i, data in enumerate(payloads):
+                w.message(ch, 1000 + i, data, publish_time=500 + i)
+    assert packed.stat().st_size < plain.stat().st_size / 5
+    reader = McapReader(packed)
+    got = list(reader.messages())
+    assert [m.data for m in got] == payloads
+    assert reader.compressions == {"zstd"} and all(m.chunk for m in got)
+    with packed.open("rb") as f:
+        pr = PayloadReader(f)
+        for m in reversed(got):  # out of order: chunks are decompressed again as needed
+            assert pr.read(m.data_offset, len(m.data), m.chunk) == m.data
+
+
+def _chunk_body(raw: bytes) -> tuple[int, int]:
+    pos = raw.index(bytes([0x06]))
+    (length,) = struct.unpack_from("<Q", raw, pos + 1)
+    return pos, length
+
+
+def test_mcap_unknown_compression_is_refused(tmp_path):
     path = tmp_path / "x.mcap"
     with McapWriter(path) as w:
         w.message(w.channel("/a", "t"), 1, b"\x00")
     raw = bytearray(path.read_bytes())
-    # Rewrite the chunk's empty compression string as "zstd" (lengths adjusted).
-    pos = raw.index(bytes([0x06]))
-    (length,) = struct.unpack_from("<Q", raw, pos + 1)
+    # Rewrite the chunk's empty compression string as "lz4" (lengths adjusted).
+    pos, length = _chunk_body(bytes(raw))
     body = bytes(raw[pos + 9 : pos + 9 + length])
-    body = body[:28] + struct.pack("<I", 4) + b"zstd" + body[32:]
+    body = body[:28] + struct.pack("<I", 3) + b"lz4" + body[32:]
     raw[pos : pos + 9 + length] = bytes([0x06]) + struct.pack("<Q", len(body)) + body
+    path.write_bytes(bytes(raw))
+    with pytest.raises(McapError, match="lz4"):
+        list(McapReader(path).messages())
+
+
+def test_mcap_damaged_zstd_chunk_is_refused(tmp_path):
+    path = tmp_path / "x.mcap"
+    with McapWriter(path, compression="zstd") as w:
+        ch = w.channel("/a", "t")
+        for i in range(50):
+            w.message(ch, i, bytes(range(256)) * 8)
+    raw = bytearray(path.read_bytes())
+    pos, length = _chunk_body(bytes(raw))
+    raw[pos + 9 + length - 20] ^= 0xFF  # inside the compressed records
     path.write_bytes(bytes(raw))
     with pytest.raises(McapError):
         list(McapReader(path).messages())

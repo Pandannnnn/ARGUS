@@ -117,6 +117,12 @@ def test_a_flight_recording_stops_after_landing_and_checks_the_ulog(tmp_path):
     stop = threading.Event()
 
     def flight():
+        # The flight starts once the recorder runs, so a slow recorder start cannot shrink the
+        # capture window to a few samples (that made this test flaky).
+        bag = tmp_path / "archive" / "bag"
+        while not bag.exists() and not stop.is_set():
+            write_timeline(run, [{"wall": time.time(), "armed": False, "landed": True}])
+            time.sleep(0.05)
         t0 = time.time()
         while not stop.is_set():
             dt = time.time() - t0
@@ -224,15 +230,35 @@ def test_a_recorder_that_dies_fails_the_recording(tmp_path, run):
     assert any("bag_missing" in r for r in result["reasons"])
 
 
-def test_ram_storage_is_moved_into_the_archive(tmp_path, run):
-    ram = tmp_path / "shm"
-    ram.mkdir()
-    opts = options(tmp_path, run, storage="ram", ram_dir=ram, seconds=1.0)
-    result = record.record(opts, inputs.load(), command=fake())
+def test_a_zstd_compressed_recording_is_accepted_and_replays_identically(tmp_path, run):
+    result = record.record(options(tmp_path, run), inputs.load(), command=fake("--zstd"))
     assert result["verdict"] == "accepted", result["reasons"]
-    assert result["storage"]["mode"] == "ram" and result["storage"]["bag_bytes"] > 0
-    assert (tmp_path / "archive" / "bag" / "bag_0.mcap").exists()
-    assert list(ram.iterdir()) == []
+    assert result["storage"]["mode"] == "disk"
+    assert result["storage"]["compression"] == record.COMPRESSION_PRESET == "zstd_fast"
+    archive = tmp_path / "archive"
+    entries = arc.read_index(archive)
+    assert entries and all(e.compression == "zstd" for e in entries)
+    out = tmp_path / "replay"
+    out.mkdir()
+    r = replay(archive, HashingConsumer(out), ReplayOptions(), out_dir=out)
+    assert r["status"] == "completed", r
+
+
+def test_the_recorder_writes_zstd_chunks_and_ram_is_refused(tmp_path, run):
+    cmd = record.ros2_bag_record(tmp_path / "bag", ["/a"])
+    assert cmd[cmd.index("--storage-preset-profile") + 1] == "zstd_fast"
+    with pytest.raises(ValueError, match="RAM"):
+        record.record(options(tmp_path, run, storage="ram"), inputs.load(), command=fake())
+    assert not (tmp_path / "archive").exists()
+
+
+def test_a_full_host_drive_refuses_before_recording(tmp_path, run, monkeypatch):
+    monkeypatch.setattr(record, "HOST_RESERVE_BYTES", 1 << 62)
+    opts = options(tmp_path, run, host_free_path=tmp_path)
+    with pytest.raises(arc.Refused) as error:
+        record.record(opts, inputs.load(), command=fake())
+    assert error.value.refusals[0]["code"] == "insufficient_space"
+    assert not (tmp_path / "archive").exists()
 
 
 def test_refusals_before_recording(tmp_path, run):
@@ -281,3 +307,29 @@ def test_the_recorder_stops_on_sigint_even_when_started_with_sigint_ignored(tmp_
         signal.signal(signal.SIGINT, previous)
     os.killpg(child.proc.pid, signal.SIGINT)
     assert child.proc.wait(5) != 0
+
+
+def test_prune_deletes_the_bag_keeps_the_evidence_and_refuses_replay(tmp_path, run):
+    result = record.record(options(tmp_path, run), inputs.load(), command=fake("--zstd"))
+    assert result["verdict"] == "accepted", result["reasons"]
+    archive = tmp_path / "archive"
+    sealed = arc.load_manifest(archive)["files"]["bag/bag_0.mcap"]
+    pruned = arc.prune(archive, "test")
+    assert pruned["deleted"] == [
+        {
+            "file": "bag/bag_0.mcap",
+            "bytes": sealed["bytes"],
+            "sealed_bytes": sealed["bytes"],
+            "sealed_sha256": sealed["sha256"],
+        }
+    ]
+    assert not list((archive / "bag").glob("*.mcap"))
+    for kept in ("manifest.json", "index.jsonl", "record-attempt.json", "calibration.json"):
+        assert (archive / kept).exists()
+    v = arc.verify(archive)
+    assert not v["ok"] and v["refusals"][0]["code"] == "bag_pruned"
+    out = tmp_path / "replay"
+    out.mkdir()
+    r = replay(archive, HashingConsumer(out), ReplayOptions(), out_dir=out)
+    assert r["status"] == "refused"
+    assert [x["code"] for x in r["refusals"]] == ["bag_pruned"]

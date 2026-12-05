@@ -29,7 +29,7 @@ from typing import Protocol
 from . import archive as arc
 from . import report
 from .inputs import Inputs, forbidden
-from .mcap import read_payload
+from .mcap import PayloadReader
 
 NS = 1_000_000_000
 
@@ -68,7 +68,7 @@ class Sink(Protocol):
 class ReplayOptions:
     rate: float = 1.0
     debug_pacing: bool = False
-    queue_depth: int = 64
+    queue_depth: int = 512
     max_lateness_s: float = 0.25
     lead_s: float = 0.5
     diagnostic: bool = False
@@ -209,10 +209,10 @@ def replay(archive: Path, sink: Sink, opts: ReplayOptions, out_dir: Path | None 
             if stop.is_set():
                 break
             stream = by_stream[e.stream]
-            f = files.get(e.file)
-            if f is None:
-                f = files[e.file] = (archive / e.file).open("rb")
-            data = read_payload(f, e.offset, e.size)
+            reader = files.get(e.file)
+            if reader is None:
+                reader = files[e.file] = PayloadReader((archive / e.file).open("rb"))
+            data = reader.read(e.offset, e.size, e.chunk())
             if hashlib.sha256(data).hexdigest() != e.sha256:
                 fail("payload_hash_mismatch", e.key)
                 break
@@ -241,8 +241,8 @@ def replay(archive: Path, sink: Sink, opts: ReplayOptions, out_dir: Path | None 
             stats["last"] = time.monotonic_ns()
             stats["max_queue"] = max(stats["max_queue"], q.qsize())
     finally:
-        for f in files.values():
-            f.close()
+        for reader in files.values():
+            reader.f.close()
         # The worker delivers what was already released, then stops: a failed attempt stops
         # releasing, it does not discard.
         while worker.is_alive():
