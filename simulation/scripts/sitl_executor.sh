@@ -149,6 +149,9 @@ set -u
 source "$ROOT/simulation/scripts/gz_harmonic_env.sh"
 # shellcheck source=simulation/scripts/gpu_render_env.sh
 source "$ROOT/simulation/scripts/gpu_render_env.sh"
+# Keep Gazebo discovery on loopback for PX4, Gazebo, and the ROS bridges.
+# WSL mirrored networking can carry discovery from other interfaces onto Wi-Fi.
+export GZ_IP=127.0.0.1
 export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-0}"
 # Everything runs on this host. Shared-memory-only Fast DDS transport (for the XRCE agent and
 # every ROS 2 process) keeps discovery working when the host network drops multicast, e.g.
@@ -228,7 +231,7 @@ PX4_LD_LIBRARY_PATH="$(tr ':' '\n' <<<"${LD_LIBRARY_PATH:-}" | grep -v '^/opt/ro
 start_px4() { # start_px4 <log file>: PX4 SITL (which starts Gazebo), then the ARGUS parameters
   start_group "$1" env -C "$RUN/px4-rootfs" \
     LD_LIBRARY_PATH="$PX4_LD_LIBRARY_PATH" \
-    "${PX4_VEHICLE_ENV[@]}" PX4_GZ_WORLD="$WORLD" GZ_IP=127.0.0.1 HEADLESS=1 \
+    "${PX4_VEHICLE_ENV[@]}" PX4_GZ_WORLD="$WORLD" HEADLESS=1 \
     PX4_UXRCE_DDS_NS="$NAMESPACE" PX4_PARAM_UXRCE_DDS_SYNCT=0 \
     "$PX4_BUILD/bin/px4" -d -w "$RUN/px4-rootfs" "$PX4_BUILD/etc"
   PX4_GROUP=$LAST_GROUP
@@ -299,7 +302,7 @@ start_px4 "$RUN/px4.log"
 
 if [[ "${ARGUS_RESOURCE_SAMPLER:-1}" != 0 ]]; then
   # Its `gz topic` call needs the system Gazebo libraries, as PX4 does (see above).
-  start_group "$RUN/resource-sampler.log" env LD_LIBRARY_PATH="$PX4_LD_LIBRARY_PATH" GZ_IP=127.0.0.1 \
+  start_group "$RUN/resource-sampler.log" env LD_LIBRARY_PATH="$PX4_LD_LIBRARY_PATH" \
     python3 "$ROOT/simulation/scripts/resource_sampler.py" --run "$RUN" \
     --px4-rootfs "$RUN/px4-rootfs" --px4-bin "$PX4_BUILD/bin"
 fi
