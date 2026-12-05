@@ -32,6 +32,7 @@ from pathlib import Path
 COMPONENTS: list[tuple[str, re.Pattern]] = [
     (name, re.compile(pattern))
     for name, pattern in [
+        ("person-detector", r"argus-detect|argus_detection"),
         ("gz-gui", r"(^|/)gz sim .*(-g\b|--gui)"),
         ("gz-server", r"(^|/)gz sim "),
         ("px4", r"(^|/)px4 (-d|-w|-s|-i)|/bin/px4$|/bin/px4 "),

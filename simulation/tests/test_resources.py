@@ -62,6 +62,10 @@ inventory = load("machine_inventory")
         ),
         ("python3 simulation/scripts/resource_sampler.py --run data/runs/x", "sampler"),
         (
+            "/home/u/ARGUS/.venv/bin/python3 /home/u/ARGUS/.venv/bin/argus-detect live --out x",
+            "person-detector",
+        ),
+        (
             "python3 /home/u/ARGUS/simulation/scripts/executor_scenario.py --scenario happy",
             "scenario",
         ),

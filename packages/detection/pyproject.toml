@@ -1,0 +1,22 @@
+[project]
+name = "argus-detection"
+version = "0.1.0"
+description = "Pretrained RGB person detection over the stereo rig's left camera (M2-DET01)"
+requires-python = ">=3.12,<3.13"
+# numpy stays below 2: the live and bag sources import ROS 2 Jazzy's Python modules, which
+# are built against Ubuntu 24.04's NumPy 1.26.
+dependencies = ["argus-contracts", "numpy>=1.26,<2", "pillow>=10,<13"]
+
+[project.optional-dependencies]
+# The real model. Kept out of the default install so CI and the backend never pull torch.
+model = ["torch>=2.5,<3", "transformers>=5,<6", "safetensors>=0.4,<1"]
+
+[project.scripts]
+argus-detect = "argus_detection.cli:main"
+
+[tool.uv.sources]
+argus-contracts = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

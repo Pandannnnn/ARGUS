@@ -11,6 +11,7 @@ WORKDIR /workspace
 COPY pyproject.toml uv.lock .python-version ./
 COPY apps/backend/pyproject.toml apps/backend/pyproject.toml
 COPY packages/contracts/pyproject.toml packages/contracts/pyproject.toml
+COPY packages/detection/pyproject.toml packages/detection/pyproject.toml
 RUN uv sync --frozen --all-packages --no-install-workspace
 COPY apps/dashboard/package*.json apps/dashboard/
 COPY apps/dashboard/tools/openapi-types/package*.json apps/dashboard/tools/openapi-types/
