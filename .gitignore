@@ -29,3 +29,6 @@ data/**
 *.onnx
 .impeccable/review/
 .DS_Store
+
+# Claude Code's agent worktrees, nested in the main checkout
+.claude/worktrees/
