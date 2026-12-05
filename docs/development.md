@@ -275,6 +275,16 @@ Recording raw stereo during a flight (the stream check, or `ARGUS_RECORD_STEREO=
 
 Recording uses the system Python with ROS 2 sourced and the stack's DDS settings. Start it only when no other PX4/Gazebo stack is running, and keep archives under the git-ignored `data/`.
 
+**Network (WSL mirrored networking).** With `networkingMode=mirrored`, WSL uses the laptop's real Wi-Fi adapter. On 2026-12-05 a raw-stereo stack disconnected the reference laptop's Wi-Fi. Two protections:
+- `sitl_executor.sh` now pins Gazebo transport to `127.0.0.1` for every process (`GZ_IP`). ROS 2 already uses shared memory only, and MAVLink is localhost-only.
+- For record/replay sessions, run the stack and the recorder in a private network namespace that has only loopback. Nothing inside can reach the Wi-Fi:
+  ```bash
+  unshare --user --map-root-user --net bash -c 'ip link set lo up && exec bash'
+  ```
+  `uv` installed as a snap refuses the namespace's mapped root. Inside it, call the snap's binary directly, for example via a `PATH` entry linking `uv` to `/snap/astral-uv/current/bin/uv`.
+
+**Wall-clock steps.** The WSL2 clock drifts and `systemd-timesyncd` steps it, on the reference machine by about 1.25 s every 32 s. The recorder logs every step and check (b) removes them, so a step is not reported as a simulator freeze. `record-attempt.json` → `clock_steps` lists them.
+
 **Storage (owner decision, 2026-12-05).** Recordings go to disk with lossless zstd chunk compression, the MCAP preset `zstd_fast`. Decompressed payloads, stamps and hashes are bit-identical to what was published. Two other approaches failed on the 8 GB reference machine:
 - uncompressed raw stereo (~37 MB/s) to disk stalled WSL and froze the simulator;
 - RAM capture in `/dev/shm` exhausted WSL's memory and crashed the VM.

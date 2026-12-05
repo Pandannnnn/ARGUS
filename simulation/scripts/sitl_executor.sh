@@ -150,6 +150,11 @@ export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-0}"
 # every ROS 2 process) keeps discovery working when the host network drops multicast, e.g.
 # WSL mirrored networking on some Wi-Fi networks, where UDP discovery finds no PX4 topics.
 export FASTDDS_BUILTIN_TRANSPORTS="${FASTDDS_BUILTIN_TRANSPORTS:-SHM}"
+# Gazebo transport for every process (Gazebo, the ROS<->Gazebo bridges, the sampler), not just PX4:
+# a node without GZ_IP sends Gazebo's discovery multicast (239.255.0.7) on every interface. Under
+# WSL mirrored networking that is the real Wi-Fi, and it disconnected the reference laptop's Wi-Fi
+# (#89, 2026-12-05).
+export GZ_IP="${GZ_IP:-127.0.0.1}"
 timeout 20 ros2 daemon stop > /dev/null 2>&1 || true
 
 read -r PIN_PX4 PIN_AGENT PIN_PX4_MSGS < <(python3 -c '
