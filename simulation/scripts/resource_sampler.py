@@ -36,6 +36,7 @@ COMPONENTS: list[tuple[str, re.Pattern]] = [
         ("gz-server", r"(^|/)gz sim "),
         ("px4", r"(^|/)px4 (-d|-w|-s|-i)|/bin/px4$|/bin/px4 "),
         ("xrce-agent", r"MicroXRCEAgent"),
+        ("stereo-bridge", r"parameter_bridge.*gz_bridge_stereo"),
         ("clock-bridge", r"parameter_bridge"),
         ("bag-recorder", r"ros2 bag record|rosbag2"),
         ("executor", r"argus_executor/(lib/argus_executor/)?executor"),

@@ -97,7 +97,7 @@ Each later issue records its own cost with the sampler as part of its acceptance
 | Issue | Component added | Measured on | CPU | Memory | GPU / VRAM | Notes |
 |---|---|---|---|---|---|---|
 | #85 | baseline: M1 demo stack, 3D view on NVIDIA | stacks 1 and 3 above | about 2.5 cores | min 1.5–2.5 GB free of 7.9 | 24–30 % / 309 MB | #73 still reproduces |
-| #86 | stereo cameras and IMU | | | | | |
+| #86 | stereo cameras and IMU (2 × 640×480 at 20 Hz, 200 Hz IMU) | A/B scripted flights `cam01-ab-*` ([M2-CAM01](m2-cam01.md)) | +0.5 core (Gazebo server +24 %, bridges +24 % of one core) | +480 MB (Gazebo +392 MB, bridges +89 MB) | +29 % load / +216 MB VRAM | real-time factor unaffected |
 | #87 | person detector | | | | | |
 | #91 / #99 | ORB-SLAM3 / VINS-Fusion | | | | | |
 | #93 | pretrained VLM | | | | | |

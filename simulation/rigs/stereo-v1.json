@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "rig_id": "stereo-v1",
+  "note": "Owner-approved starting rig for M2-CAM01 (#86). Provisional: measured with the resource sampler and tuned in pilots; every change becomes a new rig id and old evidence is kept; frozen before formal trials.",
+  "vehicle": {
+    "base_model": "x500",
+    "model_name": "x500_stereo",
+    "px4_airframe": 4001
+  },
+  "namespace": "uav_1",
+  "mount": {
+    "parent_link": "base_link",
+    "xyz_m": [
+      0.19,
+      0.0,
+      -0.045
+    ],
+    "pitch_down_deg": 45.0,
+    "note": "Just ahead of and below the body plate (ends at x 0.18 m): the front propeller disks (x 0.03-0.31 m, z +0.06 m) and the skids (x <= 0.125 m) stay out of view: every view ray points below horizontal, the highest (the top image corners) 6.3 degrees below and the top-centre ray 8.1 degrees below (45 deg pitch minus the 36.9 deg half vertical FOV)."
+  },
+  "cameras": {
+    "baseline_m": 0.25,
+    "width_px": 640,
+    "height_px": 480,
+    "rate_hz": 20,
+    "horizontal_fov_deg": 90.0,
+    "format": "R8G8B8",
+    "clip_m": [
+      0.1,
+      300.0
+    ],
+    "noise_stddev": 0.007
+  },
+  "imu": {
+    "rate_hz": 200,
+    "gyro_noise_stddev_rad_s": 0.0008726646,
+    "accel_noise_stddev_m_s2": 0.00637
+  },
+  "vision_cones": {
+    "length_m": 3.0,
+    "rgba": [
+      0.2,
+      0.8,
+      1.0,
+      0.35
+    ],
+    "visibility_flag": 2
+  }
+}
