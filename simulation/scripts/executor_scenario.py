@@ -19,7 +19,8 @@ Scenarios:
              (ARGUS_CONSOLE_PASSWORD overrides the password), reports come from a feed of
              its own (<run>/feed.jsonl via <run>/monitor.json), and console.json says how
              to connect. Control files in <run>/control: `cut`/`restore` the ground link,
-             `stop` to finish.
+             `restart-executor` (written by sitl_executor.sh after the #73 watchdog
+             restarted PX4 and Gazebo, whose sim clock starts again), `stop` to finish.
 """
 
 import argparse
@@ -577,9 +578,23 @@ class Scenario:
                 if request.exists():
                     request.unlink()
                     act()
+            request = control / "restart-executor"
+            if request.exists():
+                self.restart_executor_after_px4_restart()
+                request.unlink()
             self.sample()
             time.sleep(0.5)
         self.note("console stop requested")
+
+    def restart_executor_after_px4_restart(self) -> None:
+        """#73: a restarted Gazebo restarts the sim clock the executor's timers run on."""
+
+        self.note("PX4 restarted; restarting the executor")
+        if self.executor is not None and self.executor.process.poll() is None:
+            self.executor.stop(signal.SIGTERM)
+        self.start_executor()
+        wait("executor telemetry", lambda: self.uav()["fresh"], 180, 1.0)
+        self.note("executor restarted after the PX4 restart")
 
     def teardown(self) -> None:
         for proc in (self.executor, self.backend):
