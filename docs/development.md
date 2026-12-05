@@ -267,7 +267,7 @@ PYTHONNOUSERSITE=1 FASTDDS_BUILTIN_TRANSPORTS=SHM python3 simulation/scripts/che
 
 Source `gz_harmonic_env.sh` and `gpu_render_env.sh` first for the calibration check, and the ROS 2 setup first for the stream check. The calibration check also needs the `sdformat14` Python bindings.
 
-Recording raw stereo during a flight (the stream check, or `ARGUS_RECORD_STEREO=1`) can stall the 8 GB reference machine long enough for PX4's offboard-loss failsafe to fire. Keep the check's default 15 s window, and don't count a flight that carries it as flight evidence. See [the M2-CAM01 evidence](evidence/m2-cam01.md).
+Recording raw stereo during a flight (the stream check, or `ARGUS_RECORD_STEREO=1`) has triggered PX4 failsafes on the 8 GB reference machine. Causes seen so far: disk stalls, and a Gazebo clock freeze when the recorder disconnects. Treat a flight that carries a recording as a sensor run, not flight evidence. See [the M2-CAM01 evidence](evidence/m2-cam01.md).
 
 ## Simulation smoke test (manual, not CI)
 

@@ -104,10 +104,13 @@ The earlier run `cam01-flight2` (before the review fixes) gave the same rates ov
 | `cam01-flight3` (at `6eb9278`) | no | none | passed |
 | `cam01-flight2` | yes, 60 s | `offboard_control_signal_lost` and `fd_critical_failure`, then RTL during landing; a 6.6 s gap in PX4's `battery_status` | the executor recorded *completed*, because the failsafe came during landing |
 | `cam01-flight5` (at `6eb9278`) | yes, 45 s | `offboard_control_signal_lost` at the moment the recorder stopped and flushed about 1.7 GB; the sampler shows 2–3 s machine-wide stalls there, and the backend logged `database is locked` | **failed**: PX4 flew RTL and landed it |
+| `cam01-flight6` (trial: the check's bag in RAM, `/dev/shm`) | yes, 45 s | no disk stall and no `database is locked`, but Gazebo's simulation clock froze for about 25 s when the recorder stopped. PX4, in lockstep, then reported accel/IMU timeouts, an ESC failure and flight termination. | **failed** |
 
 The failsafe flags come from the PX4 ulogs. The "battery warning" lines in `px4.log` are PX4's failsafe tone; the battery was at 50 % or more with no warning.
 
-The rig's own streams were complete in every run. Run the stream check with its default 15 s window, or treat a flight that carries the check as a sensor run rather than flight evidence.
+The rig's own streams were complete in every run. With the bag in RAM, the IMU gap fell to at most 8 ms (824 of 824 pairs, 200.0 Hz). Keeping the bag in RAM removed the disk stall but not the failure, so that trial was not kept. A heavy subscriber to the raw streams, and in particular one disconnecting mid-flight, can disturb this 8 GB WSL2 machine in more than one way.
+
+That matters beyond this check. Later SLAM nodes subscribe to the same streams, so #89 and #91/#99 should measure it under their own load. Until then, run the stream check on flights that are sensor runs, not flight evidence; flights without it pass.
 
 Two more things to know:
 - **Python consumers cannot keep up with two raw 640 × 480 streams.** A live `rclpy` subscriber saw about 13 Hz. Use C++ or a bag.
