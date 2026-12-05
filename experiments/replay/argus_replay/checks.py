@@ -37,6 +37,58 @@ class Arrival:
     pub_ns: int = 0  # publisher's wall-clock send time (0 if unknown)
 
 
+@dataclass(frozen=True)
+class ClockStep:
+    """A step of the wall clock against the monotonic clock, seen during capture.
+
+    On the WSL2 reference machine the VM clock drifts ~4 % slow and systemd-timesyncd steps it
+    ~1.25 s every 32 s, sometimes backward too. Recorder arrival times are wall-clock times, so an
+    uncorrected step reads as a gap with no simulation progress (a fake freeze) or as arrivals out
+    of order. ``wall_before_ns`` is the last wall time seen before the step, ``delta_ns`` the step
+    (positive: the wall clock jumped forward) and ``mono_ns`` the monotonic time it was seen."""
+
+    wall_before_ns: int
+    delta_ns: int
+    mono_ns: int = 0
+
+    def as_dict(self) -> dict:
+        return {
+            "wall_before_ns": self.wall_before_ns,
+            "delta_ns": self.delta_ns,
+            "mono_ns": self.mono_ns,
+        }
+
+
+def steady_at(wall_ns: int, mono_ns: int, steps: list[ClockStep]) -> int:
+    """A wall time whose monotonic time is known, with every earlier step removed."""
+
+    return wall_ns - sum(s.delta_ns for s in steps if s.mono_ns <= mono_ns)
+
+
+def steady_arrivals(arrivals: list[Arrival], steps: list[ClockStep]) -> list[Arrival]:
+    """Arrivals in receive order (as recorded), with every clock step before each removed.
+
+    A forward step is crossed when an arrival reads at least ``wall_before + delta``; a backward
+    step when the arrival time drops by more than half the step."""
+
+    if not steps:
+        return arrivals
+    pending = sorted(steps, key=lambda s: s.mono_ns)
+    out, offset, k, last = [], 0, 0, None
+    for a in arrivals:
+        while k < len(pending):
+            s = pending[k]
+            forward = s.delta_ns > 0 and a.recv_ns >= s.wall_before_ns + s.delta_ns
+            backward = s.delta_ns < 0 and last is not None and a.recv_ns < last + s.delta_ns // 2
+            if not (forward or backward):
+                break
+            offset += s.delta_ns
+            k += 1
+        out.append(Arrival(a.recv_ns - offset, a.stamp_ns, a.pub_ns))
+        last = a.recv_ns
+    return out
+
+
 def _gaps(arrivals: list[Arrival]) -> list[tuple[float, Arrival, Arrival]]:
     return [
         ((b.recv_ns - a.recv_ns) / NS, a, b) for a, b in zip(arrivals, arrivals[1:], strict=False)
@@ -93,17 +145,34 @@ def freeze_check(
     thresholds: dict = THRESHOLDS,
     sentinel: list[Arrival] | None = None,
     observe_end_ns: int | None = None,
+    clock_steps: list[ClockStep] | None = None,
+    steady_window: tuple[int, int, int | None] | None = None,
 ) -> dict:
     """Check (b) on the recording's own IMU arrivals; later arrivals are diagnostics only.
 
     ``observe_end_ns`` is when post-stop observation ended (the sentinel's stop), so a freeze that
-    lasts until then still shows in the diagnostic."""
+    lasts until then still shows in the diagnostic. Arrivals (in receive order) are first
+    corrected for wall-clock steps seen during capture (``clock_steps``); ``steady_window`` is
+    the capture window's start, stop request and observation end on the same corrected base."""
 
+    steps = clock_steps or []
+    clock = {
+        "arrival_time_base": "wall clock corrected for steps" if steps else "wall clock",
+        "steps": len(steps),
+        "forward_step_total_s": round(sum(s.delta_ns for s in steps if s.delta_ns > 0) / NS, 3),
+        "backward_step_total_s": round(sum(s.delta_ns for s in steps if s.delta_ns < 0) / NS, 3),
+    }
+    if steps:
+        imu = steady_arrivals(imu, steps)
+        sentinel = steady_arrivals(sentinel, steps) if sentinel else sentinel
+        if steady_window is not None:
+            start_ns, stop_ns, observe_end_ns = steady_window
     imu = sorted(imu, key=lambda a: a.recv_ns)
     inside = [a for a in imu if start_ns <= a.recv_ns <= stop_ns]
     max_gap_allowed = thresholds["max_imu_arrival_gap_s"]
     min_rtf = thresholds["min_mean_real_time_factor"]
     result: dict = {
+        "clock": clock,
         "thresholds": {
             "max_imu_arrival_gap_s": max_gap_allowed,
             "min_mean_real_time_factor": min_rtf,

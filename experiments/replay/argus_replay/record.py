@@ -19,6 +19,7 @@ import os
 import shutil
 import signal
 import subprocess
+import threading
 import time
 import uuid
 from collections.abc import Callable, Sequence
@@ -171,6 +172,43 @@ class Process:
         return {"signal": used, "exit_code": code, "stopped_wall_ns": time.time_ns()}
 
 
+class ClockWatch(threading.Thread):
+    """Logs steps of the wall clock against the monotonic clock while a recording runs.
+
+    Recorder arrival times are wall-clock times; on the WSL2 reference machine
+    systemd-timesyncd steps that clock forward ~1.25 s every 32 s, which would otherwise read as a
+    simulator freeze in check (b)."""
+
+    def __init__(
+        self,
+        every_s: float = 0.01,
+        min_step_s: float = 0.05,
+        wall: Callable[[], int] = time.time_ns,
+        mono: Callable[[], int] = time.monotonic_ns,
+    ) -> None:
+        super().__init__(daemon=True)
+        self.every_s, self.min_step_ns = every_s, int(min_step_s * 1e9)
+        self.wall, self.mono = wall, mono
+        self.steps: list[checks.ClockStep] = []
+        self.halt = threading.Event()
+
+    def run(self) -> None:
+        prev_wall = self.wall()
+        prev_off = prev_wall - self.mono()
+        while not self.halt.wait(self.every_s):
+            wall = self.wall()
+            off = wall - self.mono()
+            delta = off - prev_off
+            if abs(delta) >= self.min_step_ns:
+                self.steps.append(checks.ClockStep(prev_wall, delta, wall - off))
+            prev_wall, prev_off = wall, off
+
+    def stop(self) -> list[dict]:
+        self.halt.set()
+        self.join(timeout=1)
+        return [step.as_dict() for step in self.steps]
+
+
 class Timeline:
     """Incrementally reads the executor scenario's timeline.jsonl (vehicle state ~2 Hz)."""
 
@@ -283,8 +321,25 @@ def assess(archive: Path, attempt: dict, run: Path, thresholds: dict) -> dict:
         except json.JSONDecodeError:
             executor = {"result": "unreadable summary.json"}
     a = checks.flight_check(flight, ulogs, samples, start, stop, executor)
+    steps = [checks.ClockStep(**s) for s in attempt.get("clock_steps", [])]
+    steady_window = None
+    if steps and "start_mono_ns" in window:
+        end_wall = attempt["stop"].get("observe_end_wall_ns")
+        end_mono = attempt["stop"].get("observe_end_mono_ns")
+        steady_window = (
+            checks.steady_at(start, window["start_mono_ns"], steps),
+            checks.steady_at(stop, window["stop_request_mono_ns"], steps),
+            None if end_wall is None else checks.steady_at(end_wall, end_mono, steps),
+        )
     b = checks.freeze_check(
-        imu, start, stop, thresholds, sentinel or None, attempt["stop"].get("observe_end_wall_ns")
+        imu,
+        start,
+        stop,
+        thresholds,
+        sentinel or None,
+        attempt["stop"].get("observe_end_wall_ns"),
+        steps,
+        steady_window,
     )
     c = checks.stop_check(samples, start, stop, flight, thresholds["max_vehicle_state_age_s"])
     c["stop_reason"] = attempt["stop"]["reason"]
@@ -378,7 +433,9 @@ def record(
     imu_topic = next(s.topic for s in inputs.streams if s.stream == "imu")
     clock_topic = next(s.topic for s in inputs.streams if s.role == "clock")
     timeline = Timeline(opts.run / "timeline.jsonl")
-    launch_ns = time.time_ns()
+    clock_watch = ClockWatch()
+    clock_watch.start()
+    launch_ns, launch_mono = time.time_ns(), time.monotonic_ns()
     started_utc = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
     main = Process(command(bag, topics), archive / "logs" / "recorder.log")
     sentinel = None
@@ -409,16 +466,17 @@ def record(
                 reason = "max_seconds"
         elif elapsed >= opts.max_seconds:
             reason = "max_seconds"
-    stop_ns = time.time_ns()
+    stop_ns, stop_mono = time.time_ns(), time.monotonic_ns()
     main_stop = main.stop()
     sentinel_stop = None
-    observe_end_ns = None
+    observe_end_ns = observe_end_mono = None
     if sentinel is not None:
         deadline = time.monotonic() + opts.post_stop_observe_s
         while time.monotonic() < deadline and sentinel.alive():
             time.sleep(opts.poll_s)
-        observe_end_ns = time.time_ns()
+        observe_end_ns, observe_end_mono = time.time_ns(), time.monotonic_ns()
         sentinel_stop = sentinel.stop()
+    clock_steps = clock_watch.stop()
     storage = {
         "mode": "disk",
         "compression": COMPRESSION_PRESET,
@@ -445,7 +503,12 @@ def record(
             "ros_domain_id": os.environ.get("ROS_DOMAIN_ID", "0"),
         },
         "storage": storage,
-        "capture_window": {"start_wall_ns": launch_ns, "stop_request_wall_ns": stop_ns},
+        "capture_window": {
+            "start_wall_ns": launch_ns,
+            "stop_request_wall_ns": stop_ns,
+            "start_mono_ns": launch_mono,
+            "stop_request_mono_ns": stop_mono,
+        },
     }
     attempt = {
         "schema": "argus-raw-record-attempt/v1",
@@ -463,8 +526,10 @@ def record(
             "sentinel": sentinel_stop,
             "post_stop_observe_s": opts.post_stop_observe_s if sentinel else 0,
             "observe_end_wall_ns": observe_end_ns,
+            "observe_end_mono_ns": observe_end_mono,
         },
         "imu_topic": imu_topic,
+        "clock_steps": clock_steps,
         "waited_for_topics_s": waited,
         "storage": storage,
     }

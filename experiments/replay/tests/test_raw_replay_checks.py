@@ -58,6 +58,65 @@ def test_a_recorder_stall_fails_too_but_is_told_apart():
     assert "recorder stalled" in r["worst_gap"]["likely_cause"]
 
 
+def stepped(arrivals, at_s, step_s):
+    """The wall clock steps by ``step_s`` at ``at_s`` (systemd-timesyncd on WSL2): every later
+    arrival reads ``step_s`` off, while the simulator runs on undisturbed. Receive order is kept."""
+
+    at, step = T0 + int(at_s * NS), int(step_s * NS)
+    out = [
+        Arrival(a.recv_ns + step if a.recv_ns >= at else a.recv_ns, a.stamp_ns, a.pub_ns)
+        for a in arrivals
+    ]
+    last_before = max(a.recv_ns for a in arrivals if a.recv_ns < at)
+    return out, checks.ClockStep(last_before, step, mono_ns=at - T0)
+
+
+STEADY = (T0, T0 + 10 * NS, None)
+
+
+def test_a_forward_clock_step_is_not_a_freeze_once_corrected():
+    arrivals, step = stepped(imu(10), 4.0, 1.25)
+    raw = checks.freeze_check(arrivals, T0, T0 + 10 * NS + step.delta_ns)
+    assert not raw["passed"]  # uncorrected: a fake 1.25 s "freeze"
+    assert raw["max_imu_arrival_gap_s"] == pytest.approx(1.25, abs=0.01)
+    fixed = checks.freeze_check(
+        arrivals, T0, T0 + 10 * NS + step.delta_ns, clock_steps=[step], steady_window=STEADY
+    )
+    assert fixed["passed"], fixed["reasons"]
+    assert fixed["max_imu_arrival_gap_s"] < 0.01
+    assert fixed["mean_real_time_factor"] == pytest.approx(1.0, abs=0.01)
+    assert fixed["clock"]["steps"] == 1
+    assert fixed["clock"]["forward_step_total_s"] == pytest.approx(1.25)
+
+
+def test_a_backward_clock_step_is_not_disorder_once_corrected():
+    arrivals, step = stepped(imu(10), 4.0, -0.12)
+    raw = checks.freeze_check(arrivals, T0, T0 + 10 * NS + step.delta_ns)
+    assert not raw["passed"]  # uncorrected: stamps look out of order when sorted by arrival
+    assert any("strictly increasing" in r for r in raw["reasons"])
+    fixed = checks.freeze_check(
+        arrivals, T0, T0 + 10 * NS + step.delta_ns, clock_steps=[step], steady_window=STEADY
+    )
+    assert fixed["passed"], fixed["reasons"]
+    assert fixed["clock"]["backward_step_total_s"] == pytest.approx(-0.12)
+
+
+def test_a_real_freeze_still_fails_with_clock_steps_corrected():
+    arrivals, step = stepped(imu(10, freeze=(6, 1)), 3.0, 1.25)
+    r = checks.freeze_check(
+        arrivals, T0, T0 + 10 * NS + step.delta_ns, clock_steps=[step], steady_window=STEADY
+    )
+    assert not r["passed"]
+    assert r["max_imu_arrival_gap_s"] == pytest.approx(1.0, abs=0.01)
+
+
+def test_steady_at_removes_only_earlier_steps():
+    steps = [checks.ClockStep(0, 2 * NS, mono_ns=10), checks.ClockStep(0, -NS, mono_ns=20)]
+    assert checks.steady_at(100 * NS, 5, steps) == 100 * NS
+    assert checks.steady_at(100 * NS, 15, steps) == 98 * NS
+    assert checks.steady_at(100 * NS, 25, steps) == 99 * NS
+
+
 def test_a_slow_simulator_fails_the_mean_real_time_factor():
     r = checks.freeze_check(imu(10, rtf=0.8), T0, T0 + 10 * NS)
     assert not r["passed"]

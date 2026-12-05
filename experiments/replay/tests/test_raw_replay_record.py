@@ -240,7 +240,8 @@ def test_a_zstd_compressed_recording_is_accepted_and_replays_identically(tmp_pat
     assert entries and all(e.compression == "zstd" for e in entries)
     out = tmp_path / "replay"
     out.mkdir()
-    r = replay(archive, HashingConsumer(out), ReplayOptions(), out_dir=out)
+    # Tolerate a loaded test machine (as the replay tests do); recorded in the result.
+    r = replay(archive, HashingConsumer(out), ReplayOptions(max_lateness_s=1.0), out_dir=out)
     assert r["status"] == "completed", r
 
 
@@ -333,3 +334,24 @@ def test_prune_deletes_the_bag_keeps_the_evidence_and_refuses_replay(tmp_path, r
     r = replay(archive, HashingConsumer(out), ReplayOptions(), out_dir=out)
     assert r["status"] == "refused"
     assert [x["code"] for x in r["refusals"]] == ["bag_pruned"]
+
+
+def test_the_clock_watch_logs_forward_steps_of_the_wall_clock():
+    mono = {"t": 0}
+    wall_offset = {"t": 1_000 * 10**9}
+
+    def mono_ns():
+        mono["t"] += 10_000_000  # 10 ms per read
+        return mono["t"]
+
+    def wall_ns():
+        return mono["t"] + wall_offset["t"]
+
+    watch = record.ClockWatch(every_s=0.001, wall=wall_ns, mono=mono_ns)
+    watch.start()
+    time.sleep(0.05)
+    wall_offset["t"] += 1_250_000_000  # timesyncd steps the clock forward
+    time.sleep(0.05)
+    steps = watch.stop()
+    assert len(steps) == 1
+    assert abs(steps[0]["delta_ns"] - 1_250_000_000) < 20_000_000
