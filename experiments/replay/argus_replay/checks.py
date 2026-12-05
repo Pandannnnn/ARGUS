@@ -200,6 +200,9 @@ def post_stop(
     }
 
 
+TERMINAL_STATES = ("completed", "failed", "aborted")
+
+
 def stop_check(samples: list[dict], start_ns: int, stop_ns: int, flight: str, max_age_s: float):
     """Check (c) from the executor scenario's vehicle samples (timeline.jsonl).
 
@@ -221,7 +224,17 @@ def stop_check(samples: list[dict], start_ns: int, stop_ns: int, flight: str, ma
         "mode": last.get("mode"),
         "state": last.get("state"),
     }
-    if age > max_age_s:
+    # The scenario stops sampling once its execution is terminal. A final sample that already says
+    # terminal, landed and disarmed cannot go stale in a one-flight recording; any other sample
+    # must be fresh at the stop.
+    final = (
+        flight == "dispatched"
+        and last.get("state") in TERMINAL_STATES
+        and last["landed"] is True
+        and last["armed"] is False
+    )
+    result["last_sample"]["terminal_landed_disarmed"] = final
+    if age > max_age_s and not final:
         return result | {"passed": False, "reason": f"vehicle state {age:.1f} s old at the stop"}
     window = [s for s in usable if wall_ns(s) >= start_ns]
     if flight == "none":

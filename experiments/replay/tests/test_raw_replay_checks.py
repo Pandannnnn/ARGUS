@@ -131,7 +131,18 @@ def test_stop_while_flying_fails():
 
 
 def test_stop_with_stale_vehicle_state_fails():
+    in_flight = FLIGHT[:20]  # the samples stop while the vehicle is still flying
+    r = checks.stop_check(in_flight, T0, T0 + 60 * NS, "dispatched", 2.0)
+    assert not r["passed"] and "old" in r["reason"]
+
+
+def test_a_terminal_landed_disarmed_last_sample_may_be_old():
+    # The scenario stops sampling once the execution is completed (observed in rep01-dev-2).
     r = checks.stop_check(FLIGHT, T0, T0 + 60 * NS, "dispatched", 2.0)
+    assert r["passed"], r
+    assert r["last_sample"]["terminal_landed_disarmed"] is True
+    landed_not_terminal = FLIGHT[:-5] + [sample(t, False, True) for t in range(40, 45)]
+    r = checks.stop_check(landed_not_terminal, T0, T0 + 60 * NS, "dispatched", 2.0)
     assert not r["passed"] and "old" in r["reason"]
 
 
