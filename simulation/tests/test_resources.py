@@ -38,6 +38,11 @@ inventory = load("machine_inventory")
             "clock-bridge",
         ),
         (
+            "/opt/ros/jazzy/lib/ros_gz_bridge/parameter_bridge --ros-args "
+            "-p config_file:=/r/simulation/configs/gz_bridge_stereo.yaml",
+            "stereo-bridge",
+        ),
+        (
             "/usr/bin/python3 /opt/ros/jazzy/bin/ros2 bag record -s mcap -o bag /clock",
             "bag-recorder",
         ),

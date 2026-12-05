@@ -249,6 +249,26 @@ To view a scene, run `bash simulation/scripts/inspect_flood_scene.sh <config>` t
 
 The generator and the answer-key isolation rule are tested in `simulation/tests/test_flood_scene.py`. See [the scenes README](../simulation/scenes/README.md) and [the M2-FLD01 evidence](evidence/m2-fld01.md).
 
+## Stereo RGB + IMU rig (M2-CAM01)
+
+`ARGUS_VEHICLE=x500_stereo bash simulation/scripts/sitl_executor.sh <scenario>` flies PX4's stock x500 with the ARGUS stereo rig:
+- two 640 × 480 cameras at 20 Hz, 25 cm apart and 45° down;
+- a 200 Hz IMU on the same mount;
+- vision cones in the 3D view only.
+
+It bridges `/uav_1/stereo/{left,right}/image_raw`, `…/camera_info` and `/uav_1/stereo/imu` to ROS 2 with simulation-time stamps, and copies `calibration.json` into the run folder. `ARGUS_RECORD_STEREO=1` also bags those topics, at about 37 MB/s. The stack uses shared-memory DDS, so ROS tools outside it need `FASTDDS_BUILTIN_TRANSPORTS=SHM`.
+
+The rig comes from `simulation/rigs/stereo-v1.json`. `python3 simulation/scripts/generate_stereo_rig.py` regenerates the model, calibration and bridge config; a test fails if they drift. Two checks use the system Python with OpenCV, NumPy 1.x and Gazebo/ROS bindings, run with `PYTHONNOUSERSITE=1` so a user-site NumPy 2 cannot shadow them:
+
+```bash
+PYTHONNOUSERSITE=1 python3 simulation/scripts/check_stereo_calibration.py --out data/runs/<name>   # checkerboard stereo calibration vs the model
+PYTHONNOUSERSITE=1 FASTDDS_BUILTIN_TRANSPORTS=SHM python3 simulation/scripts/check_stereo_stream.py --run data/runs/<run>   # live rates and sync
+```
+
+Source `gz_harmonic_env.sh` and `gpu_render_env.sh` first for the calibration check, and the ROS 2 setup first for the stream check. The calibration check also needs the `sdformat14` Python bindings.
+
+Recording raw stereo during a flight (the stream check, or `ARGUS_RECORD_STEREO=1`) has triggered PX4 failsafes on the 8 GB reference machine. Causes seen so far: disk stalls, and a Gazebo clock freeze when the recorder disconnects. Treat a flight that carries a recording as a sensor run, not flight evidence. See [the M2-CAM01 evidence](evidence/m2-cam01.md).
+
 ## Simulation smoke test (manual, not CI)
 
 The one-UAV PX4/Gazebo/ROS 2 SITL stack and its exact pins are recorded in [the M1-SIM01 evidence](evidence/m1-sim01.md). After the one-time host setup and builds described there, `bash simulation/scripts/sitl_smoke.sh` runs a clean-state takeoff/box/landing and retains its artifacts under the ignored `data/runs/`. It exits 0 only when the route summary passes. It refuses to start while another PX4/Gazebo/agent stack is running or when PX4, the XRCE Agent or `px4_msgs` differ from the pinned commits, and only stops the processes it started. `ARGUS_SMOKE_TIMEOUT_S` (default 600) bounds the flight in wall-clock seconds, and `ARGUS_SMOKE_ROUTE` selects another route file (copied into the run directory). The smoke node has no ARGUS mission authority. CI builds `px4_msgs`, `argus_bringup` and `argus_executor` and runs their tests, but never runs the simulator.
