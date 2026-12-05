@@ -265,7 +265,9 @@ PYTHONNOUSERSITE=1 python3 simulation/scripts/check_stereo_calibration.py --out 
 PYTHONNOUSERSITE=1 FASTDDS_BUILTIN_TRANSPORTS=SHM python3 simulation/scripts/check_stereo_stream.py --run data/runs/<run>   # live rates and sync
 ```
 
-Source `gz_harmonic_env.sh` and `gpu_render_env.sh` first for the calibration check, and the ROS 2 setup first for the stream check. See [the M2-CAM01 evidence](evidence/m2-cam01.md).
+Source `gz_harmonic_env.sh` and `gpu_render_env.sh` first for the calibration check, and the ROS 2 setup first for the stream check. The calibration check also needs the `sdformat14` Python bindings.
+
+Recording raw stereo during a flight (the stream check, or `ARGUS_RECORD_STEREO=1`) can stall the 8 GB reference machine long enough for PX4's offboard-loss failsafe to fire. Keep the check's default 15 s window, and don't count a flight that carries it as flight evidence. See [the M2-CAM01 evidence](evidence/m2-cam01.md).
 
 ## Simulation smoke test (manual, not CI)
 
