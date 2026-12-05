@@ -3,6 +3,7 @@
 import json
 import re
 import sys
+import time
 import types
 from pathlib import Path
 
@@ -206,3 +207,27 @@ def test_replay_code_cannot_start_the_simulator_executor_missions_or_dispatch():
         )
         body = re.sub(r'"""[\s\S]*?"""', "", code)  # docstrings may describe what is excluded
         assert not forbidden.search(body), f"{name}: {forbidden.search(body).group(0)}"
+
+
+def test_the_ros_bag_consumer_drains_until_its_bag_stops_growing(tmp_path):
+    import threading
+
+    from argus_replay.consumer import RosBagConsumer
+
+    sink = RosBagConsumer(tmp_path, quiet_s=0.5, max_drain_s=10.0)
+    bag = tmp_path / "consumer-bag"
+    bag.mkdir()
+    part = bag / "consumer-bag_0.mcap"
+
+    def lagging_writer():  # a consumer still catching up for ~1.5 s
+        for _ in range(6):
+            with part.open("ab") as f:
+                f.write(b"x" * 1000)
+            time.sleep(0.25)
+
+    t = threading.Thread(target=lagging_writer)
+    t.start()
+    drain = sink._drain()
+    t.join()
+    assert drain["bag_bytes_at_stop"] == 6000
+    assert 1.5 <= drain["drain_s"] < 5.0

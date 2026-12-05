@@ -136,11 +136,13 @@ class RosBagConsumer(RosSink):
 
     name = "ros+bag-consumer"
 
-    def __init__(self, out: Path, drain_s: float = 3.0, **kwargs) -> None:
+    def __init__(
+        self, out: Path, quiet_s: float = 3.0, max_drain_s: float = 60.0, **kwargs
+    ) -> None:
         kwargs.setdefault("wait_for_subscribers_s", 20.0)
         super().__init__(**kwargs)
         self.out = out
-        self.drain_s = drain_s
+        self.quiet_s, self.max_drain_s = quiet_s, max_drain_s
         self.recorder = None
         self.streams: list[dict] = []
 
@@ -158,6 +160,10 @@ class RosBagConsumer(RosSink):
                     "record",
                     "-s",
                     "mcap",
+                    # Raw stereo uncompressed (~37 MB/s) stalls the reference machine's disk; the
+                    # consumer fell ~2.7 s behind and was stopped before it caught up (2026-12-06).
+                    "--storage-preset-profile",
+                    "zstd_fast",
                     "-o",
                     str(self.out / "consumer-bag"),
                     *[s["replay_topic"] for s in streams],
@@ -171,15 +177,38 @@ class RosBagConsumer(RosSink):
                 os.environ["ROS_DOMAIN_ID"] = env_domain
         super().open(streams)
 
+    def _drain(self) -> dict:
+        """Wait until the consumer's bag stops growing (it may lag the publisher), bounded."""
+
+        bag = self.out / "consumer-bag"
+        start = time.monotonic()
+        last_size, last_change = -1, start
+        while time.monotonic() - start < self.max_drain_s:
+            size = (
+                sum(f.stat().st_size for f in bag.glob("*") if f.is_file()) if bag.exists() else 0
+            )
+            now = time.monotonic()
+            if size != last_size:
+                last_size, last_change = size, now
+            elif now - last_change >= self.quiet_s:
+                break
+            time.sleep(0.25)
+        return {"drain_s": round(time.monotonic() - start, 3), "bag_bytes_at_stop": last_size}
+
     def close(self) -> dict:
-        time.sleep(self.drain_s)
+        drain = self._drain()
         summary = super().close()
         stop = self.recorder.stop() if self.recorder else None
         received = read_consumer_bag(self.out / "consumer-bag", self.streams)
         with (self.out / "consumer-received.jsonl").open("w") as f:
             for r in received:
                 f.write(json.dumps(r, separators=(",", ":")) + "\n")
-        return summary | {"consumer": self.name, "received": len(received), "recorder": stop}
+        return summary | {
+            "consumer": self.name,
+            "received": len(received),
+            "recorder": stop,
+            "drain": drain,
+        }
 
 
 def read_consumer_bag(bag: Path, streams: list[dict]) -> list[dict]:
