@@ -219,6 +219,12 @@ Every `sitl_executor.sh` run records what it used, next to its other artifacts i
 
 Set `ARGUS_RESOURCE_SAMPLER=0` to turn the sampler off. On WSL2, the tick-sampled system figure in `/proc/stat` undercounts PX4's lockstep load (about 4× in tests), so system CPU is taken from exact per-process scheduler time.
 
+**PX4 stall watchdog (#73).** In `console` mode, `simulation/scripts/px4_watchdog.py` polls PX4 every 3 s. If `battery_status` is older than 5 s (or no longer published) on two polls in a row, and the UAV is landed, disarmed and the executor idle, it captures PX4's state into `<run>/px4-restarts/NN/`:
+- `battery_status`, `system_power`, work queues and `perf`;
+- the thread states of the px4 process.
+
+It then has `sitl_executor.sh` restart PX4 and Gazebo, and `executor_scenario.py` restart the executor, because Gazebo's sim clock starts again. Decisions go to `<run>/px4-watchdog.jsonl`. A stall during a flight is only logged. `ARGUS_PX4_WATCHDOG=0` turns it off. A 3D-view window started before the restart may need to be reopened.
+
 Gazebo renders on the NVIDIA GPU through `simulation/scripts/gpu_render_env.sh`: `ARGUS_RENDER_ADAPTER=NVIDIA` by default, `AMD` for the integrated GPU, `cpu` for software rendering. Without it, WSL2 uses `llvmpipe`, which is software rendering on the CPU. The owner-approved reference machine and limits are in [the M2-RES01 evidence](evidence/m2-res01.md).
 
 ## Executor in SITL (manual, not CI)

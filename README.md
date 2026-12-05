@@ -208,7 +208,7 @@ Everything from the session is recorded under the git-ignored `data/runs/exe01-c
 
 Each console session reads reports from a feed of its own (`<run>/feed.jsonl`), so a new session starts with no reports from earlier ones.
 
-**After one flight, restart the stack before the next.** Under the full console load (OpenClaw, dashboard), PX4's timer-driven tasks stall inside SITL shortly after the first landing ([#73](https://github.com/Pandannnnn/ARGUS/issues/73)). The console then shows "pre-flight checks failing" and `px4.log` ends with `Preflight Fail: Battery unhealthy` while the battery reads high. Stop the stack with the stop file and start `sitl_executor.sh console` again.
+**A stalled PX4 is restarted automatically between flights.** Under the full console load, PX4's timer-driven tasks can stall inside SITL ([#73](https://github.com/Pandannnnn/ARGUS/issues/73)): `battery_status` stops and PX4 refuses to arm (`Preflight Fail: Battery unhealthy`). The console stack runs a watchdog (`simulation/scripts/px4_watchdog.py`). Once the UAV is landed and disarmed and the executor is idle, it restarts PX4 and Gazebo, then the executor, in about 15 s. The backend, the run and the dashboard stay up. During that time the console briefly shows uav-1 as unavailable. A stall in flight is left to PX4's own failsafe and is restarted after landing. Each restart is recorded under `<run>/px4-restarts/`. `ARGUS_PX4_WATCHDOG=0` turns the watchdog off.
 
 ## Checks
 
