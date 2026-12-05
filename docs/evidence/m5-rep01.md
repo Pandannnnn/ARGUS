@@ -36,7 +36,7 @@ Recording and ROS publishing import ROS lazily. Everything else uses only the st
 
 ## Check (a) on the #86 ulogs (actual PX4 ulogs, read-only)
 
-`python3 experiments/replay/raw_replay.py check-ulog data/runs/<run>/ulog/*.ulg` was run on the owner's existing runs at this branch's first commit. Each run has a boot log (no flight) and one flight log.
+`python3 experiments/replay/raw_replay.py check-ulog data/runs/<run>/ulog/*.ulg` was run on the owner's existing runs at `cfb964b`. Each run has a boot log (no flight) and one flight log.
 
 | Run | Flight log | PX4 failsafe | Flight termination | Flags set during the failsafe | Navigation states | Check (a) |
 |---|---|---|---|---|---|---|
