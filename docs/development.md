@@ -269,6 +269,20 @@ Source `gz_harmonic_env.sh` and `gpu_render_env.sh` first for the calibration ch
 
 Recording raw stereo during a flight (the stream check, or `ARGUS_RECORD_STEREO=1`) has triggered PX4 failsafes on the 8 GB reference machine. Causes seen so far: disk stalls, and a Gazebo clock freeze when the recorder disconnects. Treat a flight that carries a recording as a sensor run, not flight evidence. See [the M2-CAM01 evidence](evidence/m2-cam01.md).
 
+## Person detection (M2-DET01, manual)
+
+`argus-detect` (`packages/detection/`) runs the pinned pretrained detector `PekingU/rtdetr_r18vd` on the stereo rig's left camera. It writes image-local person regions; it adds no depth or pose. torch and Transformers are an optional extra, so ordinary checks never install them. The weights stay outside Git:
+
+```bash
+uv sync --frozen --all-packages --extra model   # a plain sync removes torch again
+uv run --frozen argus-detect verify --image <image>        # pins, load, one inference
+source /opt/ros/jazzy/setup.bash                            # for live and bag
+uv run --frozen argus-detect live --out data/runs/det01-<name> --condition layout=flood-dev-a
+uv run --frozen argus-detect annotate data/runs/det01-<name>
+```
+
+Images are selected by sensor time (the first frame of each 0.5 s bin), never by SLAM keyframes. The configuration is versioned in `config/detection/`. `replay` re-detects an earlier run's exact images under another configuration. `experiments/evaluation/detection_score.py` scores runs against hand-checked reference labels. Use development scenes only: the CLI refuses the sealed evaluation layout. See [the M2-DET01 evidence](evidence/m2-det01.md).
+
 ## Simulation smoke test (manual, not CI)
 
 The one-UAV PX4/Gazebo/ROS 2 SITL stack and its exact pins are recorded in [the M1-SIM01 evidence](evidence/m1-sim01.md). After the one-time host setup and builds described there, `bash simulation/scripts/sitl_smoke.sh` runs a clean-state takeoff/box/landing and retains its artifacts under the ignored `data/runs/`. It exits 0 only when the route summary passes. It refuses to start while another PX4/Gazebo/agent stack is running or when PX4, the XRCE Agent or `px4_msgs` differ from the pinned commits, and only stops the processes it started. `ARGUS_SMOKE_TIMEOUT_S` (default 600) bounds the flight in wall-clock seconds, and `ARGUS_SMOKE_ROUTE` selects another route file (copied into the run directory). The smoke node has no ARGUS mission authority. CI builds `px4_msgs`, `argus_bringup` and `argus_executor` and runs their tests, but never runs the simulator.
