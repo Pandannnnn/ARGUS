@@ -266,3 +266,18 @@ def test_topics_that_never_appear_refuse_the_recording(tmp_path, run):
         record.record(opts, inputs.load(), command=fake(), topic_lister=lambda: {"/clock"})
     assert error.value.refusals[0]["code"] == "missing_required_input"
     assert not (tmp_path / "archive").exists()
+
+
+def test_the_recorder_stops_on_sigint_even_when_started_with_sigint_ignored(tmp_path):
+    # A non-interactive shell starts background jobs with SIGINT ignored; children inherit it.
+    import signal
+
+    previous = signal.signal(signal.SIGINT, signal.SIG_IGN)
+    try:
+        child = record.Process(
+            [sys.executable, "-c", "import time; time.sleep(30)"], tmp_path / "c.log"
+        )
+    finally:
+        signal.signal(signal.SIGINT, previous)
+    os.killpg(child.proc.pid, signal.SIGINT)
+    assert child.proc.wait(5) != 0

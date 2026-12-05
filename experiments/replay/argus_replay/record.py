@@ -79,6 +79,13 @@ class Options:
     calibration: Path | None = None
 
 
+def _default_sigint() -> None:
+    """A non-interactive shell starts background jobs with SIGINT ignored, and children inherit
+    that; the recorder must still stop cleanly on the first, gentle SIGINT."""
+
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
+
+
 class Process:
     """A child in its own process group, stopped with escalating signals."""
 
@@ -86,7 +93,11 @@ class Process:
         self.cmd = cmd
         self.log = log.open("w")
         self.proc = subprocess.Popen(
-            cmd, stdout=self.log, stderr=subprocess.STDOUT, start_new_session=True
+            cmd,
+            stdout=self.log,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+            preexec_fn=_default_sigint,
         )
         self.started_ns = time.time_ns()
 
