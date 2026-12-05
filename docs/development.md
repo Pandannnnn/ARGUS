@@ -282,7 +282,7 @@ Recording raw stereo during a flight (the stream check, or `ARGUS_RECORD_STEREO=
 Recording uses the system Python with ROS 2 sourced and the stack's DDS settings. Start it only when no other PX4/Gazebo stack is running, and keep archives under the git-ignored `data/`.
 
 **Network (WSL mirrored networking).** With `networkingMode=mirrored`, WSL uses the laptop's real Wi-Fi adapter. On 2026-12-05 a raw-stereo stack disconnected the reference laptop's Wi-Fi. Two protections:
-- `sitl_executor.sh` now pins Gazebo transport to `127.0.0.1` for every process (`GZ_IP`). ROS 2 already uses shared memory only, and MAVLink is localhost-only.
+- `sitl_executor.sh` pins Gazebo transport to `127.0.0.1` for every process (`GZ_IP`, [#134](https://github.com/Pandannnnn/ARGUS/issues/134)/[#135](https://github.com/Pandannnnn/ARGUS/pull/135)). ROS 2 already uses shared memory only, and MAVLink is localhost-only.
 - For record/replay sessions, run the stack and the recorder in a private network namespace that has only loopback. Nothing inside can reach the Wi-Fi:
   ```bash
   unshare --user --map-root-user --net bash -c 'ip link set lo up && exec bash'
