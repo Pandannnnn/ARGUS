@@ -1,5 +1,86 @@
-# Sensor replay — planned
+# Sensor replay: raw stereo/IMU (M5-REP01, #89)
 
 M5-REP01 moves to M2 while retaining its ID. Early raw stereo/IMU replay preserves calibration, capture keys, clocks, permitted initialization inputs, checksums and pacing/failures. It requires no perception, memory, VLM or fleet completion and cannot dispatch flight.
 
 M3-CON01 later qualifies identical cached image-local detector/depth/VLM evidence through both adapters and the common memory worker. Cache no SLAM-derived world coordinates, poses or associations. Actual interactive inference and resource fit remain separate evidence. Follow [the experiment plan](../../docs/experiment-plan.md).
+
+`raw_replay.py` is the standalone tool. It is independent of the backend Run APIs and the dashboard. Evidence: [M5-REP01](../../docs/evidence/m5-rep01.md).
+
+```bash
+python3 experiments/replay/raw_replay.py --help
+```
+
+| Command | Needs ROS | What it does |
+|---|---|---|
+| `record` | yes (`ros2 bag`) | Records the allowlisted inputs of a running `x500_stereo` stack, seals the archive, and writes the attempt result with checks (a)–(c) |
+| `assess` | no | Re-runs the checks, for example once the scenario's `summary.json` exists. Earlier results move to `assessments/`. |
+| `verify` | no | Checks integrity, completeness and calibration, with explicit refusal codes |
+| `inspect` | no | Prints a human-readable summary of an archive and its replays |
+| `replay` | only for `--sink ros*` | Replays at 1× to a controlled consumer, through a bounded queue |
+| `compare` | no | Compares identities, payload hashes and source stamps across replay attempts |
+| `check-ulog` | no | Runs check (a) on PX4 ulogs: the flight outcome and failsafes |
+| `derive-fault` | no | Makes a labelled faulty copy (truncated, flipped byte, no calibration, no manifest, dropped stream) to exercise the refusals |
+
+Everything except recording and ROS publishing uses only the standard library. That includes the MCAP, CDR and ULog readers, so verification and in-process replay also run in CI and in a plain container. Run the tool with the system Python (`PYTHONNOUSERSITE=1 python3 …`) and source ROS 2 for `record` and the ROS sinks.
+
+## Inputs and isolation
+
+- **Allowlist.** [`inputs-v1.json`](inputs-v1.json) is the explicit list:
+  - stereo images and their `camera_info`;
+  - the rig IMU;
+  - `/clock`;
+  - initialization references, on request only (`--with-init-refs`). These are PX4's sensor-derived navigation outputs (ADR 0026). They are replayed under `/uav_1/replay/init_reference/…`, never on a `/fmu/` name.
+
+  A test keeps the stereo/IMU topics equal to the rig's `calibration.json`.
+- **Refused topics.** Topics that match flight inputs (`/fmu/in/`) or simulator truth (`groundtruth`, `/world/`, `/model/`, `pose`, `odometry`, `/tf`, `/evaluation`) are refused when the allowlist loads, when a recording is sealed and when it is verified. A replay never publishes on a `/fmu/` topic.
+- **Replay isolation.** Replay reads the archive and calls a sink, and nothing else. It starts no simulator, PX4, executor, backend, mission or dispatch; a static test guards this.
+  - The ROS sinks publish the recorded serialized bytes unchanged, in ROS domain 89 by default.
+  - Domain 0, the live stack's domain, is refused unless `--allow-domain-0` is given.
+
+## Archive layout (outside Git, e.g. `data/replay/<name>`)
+
+| Path | Contents |
+|---|---|
+| `manifest.json` | The recording ID, kind and label; source run, `env.txt` pins and ARGUS commit; allowlist and its hash; calibration hash and frames; hashes of the rig, bridge and calibration configs; per-stream counts and spans; SHA-256 and size of every sealed file |
+| `calibration.json` | The rig calibration in use when recording |
+| `bag/` | The rosbag2 MCAP recording |
+| `index.jsonl` | One line per message: capture key `<recording_id>/<stream>/<seq>`, source stamp, receive and publish wall times, payload SHA-256, file offset |
+| `sentinel/` | A low-rate `/clock` + IMU bag that keeps running for `--post-stop-observe-s` after the stop request, to catch a freeze when the raw recorder disconnects |
+| `record-attempt.{json,md}` | The recording attempt result: integrity, checks (a)–(c) with their thresholds, stop reason, storage and the verdict |
+| `replays/<attempt>/` | `replay-attempt.{json,md}`, `deliveries.jsonl` and what the consumer received (`consumer-received.jsonl`, or the consumer bag) |
+| `assessments/` | Earlier record-attempt results, kept when `assess` re-runs the checks |
+| `extensions/` | Reserved for later image-local detector/depth/VLM cache evidence (M3-CON01), keyed by capture key. It is outside the seal, so the raw replay gate never waits for it. |
+
+## Recording checks (#89 amendment, 2026-12-05)
+
+- **(a) Flight outcome and failsafes.**
+  - **Pass:** no flight was dispatched (`--flight none`: no PX4 flight log written and the vehicle never armed), or, with `--flight dispatched`, the flight's ulog shows no PX4 failsafe and no flight termination, and the executor scenario did not fail.
+  - **Evidence:** `vehicle_status.failsafe` while armed, and the `failsafe_flags` set at that time.
+- **(b) No simulator freeze in the capture window** (recording start to the stop request).
+  - **Pass:** no IMU wall-clock arrival gap above **0.5 s** (including the gap before the stop request), and a mean real-time factor (simulation-stamp span over arrival-time span) of at least **0.9**.
+  - A freeze after the stop request is recorded as a diagnostic only.
+  - Each gap is attributed either to the publisher (the simulator or bridge stopped) or to a recorder stall, using the DDS publish times.
+- **(c) Stop after landing, or idle.**
+  - **Pass:** `--stop-after-landing` stops once the scenario's `timeline.jsonl` shows the vehicle armed, then landed and disarmed. A no-flight recording needs the vehicle disarmed and landed throughout the window.
+  - **Fail:** a stop by time during a flight, or by the size or time cap.
+
+The attempt result records every threshold, including two ARGUS-side bounds that only make the checks stricter:
+- `startup_allowance_s` (5 s): recorder start to the first IMU arrival, which covers DDS discovery;
+- `max_vehicle_state_age_s` (2 s): how old the vehicle state behind (c) may be.
+
+A recording that fails any check, or fails integrity, is kept with its reasons. Replay refuses it unless `--diagnostic` is given, and such a replay is labelled diagnostic.
+
+## Replay
+
+- **Pacing.** Baseline playback advances 1 s of source simulation time per 1 s of wall time. A rate below 1× needs `--debug-pacing` and is labelled as debugging. A rate above 1× is refused.
+- **Order.** Messages go out in source-time order. Ties keep the original arrival order.
+- **Buffering.** A pacer releases each message into a bounded queue (`--queue-depth`, default 64), and a worker hands it to the sink. The pacer never blocks and never drops a message. The attempt fails explicitly:
+  - with `buffer_overflow` when the queue is full;
+  - with `pacing_lag` when a release is more than `--max-lateness-s` (default 0.25 s) late.
+- **Sinks.**
+  - `inprocess`: the controlled consumer, without ROS. It recomputes each payload's hash and stamp itself.
+  - `ros`: publish only.
+  - `ros-bag-consumer`: publishes, and a C++ `ros2 bag record` in the same domain acts as the consumer.
+- **Results.** Each attempt has its own ID and wall timing. `compare` proves that two attempts delivered the same capture identities, payload hashes and source stamps as the archive; timing is reported, not compared.
+
+Raw replay is not evidence of adaptive mission performance or full-inference resource fit.

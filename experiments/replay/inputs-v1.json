@@ -1,0 +1,99 @@
+{
+  "schema": "argus-raw-inputs/v1",
+  "id": "raw-inputs-v1",
+  "rig_id": "stereo-v1",
+  "note": "M5-REP01 (#89): the explicit allowlist of raw inputs a recording may hold and a replay may publish. Stereo/IMU topics must equal the rig's calibration.json topics. Initialization references are sensor-derived PX4 navigation outputs (ADR 0026); they are recorded only on request and replayed under replay_topic, never on a /fmu/ name. Nothing else is recorded or replayed: no flight inputs, no simulator poses or other evaluator truth.",
+  "streams": [
+    {
+      "stream": "left_image",
+      "topic": "/uav_1/stereo/left/image_raw",
+      "type": "sensor_msgs/msg/Image",
+      "role": "stereo_image",
+      "stamp": "header",
+      "required": true
+    },
+    {
+      "stream": "left_camera_info",
+      "topic": "/uav_1/stereo/left/camera_info",
+      "type": "sensor_msgs/msg/CameraInfo",
+      "role": "calibration",
+      "stamp": "header",
+      "required": true
+    },
+    {
+      "stream": "right_image",
+      "topic": "/uav_1/stereo/right/image_raw",
+      "type": "sensor_msgs/msg/Image",
+      "role": "stereo_image",
+      "stamp": "header",
+      "required": true
+    },
+    {
+      "stream": "right_camera_info",
+      "topic": "/uav_1/stereo/right/camera_info",
+      "type": "sensor_msgs/msg/CameraInfo",
+      "role": "calibration",
+      "stamp": "header",
+      "required": true
+    },
+    {
+      "stream": "imu",
+      "topic": "/uav_1/stereo/imu",
+      "type": "sensor_msgs/msg/Imu",
+      "role": "imu",
+      "stamp": "header",
+      "required": true
+    },
+    {
+      "stream": "clock",
+      "topic": "/clock",
+      "type": "rosgraph_msgs/msg/Clock",
+      "role": "clock",
+      "stamp": "clock",
+      "required": true
+    }
+  ],
+  "initialization_references": [
+    {
+      "stream": "init_local_position",
+      "topic": "/uav_1/fmu/out/vehicle_local_position_v1",
+      "type": "px4_msgs/msg/VehicleLocalPosition",
+      "role": "initialization_reference",
+      "stamp": "px4_timestamp_us",
+      "required": false,
+      "replay_topic": "/uav_1/replay/init_reference/vehicle_local_position"
+    },
+    {
+      "stream": "init_global_position",
+      "topic": "/uav_1/fmu/out/vehicle_global_position",
+      "type": "px4_msgs/msg/VehicleGlobalPosition",
+      "role": "initialization_reference",
+      "stamp": "px4_timestamp_us",
+      "required": false,
+      "replay_topic": "/uav_1/replay/init_reference/vehicle_global_position"
+    },
+    {
+      "stream": "init_attitude",
+      "topic": "/uav_1/fmu/out/vehicle_attitude",
+      "type": "px4_msgs/msg/VehicleAttitude",
+      "role": "initialization_reference",
+      "stamp": "px4_timestamp_us",
+      "required": false,
+      "replay_topic": "/uav_1/replay/init_reference/vehicle_attitude"
+    }
+  ],
+  "forbidden_record_patterns": [
+    "/fmu/in/",
+    "groundtruth",
+    "ground_truth",
+    "/world/",
+    "/model/",
+    "/tf",
+    "pose",
+    "odometry",
+    "/evaluation"
+  ],
+  "forbidden_replay_patterns": [
+    "/fmu/"
+  ]
+}
