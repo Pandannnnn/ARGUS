@@ -309,7 +309,9 @@ else
 fi
 status=$?
 set -e
-sleep 2
+# ARGUS_HOLD_AFTER_S (default 2) keeps the stack up after the scenario, e.g. so an external raw
+# recorder (M5-REP01, #89) can stop after landing and observe the simulator before teardown.
+sleep "${ARGUS_HOLD_AFTER_S:-2}"
 stop_bag
 [[ -f "$RUN/bag/metadata.yaml" ]] && ros2 bag info "$RUN/bag" > "$RUN/bag-info.txt"
 [[ -f "$RUN/summary.json" ]] && cat "$RUN/summary.json"
