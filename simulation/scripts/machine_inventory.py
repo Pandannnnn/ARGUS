@@ -30,14 +30,22 @@ def run(cmd: list[str], timeout: float = 15) -> str:
 
 
 def cpu_model() -> str | None:
-    for line in Path("/proc/cpuinfo").read_text().splitlines():
+    try:
+        text = Path("/proc/cpuinfo").read_text()
+    except OSError:  # no /proc, e.g. a macOS host
+        return None
+    for line in text.splitlines():
         if line.startswith("model name"):
             return line.split(":", 1)[1].strip()
     return None
 
 
 def meminfo_mb(key: str) -> int | None:
-    for line in Path("/proc/meminfo").read_text().splitlines():
+    try:
+        text = Path("/proc/meminfo").read_text()
+    except OSError:
+        return None
+    for line in text.splitlines():
         if line.startswith(key + ":"):
             return int(line.split()[1]) // 1024
     return None
