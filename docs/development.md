@@ -223,7 +223,7 @@ Set `ARGUS_RESOURCE_SAMPLER=0` to turn the sampler off. On WSL2, the tick-sample
 - `battery_status`, `system_power`, work queues and `perf`;
 - the thread states of the px4 process.
 
-It then has `sitl_executor.sh` restart PX4 and Gazebo, and `executor_scenario.py` restart the executor, because Gazebo's sim clock starts again. Decisions go to `<run>/px4-watchdog.jsonl`. A stall during a flight is only logged. `ARGUS_PX4_WATCHDOG=0` turns it off. A 3D-view window started before the restart may need to be reopened.
+It then has `sitl_executor.sh` restart PX4 and Gazebo, and `executor_scenario.py` restart the executor, because Gazebo's sim clock starts again. Decisions go to `<run>/px4-watchdog.jsonl`. A stall during a flight is only logged. If a restart does not bring `battery_status` back, the watchdog stops requesting restarts for the rest of the run (`restarts_disabled`) and leaves the stack for a person to inspect. `ARGUS_PX4_WATCHDOG=0` turns it off. A 3D-view window started before the restart may need to be reopened.
 
 Gazebo renders on the NVIDIA GPU through `simulation/scripts/gpu_render_env.sh`: `ARGUS_RENDER_ADAPTER=NVIDIA` by default, `AMD` for the integrated GPU, `cpu` for software rendering. Without it, WSL2 uses `llvmpipe`, which is software rendering on the CPU. The owner-approved reference machine and limits are in [the M2-RES01 evidence](evidence/m2-res01.md).
 

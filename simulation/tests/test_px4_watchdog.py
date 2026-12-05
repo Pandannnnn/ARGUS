@@ -127,3 +127,12 @@ def test_records_are_strict_json():
     assert never["battery_age_s"] is None and never["battery_never_published"] is True
     json.dumps(never, allow_nan=False)
     assert snap(age=7.5).record()["battery_age_s"] == 7.5
+
+
+def test_restart_needs_two_polls_and_stops_after_a_failed_recovery():
+    assert wd.should_restart("restart", "restart", restarts_disabled=False)
+    assert not wd.should_restart("restart", "ok", restarts_disabled=False)
+    assert not wd.should_restart("restart", "stall_in_flight", restarts_disabled=False)
+    assert not wd.should_restart("ok", "restart", restarts_disabled=False)
+    # After a restart that did not recover, keep watching but never loop on restarts.
+    assert not wd.should_restart("restart", "restart", restarts_disabled=True)

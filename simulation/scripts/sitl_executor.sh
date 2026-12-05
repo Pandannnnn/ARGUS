@@ -289,7 +289,8 @@ restart_px4() {
   group_alive "$PX4_GROUP" && kill -KILL -- "-$PX4_GROUP" 2>/dev/null || true
   start_px4 "$RUN/px4-restart-$PX4_RESTARTS.log"
   : > "$RUN/control/restart-executor"
-  for _ in $(seq 1 240); do [[ -e "$RUN/control/restart-executor" ]] || break; sleep 0.5; done
+  # Longer than executor_scenario.py's 180 s wait for the restarted executor's telemetry.
+  for _ in $(seq 1 420); do [[ -e "$RUN/control/restart-executor" ]] || break; sleep 0.5; done
   rm -f "$RUN/control/px4-restart"
   echo "$(date -u +%FT%TZ) restart $PX4_RESTARTS done (px4 group $PX4_GROUP; executor $([[ -e "$RUN/control/restart-executor" ]] && echo 'not confirmed' || echo restarted))" >> "$log"
 }

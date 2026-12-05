@@ -15,7 +15,8 @@ seconds. When battery_status has been stale for longer than --stale-after on two
   3. waits for the request to be consumed and for battery_status to be fresh again.
 
 A stall while the vehicle is flying is only logged: PX4's own failsafe lands the vehicle, and the
-restart happens after landing. Every observation that matters goes to <run>/px4-watchdog.jsonl.
+restart happens after landing. If a restart does not bring battery_status back, the watchdog stops
+requesting restarts for the rest of the run and only logs, leaving the stack for a human. Every observation that matters goes to <run>/px4-watchdog.jsonl.
 """
 
 import argparse
@@ -95,6 +96,13 @@ def decide(snapshot: Snapshot, stale_after_s: float) -> str:
     if snapshot.landed and snapshot.armed is False and snapshot.executor_idle:
         return "restart"
     return "stall_in_flight"
+
+
+def should_restart(verdict: str, previous: str, restarts_disabled: bool) -> bool:
+    """Restart on a 'restart' verdict seen on two consecutive polls, unless an earlier restart
+    failed to recover (then restarting again would only loop)."""
+
+    return verdict == "restart" and previous == "restart" and not restarts_disabled
 
 
 class Px4:
@@ -186,15 +194,18 @@ def main() -> int:
         log.flush()
 
     note("started", stale_after_s=args.stale_after)
-    restarts, previous, flagged_in_flight = 0, "ok", False
+    restarts, previous, stall_logged, disabled = 0, "ok", False, False
     while True:
         time.sleep(args.interval)
         snapshot = px4.snapshot(trace)
         verdict = decide(snapshot, args.stale_after)
-        if verdict == "stall_in_flight" and not flagged_in_flight:
+        if verdict == "stall_in_flight" and not stall_logged:
             note("stall_in_flight", **snapshot.record())
-            flagged_in_flight = True
-        if verdict == "restart" and previous == "restart":  # confirmed on two polls
+            stall_logged = True
+        if verdict == "restart" and previous == "restart" and disabled and not stall_logged:
+            note("stall_not_restarted", **snapshot.record())
+            stall_logged = True
+        if should_restart(verdict, previous, disabled):
             restarts += 1
             where = args.run / "px4-restarts" / f"{restarts:02d}"
             px4.capture(where, snapshot, "battery_status stale while landed, disarmed and idle")
@@ -211,9 +222,12 @@ def main() -> int:
                 time.sleep(2)
             recovered = not request.exists() and time.monotonic() < deadline
             note("recovered" if recovered else "recovery_timed_out", n=restarts)
-            verdict, flagged_in_flight = "ok", False
+            if not recovered:
+                disabled = True
+                note("restarts_disabled", reason="restart did not bring battery_status back")
+            verdict, stall_logged = "ok", False
         if verdict == "ok":
-            flagged_in_flight = False
+            stall_logged = False
         previous = verdict
 
 
