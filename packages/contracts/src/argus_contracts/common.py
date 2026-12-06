@@ -8,9 +8,16 @@ import hashlib
 import json
 import math
 from decimal import Decimal
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, ClassVar, Literal
 
-from pydantic import BaseModel, ConfigDict, FiniteFloat, StringConstraints
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    FiniteFloat,
+    SerializerFunctionWrapHandler,
+    StringConstraints,
+    model_serializer,
+)
 
 SchemaVersion = Literal[1]
 """The only schema version these contracts accept."""
@@ -35,6 +42,24 @@ class ContractModel(BaseModel):
     """Immutable contract base: unknown fields are rejected rather than ignored."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class AddedFieldsModel(ContractModel):
+    """A contract that gained optional fields after content was already hashed.
+
+    Each field named in ``_omitted_when_none`` is left out of the serialization while it is
+    None, so content that predates the field keeps its canonical JSON and therefore its hash.
+    """
+
+    _omitted_when_none: ClassVar[frozenset[str]] = frozenset()
+
+    @model_serializer(mode="wrap")
+    def _omit_absent_fields(self, handler: SerializerFunctionWrapHandler):
+        data = handler(self)
+        for name in self._omitted_when_none:
+            if name in data and data[name] is None:
+                del data[name]
+        return data
 
 
 class Position(ContractModel):

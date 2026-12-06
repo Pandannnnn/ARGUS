@@ -709,9 +709,9 @@ export interface components {
      * CompiledRoute
      * @description The deterministic route compiled for one mission revision, shown before approval.
      *
-     *     It is derived only from the revision's envelope and its zone's reviewed route settings,
-     *     so equal inputs give equal routes. It carries no authority: approval binds the envelope,
-     *     and dispatch rechecks the route against current conditions.
+     *     It is derived only from the revision's envelope (including its survey pattern) and its
+     *     zone's reviewed catalog entry, so equal inputs give equal routes. It carries no authority:
+     *     approval binds the envelope, and dispatch rechecks the route against current conditions.
      */
     CompiledRoute: {
       /**
@@ -722,6 +722,15 @@ export interface components {
       /** Generator Version */
       generator_version: string;
       pattern: components["schemas"]["RoutePattern"];
+      /** Survey */
+      survey?:
+        | (
+            | components["schemas"]["ExpandingSquare"]
+            | components["schemas"]["PerimeterSweep"]
+            | components["schemas"]["SectorSearch"]
+            | components["schemas"]["CorridorScan"]
+          )
+        | null;
       /** Zone Id */
       zone_id: string;
       /** Zone Digest */
@@ -731,7 +740,7 @@ export interface components {
       /** Cruise Speed M S */
       cruise_speed_m_s: number;
       /** Track Spacing M */
-      track_spacing_m: number;
+      track_spacing_m?: number | null;
       /** Edge Margin M */
       edge_margin_m: number;
       /** Waypoints */
@@ -740,6 +749,29 @@ export interface components {
       length_m: number;
       /** Estimated Duration Sim S */
       estimated_duration_sim_s: number;
+    };
+    /**
+     * Corridor
+     * @description A named centre line of a zone's catalog (a street, a channel) that a scan follows.
+     */
+    Corridor: {
+      /** Corridor Id */
+      corridor_id: string;
+      /** Label */
+      label: string;
+      /** Path M */
+      path_m: [number, number][];
+    };
+    /** CorridorScan */
+    CorridorScan: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      pattern: "corridor_scan";
+      corridor: components["schemas"]["Corridor"];
+      /** Width M */
+      width_m: number;
     };
     /** DecisionView */
     DecisionView: {
@@ -969,6 +1001,19 @@ export interface components {
       updated_at: string;
       abort: components["schemas"]["AbortOrder"] | null;
     };
+    /** ExpandingSquare */
+    ExpandingSquare: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      pattern: "expanding_square";
+      landmark: components["schemas"]["Landmark"];
+      /** Track Spacing M */
+      track_spacing_m: number;
+      /** Max Legs */
+      max_legs: number;
+    };
     /** FleetView */
     FleetView: {
       /** Run Id */
@@ -1007,6 +1052,20 @@ export interface components {
      * @enum {string}
      */
     InterruptionPolicy: "complete_approved_route" | "return_to_launch";
+    /**
+     * Landmark
+     * @description A named point of a zone's catalog that a report can refer to ("near the school").
+     *
+     *     Landmarks come from reviewed scene structure, never from evaluator truth.
+     */
+    Landmark: {
+      /** Landmark Id */
+      landmark_id: string;
+      /** Label */
+      label: string;
+      /** Position M */
+      position_m: [number, number];
+    };
     /** LoginRequest */
     LoginRequest: {
       /** Username */
@@ -1040,6 +1099,7 @@ export interface components {
       limits: components["schemas"]["OperatingLimits"];
       /** @default complete_approved_route */
       interruption_policy: components["schemas"]["InterruptionPolicy"];
+      survey?: components["schemas"]["SurveyRequest"] | null;
       /**
        * Source Report Ids
        * @default []
@@ -1077,6 +1137,15 @@ export interface components {
       task_classes: components["schemas"]["TaskClass"][];
       limits: components["schemas"]["OperatingLimits"];
       interruption_policy: components["schemas"]["InterruptionPolicy"];
+      /** Survey */
+      survey?:
+        | (
+            | components["schemas"]["ExpandingSquare"]
+            | components["schemas"]["PerimeterSweep"]
+            | components["schemas"]["SectorSearch"]
+            | components["schemas"]["CorridorScan"]
+          )
+        | null;
     };
     /**
      * MissionOrigin
@@ -1116,6 +1185,7 @@ export interface components {
        * Format: date-time
        */
       proposed_at: string;
+      survey?: components["schemas"]["SurveyRequest"] | null;
     };
     /**
      * MissionSpec
@@ -1133,6 +1203,7 @@ export interface components {
       limits: components["schemas"]["OperatingLimits"];
       /** @default complete_approved_route */
       interruption_policy: components["schemas"]["InterruptionPolicy"];
+      survey?: components["schemas"]["SurveyRequest"] | null;
     };
     /**
      * MissionStatus
@@ -1247,6 +1318,16 @@ export interface components {
       max_speed_m_s: number;
       /** Max Duration Sim S */
       max_duration_sim_s: number;
+    };
+    /** PerimeterSweep */
+    PerimeterSweep: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      pattern: "perimeter_sweep";
+      /** Inset M */
+      inset_m: number;
     };
     /** Position */
     Position: {
@@ -1495,7 +1576,12 @@ export interface components {
      * RoutePattern
      * @enum {string}
      */
-    RoutePattern: "lawnmower";
+    RoutePattern:
+      | "lawnmower"
+      | "expanding_square"
+      | "perimeter_sweep"
+      | "sector_search"
+      | "corridor_scan";
     /** RunExport */
     RunExport: {
       /**
@@ -1560,12 +1646,48 @@ export interface components {
       | "execution:abort"
       | "context:read"
       | "run:manage";
+    /** SectorSearch */
+    SectorSearch: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      pattern: "sector_search";
+      landmark: components["schemas"]["Landmark"];
+      /** Radius M */
+      radius_m: number;
+    };
     /** StartRunRequest */
     StartRunRequest: {
       /** Label */
       label?: string | null;
       /** @default simulation */
       clock_kind: components["schemas"]["ClockKind"];
+    };
+    /**
+     * SurveyRequest
+     * @description A requested survey pattern and its settings, named from the zone's catalog.
+     *
+     *     ARGUS resolves the references, applies the catalog's defaults and bounds, and refuses
+     *     anything else; the request itself never reaches a route. Omitted settings take the
+     *     catalog defaults. ``lawnmower`` takes no settings.
+     */
+    SurveyRequest: {
+      pattern: components["schemas"]["RoutePattern"];
+      /** Landmark Id */
+      landmark_id?: string | null;
+      /** Corridor Id */
+      corridor_id?: string | null;
+      /** Track Spacing M */
+      track_spacing_m?: number | null;
+      /** Max Legs */
+      max_legs?: number | null;
+      /** Inset M */
+      inset_m?: number | null;
+      /** Radius M */
+      radius_m?: number | null;
+      /** Width M */
+      width_m?: number | null;
     };
     /**
      * TaskClass
