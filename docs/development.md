@@ -295,7 +295,7 @@ Recording uses the system Python with ROS 2 sourced and the stack's DDS settings
 - uncompressed raw stereo (~37 MB/s) to disk stalled WSL and froze the simulator;
 - RAM capture in `/dev/shm` exhausted WSL's memory and crashed the VM.
 
-Before recording, the tool refuses if the archive's drive, or the Windows drive (`/mnt/c`) holding the WSL disk image, would keep less than 5 GB free. Remember that the WSL disk image grows and never shrinks on its own. **Once a recording has been verified, replayed twice and compared, prune its bag** with `rr prune <archive>`. That deletes the MCAP files and keeps the evidence: manifest with every message's hash, index, attempt and replay results, plus `pruned.json`.
+Before recording, the tool refuses if the archive's drive, or the Windows drive (`/mnt/c`) holding the WSL disk image, would keep less than 5 GB free. Remember that the WSL disk image grows and never shrinks on its own. **Once a recording has been verified, replayed twice and compared, prune its bag** with `rr prune <archive>`. That deletes the MCAP files and keeps the evidence: manifest with every message's hash, index, attempt and replay results, plus `pruned.json`. Until then, `prune` refuses an accepted recording (`not_replayed`).
 
 ```bash
 source /opt/ros/jazzy/setup.bash

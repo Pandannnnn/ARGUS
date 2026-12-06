@@ -383,8 +383,25 @@ def read_index(archive: Path) -> list[IndexEntry]:
 PRUNED = "pruned.json"
 
 
+def replays_compared(archive: Path, manifest: dict) -> bool:
+    """A passing comparison of this recording's replays exists; it needs two completed 1x
+    replays with identical identities, hashes and stamps (consumer.compare_attempts)."""
+
+    for path in (archive / "replays").glob("*/comparison.json"):
+        try:
+            c = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if c.get("passed") is True and c.get("recording_id") == manifest.get("recording_id"):
+            return True
+    return False
+
+
 def prune(archive: Path, reason: str) -> dict:
     """Delete a checked archive's bag files and keep its evidence.
+
+    An accepted recording must first have two replays and a passing comparison (the 2026-12-05
+    retention decision); a failed recording may be pruned once assessed.
 
     The manifest, index, calibration, attempt results, replay results and sentinel stay. Each
     deleted file is listed with its sealed size and hash, so the record still says exactly what
@@ -392,8 +409,20 @@ def prune(archive: Path, reason: str) -> dict:
 
     archive = Path(archive)
     manifest = load_manifest(archive)
-    if not (archive / "record-attempt.json").exists():
+    attempt_path = archive / "record-attempt.json"
+    if not attempt_path.exists():
         raise Refused([refusal("not_assessed", "prune only an assessed recording")])
+    attempt = json.loads(attempt_path.read_text(encoding="utf-8"))
+    if attempt.get("verdict") == "accepted" and not replays_compared(archive, manifest):
+        raise Refused(
+            [
+                refusal(
+                    "not_replayed",
+                    "an accepted recording is pruned only after two replays and a passing "
+                    "comparison (replays/*/comparison.json)",
+                )
+            ]
+        )
     sealed = manifest.get("files", {})
     deleted = []
     for path in sorted((archive / "bag").glob("*.mcap")):

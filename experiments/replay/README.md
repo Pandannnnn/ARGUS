@@ -56,7 +56,7 @@ Everything except recording and ROS publishing uses only the standard library. T
 
 - Recordings go to disk with lossless zstd chunk compression. Uncompressed raw stereo (~37 MB/s) stalled the reference machine and froze the simulator; RAM capture crashed WSL.
 - `record` refuses to start when less than 5 GB would stay free on the archive drive, or on the Windows drive holding the WSL disk image (`/mnt/c`, `--host-free-path`). The default size cap is 2 GB (`--max-gb`).
-- Once a recording has been verified, replayed twice and compared, `prune <archive>` deletes its bag and keeps the evidence.
+- Once a recording has been verified, replayed twice and compared, `prune <archive>` deletes its bag and keeps the evidence. Before that, `prune` refuses an accepted recording (`not_replayed`); a failed recording can be pruned once assessed.
 - Under WSL mirrored networking, run the stack and recorder in a loopback-only network namespace; see [development.md](../../docs/development.md).
 
 ## Recording checks (#89 amendment, 2026-12-05)

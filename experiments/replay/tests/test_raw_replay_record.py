@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from argus_replay import archive as arc
 from argus_replay import checks, inputs, record
-from argus_replay.consumer import HashingConsumer
+from argus_replay.consumer import HashingConsumer, compare_attempts
 from argus_replay.replay import ReplayOptions, replay
 from synth import idle_sample, make_run, write_timeline, write_ulog
 
@@ -310,10 +310,30 @@ def test_the_recorder_stops_on_sigint_even_when_started_with_sigint_ignored(tmp_
     assert child.proc.wait(5) != 0
 
 
+def replay_and_compare(archive: Path) -> None:
+    attempts = []
+    for n in (1, 2):
+        out = archive / "replays" / f"inprocess-{n}"
+        out.mkdir(parents=True)
+        assert replay(archive, HashingConsumer(out), ReplayOptions(), out_dir=out)["status"] == (
+            "completed"
+        )
+        attempts.append(out)
+    c = compare_attempts(archive, attempts)
+    assert c["passed"]
+    (archive / "replays" / "comparison-1").mkdir()
+    (archive / "replays" / "comparison-1" / "comparison.json").write_text(json.dumps(c))
+
+
 def test_prune_deletes_the_bag_keeps_the_evidence_and_refuses_replay(tmp_path, run):
     result = record.record(options(tmp_path, run), inputs.load(), command=fake("--zstd"))
     assert result["verdict"] == "accepted", result["reasons"]
     archive = tmp_path / "archive"
+    with pytest.raises(arc.Refused) as early:
+        arc.prune(archive, "test")
+    assert early.value.refusals[0]["code"] == "not_replayed"
+    assert list((archive / "bag").glob("*.mcap"))
+    replay_and_compare(archive)
     sealed = arc.load_manifest(archive)["files"]["bag/bag_0.mcap"]
     pruned = arc.prune(archive, "test")
     assert pruned["deleted"] == [
@@ -355,3 +375,13 @@ def test_the_clock_watch_logs_forward_steps_of_the_wall_clock():
     steps = watch.stop()
     assert len(steps) == 1
     assert abs(steps[0]["delta_ns"] - 1_250_000_000) < 20_000_000
+
+
+def test_a_failed_recording_can_be_pruned_once_assessed(tmp_path, run):
+    result = record.record(options(tmp_path, run), inputs.load(), command=fake("--zstd"))
+    archive = tmp_path / "archive"
+    attempt = json.loads((archive / "record-attempt.json").read_text())
+    attempt["verdict"] = "failed"
+    (archive / "record-attempt.json").write_text(json.dumps(attempt))
+    assert result["verdict"] == "accepted"  # the test marks it failed afterwards
+    assert arc.prune(archive, "failed recording, kept as evidence")["deleted"]
