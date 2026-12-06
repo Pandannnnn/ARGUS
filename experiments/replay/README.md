@@ -43,13 +43,21 @@ Everything except recording and ROS publishing uses only the standard library. T
 |---|---|
 | `manifest.json` | The recording ID, kind and label; source run, `env.txt` pins and ARGUS commit; allowlist and its hash; calibration hash and frames; hashes of the rig, bridge and calibration configs; per-stream counts and spans; SHA-256 and size of every sealed file |
 | `calibration.json` | The rig calibration in use when recording |
-| `bag/` | The rosbag2 MCAP recording |
-| `index.jsonl` | One line per message: capture key `<recording_id>/<stream>/<seq>`, source stamp, receive and publish wall times, payload SHA-256, file offset |
+| `bag/` | The rosbag2 MCAP recording, with lossless zstd chunks (`zstd_fast`, ~30–125× smaller for rendered stereo); removed by `prune` |
+| `index.jsonl` | One line per message: capture key `<recording_id>/<stream>/<seq>`, source stamp, receive and publish wall times, payload SHA-256, and where the payload lives (file offset, or its compressed chunk and offset inside it) |
 | `sentinel/` | A low-rate `/clock` + IMU bag that keeps running for `--post-stop-observe-s` after the stop request, to catch a freeze when the raw recorder disconnects |
-| `record-attempt.{json,md}` | The recording attempt result: integrity, checks (a)–(c) with their thresholds, stop reason, storage and the verdict |
+| `record-attempt.{json,md}` | The recording attempt result: integrity, checks (a)–(c) with their thresholds, stop reason, storage, free space at start, wall-clock steps seen during capture, and the verdict |
+| `pruned.json` | After `prune`: when, why, and every deleted bag file with its sealed size and SHA-256. A pruned archive is refused by `verify` and `replay` (`bag_pruned`). |
 | `replays/<attempt>/` | `replay-attempt.{json,md}`, `deliveries.jsonl` and what the consumer received (`consumer-received.jsonl`, or the consumer bag) |
 | `assessments/` | Earlier record-attempt results, kept when `assess` re-runs the checks |
 | `extensions/` | Reserved for later image-local detector/depth/VLM cache evidence (M3-CON01), keyed by capture key. It is outside the seal, so the raw replay gate never waits for it. |
+
+## Storage, space and retention (owner decision, 2026-12-05)
+
+- Recordings go to disk with lossless zstd chunk compression. Uncompressed raw stereo (~37 MB/s) stalled the reference machine and froze the simulator; RAM capture crashed WSL.
+- `record` refuses to start when less than 5 GB would stay free on the archive drive, or on the Windows drive holding the WSL disk image (`/mnt/c`, `--host-free-path`). The default size cap is 2 GB (`--max-gb`).
+- Once a recording has been verified, replayed twice and compared, `prune <archive>` deletes its bag and keeps the evidence.
+- Under WSL mirrored networking, run the stack and recorder in a loopback-only network namespace; see [development.md](../../docs/development.md).
 
 ## Recording checks (#89 amendment, 2026-12-05)
 
@@ -60,6 +68,7 @@ Everything except recording and ROS publishing uses only the standard library. T
   - **Pass:** no IMU wall-clock arrival gap above **0.5 s** (including the gap before the stop request), and a mean real-time factor (simulation-stamp span over arrival-time span) of at least **0.9**.
   - A freeze after the stop request is recorded as a diagnostic only.
   - Each gap is attributed either to the publisher (the simulator or bridge stopped) or to a recorder stall, using the DDS publish times.
+  - **Wall-clock steps are removed first.** Arrival times are wall-clock times. On WSL2 the time sync steps that clock by about 1.25 s every 32 s, sometimes backward. The recorder logs each step against the monotonic clock (`clock_steps`), and the check removes them from arrivals and the window. A step is not a freeze.
 - **(c) Stop after landing, or idle.**
   - **Pass:** `--stop-after-landing` stops once the scenario's `timeline.jsonl` shows the vehicle armed, then landed and disarmed. A no-flight recording needs the vehicle disarmed and landed throughout the window.
   - **Fail:** a stop by time during a flight, or by the size or time cap.
@@ -74,7 +83,7 @@ A recording that fails any check, or fails integrity, is kept with its reasons. 
 
 - **Pacing.** Baseline playback advances 1 s of source simulation time per 1 s of wall time. A rate below 1× needs `--debug-pacing` and is labelled as debugging. A rate above 1× is refused.
 - **Order.** Messages go out in source-time order. Ties keep the original arrival order.
-- **Buffering.** A pacer releases each message into a bounded queue (`--queue-depth`, default 64), and a worker hands it to the sink. The pacer never blocks and never drops a message. The attempt fails explicitly:
+- **Buffering.** A pacer releases each message into a bounded queue (`--queue-depth`, default 512, about 1 s of input), and a worker hands it to the sink. The pacer never blocks and never drops a message. The attempt fails explicitly:
   - with `buffer_overflow` when the queue is full;
   - with `pacing_lag` when a release is more than `--max-lateness-s` (default 0.25 s) late.
 - **Sinks.**
