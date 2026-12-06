@@ -401,6 +401,22 @@ rr() { PYTHONNOUSERSITE=1 python3 experiments/replay/raw_replay.py "$@"; }
 
 `experiments/slam/orbslam3/scripts/build.sh` fetches the pinned ORB-SLAM3 into `~/argus-deps/orbslam3`, applies the ARGUS patches and builds it headless with the ROS 2 history probe (about 8 minutes at `JOBS=3`; one compile job needs up to 3.5 GB). `scripts/run_replay.sh <archive> <run>` replays a #89 recording into the probe in domain 89, and `orb01.py analyze` checks the run against the common pose contract. See [its README](../experiments/slam/orbslam3/README.md) and [the M3-ORB01 evidence](evidence/m3-orb01.md). Its controlled tests are part of `pytest`.
 
+## ORB-SLAM3 adapter (M2-SLM01, manual)
+
+[M2-SLM01](evidence/m2-slm01.md) runs the pinned ORB-SLAM3 node and the `argus_slam.orbslam3` adapter on a #89 recording (replay domain 89), or live beside a running SITL stack. `scripts/run_adapter.sh` never starts a simulator or PX4. Only one heavy job at a time on the 8 GB reference machine: check that no simulator, estimator or build is running first.
+
+```bash
+experiments/slam/orbslam3/scripts/build.sh            # once: ORB-SLAM3 + node (M3-ORB01) and the adapter, under ~/argus-deps/orbslam3
+A=data/replay/rep05-dev-1
+experiments/slam/orbslam3/scripts/run_adapter.sh replay $A nominal-1          # → data/slam/slm01/nominal-1/
+python3 experiments/replay/raw_replay.py derive-fault $A data/replay/slm01-blackout-40s4 --fault camera-blackout:40:4
+experiments/slam/orbslam3/scripts/run_adapter.sh replay data/replay/slm01-blackout-40s4 blackout-1 --diagnostic
+uv run --frozen python experiments/slam/orbslam3/slm01.py analyze data/slam/slm01/nominal-1 --archive $A \
+  --ulog data/runs/rep05-dev-1/ulog/<flight>.ulg --route-altitude-m 5   # the ulog part is an OFFLINE comparison only
+```
+
+A recording made with `--with-init-refs` gives the startup alignment its PX4 references; pass `--route-altitude-m`. The live flight steps and pass marks are in the evidence. The adapter's tests run in `bash scripts/check` without ROS.
+
 ## VINS-Fusion on recorded inputs (M2-VIN01, manual)
 
 [M2-VIN01](evidence/m2-vin01.md) runs the pinned VINS-Fusion stereo-inertial + `loop_fusion` port and the ARGUS adapter on a #89 recording. Nothing starts a simulator or PX4, and the estimator reads only the replayed stereo/IMU/clock topics in ROS domain 89. Only one heavy job at a time on the 8 GB reference machine: check that no simulator, estimator or build is running first.
