@@ -287,7 +287,9 @@ uv run --frozen argus-detect live --out data/runs/det01-<name> --condition layou
 uv run --frozen argus-detect annotate data/runs/det01-<name>
 ```
 
-Images are selected by sensor time (the first frame of each 0.5 s bin), never by SLAM keyframes. The configuration is versioned in `config/detection/`. `replay` re-detects an earlier run's exact images under another configuration. `experiments/evaluation/detection_score.py` scores runs against hand-checked reference labels. Use development scenes only: the CLI refuses the sealed evaluation layout. See [the M2-DET01 evidence](evidence/m2-det01.md).
+Images are selected by sensor time (the first frame of each 0.5 s bin), never by SLAM keyframes. The configuration is versioned in `config/detection/`. `replay` re-detects an earlier run's exact images under another configuration. `experiments/evaluation/detection_score.py` scores runs against hand-checked reference labels. Use development scenes only: the CLI refuses the sealed evaluation layout. The default configuration is `rtdetr-r18vd-pilot-v2` (candidate threshold 0.10, chosen from the reference sweep).
+
+**Fixed-pose frame sets** come from `simulation/scripts/capture_detection_frames.py`. It holds the stereo rig at five poses in a generated development scene and writes a compressed stereo bag for `argus-detect bag`. Gazebo runs alone, with no PX4. **Reference labels** are checked on the page `experiments/evaluation/reference_review.py` builds from drafted boxes; its export is the scorer's `labels.jsonl`. See [the M2-DET01 evidence](evidence/m2-det01.md).
 
 ## Simulation smoke test (manual, not CI)
 

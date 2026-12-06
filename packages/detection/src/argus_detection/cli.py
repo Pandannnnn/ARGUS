@@ -26,7 +26,7 @@ from PIL import Image
 from argus_detection.config import DetectorConfig, load_config, verify_weights
 
 ROOT = Path(__file__).resolve().parents[4]
-DEFAULT_CONFIG = ROOT / "config" / "detection" / "rtdetr-r18vd-pilot-v1.json"
+DEFAULT_CONFIG = ROOT / "config" / "detection" / "rtdetr-r18vd-pilot-v2.json"
 DEFAULT_TOPIC = "/uav_1/stereo/left/image_raw"
 SEALED = ("flood-eval", "flood_eval")
 """The sealed evaluation layout: never rendered, inspected or tuned on (#83, #87)."""

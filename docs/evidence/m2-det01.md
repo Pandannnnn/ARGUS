@@ -1,8 +1,17 @@
-# M2-DET01 evidence: pretrained RGB person detection on rendered views (draft)
+# M2-DET01 evidence: pretrained RGB person detection on rendered views
 
 Issue: [#87](https://github.com/Pandannnnn/ARGUS/issues/87). The contract was grilled and confirmed by the owner on 2026-12-02 ([comment](https://github.com/Pandannnnn/ARGUS/issues/87#issuecomment-7350167047)). The owner instructed implementation, including the weights download, on 2026-12-05 ([comment](https://github.com/Pandannnnn/ARGUS/issues/87#issuecomment-7433446337)).
 
-**Status: draft.** The code, the controlled tests, the pinned weights and a CPU loading smoke test are below. **The real-render detection results and the GPU coexistence measurements are PENDING.** No rendered flood frame has been run through the detector yet, and nothing here shows that the detector is useful on synthetic persons.
+**Status:** live results on the owner's reference laptop (RTX 3050 Laptop GPU, 8 GB WSL2), 2026-12-06. All frames are from **development scenes only**; the sealed `flood-eval-a` was never rendered. Runs, frames and labels stay in the git-ignored `data/`.
+
+**Contract amendment (owner, 2026-12-05,** [comment](https://github.com/Pandannnnn/ARGUS/issues/87#issuecomment-7434293549)**):**
+- heights of 12/18 m (`flood-dev-a`) and 10/16 m (`flood-dev-b`);
+- frame sets from the rig held at fixed poses;
+- thresholds provisional until a reference sweep.
+
+**Owner decisions on 2026-12-06:**
+- the reference boxes are drafted by an agent and checked by the owner;
+- the candidate threshold is 0.10 (`rtdetr-r18vd-pilot-v2`).
 
 ## What was built
 
@@ -133,89 +142,131 @@ This shows only that the pinned checkpoint loads and runs end to end. A CPU run 
 
 This checks the subscription, decoding, selection and queue only. It says nothing about the real model or the simulator.
 
-## Real-render detection results: PENDING
+## Acceptance
 
-Not run. The commands are below. On 2026-12-05 the 8 GB reference machine was measuring #73 and the other heavy runs were held back. Nothing in this section is evidence yet.
+| Acceptance (issue and grill) | Status | Evidence |
+|---|---|---|
+| Actual rendered frames give inspectable detections with image IDs, boxes and confidence | **Met** | 16 condition runs, 388 processed frames; `detections.jsonl` and `argus-detect annotate` overlays (*Frame sets and detection*) |
+| Misses, false positives and unusable viewpoints are kept and reported, by condition and person size | **Met** | `score-rtdetr-r18vd-pilot-v{1,2}/score.{md,json}`: every miss and false positive listed, by condition, size and visibility (*Scores*) |
+| Adjustments use development scenes only and are versioned | **Met** | v2 changes only the candidate threshold, chosen from the development reference sweep. The 16 runs were replayed on the identical images (hash-checked). |
+| No training requirement without measured need and a separate approved scope | **Met** | No training. Small-person recall is a measured limit, not a training task here. |
+| Stable candidate regions and confidence independent of VLM descriptions; crop/context source identity kept | **Met** | Each region keeps the source bag, topic, message index, image hash and source-image box coordinates |
+| Fixed sensor-time selection independent of SLAM keyframes; image-local outputs kept for identical-evidence replay | **Met** | `sensor-time-bins/v1`, 2 per simulated second. v2 replayed v1's exact images. |
+| Actual inference on the RTX 3050 alongside the active camera rig: sustained 2 Hz, latency, skips/delays, CPU/RAM/VRAM and simulation speed | **Met** | *GPU coexistence*: 2.01 per simulated second, 0 skipped or missed; latency p95 236 ms; real-time factor 1.00 |
+| 16 condition groups: 2 development layouts × 4 variants × 2 safe camera heights | **Met** | *Frame sets and detection* |
 
-| Acceptance (issue and grill) | Status |
+## Frame sets (fixed poses, owner decision Q2)
+
+`simulation/scripts/capture_detection_frames.py`:
+- **Gazebo alone, no flight:** it loads a generated development world, adds the `x500_stereo` rig as a static model, and runs Gazebo headless with GPU rendering. No PX4 and no ROS graph.
+- **Five poses from the zone polygon only** (never the answer key): the four edge midpoints inset 7 m and facing the centre, plus the centre facing east. The body is level, so the cameras look 45° down, as in flight.
+- **Per pose:** 1 s to settle, then a 2 s matched stereo clip (40 pairs) into a zstd MCAP bag.
+- **Refusals:** evaluation scenes, and heights below the scene's minimum safe altitude.
+
+The scenes in `data/scenes` were **regenerated first**: the copies on disk predated #83's final generator (11.3 m instead of 12.0 m for `flood-dev-a`). They are regenerated with the merged generator for both development layouts: `flood-dev-a` 12.0 m and `flood-dev-b` 9.7 m, matching the M2-FLD01 evidence.
+
+**Result:** 16 groups × 5 poses × 40 stereo pairs = **3,200 pairs, 325 MB**. Each group's `capture.json` records the world hash, height and rig.
+
+| Layout | Heights (normal / higher) | Variants |
+|---|---|---|
+| `flood-dev-a` | 12 m / 18 m | `baseline`, `low_texture`, `overcast`, `occluded` |
+| `flood-dev-b` | 10 m / 16 m | the same |
+
+## Detection on the frame sets (GPU)
+
+`argus-detect bag --device cuda` on each group: 23–25 selected frames per group (2 per simulated second over the five 2 s clips).
+- **Speed:** inference about 24 ms per frame on the GPU, end-to-end latency p95 43–58 ms.
+- **Missed bins:** these are the 1 s settle gaps between poses, where no frames were recorded.
+
+## GPU coexistence (live, the active camera rig)
+
+- **Run:** the `x500_stereo` rig flew the `happy` scenario in `argus_flood` (flight passed: landed, disarmed, home within 1.5 m). Meanwhile `argus-detect live --device cuda` ran on the live left camera from mission approval for 100 s. The run used the v1 config; v2 changes only a threshold, not the compute.
+- **Isolation:** the run was in a loopback-only network namespace (#134/#135).
+
+| Measure | Result |
 |---|---|
-| Actual rendered frames give inspectable detections with image IDs, boxes and confidence | PENDING |
-| Misses, false positives and unusable viewpoints are kept and reported, by condition and person size | PENDING (scorer ready) |
-| Adjustments use development scenes only and are versioned | PENDING (config and replay ready) |
-| No training requirement without measured need and a separate approved scope | No training is introduced |
-| Stable candidate regions and confidence independent of VLM descriptions; crop/context source identity kept | Built; PENDING on real frames |
-| Fixed sensor-time selection independent of SLAM keyframes; image-local outputs kept for identical-evidence replay | Built; PENDING on real frames |
-| Actual inference on the RTX 3050 alongside the active camera rig: sustained 2 Hz, latency, skips/delays, CPU/RAM/VRAM and simulation speed | PENDING |
-| 16 condition groups: 2 development layouts × 4 variants × 2 safe camera heights | PENDING (see open questions) |
+| Selection | **152 frames, 2.012 per simulated second**; 0 missed bins, 0 skipped, 0 failed |
+| Inference | median 60 ms, p95 203 ms, max 268 ms (GPU shared with Gazebo rendering) |
+| End-to-end latency | median 77 ms, **p95 236 ms**, max 404 ms (the budget at 2 Hz is 500 ms) |
+| Detector process | 27 % of one core mean (p95 98 % at model load), RSS 1.66 GB |
+| Detector GPU memory | 175 MB allocated, 236 MB reserved |
+| Whole GPU (Gazebo + detector) | 685 MB peak of 4 GB, utilisation 20 % mean |
+| Machine | 28 % mean system CPU, ≥ 3.6 GB RAM free, no swap |
+| Simulation speed | real-time factor **1.000 mean, 0.989 minimum** |
 
-### Commands for the pending runs
+The live queue (`max_pending` 2, dropping the oldest) and fp32 never dropped a frame (open question 4).
 
-Run them from the repository root. Runs go to the git-ignored `data/`.
+## Reference set
 
-**1. Install the model and load it on the GPU** (one inference):
+- **Frames (32):** 2 per condition, chosen by a fixed rule before any scoring: the 1st and the 13th selected frame by capture time (`data/detection/reference/selection.json`).
+- **Draft:** boxes were drafted by an agent from zoomed views of the PNGs only. No detector output was used, no answer key, and no scene config (`labels-draft-notes.md`).
+- **Owner check:** the owner checked **all 32 frames** on `review.html` (`experiments/evaluation/reference_review.py`). They redrew 2 boxes and confirmed the 4 the agent marked uncertain. The result is **116 people: 94 full, 22 partial**. Every label records `checked_by: owner`.
+
+**Limits of the set:**
+- **The same people repeat.** The 32 frames show 8 viewpoints (2 scenes × 2 heights × 2 poses), each seen in all 4 variants, so there are only about 29 distinct people. Variant comparisons are paired.
+- **Awnings hide few people:** from this camera angle only 3 are actually covered.
+- **No empty or unusable frames**, so false alarms on empty views are not measured.
+
+## Scores (IoU ≥ 0.5)
+
+**Threshold sweep, chosen before freezing:**
+
+| Candidate threshold | Found | Recall | False positives (32 frames) |
+|---|---|---|---|
+| 0.05 | 91 | 0.78 | 259 |
+| **0.10 (v2, owner's choice)** | **60** | **0.52** | **62** |
+| 0.15 | 35 | 0.30 | 22 |
+| 0.20 | 27 | 0.23 | 6 |
+| 0.25 (v1) | 19 | 0.16 | 3 |
+| 0.40 | 7 | 0.06 | 0 |
+
+**v2, replayed on the identical images:**
+
+| Group | Recall | Precision |
+|---|---|---|
+| `flood-dev-a` 12 m: baseline / low_texture / occluded / overcast | 0.67 / 0.83 / 0.67 / 1.00 | 0.36 / 0.36 / 0.33 / 0.75 |
+| `flood-dev-a` 18 m | 0.78 / 0.44 / 0.44 / 0.78 | 0.54 / 0.80 / 0.67 / 0.58 |
+| `flood-dev-b` 10 m | 0.17 / 0.17 / 0.33 / 0.50 | 0.20 / 0.20 / 0.33 / 0.60 |
+| `flood-dev-b` 16 m | 0.38 / 0.25 / 0.13 / 0.75 | 0.60 / 0.50 / 0.25 / 0.86 |
+| **Person height < 20 px / 20–40 px** | **0.39 (27/69) / 0.70 (33/47)** | |
+| **Visibility full / partial** | 0.54 (51/94) / 0.41 (9/22) | |
+
+**Findings:**
+- The pretrained checkpoint does find rendered people, but **small people (< 20 px) are its main weakness**. At v1's 0.25 it found 6 % of them.
+- `overcast` scores best throughout. `flood-dev-b` is harder than `flood-dev-a`, especially at its 10 m height, where the viewpoints cut people at the edges.
+- With so few distinct people, these differences are indications, not measured effects.
+
+## Open questions, answered
+
+1. **Heights:** 12/18 m and 10/16 m (owner, 2026-12-05).
+2. **Frames:** fixed poses (owner, 2026-12-05). A few live spot checks are to follow once #97 lands.
+3. **Thresholds:** candidate 0.10 (v2, owner, 2026-12-06). Record floor 0.05 and at most 100 regions per image are unchanged.
+4. **Live queue and fp32:** no frame dropped in the live run (*GPU coexistence*).
+
+## Limits and follow-ups
+
+- **Synthetic rendering only.** No real-world or formal study accuracy is claimed, and the sealed evaluation scene is untouched.
+- **Small-person recall** is the measured limit. Flying lower, higher-resolution input or tiling, and a detector fine-tune would each need their own approved scope.
+- **People in the water** are not in these scenes: #138 (to be grilled).
+- **Live spot checks in the flood scenes** wait on #97.
+
+## Commands
+
+From the repository root (`data/` is git-ignored). The GPU commands need `uv sync --frozen --all-packages --extra model`, ROS 2 sourced, and `gz_harmonic_env.sh` and `gpu_render_env.sh` sourced for capture. Under WSL mirrored networking, capture and live runs used a loopback-only network namespace (see `docs/development.md`).
 
 ```bash
-uv sync --frozen --all-packages --extra model
-uv run --frozen argus-detect verify --image <any image>
-```
-
-**2. GPU coexistence with the active camera rig.**
-
-Terminal 1 starts a flight with the stereo rig. It must not record stereo: a flight that records stereo is a sensor run, not flight evidence (M2-CAM01).
-
-```bash
-ARGUS_VEHICLE=x500_stereo PX4_GZ_WORLD=argus_flood bash simulation/scripts/sitl_executor.sh happy
-```
-
-Terminal 2 starts the detector once `/uav_1/stereo/left/image_raw` publishes:
-
-```bash
-source /opt/ros/jazzy/setup.bash
-export ROS_DOMAIN_ID=0 FASTDDS_BUILTIN_TRANSPORTS=SHM
-uv run --frozen argus-detect live --duration-s 240 \
-  --out data/runs/det01-live-argus_flood-$(date -u +%Y%m%dT%H%M%SZ) \
-  --condition world=argus_flood --condition scenario=happy
-uv run --frozen argus-detect annotate data/runs/det01-live-argus_flood-<UTC>
-```
-
-Where each measurement comes from:
-- **2 Hz rate, missed bins, skips (`queue_full`) and latency:** the detector's `summary.json` (`selected_per_sim_s`, `processed_per_wall_s`, `missed_bins`, `status`, `latency_ms`, `inference_ms`).
-- **Detector VRAM:** `run.json` → `model.gpu_max_memory_*`.
-- **CPU and RAM:** the SITL run's `resources-summary.md`, where the `person-detector` component appears.
-- **System GPU load/VRAM and real-time factor:** the same sampler file.
-- **Comparison:** the M2-CAM01 A/B flight without the detector.
-
-**3. The 16 condition frame sets.** The commands depend on the open question below about how the frames are produced. With a recorded stereo sensor run (`ARGUS_RECORD_STEREO=1`, development layouts only), run once per condition:
-
-```bash
-source /opt/ros/jazzy/setup.bash
-uv run --frozen argus-detect bag --bag data/runs/<sensor-run>/bag \
-  --out data/runs/det01-flood-dev-a-baseline-h<H>-<UTC> \
-  --condition layout=flood-dev-a --condition variant=baseline --condition height_m=<H>
-```
-
-The 16 combinations are layout `flood-dev-a`/`flood-dev-b`, variant `baseline`/`low_texture`/`occluded`/`overcast`, and two heights. With a live flight per condition, use `live` with the same `--condition` labels.
-
-**4. Reference labels and scoring.**
-
-Choose the reference frames before any tuning. Label them by hand into `data/detection/reference/labels.jsonl`; the format is in the scorer's docstring. Then:
-
-```bash
-python3 experiments/evaluation/detection_score.py \
-  --labels data/detection/reference/labels.jsonl \
-  --out data/detection/reference/score-rtdetr-r18vd-pilot-v1 data/runs/det01-flood-*
-```
-
-**5. Changing a threshold** (identical evidence, versioned):
-
-```bash
+# frame sets (per layout/variant/height)
+PYTHONNOUSERSITE=1 python3 simulation/scripts/capture_detection_frames.py \
+  --scene data/scenes/flood-dev-a/baseline --height-m 12 --out data/detection/frames/flood-dev-a-baseline-h12
+# detection on a frame set
+uv run --frozen argus-detect bag --device cuda --bag data/detection/frames/flood-dev-a-baseline-h12/bag \
+  --out data/runs/det01-flood-dev-a-baseline-h12 \
+  --condition layout=flood-dev-a --condition variant=baseline --condition height_m=12
+# reference review page, then scoring
+python3 experiments/evaluation/reference_review.py data/detection/reference
+python3 experiments/evaluation/detection_score.py --labels data/detection/reference/labels.jsonl \
+  --out data/detection/reference/score-rtdetr-r18vd-pilot-v2 data/runs/det01v2-*/
+# a new threshold on the identical images
 uv run --frozen argus-detect replay --run data/runs/<earlier> \
-  --config config/detection/<new-config>.json --out data/runs/<earlier>-replay-<config_id>
+  --config config/detection/rtdetr-r18vd-pilot-v2.json --out data/runs/<new>
 ```
-
-## Open questions for the owner (not decided here)
-
-1. **The two camera heights.** The grill names the normal survey height and one higher height chosen with #86's camera pilot. The M2-CAM01 evidence fixes the rig but no survey height. M2-FLD01 caps heights between each layout's minimum safe altitude (12.0 m for `flood-dev-a`, 9.7 m for `flood-dev-b`) and that altitude plus 12 m.
-2. **How the condition frames are produced.** Flights in the generated scenes need the generated zone wired into the stack (#97, open). The scripted scenarios fly `demo-zone-a` at 5 m, which is unsafe in these scenes. The options include a stereo sensor run per layout/variant once #97 lands, or a static posed rig in each development world, as the calibration check does.
-3. **The starting thresholds** (record floor 0.05, candidate 0.25, at most 100 retained regions per image) are an implementation starting point, to be re-chosen from the reference-set sweep. The grill asks to measure before freezing.
-4. **The live queue size** (`max_pending` 2, dropping the oldest) and running in fp32 are untested on the GPU.
