@@ -1,0 +1,37 @@
+From a983b59dbd33507100075b6b0ae3460944e7fe92 Mon Sep 17 00:00:00 2001
+From: argus <argus@localhost>
+Date: Sun, 6 Dec 2026 18:44:37 +0800
+Subject: [PATCH 3/5] ARGUS: do not dereference the unset Camera 2 of a
+ Rectified stereo pair
+
+---
+ src/Settings.cc | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/src/Settings.cc b/src/Settings.cc
+index 93a50be..8f139b5 100644
+--- a/src/Settings.cc
++++ b/src/Settings.cc
+@@ -126,6 +126,9 @@ namespace ORB_SLAM3 {
+ 
+     Settings::Settings(const std::string &configFile, const int& sensor) :
+     bNeedToUndistort_(false), bNeedToRectify_(false), bNeedToResize1_(false), bNeedToResize2_(false) {
++        // ARGUS: Camera 2 stays unset for a Rectified pair; make that a null pointer, not garbage.
++        calibration2_ = nullptr;
++        originalCalib2_ = nullptr;
+         sensor_ = sensor;
+ 
+         //Open settings file
+@@ -550,7 +553,8 @@ namespace ORB_SLAM3 {
+             output << " ]" << endl;
+         }
+ 
+-        if(settings.sensor_ == System::STEREO || settings.sensor_ == System::IMU_STEREO){
++        // ARGUS: a Rectified stereo pair has no Camera 2 calibration (upstream dereferenced null).
++        if((settings.sensor_ == System::STEREO || settings.sensor_ == System::IMU_STEREO) && settings.originalCalib2_){
+             output << "\t-Camera 2 parameters (";
+             if(settings.cameraType_ == Settings::PinHole || settings.cameraType_ ==  Settings::Rectified){
+                 output << "Pinhole";
+-- 
+2.43.0
+

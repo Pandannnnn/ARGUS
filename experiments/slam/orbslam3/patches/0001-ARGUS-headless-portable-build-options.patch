@@ -1,0 +1,277 @@
+From 3179deeff61ec3d8e9921415d716aca4f356c053 Mon Sep 17 00:00:00 2001
+From: argus <argus@localhost>
+Date: Sun, 6 Dec 2026 18:29:46 +0800
+Subject: [PATCH 1/5] ARGUS: headless, portable build options
+
+---
+ CMakeLists.txt                  | 24 +++++++++++++++----
+ Thirdparty/DBoW2/CMakeLists.txt |  4 ++--
+ Thirdparty/g2o/CMakeLists.txt   |  4 ++--
+ include/Map.h                   |  4 ++++
+ include/MapDrawer.h             |  6 +++++
+ src/MapDrawer.cc                |  6 +++++
+ src/System.cc                   |  8 +++++++
+ src/ViewerHeadless.cc           | 42 +++++++++++++++++++++++++++++++++
+ 8 files changed, 90 insertions(+), 8 deletions(-)
+ create mode 100644 src/ViewerHeadless.cc
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 016e743..78d76f3 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -9,8 +9,15 @@ MESSAGE("Build type: " ${CMAKE_BUILD_TYPE})
+ 
+ set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS}  -Wall   -O3")
+ set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall   -O3")
+-set(CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE} -march=native")
+-set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} -march=native")
++# ARGUS: -march=native is opt-in. Eigen's alignment depends on the instruction set, so every
++# library and the wrapper that shares Eigen types with ORB-SLAM3 must use the same flags.
++option(ORBSLAM3_MARCH_NATIVE "Compile with -march=native" OFF)
++option(ORBSLAM3_HEADLESS "Build without Pangolin and the viewer" OFF)
++option(ORBSLAM3_BUILD_EXAMPLES "Build the example executables" ON)
++if(ORBSLAM3_MARCH_NATIVE)
++  set(CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE} -march=native")
++  set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} -march=native")
++endif()
+ 
+ # Check C++11 or C++0x support
+ include(CheckCXXCompilerFlag)
+@@ -39,7 +46,13 @@ MESSAGE("OPENCV VERSION:")
+ MESSAGE(${OpenCV_VERSION})
+ 
+ find_package(Eigen3 3.1.0 REQUIRED)
+-find_package(Pangolin REQUIRED)
++if(ORBSLAM3_HEADLESS)
++  add_definitions(-DORBSLAM3_HEADLESS)
++  set(ORBSLAM3_VIEWER_SOURCE src/ViewerHeadless.cc)
++else()
++  find_package(Pangolin REQUIRED)
++  set(ORBSLAM3_VIEWER_SOURCE src/Viewer.cc)
++endif()
+ find_package(realsense2)
+ 
+ include_directories(
+@@ -71,7 +84,7 @@ src/Optimizer.cc
+ src/Frame.cc
+ src/KeyFrameDatabase.cc
+ src/Sim3Solver.cc
+-src/Viewer.cc
++${ORBSLAM3_VIEWER_SOURCE}
+ src/ImuTypes.cc
+ src/G2oTypes.cc
+ src/CameraModels/Pinhole.cpp
+@@ -136,6 +149,7 @@ if(realsense2_FOUND)
+ endif()
+ 
+ 
++if(ORBSLAM3_BUILD_EXAMPLES)
+ # Build examples
+ 
+ # RGB-D examples
+@@ -388,3 +402,5 @@ if(realsense2_FOUND)
+             Examples_old/Stereo-Inertial/stereo_inertial_realsense_D435i.cc)
+     target_link_libraries(stereo_inertial_realsense_D435i_old ${PROJECT_NAME})
+ endif()
++
++endif() # ORBSLAM3_BUILD_EXAMPLES
+diff --git a/Thirdparty/DBoW2/CMakeLists.txt b/Thirdparty/DBoW2/CMakeLists.txt
+index c312b25..8753e59 100644
+--- a/Thirdparty/DBoW2/CMakeLists.txt
++++ b/Thirdparty/DBoW2/CMakeLists.txt
+@@ -5,8 +5,8 @@ if(NOT CMAKE_BUILD_TYPE)
+   set(CMAKE_BUILD_TYPE Release)
+ endif()
+ 
+-set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS}  -Wall  -O3 -march=native ")
+-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall  -O3 -march=native")
++set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS}  -Wall  -O3")
++set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall  -O3")
+ 
+ set(HDRS_DBOW2
+   DBoW2/BowVector.h
+diff --git a/Thirdparty/g2o/CMakeLists.txt b/Thirdparty/g2o/CMakeLists.txt
+index 1a32ff9..45d867c 100644
+--- a/Thirdparty/g2o/CMakeLists.txt
++++ b/Thirdparty/g2o/CMakeLists.txt
+@@ -54,8 +54,8 @@ IF(OPENMP_FOUND AND G2O_USE_OPENMP)
+ ENDIF(OPENMP_FOUND AND G2O_USE_OPENMP)
+ 
+ # Compiler specific options for gcc
+-SET(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} -O3 -march=native")
+-SET(CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE} -O3 -march=native")
++SET(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} -O3")  # ARGUS: no -march=native (Eigen alignment must match)
++SET(CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE} -O3")
+ # SET(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} -O3")
+ # SET(CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE} -O3")
+ 
+diff --git a/include/Map.h b/include/Map.h
+index 0e0a49c..3dec24c 100644
+--- a/include/Map.h
++++ b/include/Map.h
+@@ -24,7 +24,11 @@
+ #include "KeyFrame.h"
+ 
+ #include <set>
++#ifndef ORBSLAM3_HEADLESS
+ #include <pangolin/pangolin.h>
++#else
++typedef unsigned char GLubyte;  // ARGUS headless: same type as OpenGL's, keeps the Map layout
++#endif
+ #include <mutex>
+ 
+ #include <boost/serialization/base_object.hpp>
+diff --git a/include/MapDrawer.h b/include/MapDrawer.h
+index 635fb21..1079b87 100644
+--- a/include/MapDrawer.h
++++ b/include/MapDrawer.h
+@@ -24,7 +24,9 @@
+ #include"MapPoint.h"
+ #include"KeyFrame.h"
+ #include "Settings.h"
++#ifndef ORBSLAM3_HEADLESS
+ #include<pangolin/pangolin.h>
++#endif
+ 
+ #include<mutex>
+ 
+@@ -43,12 +45,16 @@ public:
+ 
+     Atlas* mpAtlas;
+ 
++#ifndef ORBSLAM3_HEADLESS
+     void DrawMapPoints();
+     void DrawKeyFrames(const bool bDrawKF, const bool bDrawGraph, const bool bDrawInertialGraph, const bool bDrawOptLba);
+     void DrawCurrentCamera(pangolin::OpenGlMatrix &Twc);
++#endif
+     void SetCurrentCameraPose(const Sophus::SE3f &Tcw);
+     void SetReferenceKeyFrame(KeyFrame *pKF);
++#ifndef ORBSLAM3_HEADLESS
+     void GetCurrentOpenGLCameraMatrix(pangolin::OpenGlMatrix &M, pangolin::OpenGlMatrix &MOw);
++#endif
+ 
+ private:
+ 
+diff --git a/src/MapDrawer.cc b/src/MapDrawer.cc
+index 2ff8fae..1b1cc97 100644
+--- a/src/MapDrawer.cc
++++ b/src/MapDrawer.cc
+@@ -19,7 +19,9 @@
+ #include "MapDrawer.h"
+ #include "MapPoint.h"
+ #include "KeyFrame.h"
++#ifndef ORBSLAM3_HEADLESS
+ #include <pangolin/pangolin.h>
++#endif
+ #include <mutex>
+ 
+ namespace ORB_SLAM3
+@@ -132,6 +134,7 @@ bool MapDrawer::ParseViewerParamFile(cv::FileStorage &fSettings)
+     return !b_miss_params;
+ }
+ 
++#ifndef ORBSLAM3_HEADLESS
+ void MapDrawer::DrawMapPoints()
+ {
+     Map* pActiveMap = mpAtlas->GetCurrentMap();
+@@ -436,6 +439,7 @@ void MapDrawer::DrawCurrentCamera(pangolin::OpenGlMatrix &Twc)
+ 
+     glPopMatrix();
+ }
++#endif // ORBSLAM3_HEADLESS
+ 
+ 
+ void MapDrawer::SetCurrentCameraPose(const Sophus::SE3f &Tcw)
+@@ -444,6 +448,7 @@ void MapDrawer::SetCurrentCameraPose(const Sophus::SE3f &Tcw)
+     mCameraPose = Tcw.inverse();
+ }
+ 
++#ifndef ORBSLAM3_HEADLESS
+ void MapDrawer::GetCurrentOpenGLCameraMatrix(pangolin::OpenGlMatrix &M, pangolin::OpenGlMatrix &MOw)
+ {
+     Eigen::Matrix4f Twc;
+@@ -464,4 +469,5 @@ void MapDrawer::GetCurrentOpenGLCameraMatrix(pangolin::OpenGlMatrix &M, pangolin
+     MOw.m[13] = Twc(1,3);
+     MOw.m[14] = Twc(2,3);
+ }
++#endif // ORBSLAM3_HEADLESS
+ } //namespace ORB_SLAM
+diff --git a/src/System.cc b/src/System.cc
+index 60d9c51..7222e1c 100644
+--- a/src/System.cc
++++ b/src/System.cc
+@@ -21,7 +21,9 @@
+ #include "System.h"
+ #include "Converter.h"
+ #include <thread>
++#ifndef ORBSLAM3_HEADLESS
+ #include <pangolin/pangolin.h>
++#endif
+ #include <iomanip>
+ #include <openssl/md5.h>
+ #include <boost/serialization/base_object.hpp>
+@@ -226,7 +228,13 @@ System::System(const string &strVocFile, const string &strSettingsFile, const eS
+     //usleep(10*1000*1000);
+ 
+     //Initialize the Viewer thread and launch
++#ifdef ORBSLAM3_HEADLESS
++    if(bUseViewer)
++        cerr << "ORB-SLAM3 was built headless (ORBSLAM3_HEADLESS): the viewer is unavailable and is not started." << endl;
++    if(false)
++#else
+     if(bUseViewer)
++#endif
+     //if(false) // TODO
+     {
+         mpViewer = new Viewer(this, mpFrameDrawer,mpMapDrawer,mpTracker,strSettingsFile,settings_);
+diff --git a/src/ViewerHeadless.cc b/src/ViewerHeadless.cc
+new file mode 100644
+index 0000000..2eeb076
+--- /dev/null
++++ b/src/ViewerHeadless.cc
+@@ -0,0 +1,42 @@
++/**
++* ARGUS headless build (ORBSLAM3_HEADLESS): Viewer without Pangolin.
++*
++* The viewer is never constructed in a headless build (System.cc skips it), so these
++* definitions exist only so that Tracking and LoopClosing, which hold a Viewer* that stays
++* NULL, link without Pangolin. Constructing a Viewer here is a programming error.
++*
++* Licensed under the GNU General Public License v3, as ORB-SLAM3.
++*/
++
++#include "Viewer.h"
++
++#include <cstdlib>
++#include <iostream>
++
++namespace ORB_SLAM3
++{
++
++Viewer::Viewer(System* pSystem, FrameDrawer* pFrameDrawer, MapDrawer* pMapDrawer, Tracking* pTracking,
++               const string&, Settings*)
++    : both(false), mpSystem(pSystem), mpFrameDrawer(pFrameDrawer), mpMapDrawer(pMapDrawer),
++      mpTracker(pTracking), mbFinishRequested(false), mbFinished(true), mbStopped(true),
++      mbStopRequested(false), mbStopTrack(false)
++{
++    std::cerr << "ORB-SLAM3 headless build: Viewer cannot be constructed" << std::endl;
++    std::abort();
++}
++
++void Viewer::newParameterLoader(Settings*) {}
++void Viewer::Run() {}
++void Viewer::RequestFinish() {}
++void Viewer::RequestStop() {}
++bool Viewer::isFinished() { return true; }
++bool Viewer::isStopped() { return true; }
++bool Viewer::isStepByStep() { return false; }
++void Viewer::Release() {}
++bool Viewer::ParseViewerParamFile(cv::FileStorage&) { return true; }
++bool Viewer::Stop() { return true; }
++bool Viewer::CheckFinish() { return true; }
++void Viewer::SetFinish() {}
++
++}  // namespace ORB_SLAM3
+-- 
+2.43.0
+
