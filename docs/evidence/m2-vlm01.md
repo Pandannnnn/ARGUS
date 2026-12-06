@@ -2,13 +2,14 @@
 
 Issue: [#93](https://github.com/Pandannnnn/ARGUS/issues/93). The contract is the owner-confirmed grilling record of 2026-12-05 in the issue body. The owner's start instruction (2026-12-05, repeated 2026-12-06) covers implementation and the downloads of both checkpoints.
 
-**Status (2026-12-06): the screening ran; neither checkpoint passed.** No checkpoint is admitted, and the live coexistence test has no candidate (see *Screening*). Done so far:
+**Status (2026-12-06): the screening ran for three checkpoints; none passed.** No checkpoint is admitted, and the live coexistence test has no candidate (see *Screening* and *Third checkpoint*). Done so far:
 1. the owner checked the 40 review pairs (30 person yes, 9 no, 1 unclear);
 2. the owner confirmed the criteria as proposed, frozen in `screening-criteria-v1.json`;
 3. the reply-format pilot chose `fields`;
-4. the screening of both checkpoints and its score.
+4. the screening of both SmolVLM checkpoints and its score: neither passed;
+5. by [the owner's amendment](https://github.com/Pandannnnn/ARGUS/issues/93#issuecomment-7458738511), a third checkpoint, MiniCPM-V 4.6 (1.3B), with the same pairs, criteria, pilot and scorer: it also failed, with no schema-valid reply in any format.
 
-A documented alternative is the owner's decision; acceptance is not weakened. The live coexistence test also needs #91's ORB-SLAM3 runtime.
+The next step is again the owner's decision; acceptance is not weakened. The live coexistence test also needs #91 (ORB-SLAM3 SLAM integration)'s runtime.
 
 Pair sets, runs and weights stay outside Git (`data/`, `~/argus-deps/`).
 
@@ -22,6 +23,7 @@ Pair sets, runs and weights stay outside Git (`data/`, `~/argus-deps/`).
 | Admit one only after both quality and live resource/timing checks pass; live acceptance uses #91's actual ORB-SLAM3 runtime | `argus-vlm live` and `vlm_live_gate.py`. The gate fails any check it cannot measure, so the SLAM checks fail until #91 supplies its timing. | Built; **blocked on #91** |
 | Pin the admitted checkpoint, processor/runtime, precision and bounded input/output settings | Each config pins all 12 checkpoint files, the PIL image processor, bfloat16 on CUDA, one 512 px tile per image (64 tokens), the crop/context construction, the prompt hash, the token limit and the parse rule. Every run records the config hash, the verified file hashes, the torch/Transformers versions and the git commit. | Built; admission pending |
 | Later tuning and baseline comparison remain separate | No training code. | Met |
+| Amendment (2026-12-06): screen MiniCPM-V 4.6 (1.3B) on the same pairs with the same frozen criteria, pilot and scorer; verify licence, size and runtime first | Verified on the model card and the Hub API, pinned and downloaded (*Third checkpoint*). Three configs, one per format, share `task_sha256` with the SmolVLM configs. Pilot, screening and a three-checkpoint score ran. | Done; **failed** |
 
 ## Checkpoints (downloaded 2026-12-06)
 
@@ -54,7 +56,7 @@ get HuggingFaceTB/SmolVLM2-500M-Video-Instruct 4cde9d208e19519c36917aa170fffc7e3
 for c in config/vlm/smolvlm*.json; do uv run --frozen argus-vlm verify --no-load --config $c; done
 ```
 
-**Runtime (uv.lock):** Python 3.12.3, torch 2.15.0+cu132, torchvision 0.29.2, Transformers 5.26.0 (`Idefics3ImageProcessorPil` / `SmolVLMImageProcessorPil`), safetensors 0.8.0, num2words 0.5.14 (LGPL), NumPy 1.26.4, Pillow 12.3.0. torchvision and num2words are there only because SmolVLM2's processor will not load without them, although ARGUS sends no video. The image processor is still the PIL one, chosen explicitly.
+**Runtime (uv.lock):** Python 3.12.3, torch 2.15.0+cu132, torchvision 0.29.2, Transformers 5.26.0 (`Idefics3ImageProcessorPil` / `SmolVLMImageProcessorPil` / `MiniCPMV4_6ImageProcessorPil`), safetensors 0.8.0, num2words 0.5.14 (LGPL), NumPy 1.26.4, Pillow 12.3.0. torchvision and num2words are there only because SmolVLM2's processor will not load without them, although ARGUS sends no video. The image processor is still the PIL one, chosen explicitly.
 
 ## Load smoke tests (GPU, 2026-12-06; loading only, not screening)
 
@@ -79,6 +81,30 @@ Replies to that one candidate:
 Two earlier JSON prompt drafts were replaced after their load tests: one with `"yes|no|unclear"` alternatives, which 500M copied verbatim and 256M answered with `No.`; one with an example object, which 500M copied exactly. Neither draft was run on a review pair.
 
 **What this shows:** both pinned checkpoints load and run end to end on the GPU, and both struggle to follow a single structured reply. One candidate is not a quality result. The pilot below decides the format; the screening measures quality.
+
+## Third checkpoint: MiniCPM-V 4.6 (owner amendment, 2026-12-06)
+
+After both SmolVLM checkpoints failed, the owner chose to screen one stronger pretrained checkpoint on the same 40 pairs with the same frozen criteria. Verified before the download (model card, Hub API at the pinned revision):
+
+| | MiniCPM-V 4.6 |
+|---|---|
+| Repository | [`openbmb/MiniCPM-V-4.6`](https://huggingface.co/openbmb/MiniCPM-V-4.6) (not the `-Thinking`, quantized or gguf variants) |
+| Revision | `97328f3c2d70c4645b6a35594807eb6932068635` (last modified 2026-11-11) |
+| License | Apache-2.0 (card metadata and its *Model License* section) |
+| Architecture | `MiniCPMV4_6ForConditionalGeneration`: a 27-layer SigLIP-style vision encoder and a 24-layer Qwen3.5 text model (3 of 4 layers linear attention), 1,300,428,016 parameters, all 779 tensors stored bfloat16 |
+| `model.safetensors` | 2,600,957,528 bytes, `sha256:aa67da5820411176d0f9593a00265bc25a73c45f62dc5a605a93b1b5516a0d34` (equals the Hub's LFS object ID) |
+| `tokenizer.json` | `sha256:33861e37bb955af1e3f3061182b820f347eba2b9c2c1011c82794bf0d6e77b54` (equals the LFS ID) |
+| `config.json` | `sha256:72d83ac9089bebddf28131b9953908acaf0a5740b868263c8aaac7c40b97991c` |
+| `preprocessor_config.json` | `sha256:eb7cd430865c06eeaad22fcd28c6c606ce26b6fd54d3d6d0e99370779b3197a5` |
+| `README.md` (card, not pinned) | `sha256:dd1e58bd92c42d5f34797e5930889bcfd17c1ef4d5bb5e8e6f5e572eddbc34f8` |
+
+The other small files (`chat_template.jinja`, `generation_config.json`, `tokenizer_config.json`) are pinned in `config/vlm/minicpm-v4.6-*.json`; every small file's Git blob ID equals the Hub's.
+
+**Runtime:** the card asks for Transformers ≥ 5.7.0; uv.lock has 5.26.0, which ships `minicpmv4_6` natively. The repository has no Python files and its `config.json` no `auto_map`, so **no `trust_remote_code`** and no remote code was read or run. **No dependency change.** Transformers warns that the linear-attention layers fall back to its PyTorch reference kernels because `flash-linear-attention` and `causal-conv1d` are not installed ("correct but much slower"); screening used that fallback.
+
+**How it is loaded:** in bfloat16 on the GPU, PIL image processor, `slice_mode` off (one tile per image, the equivalent of SmolVLM's no splitting), "16x" downsampling. MiniCPM-V has no size setting: it resizes each 512 px crop and context image to its own 448 px tile (14 px patches, merged 16-fold), so each image is **64 tokens, as for SmolVLM**. The tile, patch and downsampling are checked against the pinned preprocessor file and the loaded processor, and every request must carry exactly 2 × 64 image tokens. Its chat template defaults to non-thinking mode (an empty `<think></think>` block before the answer). All task settings are unchanged, so its configs share `task_sha256` with the SmolVLM configs of each format.
+
+**Load smoke test** (the same candidate as above, `fields`, `argus-vlm verify`): all 7 files match; no missing, unexpected or mismatched keys; load + warm-up 62 s (the first generation through the reference kernels takes 33 s); **peak process RSS 3,554 MB**; **GPU peak allocated / reserved 2,689 / 3,060 MB**; 1,344 prompt tokens over six questions. Reply: `person: yes`, `landmarks: building, roof, tree, water`, but `support:` was a sentence ("the person in image 1 is standing on a roof. specifically, …"), so invalid; 7.6 s.
 
 ## Review pairs
 
@@ -149,6 +175,20 @@ The raw replies were read to rule out a parser fault.
 
 **Pilot rule:** the format whose lower schema-valid rate across the two checkpoints is highest wins, so **`fields`** (0.125, against 0 and 0).
 
+**MiniCPM-V 4.6 pilot** (same 16 pairs, at `2f4ab58`, clean tree, alone on the GPU):
+
+| Format | Schema-valid | Errors | Hit the token limit | Request p50 / p95 | Tokens p50 |
+|---|---|---|---|---|---|
+| json | 0 / 16 | 5 not JSON, 11 schema | 0 | 2.46 / 3.28 s | 43 |
+| lines | 0 / 16 | 16 schema | 0 | 3.66 / 4.29 s | 89 |
+| fields | 0 / 16 | 16 schema | 13 | 7.59 / 8.00 s | 89 |
+
+- **json:** well-formed-looking objects that break the schema: `"conditions": ["no", "shadow", …]` or `"clear"`, no `description` key (it closes the object after `uncertain`), or a missing comma before `"description"`.
+- **lines:** copies the option lists back (`support: roof, ground, other`, `landmarks: up to 4 of building, roof, …`).
+- **fields:** answers `person`, `landmarks` and `conditions` in the allowed words, but `support` is always a sentence ("looking at the first image, the person is …") that runs into the 40-token limit.
+
+The frozen rule names the two SmolVLM checkpoints. Applied to MiniCPM-V's own three runs it ties at 0 and takes the faster format, **`json`**. (Read across all three checkpoints it would also tie at 0 and take `lines`; either way no format gives a valid reply.) So that one score covers all three checkpoints with the same task, both SmolVLM checkpoints were also screened in `json`. These choices were made while the owner was away and are logged for them.
+
 ## Screening (GPU, 2026-12-06)
 
 Both checkpoints in the `fields` format on the 40 owner-checked pairs (`dev-review-v1`, `sha256:a03e72bd…`, references `sha256:4a049bb4…`), scored with `vlm-screen-v1` (`sha256:a5fb72c1…`) at `eea76e7`:
@@ -182,12 +222,46 @@ What the replies show:
 
 Runs: `data/runs/vlm01-pilot-*`, `data/runs/vlm01-screen-*-fields`; score: `data/vlm/score-dev-review-v1-fields/score.{md,json}`. These are small JSON results; no raw recordings were made.
 
+### Three checkpoints in `json` (after the amendment)
+
+All three in the `json` format on the same 40 pairs (`sha256:a03e72bd…`, references `sha256:4a049bb4…`, criteria `sha256:a5fb72c1…`, task `sha256:229240ed…`), at `2f4ab58` (clean tree), each alone on the GPU, one `vlm_score.py` over all three:
+
+| Gate (pass mark) | 256M `json` | 500M `json` | MiniCPM-V 4.6 `json` |
+|---|---|---|---|
+| Schema-valid (≥ 0.90) | 0.000 ✗ | 0.000 ✗ | 0.000 ✗ |
+| `person` equals the reference (≥ 0.70) | 0.000 ✗ | 0.000 ✗ | 0.000 ✗ |
+| False confirmations (≤ 0.30) | 0.000 (✓, vacuous) | 0.000 (✓, vacuous) | 0.000 (✓, vacuous) |
+| `support` correct (≥ 0.60) | 0.000 ✗ | 0.000 ✗ | 0.000 ✗ |
+| Unsupported claims (≤ 0.25) | 0.000 (✓, vacuous) | 0.000 (✓, vacuous) | 0.000 (✓, vacuous) |
+| Prohibited claims (0) | 0 (✓, vacuous) | 0 (✓, vacuous) | 0 (✓, vacuous) |
+| **Passed screening** | **no** | **no** | **no** |
+
+The upper-bound gates pass only because no reply was valid, so nothing was claimed. **Decision of the score:** no checkpoint passed; no live order.
+
+What MiniCPM-V's replies show (22 not JSON, 18 schema errors):
+- 16 replies end `},`: generation stops at the `}` stop string, and its tokenizer emits `},` as one token. With the comma removed (a check only; the frozen parse repairs nothing), none of those 16 would be valid either: 12 have no `description`, 3 have `"no"` in `conditions` and 1 a `person` value outside the vocabulary.
+- 6 omit the comma before `"description"`; 12 more have no `description`; 6 put words such as `"no"`, `"no flooding"`, `"none"` or `"clear"` in `conditions`.
+- Read from the raw text, its `person` value is `no` on 27 of the 30 person pairs. Format apart, it does not find the people in these crops.
+
+**Cost** (`json`, each process alone on the GPU, no simulator):
+
+| | 256M | 500M | MiniCPM-V 4.6 |
+|---|---|---|---|
+| Request p50 / p95 | 2.48 / 4.08 s | 4.79 / 5.24 s | 2.39 / 3.33 s |
+| GPU memory allocated / reserved | 548 / 602 MB | 1040 / 1108 MB | 2751 / 2904 MB |
+| Process RSS max | 1.8 GB | 3.4 GB | **3.56 GB** |
+
+MiniCPM-V in `fields` (pilot) costs 7.6 s per pair and up to 3,060 MB reserved. With the reference kernels its request times are close to the live gate's 8 s p95, and its GPU memory leaves under 1 GB for the detector under the 3,686 MB whole-GPU limit.
+
+Runs: `data/runs/vlm01-pilot-minicpm-v4.6-*`, `data/runs/vlm01-screen-*-json`; score: `data/vlm/score-dev-review-v1-json/score.{md,json}`.
+
 ## Controlled checks
 
 `bash scripts/check`. Every VLM test uses a stub VLM and #87's own record writer with a stub detector; no weights, torch or ROS:
 - `packages/vlm/tests/test_vlm_config.py`:
-  - the six committed configs and their pinned prompts;
-  - the two checkpoints of each format share `task_sha256`;
+  - the nine committed configs and their pinned prompts;
+  - the three checkpoints of each format share `task_sha256`;
+  - MiniCPM-V pins its own seven files; a different tile in its preprocessor file, slicing or another downsampling is refused;
   - one tile per image and bounded replies;
   - family, splitting and unknown fields refused;
   - unpinned or contradicting checkpoint files refused;
@@ -214,7 +288,7 @@ Runs: `data/runs/vlm01-pilot-*`, `data/runs/vlm01-screen-*-fields`; score: `data
   - a live run where every enqueued pair ends as one completed or skipped record.
 - `experiments/evaluation/tests/test_vlm_evaluation.py`:
   - metrics and gates;
-  - the comparable, stronger and neither-passes decisions;
+  - the comparable, stronger and neither-passes decisions, and the same rule over three checkpoints;
   - mismatched pair sets, task settings and unchecked references refused;
   - the live gate fails unmeasured SLAM timing;
   - the review page.
@@ -224,13 +298,14 @@ Runs: `data/runs/vlm01-pilot-*`, `data/runs/vlm01-screen-*-fields`; score: `data
 
 | Acceptance (issue) | Status |
 |---|---|
-| Both checkpoints compared on the same predeclared grounded-description, schema and uncertainty checks with actual paired-image inference | **Done; neither passed** (*Screening*) |
-| One admitted after the live single-UAV Gazebo/ORB-SLAM3 coexistence gate | **Blocked**: no checkpoint passed screening (an owner decision on an alternative), and #91 is not yet available |
+| Both checkpoints compared on the same predeclared grounded-description, schema and uncertainty checks with actual paired-image inference | **Done; neither passed** (*Screening*). The amendment's third checkpoint, MiniCPM-V 4.6, failed too. |
+| One admitted after the live single-UAV Gazebo/ORB-SLAM3 coexistence gate | **Blocked**: no checkpoint passed screening (the next step is the owner's decision), and #91 (ORB-SLAM3 SLAM integration) is not yet available |
 | Peak RAM/VRAM, latency, simulator behaviour and SLAM timing recorded, not inferred from model cards | Load-test memory recorded above; live measurements pending |
-| Admitted checkpoint, processor/runtime, precision and bounded image/output settings pinned | Pinned for both candidates; admission pending |
+| Admitted checkpoint, processor/runtime, precision and bounded image/output settings pinned | Pinned for all three candidates; none admitted |
 
 ## Limits and notes
 
+- **MiniCPM-V 4.6 needs 3.56 GB of process RSS** (the bfloat16 file is read into memory before it moves to the GPU) and up to 3 GB of GPU memory, with the reference linear-attention kernels. If it were ever taken further, `flash-linear-attention` (and `causal-conv1d`) would be a dependency decision for the owner; neither was added.
 - **Model-card memory figures** (under 1 GB, 1.8 GB) are not used. The measured load-time RSS of the 500M checkpoint (3.7 GB) matters on the 8 GB machine: in the live test, start the VLM worker before the mission is approved, so the peak passes before the flight load.
 - **The contract's `SemanticAnnotation` stays provisional.** Each result embeds it unchanged. An invalid reply is `completed` with its raw text and no `structured` value; the result's `schema_valid` says so. Tightening `structured` to this schema is left to #94, after the screening shows real output.
 - **CropCapture is not written:** it needs an `Observation` (depth and pose), which #93 does not produce. Pairs keep the detector's candidate ID, frame hash and crop window instead.
@@ -267,6 +342,26 @@ done
 python3 experiments/evaluation/vlm_score.py --pairs data/vlm/pairs/dev-review-v1 \
   --criteria config/vlm/screening-criteria-v1.json --out data/vlm/score-dev-review-v1-$V \
   data/runs/vlm01-screen-smolvlm-256m-$V data/runs/vlm01-screen-smolvlm2-500m-$V
+
+# 3. the amendment's third checkpoint: download, pilot, screen all three in its format, score
+R=97328f3c2d70c4645b6a35594807eb6932068635; d=~/argus-deps/models/openbmb--MiniCPM-V-4.6/$R; mkdir -p $d
+for f in README.md chat_template.jinja config.json generation_config.json preprocessor_config.json \
+    tokenizer.json tokenizer_config.json model.safetensors; do
+  curl -sSfL -o $d/$f "https://huggingface.co/openbmb/MiniCPM-V-4.6/resolve/$R/$f"; done
+export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1
+for v in json lines fields; do
+  uv run --frozen argus-vlm screen --config config/vlm/minicpm-v4.6-$v-v1.json \
+    --pairs data/vlm/pairs/dev-pilot-v1 --out data/runs/vlm01-pilot-minicpm-v4.6-$v-v1
+done
+V=json
+for c in minicpm-v4.6 smolvlm-256m smolvlm2-500m; do
+  uv run --frozen argus-vlm screen --config config/vlm/$c-$V-v1.json --pairs data/vlm/pairs/dev-review-v1 \
+    --out data/runs/vlm01-screen-$c-$V
+done
+python3 experiments/evaluation/vlm_score.py --pairs data/vlm/pairs/dev-review-v1 \
+  --criteria config/vlm/screening-criteria-v1.json --out data/vlm/score-dev-review-v1-$V \
+  data/runs/vlm01-screen-smolvlm-256m-$V data/runs/vlm01-screen-smolvlm2-500m-$V \
+  data/runs/vlm01-screen-minicpm-v4.6-$V
 ```
 
 **Live coexistence test** (after #91), for the first config `C` in the score's live order. Use a loopback-only network namespace as in `docs/development.md`. Two flights, identical except for the VLM worker:
