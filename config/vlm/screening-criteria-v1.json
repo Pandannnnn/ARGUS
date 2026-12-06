@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "criteria_id": "vlm-screen-v1",
-  "status": "proposed by the implementer (#93) without pilot data; the owner confirms or changes these values before the screening run, and they are frozen from then on",
+  "status": "confirmed by the owner as proposed on 2026-12-06, after their review of the 40 development pairs and before any screening run; frozen",
   "pilot": {
     "purpose": "choose the reply format before screening, on pilot pairs from development frames outside the review set; no references and no quality scores are used",
     "variants": {
