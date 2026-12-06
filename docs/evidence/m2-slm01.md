@@ -161,6 +161,8 @@ They run in `bash scripts/check`:
   - the analysis of a synthetic run;
   - the pass marks.
 
+`bash scripts/check` passed at `4991c75`: ruff clean, **918 Python tests**, plan and decision checks OK, and the dashboard's 19 tests and build.
+
 These check the deterministic mapping. What ORB-SLAM3 does is the replay evidence above. Before any heavy run, the normalizer was also exercised offline on #90's real `nominal-1` export (native files merged by wall time). It gave 0 invalid records and was admitted, with the same VIBA 2 headline.
 
 ## Live steps (prepared, not run)
