@@ -72,7 +72,10 @@ def match(predictions: list[dict], persons: list[dict], iou_min: float):
 
 
 def load_runs(run_dirs: list[Path]) -> dict[str, dict]:
-    """image_id -> the processed record, its run's condition labels and run folder."""
+    """image SHA-256 -> the processed record, its run's condition labels and run folder.
+
+    Keyed by the image hash, not the image ID: separate captures restart simulation time, so the
+    same image ID (camera frame + capture time) recurs across runs of different conditions."""
 
     images = {}
     for run in run_dirs:
@@ -83,7 +86,7 @@ def load_runs(run_dirs: list[Path]) -> dict[str, dict]:
             record = json.loads(line)
             if record["status"] != "processed":
                 continue
-            images[record["image_id"]] = {
+            images[record["image"]["sha256"]] = {
                 "record": record,
                 "conditions": manifest.get("conditions", {}),
                 "config_id": record["config_id"],
@@ -114,13 +117,13 @@ def score(images: dict, labels: list[dict], iou_min: float, threshold: float | N
     misses, false_positives, problems = [], [], []
     config_ids = set()
     for label in labels:
-        found = images.get(label["image_id"])
+        found = images.get(label["image_sha256"])
         if found is None:
-            problems.append(f"{label['image_id']}: no processed record in the given runs")
+            problems.append(f"{label['image_id']}: no processed record with this image in the runs")
             continue
         record = found["record"]
-        if record["image"]["sha256"] != label["image_sha256"]:
-            problems.append(f"{label['image_id']}: labelled image differs from the run's image")
+        if record["image_id"] != label["image_id"]:
+            problems.append(f"{label['image_id']}: the run has this image as {record['image_id']}")
             continue
         config_ids.add(found["config_id"])
         group = groups[condition_key(found["conditions"])]

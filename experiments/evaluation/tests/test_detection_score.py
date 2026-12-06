@@ -12,7 +12,9 @@ SPEC = importlib.util.spec_from_file_location(
 score_mod = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(score_mod)
 
-SHA = "sha256:" + "11" * 32
+
+def sha(t: int, run: int = 0) -> str:
+    return f"sha256:{run:02d}{t:062x}"
 
 
 def box(x, y, w, h):
@@ -23,7 +25,7 @@ def region(b, confidence, candidate=True):
     return {"candidate": candidate, "detection": {"box": b, "confidence": confidence}}
 
 
-def write_run(folder: Path, conditions: dict, records: list[dict]) -> Path:
+def write_run(folder: Path, conditions: dict, records: list[dict], run: int = 0) -> Path:
     folder.mkdir(parents=True)
     (folder / "run.json").write_text(json.dumps({"conditions": conditions}))
     lines = [
@@ -32,7 +34,7 @@ def write_run(folder: Path, conditions: dict, records: list[dict]) -> Path:
                 "image_id": f"uav-1/left_camera_optical/{t}",
                 "status": status,
                 "config_id": "pilot",
-                "image": {"sha256": SHA} if status == "processed" else None,
+                "image": {"sha256": sha(t, run)} if status == "processed" else None,
                 "regions": regions,
             }
         )
@@ -42,10 +44,10 @@ def write_run(folder: Path, conditions: dict, records: list[dict]) -> Path:
     return folder
 
 
-def label(t, persons, view="usable", sha=SHA):
+def label(t, persons, view="usable", image_sha=None, run=0):
     return {
         "image_id": f"uav-1/left_camera_optical/{t}",
-        "image_sha256": sha,
+        "image_sha256": image_sha or sha(t, run),
         "view": view,
         "persons": persons,
     }
@@ -99,10 +101,27 @@ def test_a_lower_threshold_recovers_the_retained_region(images):
 
 
 def test_labels_must_match_the_exact_evidence(images):
-    labels = [label(1, [], sha="sha256:" + "22" * 32), label(4, []), label(9, [])]
+    labels = [label(1, [], image_sha="sha256:" + "22" * 32), label(4, []), label(9, [])]
     result = score_mod.score(images, labels, 0.5, None)
     assert len(result["problems"]) == 3
-    assert "differs" in result["problems"][0]
+    assert all("no processed record with this image" in p for p in result["problems"])
+
+
+def test_the_same_image_id_in_two_runs_stays_with_its_own_condition(tmp_path):
+    # Separate captures restart simulation time, so image IDs recur across runs.
+    low = write_run(tmp_path / "low", {"height_m": "12"}, [(1, "processed", [])], run=1)
+    high = write_run(
+        tmp_path / "high",
+        {"height_m": "18"},
+        [(1, "processed", [region(box(100, 100, 10, 30), 0.9)])],
+        run=2,
+    )
+    images = score_mod.load_runs([low, high])
+    person = {"box": box(100, 100, 10, 30), "visibility": "full"}
+    result = score_mod.score(images, [label(1, [], run=1), label(1, [person], run=2)], 0.5, None)
+    assert not result["problems"]
+    assert result["groups"]["height_m=12"]["persons"] == 0
+    assert result["groups"]["height_m=18"]["matched"] == 1
 
 
 def test_unusable_views_are_counted_not_scored(images):
