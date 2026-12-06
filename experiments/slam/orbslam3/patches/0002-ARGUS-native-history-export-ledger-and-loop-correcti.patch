@@ -1,0 +1,527 @@
+From 5ca1a62d6c43af5df2c87ead54503db1ebe1e2ad Mon Sep 17 00:00:00 2001
+From: argus <argus@localhost>
+Date: Sun, 6 Dec 2026 18:33:25 +0800
+Subject: [PATCH 2/5] ARGUS: native history-export ledger and loop-correction
+ lock fix (#90)
+
+---
+ CMakeLists.txt         |  4 ++-
+ include/ArgusHistory.h | 69 ++++++++++++++++++++++++++++++++++++++++++
+ include/System.h       |  4 +++
+ include/Tracking.h     |  6 ++++
+ src/ArgusHistory.cc    | 48 +++++++++++++++++++++++++++++
+ src/Atlas.cc           |  3 ++
+ src/KeyFrame.cc        |  9 ++++++
+ src/LocalMapping.cc    | 10 ++++++
+ src/LoopClosing.cc     | 19 +++++++++++-
+ src/Map.cc             | 13 ++++++++
+ src/Optimizer.cc       |  9 ++++++
+ src/Tracking.cc        |  3 ++
+ 12 files changed, 195 insertions(+), 2 deletions(-)
+ create mode 100644 include/ArgusHistory.h
+ create mode 100644 src/ArgusHistory.cc
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 78d76f3..9ad1de3 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -95,6 +95,7 @@ src/GeometricTools.cc
+ src/TwoViewReconstruction.cc
+ src/Config.cc
+ src/Settings.cc
++src/ArgusHistory.cc
+ include/System.h
+ include/Tracking.h
+ include/LocalMapping.h
+@@ -124,7 +125,8 @@ include/GeometricTools.h
+ include/TwoViewReconstruction.h
+ include/SerializationUtils.h
+ include/Config.h
+-include/Settings.h)
++include/Settings.h
++include/ArgusHistory.h)
+ 
+ add_subdirectory(Thirdparty/g2o)
+ 
+diff --git a/include/ArgusHistory.h b/include/ArgusHistory.h
+new file mode 100644
+index 0000000..99adc53
+--- /dev/null
++++ b/include/ArgusHistory.h
+@@ -0,0 +1,69 @@
++/**
++* ARGUS history-export instrumentation for ORB-SLAM3 (issue #90, M3-ORB01).
++*
++* A process-wide, append-only ledger of native map events. ORB-SLAM3 threads record an event
++* where they finish changing map geometry or session state, while they still hold the lock
++* that protects that change (mostly Map::mMutexMapUpdate). An exporter that takes the same lock
++* and reads LastSeq() therefore gets a causal cut: every event with seq <= the cut is fully
++* applied in what it reads, and no later one is.
++*
++* KeyFramePoseWrites() counts every KeyFrame::SetPose. An exporter compares it before and after
++* reading a snapshot under the map lock: a change means a pose was written without that lock.
++*
++* Licensed under the GNU General Public License v3, as ORB-SLAM3.
++*/
++
++#ifndef ARGUS_HISTORY_H
++#define ARGUS_HISTORY_H
++
++#include <atomic>
++#include <cstdint>
++#include <string>
++#include <vector>
++
++namespace ORB_SLAM3
++{
++namespace argus_history
++{
++
++struct NativeEvent
++{
++    uint64_t seq = 0;            // global, strictly increasing, assigned by Record()
++    int64_t steady_ns = 0;       // std::chrono::steady_clock at Record()
++    std::string kind;            // see the call sites; e.g. "local_ba", "loop_correction"
++    long map_id = -1;            // native Map::GetId() the event applies to
++    long other_map_id = -1;      // merges: the map merged into map_id
++    long kf_id = -1;             // related keyframe (current/culled), or -1
++    long parent_kf_id = -1;      // culling: the culled keyframe's parent
++    bool has_transform = false;  // scaled_rotation: T (new world from old world) and scale
++    float rotation[9] = {0};     // row-major
++    float translation[3] = {0};
++    float scale = 1.f;
++};
++
++inline NativeEvent MapEvent(const char* kind, long map_id, long kf_id = -1)
++{
++    NativeEvent e;
++    e.kind = kind;
++    e.map_id = map_id;
++    e.kf_id = kf_id;
++    return e;
++}
++
++// Appends an event and returns its sequence number. Thread-safe and non-blocking apart from
++// a short internal mutex; safe to call while holding ORB-SLAM3 locks.
++uint64_t Record(NativeEvent event);
++
++// Removes and returns every event recorded since the previous call (in seq order).
++std::vector<NativeEvent> Drain();
++
++// The sequence number of the latest recorded event (0 before any).
++uint64_t LastSeq();
++
++// Incremented by every KeyFrame::SetPose.
++std::atomic<uint64_t>& KeyFramePoseWrites();
++
++}  // namespace argus_history
++}  // namespace ORB_SLAM3
++
++#endif  // ARGUS_HISTORY_H
+diff --git a/include/System.h b/include/System.h
+index 872c86e..8a39122 100644
+--- a/include/System.h
++++ b/include/System.h
+@@ -171,6 +171,10 @@ public:
+     // SaveMap(const string &filename);
+     // LoadMap(const string &filename);
+ 
++    // ARGUS #90: read-only access for the history exporter.
++    Atlas* GetAtlas() { return mpAtlas; }
++    Tracking* GetTracker() { return mpTracker; }
++
+     // Information from most recent processed frame
+     // You can call this right after TrackMonocular (or stereo or RGBD)
+     int GetTrackingState();
+diff --git a/include/Tracking.h b/include/Tracking.h
+index 863c98e..f0574a7 100644
+--- a/include/Tracking.h
++++ b/include/Tracking.h
+@@ -151,6 +151,12 @@ public:
+     // Basically we store the reference keyframe for each frame and its relative transformation
+     list<Sophus::SE3f> mlRelativeFramePoses;
+     list<KeyFrame*> mlpReferences;
++
++    // ARGUS #90: set while the map lock is held, when the current frame's pose is stored in
++    // mlRelativeFramePoses: the latest native event applied in that pose (argus_history::LastSeq)
++    // and the frame id it belongs to.
++    unsigned long mnArgusEventSeqAtTrack = 0;
++    long mnArgusTrackedFrameId = -1;
+     list<double> mlFrameTimes;
+     list<bool> mlbLost;
+ 
+diff --git a/src/ArgusHistory.cc b/src/ArgusHistory.cc
+new file mode 100644
+index 0000000..f61c9ef
+--- /dev/null
++++ b/src/ArgusHistory.cc
+@@ -0,0 +1,48 @@
++/**
++* ARGUS history-export instrumentation for ORB-SLAM3 (issue #90, M3-ORB01).
++* Licensed under the GNU General Public License v3, as ORB-SLAM3.
++*/
++
++#include "ArgusHistory.h"
++
++#include <chrono>
++#include <mutex>
++
++namespace ORB_SLAM3
++{
++namespace argus_history
++{
++namespace
++{
++std::mutex g_mutex;
++std::vector<NativeEvent> g_pending;
++std::atomic<uint64_t> g_last_seq{0};
++std::atomic<uint64_t> g_kf_pose_writes{0};
++}  // namespace
++
++uint64_t Record(NativeEvent event)
++{
++    std::lock_guard<std::mutex> lock(g_mutex);
++    event.seq = g_last_seq.load() + 1;
++    event.steady_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
++                          std::chrono::steady_clock::now().time_since_epoch())
++                          .count();
++    g_pending.push_back(event);
++    g_last_seq.store(event.seq);
++    return event.seq;
++}
++
++std::vector<NativeEvent> Drain()
++{
++    std::lock_guard<std::mutex> lock(g_mutex);
++    std::vector<NativeEvent> out;
++    out.swap(g_pending);
++    return out;
++}
++
++uint64_t LastSeq() { return g_last_seq.load(); }
++
++std::atomic<uint64_t>& KeyFramePoseWrites() { return g_kf_pose_writes; }
++
++}  // namespace argus_history
++}  // namespace ORB_SLAM3
+diff --git a/src/Atlas.cc b/src/Atlas.cc
+index 7bdea06..4d567d3 100644
+--- a/src/Atlas.cc
++++ b/src/Atlas.cc
+@@ -17,6 +17,7 @@
+ */
+ 
+ #include "Atlas.h"
++#include "ArgusHistory.h"
+ #include "Viewer.h"
+ 
+ #include "GeometricCamera.h"
+@@ -74,6 +75,7 @@ void Atlas::CreateNewMap()
+     mpCurrentMap = new Map(mnLastInitKFidMap);
+     mpCurrentMap->SetCurrentMap();
+     mspMaps.insert(mpCurrentMap);
++    argus_history::Record(argus_history::MapEvent("map_created", (long)mpCurrentMap->GetId()));  // ARGUS #90
+ }
+ 
+ void Atlas::ChangeMap(Map* pMap)
+@@ -86,6 +88,7 @@ void Atlas::ChangeMap(Map* pMap)
+ 
+     mpCurrentMap = pMap;
+     mpCurrentMap->SetCurrentMap();
++    argus_history::Record(argus_history::MapEvent("map_changed", (long)mpCurrentMap->GetId()));  // ARGUS #90
+ }
+ 
+ unsigned long int Atlas::GetLastInitKFid()
+diff --git a/src/KeyFrame.cc b/src/KeyFrame.cc
+index 293ab48..1eb77f6 100644
+--- a/src/KeyFrame.cc
++++ b/src/KeyFrame.cc
+@@ -19,6 +19,7 @@
+ #include "KeyFrame.h"
+ #include "Converter.h"
+ #include "ImuTypes.h"
++#include "ArgusHistory.h"
+ #include<mutex>
+ 
+ namespace ORB_SLAM3
+@@ -108,6 +109,7 @@ void KeyFrame::ComputeBoW()
+ 
+ void KeyFrame::SetPose(const Sophus::SE3f &Tcw)
+ {
++    argus_history::KeyFramePoseWrites().fetch_add(1);  // ARGUS #90
+     unique_lock<mutex> lock(mMutexPose);
+ 
+     mTcw = Tcw;
+@@ -673,6 +675,13 @@ void KeyFrame::SetBadFlag()
+         mbBad = true;
+     }
+ 
++    {
++        // ARGUS #90: the keyframe stops being a native anchor; mTcp and mpParent are retained.
++        argus_history::NativeEvent e = argus_history::MapEvent("kf_culled", mpMap ? (long)mpMap->GetId() : -1L, (long)mnId);
++        e.parent_kf_id = mpParent ? (long)mpParent->mnId : -1L;
++        argus_history::Record(e);
++    }
++
+ 
+     mpMap->EraseKeyFrame(this);
+     mpKeyFrameDB->erase(this);
+diff --git a/src/LocalMapping.cc b/src/LocalMapping.cc
+index 53df332..9b76618 100644
+--- a/src/LocalMapping.cc
++++ b/src/LocalMapping.cc
+@@ -18,6 +18,7 @@
+ 
+ 
+ #include "LocalMapping.h"
++#include "ArgusHistory.h"
+ #include "LoopClosing.h"
+ #include "ORBmatcher.h"
+ #include "Optimizer.h"
+@@ -1192,6 +1193,13 @@ void LocalMapping::InitializeIMU(float priorG, float priorA, bool bFIBA)
+     if(mpAtlas->KeyFramesInMap()<nMinKF)
+         return;
+ 
++    // ARGUS #90: which inertial initialization stage this call performs. LocalMapping::Run sets
++    // the VIBA 1/2 flag just before the call, so the flag already names the current stage.
++    const char* argusKind = !mpAtlas->GetCurrentMap()->isImuInitialized() ? "imu_init"
++                          : mpAtlas->GetCurrentMap()->GetIniertialBA2() ? "inertial_ba2"
++                          : mpAtlas->GetCurrentMap()->GetIniertialBA1() ? "inertial_ba1"
++                          : "inertial_refinement";
++
+     // Retrieve all keyframe in temporal order
+     list<KeyFrame*> lpKF;
+     KeyFrame* pKF = mpCurrentKeyFrame;
+@@ -1422,6 +1430,8 @@ void LocalMapping::InitializeIMU(float priorG, float priorA, bool bFIBA)
+     bInitializing = false;
+ 
+     mpCurrentKeyFrame->GetMap()->IncreaseChangeIndex();
++    // ARGUS #90: still under mMutexMapUpdate (taken above for the full inertial BA update).
++    argus_history::Record(argus_history::MapEvent(argusKind, (long)mpCurrentKeyFrame->GetMap()->GetId(), (long)mpCurrentKeyFrame->mnId));
+ 
+     return;
+ }
+diff --git a/src/LoopClosing.cc b/src/LoopClosing.cc
+index 319afb5..24178e4 100644
+--- a/src/LoopClosing.cc
++++ b/src/LoopClosing.cc
+@@ -18,6 +18,7 @@
+ 
+ 
+ #include "LoopClosing.h"
++#include "ArgusHistory.h"
+ 
+ #include "Sim3Solver.h"
+ #include "Converter.h"
+@@ -1019,7 +1020,8 @@ void LoopClosing::CorrectLoop()
+ 
+     // Update keyframe pose with corrected Sim3. First transform Sim3 to SE3 (scale translation)
+     Sophus::SE3d correctedTcw(mg2oLoopScw.rotation(),mg2oLoopScw.translation() / mg2oLoopScw.scale());
+-    mpCurrentKF->SetPose(correctedTcw.cast<float>());
++    // ARGUS #90: written under pLoopMap->mMutexMapUpdate below, with the connected keyframes, so
++    // that no reader holding that lock sees the current keyframe corrected and its neighbours not.
+ 
+     Map* pLoopMap = mpCurrentKF->GetMap();
+ 
+@@ -1040,6 +1042,8 @@ void LoopClosing::CorrectLoop()
+         // Get Map Mutex
+         unique_lock<mutex> lock(pLoopMap->mMutexMapUpdate);
+ 
++        mpCurrentKF->SetPose(correctedTcw.cast<float>());  // ARGUS #90: moved under the map lock
++
+         const bool bImuInit = pLoopMap->isImuInitialized();
+ 
+         for(vector<KeyFrame*>::iterator vit=mvpCurrentConnectedKFs.begin(), vend=mvpCurrentConnectedKFs.end(); vit!=vend; vit++)
+@@ -1111,6 +1115,7 @@ void LoopClosing::CorrectLoop()
+         }
+         // TODO Check this index increasement
+         mpAtlas->GetCurrentMap()->IncreaseChangeIndex();
++        argus_history::Record(argus_history::MapEvent("loop_sim3_correction", pLoopMap->GetId(), mpCurrentKF->mnId));  // ARGUS #90
+ 
+ 
+         // Start Loop Fusion
+@@ -1190,6 +1195,7 @@ void LoopClosing::CorrectLoop()
+ #endif
+ 
+     mpAtlas->InformNewBigChange();
++    argus_history::Record(argus_history::MapEvent("loop_closed", pLoopMap->GetId(), mpCurrentKF->mnId));  // ARGUS #90
+ 
+     // Add loop edge
+     mpLoopMatchedKF->AddLoopEdge(mpCurrentKF);
+@@ -1774,6 +1780,11 @@ void LoopClosing::MergeLocal()
+ 
+     pCurrentMap->IncreaseChangeIndex();
+     pMergeMap->IncreaseChangeIndex();
++    {
++        argus_history::NativeEvent e = argus_history::MapEvent("map_merge", mpAtlas->GetCurrentMap()->GetId(), mpCurrentKF->mnId);  // ARGUS #90
++        e.other_map_id = pMergeMap->GetId();
++        argus_history::Record(e);
++    }
+ 
+     mpAtlas->RemoveBadMaps();
+ 
+@@ -2050,6 +2061,11 @@ void LoopClosing::MergeLocal2()
+     //cout << "start MergeInertialBA" << endl;
+     Optimizer::MergeInertialBA(pCurrKF, mpMergeMatchedKF, &bStopFlag, pCurrentMap,CorrectedSim3);
+     //cout << "end MergeInertialBA" << endl;
++    {
++        argus_history::NativeEvent e = argus_history::MapEvent("map_merge_inertial", pCurrentMap->GetId(), pCurrKF->mnId);  // ARGUS #90
++        e.other_map_id = pMergeMap->GetId();
++        argus_history::Record(e);
++    }
+ 
+     /*good = pCurrentMap->CheckEssentialGraph();
+     if(!good)
+@@ -2487,6 +2503,7 @@ void LoopClosing::RunGlobalBundleAdjustment(Map* pActiveMap, unsigned long nLoop
+ 
+             pActiveMap->InformNewBigChange();
+             pActiveMap->IncreaseChangeIndex();
++            argus_history::Record(argus_history::MapEvent("global_ba", pActiveMap->GetId(), (long)nLoopKF));  // ARGUS #90
+ 
+             // TODO Check this update
+             // mpTracker->UpdateFrameIMU(1.0f, mpTracker->GetLastKeyFrame()->GetImuBias(), mpTracker->GetLastKeyFrame());
+diff --git a/src/Map.cc b/src/Map.cc
+index f1f8cd0..ad5a110 100644
+--- a/src/Map.cc
++++ b/src/Map.cc
+@@ -18,6 +18,7 @@
+ 
+ 
+ #include "Map.h"
++#include "ArgusHistory.h"
+ 
+ #include<mutex>
+ 
+@@ -231,6 +232,7 @@ void Map::clear()
+     mvpKeyFrameOrigins.clear();
+     mbIMU_BA1 = false;
+     mbIMU_BA2 = false;
++    argus_history::Record(argus_history::MapEvent("map_cleared", (long)mnId));  // ARGUS #90
+ }
+ 
+ bool Map::IsInUse()
+@@ -273,6 +275,7 @@ void Map::ApplyScaledRotation(const Sophus::SE3f &T, const float s, const bool b
+             pKF->SetVelocity(Ryw*Vw*s);
+ 
+     }
++
+     for(set<MapPoint*>::iterator sit=mspMapPoints.begin(); sit!=mspMapPoints.end(); sit++)
+     {
+         MapPoint* pMP = *sit;
+@@ -280,6 +283,16 @@ void Map::ApplyScaledRotation(const Sophus::SE3f &T, const float s, const bool b
+         pMP->UpdateNormalAndDepth();
+     }
+     mnMapChange++;
++    {
++        // ARGUS #90: a change of basis of the whole map (rotation, and scale s).
++        argus_history::NativeEvent e = argus_history::MapEvent("scaled_rotation", (long)mnId);
++        e.has_transform = true;
++        Eigen::Matrix<float,3,3,Eigen::RowMajor> R = Ryw;
++        for(int i=0;i<9;i++) e.rotation[i] = R.data()[i];
++        for(int i=0;i<3;i++) e.translation[i] = tyw[i];
++        e.scale = s;
++        argus_history::Record(e);
++    }
+ }
+ 
+ void Map::SetInertialSensor()
+diff --git a/src/Optimizer.cc b/src/Optimizer.cc
+index b785be3..57e60fd 100644
+--- a/src/Optimizer.cc
++++ b/src/Optimizer.cc
+@@ -18,6 +18,7 @@
+ 
+ 
+ #include "Optimizer.h"
++#include "ArgusHistory.h"
+ 
+ 
+ #include <complex>
+@@ -808,6 +809,7 @@ void Optimizer::FullInertialBA(Map *pMap, int its, const bool bFixLocal, const l
+     }
+ 
+     pMap->IncreaseChangeIndex();
++    argus_history::Record(argus_history::MapEvent(nLoopId==0 ? "full_inertial_ba_applied" : "full_inertial_ba_staged", pMap->GetId(), (long)nLoopId));  // ARGUS #90
+ }
+ 
+ 
+@@ -1495,6 +1497,7 @@ void Optimizer::LocalBundleAdjustment(KeyFrame *pKF, bool* pbStopFlag, Map* pMap
+     }
+ 
+     pMap->IncreaseChangeIndex();
++    argus_history::Record(argus_history::MapEvent("local_ba", pMap->GetId(), pKF->mnId));  // ARGUS #90
+ }
+ 
+ 
+@@ -1780,6 +1783,7 @@ void Optimizer::OptimizeEssentialGraph(Map* pMap, KeyFrame* pLoopKF, KeyFrame* p
+ 
+     // TODO Check this changeindex
+     pMap->IncreaseChangeIndex();
++    argus_history::Record(argus_history::MapEvent("essential_graph", pMap->GetId(), pCurKF->mnId));  // ARGUS #90
+ }
+ 
+ void Optimizer::OptimizeEssentialGraph(KeyFrame* pCurKF, vector<KeyFrame*> &vpFixedKFs, vector<KeyFrame*> &vpFixedCorrectedKFs,
+@@ -2110,6 +2114,7 @@ void Optimizer::OptimizeEssentialGraph(KeyFrame* pCurKF, vector<KeyFrame*> &vpFi
+         }
+ 
+     }
++    argus_history::Record(argus_history::MapEvent("merge_essential_graph", pMap->GetId(), pCurKF->mnId));  // ARGUS #90
+ }
+ 
+ int Optimizer::OptimizeSim3(KeyFrame *pKF1, KeyFrame *pKF2, vector<MapPoint *> &vpMatches1, g2o::Sim3 &g2oS12, const float th2,
+@@ -2955,6 +2960,7 @@ void Optimizer::LocalInertialBA(KeyFrame *pKF, bool *pbStopFlag, Map *pMap, int&
+     }
+ 
+     pMap->IncreaseChangeIndex();
++    argus_history::Record(argus_history::MapEvent("local_inertial_ba", pMap->GetId(), pKF->mnId));  // ARGUS #90
+ }
+ 
+ Eigen::MatrixXd Optimizer::Marginalize(const Eigen::MatrixXd &H, const int &start, const int &end)
+@@ -3942,6 +3948,7 @@ void Optimizer::LocalBundleAdjustment(KeyFrame* pMainKF,vector<KeyFrame*> vpAdju
+         pMPi->UpdateNormalAndDepth();
+ 
+     }
++    argus_history::Record(argus_history::MapEvent("merge_local_ba", pMainKF->GetMap()->GetId(), pMainKF->mnId));  // ARGUS #90
+ }
+ 
+ 
+@@ -4486,6 +4493,7 @@ void Optimizer::MergeInertialBA(KeyFrame* pCurrKF, KeyFrame* pMergeKF, bool *pbS
+     }
+ 
+     pMap->IncreaseChangeIndex();
++    argus_history::Record(argus_history::MapEvent("merge_inertial_ba", pMap->GetId(), pCurrKF->mnId));  // ARGUS #90
+ }
+ 
+ int Optimizer::PoseInertialOptimizationLastKeyFrame(Frame *pFrame, bool bRecInit)
+@@ -5585,6 +5593,7 @@ void Optimizer::OptimizeEssentialGraph4DoF(Map* pMap, KeyFrame* pLoopKF, KeyFram
+         pMP->UpdateNormalAndDepth();
+     }
+     pMap->IncreaseChangeIndex();
++    argus_history::Record(argus_history::MapEvent("essential_graph_4dof", pMap->GetId(), pCurKF->mnId));  // ARGUS #90
+ }
+ 
+ } //namespace ORB_SLAM
+diff --git a/src/Tracking.cc b/src/Tracking.cc
+index 5191451..efe0592 100644
+--- a/src/Tracking.cc
++++ b/src/Tracking.cc
+@@ -18,6 +18,7 @@
+ 
+ 
+ #include "Tracking.h"
++#include "ArgusHistory.h"
+ 
+ #include "ORBmatcher.h"
+ #include "FrameDrawer.h"
+@@ -2316,6 +2317,8 @@ void Tracking::Track()
+             mlFrameTimes.push_back(mlFrameTimes.back());
+             mlbLost.push_back(mState==LOST);
+         }
++        mnArgusEventSeqAtTrack = argus_history::LastSeq();  // ARGUS #90
++        mnArgusTrackedFrameId = (long)mCurrentFrame.mnId;
+ 
+     }
+ 
+-- 
+2.43.0
+

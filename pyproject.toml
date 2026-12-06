@@ -30,5 +30,6 @@ testpaths = [
   "planning/tests",
   "simulation/tests",
   "experiments/replay/tests",
+  "experiments/slam/orbslam3/tests",
 ]
-pythonpath = ["experiments/replay"]
+pythonpath = ["experiments/replay", "experiments/slam/orbslam3"]

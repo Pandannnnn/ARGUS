@@ -1,0 +1,101 @@
+From 16d08d0bbf7687fd403274f90999521664bc0803 Mon Sep 17 00:00:00 2001
+From: argus <argus@localhost>
+Date: Sun, 6 Dec 2026 19:10:08 +0800
+Subject: [PATCH 4/5] ARGUS: create a Frame's IMU mutex before the no-feature
+ early return
+
+---
+ src/Frame.cc | 28 ++++++++++++++++++++++++----
+ 1 file changed, 24 insertions(+), 4 deletions(-)
+
+diff --git a/src/Frame.cc b/src/Frame.cc
+index a04c312..7893a2a 100644
+--- a/src/Frame.cc
++++ b/src/Frame.cc
+@@ -105,6 +105,11 @@ Frame::Frame(const cv::Mat &imLeft, const cv::Mat &imRight, const double &timeSt
+ {
+     // Frame ID
+     mnId=nNextId++;
++    // ARGUS: create the IMU mutex before any early return; a frame without ORB features
++    // returned before it was set, and Tracking::PreintegrateIMU then locked a null mutex.
++    mpMutexImu = new std::mutex();
++    Nleft = -1;
++    Nright = -1;
+ 
+     // Scale Level Info
+     mnScaleLevels = mpORBextractorLeft->GetLevels();
+@@ -183,7 +188,7 @@ Frame::Frame(const cv::Mat &imLeft, const cv::Mat &imRight, const double &timeSt
+         mVw.setZero();
+     }
+ 
+-    mpMutexImu = new std::mutex();
++    // ARGUS: the IMU mutex is created at the top of the constructor (see above).
+ 
+     //Set no stereo fisheye information
+     Nleft = -1;
+@@ -205,6 +210,11 @@ Frame::Frame(const cv::Mat &imGray, const cv::Mat &imDepth, const double &timeSt
+ {
+     // Frame ID
+     mnId=nNextId++;
++    // ARGUS: create the IMU mutex before any early return; a frame without ORB features
++    // returned before it was set, and Tracking::PreintegrateIMU then locked a null mutex.
++    mpMutexImu = new std::mutex();
++    Nleft = -1;
++    Nright = -1;
+ 
+     // Scale Level Info
+     mnScaleLevels = mpORBextractorLeft->GetLevels();
+@@ -271,7 +281,7 @@ Frame::Frame(const cv::Mat &imGray, const cv::Mat &imDepth, const double &timeSt
+         mVw.setZero();
+     }
+ 
+-    mpMutexImu = new std::mutex();
++    // ARGUS: the IMU mutex is created at the top of the constructor (see above).
+ 
+     //Set no stereo fisheye information
+     Nleft = -1;
+@@ -294,6 +304,11 @@ Frame::Frame(const cv::Mat &imGray, const double &timeStamp, ORBextractor* extra
+ {
+     // Frame ID
+     mnId=nNextId++;
++    // ARGUS: create the IMU mutex before any early return; a frame without ORB features
++    // returned before it was set, and Tracking::PreintegrateIMU then locked a null mutex.
++    mpMutexImu = new std::mutex();
++    Nleft = -1;
++    Nright = -1;
+ 
+     // Scale Level Info
+     mnScaleLevels = mpORBextractorLeft->GetLevels();
+@@ -378,7 +393,7 @@ Frame::Frame(const cv::Mat &imGray, const double &timeStamp, ORBextractor* extra
+         mVw.setZero();
+     }
+ 
+-    mpMutexImu = new std::mutex();
++    // ARGUS: the IMU mutex is created at the top of the constructor (see above).
+ }
+ 
+ 
+@@ -1042,6 +1057,11 @@ Frame::Frame(const cv::Mat &imLeft, const cv::Mat &imRight, const double &timeSt
+ 
+     // Frame ID
+     mnId=nNextId++;
++    // ARGUS: create the IMU mutex before any early return; a frame without ORB features
++    // returned before it was set, and Tracking::PreintegrateIMU then locked a null mutex.
++    mpMutexImu = new std::mutex();
++    Nleft = -1;
++    Nright = -1;
+ 
+     // Scale Level Info
+     mnScaleLevels = mpORBextractorLeft->GetLevels();
+@@ -1117,7 +1137,7 @@ Frame::Frame(const cv::Mat &imLeft, const cv::Mat &imRight, const double &timeSt
+ 
+     AssignFeaturesToGrid();
+ 
+-    mpMutexImu = new std::mutex();
++    // ARGUS: the IMU mutex is created at the top of the constructor (see above).
+ 
+     UndistortKeyPoints();
+ 
+-- 
+2.43.0
+
