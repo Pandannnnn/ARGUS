@@ -189,15 +189,12 @@ def test_leave_one_out_validation_reports_errors_and_induced_location_error():
 
 
 def _refs(yaw: float, shift: tuple, climb_s: float = 12.0) -> tuple[list, list]:
-    """On the ground for 2 s, a vertical climb to 20 m, then a sideways leg."""
-
     mission_from_map = Pose.of(shift, q_from_yaw(yaw))
     refs, ests = [], []
     for i in range(0, 400):
         t = i * 100_000_000
         z = min(20.0, max(0.0, (t / 1e9 - 2.0) * 20.0 / climb_s))
-        x = max(0.0, t / 1e9 - 2.0 - climb_s)
-        body_map = Pose.of((x, 0.0, z), q_from_yaw(0.3))
+        body_map = Pose.of((0.01 * i, 0.0, z), q_from_yaw(0.3))
         body_mission = mission_from_map.compose(body_map)
         refs.append(al.Reference(t, body_mission.t, q_yaw(body_mission.q)))
         ests.append(al.EstimatorBodyPose(t, body_map))
@@ -206,38 +203,36 @@ def _refs(yaw: float, shift: tuple, climb_s: float = 12.0) -> tuple[list, list]:
 
 def test_startup_alignment_recovers_yaw_and_translation_without_scale():
     refs, ests = _refs(0.7, (5.0, -3.0, 0.5))
-    takeoff = al.takeoff_time(refs)
-    assert 2_200_000_000 < takeoff <= 2_400_000_000  # 0.5 m above the ground sample
-    window = al.startup_window(5_000_000_000, takeoff)
-    assert window["status"] == "window"
-    assert window["end_ns"] - window["start_ns"] == 10_000_000_000  # the first 10 s after init
+    window = al.startup_window(1_000_000_000, refs)
+    assert window["status"] == "window" and window["end_ns"] == 11_000_000_000
     result = al.fit(window, ests, refs)
     assert result["status"] == "aligned" and result["frozen"] and not result["scale_fitted"]
-    assert result["pairs"] == 101
     assert math.isclose(result["yaw_rad"], 0.7, abs_tol=1e-9)
     assert result["position_residual_rms_m"] < 1e-9
     mission = al.mission_pose(result, ests[-1].pose)
     assert math.dist(mission.t, refs[-1].position_enu) < 1e-9
 
 
-def test_no_alignment_without_initialization_within_30_s_of_takeoff():
-    refs, _ = _refs(0.0, (0, 0, 0))
-    takeoff = al.takeoff_time(refs)
-    assert al.startup_window(takeoff + 30_000_000_000, takeoff)["status"] == "window"
-    late = al.startup_window(takeoff + 30_000_000_001, takeoff)
-    assert late["status"] == "alignment_missing" and "30 s" in late["reason"]
-    assert al.startup_window(None, takeoff)["status"] == "alignment_missing"
-    assert al.startup_window(5_000_000_000, None)["status"] == "alignment_missing"
+def test_startup_window_is_ten_seconds_after_init_within_thirty_seconds_of_takeoff():
+    """Owner amendment of 2026-12-06 (#91, shared with #99)."""
+
+    refs, _ = _refs(0.0, (0, 0, 0))  # climbs from 2.0 s: takeoff (0.5 m up) at the 2.4 s sample
+    assert al.takeoff_time(refs) == 2_400_000_000
+    window = al.startup_window(32_000_000_000, refs)  # 29.6 s after takeoff
+    assert window["status"] == "window"
+    assert (window["start_ns"], window["end_ns"]) == (32_000_000_000, 42_000_000_000)
+    late = al.startup_window(32_500_000_000, refs)  # 30.1 s after takeoff
+    assert late["status"] == "alignment_missing" and "30 s after takeoff" in late["reason"]
+    assert al.startup_window(None, refs)["status"] == "alignment_missing"
+    flat = [al.Reference(r.time_ns, (0.0, 0.0, 0.0), 0.0) for r in refs]
+    assert al.startup_window(1_000_000_000, flat)["reason"] == "no takeoff in the references"
     assert al.mission_pose(late, Pose.identity()) is None
-    # Initialized before takeoff: the window still starts at initialization.
-    early = al.startup_window(1_000_000_000, takeoff)
-    assert early["start_ns"] == 1_000_000_000 and early["end_ns"] == 11_000_000_000
 
 
 @pytest.mark.parametrize(
     "source",
     [
-        "/world/argus_flood/pose/info",
+        "/world/argus_flood/state",
         "/model/x500/odometry",
         "groundtruth",
         "gazebo/spawn",

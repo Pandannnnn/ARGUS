@@ -189,8 +189,11 @@ def operational_alignment(archive: Path) -> dict:
             "reason": "the recording holds no PX4 initialization references "
             "(recorded without --with-init-refs); positions stay unresolved in mission ENU",
         }
-    return {"status": "not_evaluated", "topics": recorded,
-            "reason": "references are recorded but this tool does not replay them yet"}
+    return {
+        "status": "not_evaluated",
+        "topics": recorded,
+        "reason": "references are recorded but this tool does not replay them yet",
+    }
 
 
 def offline_px4_comparison(lines: list[dict], ulog: Path, calibration: dict) -> dict:
@@ -204,7 +207,8 @@ def offline_px4_comparison(lines: list[dict], ulog: Path, calibration: dict) -> 
         (
             ln["record"]["metadata"]["simulation_time_ns"]
             for ln in lines
-            if ln["record_type"] == rec.SESSION_EVENT and ln["record"]["tracking"] == "tracking"
+            # IMU initialization: the first state after "initializing"
+            if ln["record_type"] == rec.SESSION_EVENT and ln["record"]["tracking"] != "initializing"
         ),
         None,
     )
@@ -217,7 +221,7 @@ def offline_px4_comparison(lines: list[dict], ulog: Path, calibration: dict) -> 
         for s in samples
         if s["capture_pose"]["map_session_id"] == first_session
     ]
-    window = al.startup_window(init, al.takeoff_time(refs))
+    window = al.startup_window(init, refs)
     fit = al.fit(window, est, refs)
     out = {
         "label": "OFFLINE comparison against PX4's EKF estimate from the ulog (not ground truth, "
