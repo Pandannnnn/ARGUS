@@ -44,6 +44,9 @@ set +u
 source /opt/ros/jazzy/setup.bash
 source "$DEPS/install/setup.bash"
 source "$DEPS/argus_install/setup.bash"
+# Recordings made with --with-init-refs carry px4_msgs types that the replay must publish.
+PX4_WS="${ARGUS_PX4_MSGS_WS:-$HOME/argus-deps/ws_px4/install}"
+[ -f "$PX4_WS/setup.bash" ] && source "$PX4_WS/setup.bash"
 set -u
 export LD_LIBRARY_PATH="$DEPS/ceres-install/lib:${LD_LIBRARY_PATH:-}"
 {

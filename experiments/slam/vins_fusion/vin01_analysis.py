@@ -418,7 +418,7 @@ def analyze(
     adm.pop("batch_summary", None)
     report["admission"] = adm
     report["admission_moves"] = [
-        b for b in admission(lines)["batch_summary"] if b["kind"] == "complete"
+        b for b in admission(lines).get("batch_summary", []) if b["kind"] == "complete"
     ]
     report["reconstruction"] = reconstruction_check(run, calibration, lines)
     measures = [ln["record"] for ln in lines if ln["record_type"] == rec.ESTIMATOR_MEASUREMENT]
