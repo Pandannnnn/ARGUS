@@ -175,33 +175,9 @@ def _ulog_references(ulog: Path) -> list[al.Reference]:
     return refs
 
 
-def operational_alignment(archive: Path) -> dict:
-    """The alignment the run itself could make: only from recorded PX4 navigation references."""
+def _body_samples(lines: list[dict], calibration: dict) -> tuple[int | None, list]:
+    """IMU-initialization time and first-session pose samples as base_link poses."""
 
-    path = archive / "manifest.json"
-    streams = json.loads(path.read_text()).get("streams", {}) if path.exists() else {}
-    recorded = sorted(
-        s["topic"] for s in streams.values() if "init_reference" in s.get("topic", "")
-    )
-    if not recorded:
-        return {
-            "status": "alignment_missing",
-            "reason": "the recording holds no PX4 initialization references "
-            "(recorded without --with-init-refs); positions stay unresolved in mission ENU",
-        }
-    return {
-        "status": "not_evaluated",
-        "topics": recorded,
-        "reason": "references are recorded but this tool does not replay them yet",
-    }
-
-
-def offline_px4_comparison(lines: list[dict], ulog: Path, calibration: dict) -> dict:
-    """OFFLINE only: align with the startup-window rule using PX4's ulog estimate, then compare."""
-
-    for name in ("px4/vehicle_local_position",):
-        al.check_source(name)
-    refs = _ulog_references(ulog)
     imu_to_base = vins_config.imu_to_base(calibration)
     init = next(
         (
@@ -213,14 +189,88 @@ def offline_px4_comparison(lines: list[dict], ulog: Path, calibration: dict) -> 
         None,
     )
     samples = [ln["record"] for ln in lines if ln["record_type"] == rec.POSE_SAMPLE]
-    first_session = samples[0]["capture_pose"]["map_session_id"] if samples else None
+    first = samples[0]["capture_pose"]["map_session_id"] if samples else None
     est = [
         al.EstimatorBodyPose(
             s["capture_pose"]["capture_time_ns"], rec.pose_of(s["pose"]).compose(imu_to_base)
         )
         for s in samples
-        if s["capture_pose"]["map_session_id"] == first_session
+        if s["capture_pose"]["map_session_id"] == first
     ]
+    return init, est
+
+
+def operational_alignment(
+    lines: list[dict], archive: Path, calibration: dict, init_refs: Path | None
+) -> dict:
+    """The alignment from run inputs only: the recording's own PX4 references.
+
+    Uses only pose samples available when the window closes (capture within the window,
+    availability before its end) and freezes the result.
+    """
+
+    path = archive / "manifest.json"
+    streams = json.loads(path.read_text()).get("streams", {}) if path.exists() else {}
+    if "init_local_position" not in streams:
+        return {
+            "status": "alignment_missing",
+            "reason": "the recording holds no PX4 initialization references "
+            "(recorded without --with-init-refs); positions stay unresolved in mission ENU",
+        }
+    if init_refs is None:
+        return {"status": "not_evaluated", "reason": "pass --init-refs (vin01.py init-refs)"}
+    refs = [
+        al.Reference(r["time_ns"], tuple(r["position_enu"]), r["yaw_enu"])
+        for r in _jsonl(init_refs)
+    ]
+    init, est = _body_samples(lines, calibration)
+    window = al.startup_window(init, refs)
+    available = {
+        ln["record"]["capture_pose"]["capture_time_ns"]: ln["record"]["availability_time_ns"]
+        for ln in lines
+        if ln["record_type"] == rec.POSE_SAMPLE
+    }
+    if window.get("status") == "window":
+        est = [e for e in est if available.get(e.time_ns, 0) <= window["end_ns"]]
+    result = al.fit(window, est, [r for r in refs if r.time_ns <= window.get("end_ns", 0)])
+    result["source"] = "recorded px4/vehicle_local_position (run input), " + str(init_refs.name)
+    result["references"] = len(refs)
+    if result.get("status") != "aligned":
+        return result
+    # How far the frozen alignment's online positions are from PX4's own estimate over the
+    # whole flight (PX4's EKF, not ground truth).
+    result["online_pose_samples_vs_px4_m"] = _compare(
+        result, _body_samples(lines, calibration)[1], refs
+    )
+    return result
+
+
+def _compare(fit: dict, est: list, refs: list) -> dict:
+    import bisect
+
+    ref_t = [r.time_ns for r in refs]
+    errs = []
+    for e in est:
+        i = bisect.bisect_left(ref_t, e.time_ns)
+        near = [refs[j] for j in (i - 1, i) if 0 <= j < len(refs)]
+        if not near:
+            continue
+        r = min(near, key=lambda r: abs(r.time_ns - e.time_ns))
+        if abs(r.time_ns - e.time_ns) <= al.PAIRING_TOLERANCE_NS:
+            errs.append(math.dist(al.mission_pose(fit, e.pose).t, r.position_enu))
+    return _stats(errs)
+
+
+def offline_px4_comparison(lines: list[dict], ulog: Path, calibration: dict) -> dict:
+    """OFFLINE only: align with the startup-window rule using PX4's ulog estimate, then compare."""
+
+    for name in ("px4/vehicle_local_position",):
+        al.check_source(name)
+    refs = _ulog_references(ulog)
+    imu_to_base = vins_config.imu_to_base(calibration)
+    init, est = _body_samples(lines, calibration)
+    samples = [ln["record"] for ln in lines if ln["record_type"] == rec.POSE_SAMPLE]
+    first_session = samples[0]["capture_pose"]["map_session_id"] if samples else None
     window = al.startup_window(init, refs)
     fit = al.fit(window, est, refs)
     out = {
@@ -263,7 +313,9 @@ def offline_px4_comparison(lines: list[dict], ulog: Path, calibration: dict) -> 
     return out
 
 
-def analyze(run: Path, archive: Path, ulog: Path | None = None) -> dict:
+def analyze(
+    run: Path, archive: Path, ulog: Path | None = None, init_refs: Path | None = None
+) -> dict:
     lines = list(runlog.read(run / runlog.LOG_NAME))
     calibration = json.loads((archive / "calibration.json").read_text())
     report: dict = {"run": str(run), "archive": str(archive)}
@@ -388,7 +440,7 @@ def analyze(run: Path, archive: Path, ulog: Path | None = None) -> dict:
             "covariance_populated"
         ),
     }
-    report["alignment"] = operational_alignment(archive)
+    report["alignment"] = operational_alignment(lines, archive, calibration, init_refs)
     if ulog is not None:
         report["offline_px4_comparison"] = offline_px4_comparison(lines, ulog, calibration)
     return report

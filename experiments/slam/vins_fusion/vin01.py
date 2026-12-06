@@ -84,10 +84,50 @@ def _sample_resources(args: argparse.Namespace) -> int:
             time.sleep(args.period_s)
 
 
+def _init_refs(args: argparse.Namespace) -> int:
+    """The recording's PX4 local-position references (run inputs), as ENU JSON lines.
+
+    Reads the ``init_local_position`` stream that ``record --with-init-refs`` keeps (PX4's
+    sensor-derived ``VehicleLocalPosition``). Needs ROS 2 and px4_msgs sourced to deserialize.
+    """
+
+    from argus_replay.mcap import McapReader
+    from argus_slam.common import alignment as al
+    from px4_msgs.msg import VehicleLocalPosition
+    from rclpy.serialization import deserialize_message
+
+    manifest = json.loads((args.archive / "manifest.json").read_text())
+    stream = manifest["streams"].get("init_local_position")
+    if stream is None:
+        print("no init_local_position stream: recorded without --with-init-refs", file=sys.stderr)
+        return 2
+    al.check_source("px4/vehicle_local_position")
+    bag = next((args.archive / "bag").glob("*.mcap"))
+    n = 0
+    with args.out.open("w") as out:
+        for msg in McapReader(bag).messages():
+            if msg.channel.topic != stream["topic"]:
+                continue
+            m = deserialize_message(msg.data, VehicleLocalPosition)
+            if not (m.xy_valid and m.z_valid):
+                continue
+            ref = {
+                "time_ns": int(m.timestamp) * 1000,
+                "position_enu": al.ned_to_enu(m.x, m.y, m.z),
+                "yaw_enu": al.frd_heading_to_flu_enu_yaw(m.heading),
+                "xy_reset_counter": m.xy_reset_counter,
+                "z_reset_counter": m.z_reset_counter,
+            }
+            out.write(json.dumps(ref) + "\n")
+            n += 1
+    print(f"{n} references from {stream['topic']} -> {args.out}")
+    return 0
+
+
 def _analyze(args: argparse.Namespace) -> int:
     from vin01_analysis import analyze, summary_text
 
-    report = analyze(args.run, args.archive, ulog=args.ulog)
+    report = analyze(args.run, args.archive, ulog=args.ulog, init_refs=args.init_refs)
     out = args.out or args.run / "analysis.json"
     out.write_text(json.dumps(report, indent=2) + "\n")
     print(summary_text(report))
@@ -110,10 +150,17 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--out", type=Path, required=True)
     r.add_argument("--period-s", type=float, default=1.0)
     r.set_defaults(func=_sample_resources)
+    i = sub.add_parser("init-refs", help="the recording's PX4 references as ENU (needs ROS)")
+    i.add_argument("archive", type=Path)
+    i.add_argument("--out", type=Path, required=True)
+    i.set_defaults(func=_init_refs)
     a = sub.add_parser("analyze", help="validate and summarize one run (uv run)")
     a.add_argument("run", type=Path)
     a.add_argument("--archive", type=Path, required=True)
     a.add_argument("--ulog", type=Path, help="PX4 flight ulog: OFFLINE comparison only")
+    a.add_argument(
+        "--init-refs", type=Path, help="init-refs output of the replayed recording (run inputs)"
+    )
     a.add_argument("--out", type=Path)
     a.set_defaults(func=_analyze)
     args = p.parse_args(argv)
