@@ -22,6 +22,10 @@
 # GPU from gpu_render_env.sh (ARGUS_RENDER_ADAPTER=NVIDIA by default; AMD or cpu).
 # ARGUS_VEHICLE=x500_stereo (M2-CAM01) flies the stereo RGB + IMU rig from simulation/models/ on
 # PX4's stock x500 airframe and bridges its topics to ROS 2; ARGUS_RECORD_STEREO=1 also bags them.
+# #73: in console mode px4_watchdog.py watches for PX4's interval-task stall (stale battery_status)
+# and, once the UAV is landed, disarmed and idle, writes control/px4-restart; this script then
+# restarts PX4 (and with it Gazebo) and asks executor_scenario.py to restart the executor.
+# ARGUS_PX4_WATCHDOG=0 turns it off.
 set -euo pipefail
 
 SCENARIO="${1:?usage: sitl_executor.sh happy|duplicate|restart|backend|abort|console|external}"
@@ -145,6 +149,9 @@ set -u
 source "$ROOT/simulation/scripts/gz_harmonic_env.sh"
 # shellcheck source=simulation/scripts/gpu_render_env.sh
 source "$ROOT/simulation/scripts/gpu_render_env.sh"
+# Keep Gazebo discovery on loopback for PX4, Gazebo, and the ROS bridges.
+# WSL mirrored networking can carry discovery from other interfaces onto Wi-Fi.
+export GZ_IP=127.0.0.1
 export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-0}"
 # Everything runs on this host. Shared-memory-only Fast DDS transport (for the XRCE agent and
 # every ROS 2 process) keeps discovery working when the host network drops multicast, e.g.
@@ -221,56 +228,86 @@ fi
 # and PX4 times out waiting for the world. PX4 therefore runs without the bundled copies; on a
 # native host without them this changes nothing. The ROS processes keep their environment.
 PX4_LD_LIBRARY_PATH="$(tr ':' '\n' <<<"${LD_LIBRARY_PATH:-}" | grep -v '^/opt/ros/[^/]*/opt/gz_' | paste -sd: -)"
-start_group "$RUN/px4.log" env -C "$RUN/px4-rootfs" \
-  LD_LIBRARY_PATH="$PX4_LD_LIBRARY_PATH" \
-  "${PX4_VEHICLE_ENV[@]}" PX4_GZ_WORLD="$WORLD" GZ_IP=127.0.0.1 HEADLESS=1 \
-  PX4_UXRCE_DDS_NS="$NAMESPACE" PX4_PARAM_UXRCE_DDS_SYNCT=0 \
-  "$PX4_BUILD/bin/px4" -d -w "$RUN/px4-rootfs" "$PX4_BUILD/etc"
+start_px4() { # start_px4 <log file>: PX4 SITL (which starts Gazebo), then the ARGUS parameters
+  start_group "$1" env -C "$RUN/px4-rootfs" \
+    LD_LIBRARY_PATH="$PX4_LD_LIBRARY_PATH" \
+    "${PX4_VEHICLE_ENV[@]}" PX4_GZ_WORLD="$WORLD" HEADLESS=1 \
+    PX4_UXRCE_DDS_NS="$NAMESPACE" PX4_PARAM_UXRCE_DDS_SYNCT=0 \
+    "$PX4_BUILD/bin/px4" -d -w "$RUN/px4-rootfs" "$PX4_BUILD/etc"
+  PX4_GROUP=$LAST_GROUP
 
-# Bounded and daemon-free: a stale ROS 2 CLI daemon (e.g. after a network change) can make
-# `ros2 topic list` hang forever.
-topics() { timeout 20 ros2 topic list --no-daemon --spin-time 5 2>/dev/null; }
-echo "[exe01] waiting for PX4 telemetry on /$NAMESPACE/fmu/out/vehicle_status_v1"
-for _ in $(seq 1 60); do
-  topics | grep -qx "/$NAMESPACE/fmu/out/vehicle_status_v1" && break
-  sleep 1
-done
-topics | grep -qx "/$NAMESPACE/fmu/out/vehicle_status_v1" || {
-  echo "[exe01] PX4 DDS topics never appeared; see px4.log and agent.log" >&2
-  exit 1
-}
-for _ in $(seq 1 60); do
-  grep -q 'Startup script returned successfully' "$RUN/px4.log" && break
-  sleep 1
-done
-(
-  cd "$RUN/px4-rootfs"
-  "$PX4_BUILD/bin/px4-param" set NAV_DLL_ACT 0
-  # Log from arming to disarming only, so ulogs stay per-flight (SITL's SDLOG_MODE 1 logs from
-  # boot: an idle stack closed a ~300 MB ulog at the first disarm). Tried against the stall of
-  # PX4's timer-driven tasks after a landing (#73); it does not prevent it. The logger reads its
-  # mode only when it starts (rc.logging), hence the restart without -e.
-  "$PX4_BUILD/bin/px4-param" set SDLOG_MODE 0
-  "$PX4_BUILD/bin/px4-logger" stop
-  "$PX4_BUILD/bin/px4-logger" start -b 1000 -t -p ekf2_timestamps
-  for name in NAV_DLL_ACT COM_OBL_RC_ACT COM_OF_LOSS_T UXRCE_DDS_SYNCT COM_DISARM_LAND SDLOG_MODE; do
-    "$PX4_BUILD/bin/px4-param" show -q "$name" | sed "s/^/$name=/"
+  # Bounded and daemon-free: a stale ROS 2 CLI daemon (e.g. after a network change) can make
+  # `ros2 topic list` hang forever.
+  topics() { timeout 20 ros2 topic list --no-daemon --spin-time 5 2>/dev/null; }
+  echo "[exe01] waiting for PX4 telemetry on /$NAMESPACE/fmu/out/vehicle_status_v1"
+  for _ in $(seq 1 60); do
+    topics | grep -qx "/$NAMESPACE/fmu/out/vehicle_status_v1" && break
+    sleep 1
   done
-) > "$RUN/px4-params.txt" 2>&1
-cat "$RUN/px4-params.txt"
-grep -qx 'NAV_DLL_ACT=0' "$RUN/px4-params.txt" || {
-  echo "[exe01] could not apply NAV_DLL_ACT=0" >&2
-  exit 1
+  topics | grep -qx "/$NAMESPACE/fmu/out/vehicle_status_v1" || {
+    echo "[exe01] PX4 DDS topics never appeared; see $1 and agent.log" >&2
+    exit 1
+  }
+  for _ in $(seq 1 60); do
+    grep -q 'Startup script returned successfully' "$1" && break
+    sleep 1
+  done
+  (
+    cd "$RUN/px4-rootfs"
+    "$PX4_BUILD/bin/px4-param" set NAV_DLL_ACT 0
+    # Log from arming to disarming only, so ulogs stay per-flight (SITL's SDLOG_MODE 1 logs from
+    # boot: an idle stack closed a ~300 MB ulog at the first disarm). Tried against the stall of
+    # PX4's timer-driven tasks after a landing (#73); it does not prevent it. The logger reads its
+    # mode only when it starts (rc.logging), hence the restart without -e.
+    "$PX4_BUILD/bin/px4-param" set SDLOG_MODE 0
+    "$PX4_BUILD/bin/px4-logger" stop
+    "$PX4_BUILD/bin/px4-logger" start -b 1000 -t -p ekf2_timestamps
+    for name in NAV_DLL_ACT COM_OBL_RC_ACT COM_OF_LOSS_T UXRCE_DDS_SYNCT COM_DISARM_LAND SDLOG_MODE; do
+      "$PX4_BUILD/bin/px4-param" show -q "$name" | sed "s/^/$name=/"
+    done
+  ) > "$RUN/px4-params.txt" 2>&1
+  cat "$RUN/px4-params.txt"
+  grep -qx 'NAV_DLL_ACT=0' "$RUN/px4-params.txt" || {
+    echo "[exe01] could not apply NAV_DLL_ACT=0" >&2
+    exit 1
+  }
+  grep -qx 'SDLOG_MODE=0' "$RUN/px4-params.txt" || {
+    echo "[exe01] could not apply SDLOG_MODE=0" >&2
+    exit 1
+  }
 }
-grep -qx 'SDLOG_MODE=0' "$RUN/px4-params.txt" || {
-  echo "[exe01] could not apply SDLOG_MODE=0" >&2
-  exit 1
+
+# #73: PX4 SITL's interval-scheduled work can stall after a landing (Battery unhealthy, no further
+# arming). In console mode px4_watchdog.py asks for a restart only while the vehicle is landed,
+# disarmed and idle; this restarts PX4 and Gazebo, then the console restarts the executor, which
+# resumes from its journal. The backend, dashboard and recorded run stay up.
+PX4_RESTARTS=0
+restart_px4() {
+  PX4_RESTARTS=$((PX4_RESTARTS + 1))
+  local log="$RUN/px4-restarts/restarts.log"
+  mkdir -p "$RUN/px4-restarts"
+  echo "$(date -u +%FT%TZ) restart $PX4_RESTARTS requested: $(cat "$RUN/control/px4-restart" 2>/dev/null)" >> "$log"
+  kill -TERM -- "-$PX4_GROUP" 2>/dev/null || true
+  for _ in $(seq 1 40); do group_alive "$PX4_GROUP" || break; sleep 0.5; done
+  group_alive "$PX4_GROUP" && kill -KILL -- "-$PX4_GROUP" 2>/dev/null || true
+  start_px4 "$RUN/px4-restart-$PX4_RESTARTS.log"
+  : > "$RUN/control/restart-executor"
+  # Longer than executor_scenario.py's 180 s wait for the restarted executor's telemetry.
+  for _ in $(seq 1 420); do [[ -e "$RUN/control/restart-executor" ]] || break; sleep 0.5; done
+  rm -f "$RUN/control/px4-restart"
+  echo "$(date -u +%FT%TZ) restart $PX4_RESTARTS done (px4 group $PX4_GROUP; executor $([[ -e "$RUN/control/restart-executor" ]] && echo 'not confirmed' || echo restarted))" >> "$log"
 }
+
+start_px4 "$RUN/px4.log"
 
 if [[ "${ARGUS_RESOURCE_SAMPLER:-1}" != 0 ]]; then
   # Its `gz topic` call needs the system Gazebo libraries, as PX4 does (see above).
-  start_group "$RUN/resource-sampler.log" env LD_LIBRARY_PATH="$PX4_LD_LIBRARY_PATH" GZ_IP=127.0.0.1 \
+  start_group "$RUN/resource-sampler.log" env LD_LIBRARY_PATH="$PX4_LD_LIBRARY_PATH" \
     python3 "$ROOT/simulation/scripts/resource_sampler.py" --run "$RUN" \
+    --px4-rootfs "$RUN/px4-rootfs" --px4-bin "$PX4_BUILD/bin"
+fi
+if [[ "$SCENARIO" == console && "${ARGUS_PX4_WATCHDOG:-1}" != 0 ]]; then
+  start_group "$RUN/px4-watchdog.log" env LD_LIBRARY_PATH="$PX4_LD_LIBRARY_PATH" python3 "$ROOT/simulation/scripts/px4_watchdog.py" --run "$RUN" \
     --px4-rootfs "$RUN/px4-rootfs" --px4-bin "$PX4_BUILD/bin"
 fi
 start_group "$RUN/clock-bridge.log" ros2 run ros_gz_bridge parameter_bridge \
@@ -303,11 +340,18 @@ if [[ "$SCENARIO" == external ]]; then
   python3 "$ROOT/docker/simulation-console.py" --run "$RUN" &
   CONSOLE_PID=$!
   wait "$CONSOLE_PID"
+  status=$?
 else
   timeout --signal=TERM "$TIMEOUT_S" python3 "$ROOT/simulation/scripts/executor_scenario.py" \
-    --scenario "$SCENARIO" --run "$RUN" --namespace "/$NAMESPACE"
+    --scenario "$SCENARIO" --run "$RUN" --namespace "/$NAMESPACE" &
+  CONSOLE_PID=$!
+  while kill -0 "$CONSOLE_PID" 2>/dev/null; do
+    [[ -e "$RUN/control/px4-restart" ]] && restart_px4
+    sleep 1
+  done
+  wait "$CONSOLE_PID"
+  status=$?
 fi
-status=$?
 set -e
 sleep 2
 stop_bag

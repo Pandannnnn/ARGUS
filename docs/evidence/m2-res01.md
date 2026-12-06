@@ -88,7 +88,7 @@ Two reports were emitted in turn. Each OpenClaw proposal was approved and dispat
   - Gazebo at real time (factor 1.0);
   - PX4 at its usual 40 % of a core.
 - **Where it happened:** this time the stall began during the first flight, about 10 s after arming. In #73's first report it began about 3 s after disarm. Both are close to PX4's logger opening or closing its flight log (`SDLOG_MODE 0`: a new file at arming). That is a correlation, not a proven cause.
-- **Recorded in [#73](https://github.com/Pandannnnn/ARGUS/issues/73).** The stall is a PX4 SITL defect that host headroom does not prevent. Until it is fixed, restart the stack between flights (README).
+- **Recorded in [#73](https://github.com/Pandannnnn/ARGUS/issues/73).** The stall is a PX4 SITL defect that host headroom does not prevent. The console stack now restarts a stalled PX4 automatically. The cause and the upstream fix are in [the #73 evidence](px4-stall-73.md).
 
 ## Running table for later M2 issues
 
