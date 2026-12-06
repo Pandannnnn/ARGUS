@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "config_id": "sgbm-pilot-v1",
+  "status": "development pilot (#88): SGBM P1/P2 and the 35.6 m far limit chosen on the #87 development frame sets only (M2-DPT01 evidence); freeze before held-out evaluation",
+  "input": {
+    "reference": "left",
+    "encoding": "rgb8",
+    "grayscale": "opencv-rgb2gray",
+    "width_px": 640,
+    "height_px": 480
+  },
+  "sgbm": {
+    "min_disparity": 0,
+    "num_disparities": 48,
+    "block_size": 5,
+    "p1": 50,
+    "p2": 200,
+    "disp12_max_diff": 1,
+    "uniqueness_ratio": 10,
+    "speckle_window_size": 50,
+    "speckle_range": 1,
+    "pre_filter_cap": 31,
+    "mode": "sgbm_3way"
+  },
+  "runtime": {
+    "device": "cpu",
+    "threads": 1
+  },
+  "sampling": {
+    "rule": "supported-core-mode/v1",
+    "core_width_fraction": 0.5,
+    "core_height_fraction": 0.5,
+    "min_core_samples": 4,
+    "min_valid_fraction": 0.5,
+    "surface_depth_m": 0.6,
+    "noise_floor_px": 0.25,
+    "min_mode_fraction": 0.6,
+    "max_nearer_fraction": 0.2,
+    "min_disparity_px": 2.25,
+    "surroundings_ring_px": 3
+  },
+  "selection": {
+    "policy": "sensor-time-bins/v1",
+    "period_ns": 500000000
+  },
+  "queue": {
+    "max_pending": 2,
+    "overflow": "drop_oldest"
+  }
+}
