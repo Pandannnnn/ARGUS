@@ -4,7 +4,11 @@ Issue: [#91](https://github.com/Pandannnnn/ARGUS/issues/91). The contract is the
 
 **Status:**
 - **Done:** the adapter is built and checked by controlled tests, and replayed on the accepted #89 recording `rep05-dev-1`: one nominal run, two labelled camera-blackout fault copies (4 s and 5 s) and one induced active-map reset.
-- **Prepared, not run:** the perimeter-sweep recording (`--with-init-refs`) and the live SITL flight with ORB-SLAM3 online. #126 (search patterns) is now merged, so both are unblocked; they run in the machine tab. Their exact steps and pass marks are under *Live steps*.
+- **Live, 2026-12-06** (machine tab, *Live results*):
+  - the perimeter-sweep recording `slm01-perim-1` (`--with-init-refs`) was ACCEPTED and replayed into ORB-SLAM3 (`perim-1`);
+  - the live SITL flight with ORB-SLAM3 online (`live-1`) ran.
+  - Both runs aligned online in the 10 s window and resolved every pose. The live flight meets all four pass marks. `pass-marks` reports the first as FAIL only because it cannot read a console run's execution state (*Live results*).
+  - No loop closure occurred in either run (a finding).
 
 Machine: the owner's reference laptop (8 GB WSL2, 8 logical CPUs), shared with other agents. Every heavy job ran alone under the shared lock. No simulator ran for the replays.
 
@@ -39,12 +43,12 @@ Machine: the owner's reference laptop (8 GB WSL2, 8 logical CPUs), shared with o
 
 | Criterion | Status | Evidence |
 |---|---|---|
-| The adapter runs on actual recorded/live sensor inputs with documented versions | **Met for recorded inputs**; live pending | Four replays of `rep05-dev-1` at 1× (achieved rate 1.0, max lateness ≤ 12 ms). Versions above. The live flight is prepared (*Live steps*). |
+| The adapter runs on actual recorded/live sensor inputs with documented versions | **Met** | Four replays of `rep05-dev-1` at 1× (achieved rate 1.0, max lateness ≤ 12 ms), the replay of `slm01-perim-1`, and the live flight `live-1` beside SITL (*Live results*). Versions above. |
 | A demonstrated optimization updates the correct historical capture references | **Met** | *Online corrections*: VIBA 2 (the full inertial BA) moved all 302 earlier captures, up to 2.40 m, available 12.1 s after the oldest of them. The resulting memory state equals ORB-SLAM3's history within 1 mm / 0.05°, and its final history matches ORB-SLAM3's own trajectory export within 5.8 µm. |
 | Node IDs, timestamps, culled/missing references and map resets are handled explicitly | **Met** | ARGUS capture sequences with native frame and keyframe IDs kept in the native export. 774 culled keyframes were resolved through retained ancestry (1,180 captures), with 0 lost anchors. A new map is a `reset` linked to its predecessor. A capture that loses its anchor forces a complete batch (controlled test). Clocks are kept separate. |
 | No latest-map-to-odom-only shortcut stands in for optimized history | **Met** | Every batch is a coherent read of the whole session under ORB-SLAM3's map lock (328 reads, 0 with a concurrent pose write), and each capture's own corrected pose is used. Admission passes on native optimizations that moved earlier captures (3 batches, all nonuniform). |
 | Actual online historical corrections, validated capture-pose reconstruction, stable removed-anchor handling and explicit tracking/reset/rebase cases pass the common contract | **Met** on recorded inputs | Every record of all four runs validates against `argus_contracts` (0 invalid, 0 order errors). Rebases: exact `rebase` events per session. Resets: three in `reset-1`, one natural reset per run; see *Tracking loss and reset*. |
-| Freeze external alignment after the fixed startup window; a disconnected new session remains unresolved until native recovery reconnects it | **Unresolved new sessions: met** (`reset-1`). **Alignment: implemented and controlled-tested; missing in the rep05 runs, which have no references** | The window is the owner's amended rule of 2026-12-06 (*Startup alignment*). `rep05-dev-1` was recorded without `--with-init-refs`, so every run reports `alignment_missing`; nothing was fitted from the ulog. In `reset-1` the two new sessions (854 pose samples) are `session_reset`, and no earlier capture leaks into them. The OFFLINE ulog comparison applies the same rule: session 0 aligns and resolves, and the new sessions stay unresolved. The online aligner on real references comes with the perimeter recording. |
+| Freeze external alignment after the fixed startup window; a disconnected new session remains unresolved until native recovery reconnects it | **Unresolved new sessions: met** (`reset-1`). **Alignment: implemented and controlled-tested; missing in the rep05 runs, which have no references** | The window is the owner's amended rule of 2026-12-06 (*Startup alignment*). `rep05-dev-1` was recorded without `--with-init-refs`, so every run reports `alignment_missing`; nothing was fitted from the ulog. In `reset-1` the two new sessions (854 pose samples) are `session_reset`, and no earlier capture leaks into them. The OFFLINE ulog comparison applies the same rule: session 0 aligns and resolves, and the new sessions stay unresolved. On real references the online aligner froze `aligned` in both live-step runs: 201 pairs each, position residual RMS 0.55 m (`perim-1`) and 0.27 m (`live-1`). Every pose sample of the first session resolved (*Live results*). |
 
 **Verification:** contract fixtures for the history/revision semantics are the controlled tests below. The real correction example is the VIBA 2 batch. Old observation poses changed online: capture 190 is traced under *Online corrections*.
 
@@ -165,9 +169,9 @@ They run in `bash scripts/check`:
 
 These check the deterministic mapping. What ORB-SLAM3 does is the replay evidence above. Before any heavy run, the normalizer was also exercised offline on #90's real `nominal-1` export (native files merged by wall time). It gave 0 invalid records and was admitted, with the same VIBA 2 headline.
 
-## Live steps (prepared, not run)
+## Live steps
 
-**Status:** unblocked: #126 (search patterns, PR #142) and #90 are merged to `main`, and this branch has merged `main`. Nothing below has run yet. Run it on the reference laptop with nothing else heavy running.
+**Status:** run on 2026-12-06 at `da8eaac`; the results are under *Live results*. Run it on the reference laptop with nothing else heavy running.
 
 Each flight is one stack ([#73](https://github.com/Pandannnnn/ARGUS/issues/73)). There are two flights, both of #126's **perimeter sweep** of `demo-zone-a`. At the catalog default inset (2 m, the edge margin), it flies at 5 m from the origin to (−8, −8), (8, −8), (8, 8), (−8, 8), back over (−8, −8) and home; `apps/backend/tests/test_patterns.py` checks those waypoints:
 1. **Recording flight:** recorded with `--with-init-refs`, without ORB-SLAM3. It is replayed into ORB-SLAM3 afterwards, so the startup alignment can be computed from run inputs, and the route returns over its start (the loop-closure opportunity).
@@ -181,6 +185,7 @@ Two flights (owner decision, 2026-12-06) keep the recorder's load out of the liv
 cd /home/pandan/ARGUS                       # main, with #126 merged
 unshare --user --map-root-user --net bash -c 'ip link set lo up && exec bash'
 source /opt/ros/jazzy/setup.bash
+source ~/argus-deps/ws_px4/install/setup.bash   # px4_msgs: without it the recorder silently drops the PX4 references
 export FASTDDS_BUILTIN_TRANSPORTS=SHM ROS_DOMAIN_ID=0 PYTHONNOUSERSITE=1
 export ARGUS_VEHICLE=x500_stereo PX4_GZ_WORLD=argus_flood ARGUS_HOLD_AFTER_S=90
 SLM=/home/pandan/ARGUS-worktrees/91-orbslam3-integration   # the #91 branch (adapter scripts)
@@ -230,7 +235,7 @@ wait %2; echo "recorder exit $?"  # stops after landing; exit 0 = accepted
 touch $R/control/stop; wait %1
 ```
 
-**Accept the recording only if** `record-attempt.md` says ACCEPTED (checks (a)–(c)) and `manifest.json` lists `init_local_position`. Then, with no stack running, replay it into ORB-SLAM3:
+**Accept the recording only if** `record-attempt.md` says ACCEPTED (checks (a)–(c)), `manifest.json` lists `init_local_position`, **and** `bag/metadata.yaml` counts messages on `/uav_1/fmu/out/vehicle_local_position_v1`. The manifest lists the stream even when rosbag2 recorded none of it (*Live results*). Then, with no stack running, replay it into ORB-SLAM3:
 
 ```bash
 cd $SLM
@@ -276,6 +281,85 @@ uv run --frozen python experiments/slam/orbslam3/slm01.py analyze /home/pandan/A
 | No memory crisis | the ORB-SLAM3 node and the adapter exit 0 (no OOM kill); swap growth below 1 GB and MemAvailable at least 256 MB throughout |
 
 Latencies are recorded with no fixed limit (#100/#104 set limits later).
+
+## Live results (2026-12-06)
+
+Machine tab, at `da8eaac` (clean tree), on the reference laptop. Each step ran alone under the shared heavy lock, in a loopback-only network namespace. The stack ran from `main` at `bcfdfee` (#126 merged). The adapter install was rebuilt from this commit first: the install present before then still held the climb-end window.
+
+### Recording `slm01-perim-1` and its replay `perim-1`
+
+**A first recording was rejected by hand** (`slm01-perim-1-noinit`, kept for the record, not used).
+- The steps' setup sourced only ROS, so rosbag2 refused the PX4 topics: "unknown type `px4_msgs/msg/VehicleLocalPosition` … package `px4_msgs` not found".
+- `record-attempt.md` still said ACCEPTED and the manifest listed `init_local_position`, because the reference streams are optional. The bag held 0 of them.
+- Its replay reported `alignment_missing: no initialization references in the run inputs`.
+- The setup now sources `px4_msgs`, and the acceptance check counts the bag's messages.
+
+**Accepted recording** (`data/replay/slm01-perim-1`, kept for #99):
+- the perimeter sweep (`perimeter_sweep/1`, route `e2172acb…`), dispatched 22:21:44, execution completed;
+- Verdict ACCEPTED: (a) no PX4 failsafe; (b) no freeze, max IMU gap 0.018 s, mean RTF 0.9998; (c) stopped after landing;
+- **4,219** `vehicle_local_position_v1` messages in the bag;
+- 1,688 stereo pairs at 20 Hz, all with identical stamps, IMU at 200 Hz;
+- stack system CPU mean 28.9 %; Gazebo RTF mean 1.0, min 0.987.
+
+**Replay `perim-1`** (`run_adapter.sh replay`, achieved rate 1.0; `slm01.py analyze`):
+
+| | Value |
+|---|---|
+| Records | 1,436, 0 invalid, 0 order errors; admission ADMITTED |
+| Images | 1,688 received = 1,688 processed + 0 dropped + 0 unpaired + 0 pending |
+| Capture → pose | median 20 ms, p95 20 ms, max 28 ms; growth −0.07 ms over the run |
+| **Startup alignment** | **aligned**: window 52.3–62.3 s (IMU initialization 5.3 s after takeoff), 201 pairs from 1,925 reference samples, yaw −90.2°, position residual RMS 0.55 m / max 0.96 m, yaw residual RMS 0.68° |
+| Resolution | session `b6c511c4`: 1,099 pose samples, **all resolved** |
+| Memory vs native history | max 0.98 mm / 0.029° (bound 1 mm / 0.05°), 0 missing |
+| Native optimizations | r9 at 52.3 s (IMU init, max 0.07 m); **r71 at 64.7 s: inertial BA 2 moved all 301 earlier captures, up to 3.57 m and 13.0°** |
+| **Loop closure** | **none**: `loop_merge_global_events` is empty |
+| Sessions | tracking from 49.6 s, degraded 99.5 s, a natural new-map reset at 104.6 s after landing (unresolved, as the contract requires) |
+| ORB-SLAM3 node | CPU mean 69 % / p95 131 % of one core, RSS max 698 MB |
+
+### Live flight `live-1` (ORB-SLAM3 online, no recorder)
+
+The perimeter sweep was dispatched at 22:34:01 and completed: 62 claims, route `e2172acb…`.
+
+| Pass mark | Result | Evidence |
+|---|---|---|
+| The flight completes with no PX4 failsafe | **Met** (the tool says FAIL; see below) | Backend execution `completed`. The timeline ends landed and disarmed at (0.50, 0.62) m. 1 flight ulog: no failsafe, termination or error (`pass-marks`' own ulog assessment). |
+| Mean Gazebo RTF ≥ 0.9 | **Met** | 0.995 over 60 armed samples (whole run 0.998, min 0.60 in one sample) |
+| ORB-SLAM3 keeps up | **Met** | capture → pose growth +0.13 ms over the run (limit 50 ms). 1,462 received = 1,462 processed + 0 + 0 + 0. |
+| No memory crisis | **Met** | swap growth 6 MB (limit 1,024), min MemAvailable 4,728 MB (limit 256), node and adapter exit 0 |
+
+**Why `pass-marks` printed FAIL for the first mark.** It looks for `completed` in `timeline.jsonl`'s `state` field. In console mode, `sitl_executor.sh` never fills that field: all 170 rows here are null, and so are all 4,581 rows of #126's console session. The check can therefore never pass a console run. The flight itself met the mark, by the evidence above. The checker needs to read the execution state from the backend (or the run export) for console runs; that change is left to the implementer.
+
+**Live measurements** (`slm01.py analyze`):
+
+| | Value |
+|---|---|
+| Records | 1,419, 0 invalid, 0 order errors; admission ADMITTED |
+| Capture → pose | median 44 ms, p95 56 ms, max 76 ms; ORB-SLAM3 processing median 7.4 ms, p95 12.3 ms |
+| Correction delay | median 140 ms, p95 184 ms (54 batches) |
+| **Startup alignment** | **aligned**: window 43.4–53.4 s (initialization 5.3 s after takeoff), 201 pairs from 1,437 live reference samples, yaw −87.7°, position residual RMS 0.27 m / max 0.46 m, yaw residual RMS 0.98° |
+| Resolution | session `739c56c9`: 1,093 pose samples, **all resolved**; the post-landing new-map session stays unresolved |
+| Memory vs native history | max 1.0 mm / 0.037°, 0 missing |
+| Native optimizations | r9 at 43.5 s (max 0.06 m); r73 at 55.9 s: inertial BA 2 moved 303 captures, up to 1.55 m |
+| **Loop closure** | **none** |
+| ORB-SLAM3 node | CPU mean 81 % / p95 130 % of one core, RSS max 716 MB, initialization 4.8 s |
+| Stack | system CPU mean 28.5 %, p95 44.5 %; min memory available 4,728 MB |
+
+### Findings
+
+- **No loop closure** on the perimeter sweep, recorded or live. The route returns over (−8, −8), but ORB-SLAM3 merged no maps and closed no loop. The contract allows this; nothing is faked. A longer or repeated route would be needed to show one.
+- **Inertial BA 2 runs after the alignment is frozen.** In both runs it came 2.3–2.5 s after the 10 s window closed and moved every earlier capture by up to 3.6 m (replay) and 1.6 m (live). The frozen alignment was fitted to the map before that correction. OFFLINE only, the online samples differ from PX4's EKF by a median of 3.5 m (replay) and 1.3 m (live). That is context from the ulog, not an accuracy result.
+- **Live latency is higher than in replay** (44 ms against 20 ms median capture → pose) but flat over the flight.
+- **The steps' setup missed `px4_msgs`.** This is now fixed above, with a stronger acceptance check.
+
+**Raw data deleted** after these numbers were taken (owner rule):
+- the three stacks' MCAP bags and PX4 ulogs (`ulog/`, `px4-rootfs/log`);
+- the rejected recording's bag and index.
+
+**Kept for #99** (VINS-Fusion), to be deleted once it has used them:
+- the recording `data/replay/slm01-perim-1`;
+- its one flight ulog `data/runs/slm01-perim-rec-1/ulog/14_21_46.ulg`, for #99's OFFLINE comparison.
+
+The ORB-SLAM3 run folders, analyses, pass marks and logs stay in `data/slam/slm01/`.
 
 ## Startup alignment (owner amendment, 2026-12-06)
 
