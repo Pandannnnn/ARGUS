@@ -431,7 +431,7 @@ SWEEP = {
     "min_mode_fraction": (0.5, 0.6, 0.75),
     "max_nearer_fraction": (0.1, 0.2, 0.35),
     "min_valid_fraction": (0.3, 0.5, 0.75),
-    "min_disparity_px": (1.0, 2.0, 2.25, 2.5, 3.0),
+    "min_disparity_px": (1.0, 2.0, 2.25, 2.3, 2.5, 3.0),
 }
 
 

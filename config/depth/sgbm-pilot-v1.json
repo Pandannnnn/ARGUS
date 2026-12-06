@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "config_id": "sgbm-pilot-v1",
-  "status": "development pilot (#88): SGBM P1/P2 and the 35.6 m far limit chosen on the #87 development frame sets only (M2-DPT01 evidence); freeze before held-out evaluation",
+  "status": "development pilot (#88): SGBM P1/P2 and the 34.8 m far limit chosen on the #87 development frame sets only (M2-DPT01 evidence); freeze before held-out evaluation",
   "input": {
     "reference": "left",
     "encoding": "rgb8",
@@ -36,7 +36,7 @@
     "noise_floor_px": 0.25,
     "min_mode_fraction": 0.6,
     "max_nearer_fraction": 0.2,
-    "min_disparity_px": 2.25,
+    "min_disparity_px": 2.3,
     "surroundings_ring_px": 3
   },
   "selection": {
