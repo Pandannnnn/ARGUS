@@ -291,6 +291,20 @@ Images are selected by sensor time (the first frame of each 0.5 s bin), never by
 
 **Fixed-pose frame sets** come from `simulation/scripts/capture_detection_frames.py`. It holds the stereo rig at five poses in a generated development scene and writes a compressed stereo bag for `argus-detect bag`. Gazebo runs alone, with no PX4. **Reference labels** are checked on the page `experiments/evaluation/reference_review.py` builds from drafted boxes; its export is the scorer's `labels.jsonl`. See [the M2-DET01 evidence](evidence/m2-det01.md).
 
+## VLM screening (M2-VLM01, manual)
+
+`argus-vlm` (`packages/vlm/`) describes one candidate crop and its context image from the same capture with a pinned pretrained VLM, as a short structured record. Two checkpoints are screened: `HuggingFaceTB/SmolVLM-256M-Instruct` and `HuggingFaceTB/SmolVLM2-500M-Video-Instruct`. torch, torchvision and Transformers come with the same optional `model` extra as the detector; the weights stay outside Git:
+
+```bash
+uv sync --frozen --all-packages --extra model
+uv run --frozen argus-vlm verify --config config/vlm/<config>.json --frame <frame.png> --box x,y,w,h
+uv run --frozen argus-vlm pairs --kind review --labels data/detection/reference/labels.jsonl --out data/vlm/pairs/<set> data/runs/det01v2-*/
+uv run --frozen argus-vlm screen --config config/vlm/<config>.json --pairs data/vlm/pairs/<set> --out data/runs/vlm01-<name>
+uv run --frozen argus-vlm live --config config/vlm/<config>.json --detector-run data/runs/<detector run> --out data/runs/<name>-vlm
+```
+
+Configurations are versioned in `config/vlm/`. The two configs of a reply format differ only in the checkpoint. `screen` refuses a review set until the owner has checked every pair on the page that `experiments/evaluation/vlm_reference_review.py` builds. `experiments/evaluation/vlm_score.py` scores both checkpoints with the same criteria and decides which goes to the live test. `vlm_live_gate.py` checks the live run. Development scenes only. See [the M2-VLM01 evidence](evidence/m2-vlm01.md).
+
 ## Raw stereo/IMU record and replay (M5-REP01, manual)
 
 `experiments/replay/raw_replay.py` records the rig's allowlisted raw inputs from a running `x500_stereo` stack, seals and checks them, and replays them at 1×. Commands and archive layout are in [its README](../experiments/replay/README.md); results are in [the M5-REP01 evidence](evidence/m5-rep01.md). Its controlled tests are part of `pytest`.
