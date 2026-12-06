@@ -198,3 +198,57 @@ def test_the_world_carries_no_answer_key_labels(tmp_path):
         assert "target_" not in sdf, f"{variant}: target IDs leak into the world"
         targets = json.loads((truth / "targets.json").read_text())["targets"]
         assert all(f"<name>{t['model_name']}</name>" in sdf for t in targets)
+
+
+@pytest.mark.parametrize("config", CONFIGS, ids=lambda p: p.stem)
+def test_every_generated_survey_pattern_compiles_with_its_defaults(tmp_path, config):
+    """MIS-PAT01 (#126): each pattern fits the generated zone above its minimum safe altitude."""
+
+    from argus_backend.features.missions.lifecycle import build_envelope
+    from argus_backend.features.missions.routes import compile_route
+    from argus_backend.features.missions.schemas import MissionSpec
+    from argus_backend.features.missions.zones import ZoneCatalog
+
+    world, _, manifest = generate(tmp_path, config, "baseline")
+    catalog = ZoneCatalog.load(world / "zones")
+    zone = catalog.zones[manifest["scene_id"]]
+    caps = zone.caps.model_dump()
+    surveys = [None, {"pattern": "perimeter_sweep"}]
+    surveys += [
+        {"pattern": pattern, "landmark_id": landmark.landmark_id}
+        for landmark in zone.survey_patterns.landmarks
+        for pattern in ("expanding_square", "sector_search")
+    ]
+    surveys += [
+        {"pattern": "corridor_scan", "corridor_id": c.corridor_id}
+        for c in zone.survey_patterns.corridors
+    ]
+    for survey in surveys:
+        spec = MissionSpec(
+            objective="check",
+            zone_id=zone.zone.zone_id,
+            uav_ids=zone.uav_ids,
+            task_classes=("zone_survey",),
+            limits=caps,
+            survey=survey,
+        )
+        route = compile_route(build_envelope(spec, catalog), zone)
+        assert all(w.position.up_m >= zone.min_safe_altitude_m for w in route.waypoints)
+
+
+def test_survey_landmarks_come_from_structure_never_from_people():
+    """A pattern's start point must not leak the answer key (MIS-PAT01 risk)."""
+
+    assets = json.loads((SCENES / "assets.json").read_text())
+    for config in CONFIGS:
+        scene = json.loads(config.read_text())
+        layout = gen.layout(scene, assets)
+        patterns = gen.survey_patterns(layout)
+        for person in layout.people:  # moving every person changes nothing
+            person.x, person.y = person.x + 3.0, person.y - 2.0
+        assert gen.survey_patterns(layout) == patterns
+        school = next(b for b in layout.buildings if b.kind == "school")
+        assert [m["position_m"] for m in patterns["landmarks"]] == [
+            [0, 0],
+            [round(school.x, 3), round(school.y, 3)],
+        ]
