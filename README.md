@@ -49,6 +49,7 @@ See [the approved architecture and full diagram](docs/architecture.md), [interfa
 apps/backend/              FastAPI composition and feature/use-case slices
 apps/dashboard/            React/TypeScript/Vite shell
 packages/contracts/        Small versioned shared Python/JSON contracts
+packages/detection/        Pretrained person detector pilot (M2-DET01); model is an optional extra
 runtime/ros2_ws/src/        Planned executor, perception, SLAM and bringup packages
 simulation/                SITL scripts, the argus_flood world, planned models and scenarios
 experiments/               Raw stereo/IMU record/replay tool (M5-REP01); planned evaluation

@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "config_id": "rtdetr-r18vd-pilot-v1",
+  "status": "development pilot (#87): provisional, measured on development scenes only, not frozen",
+  "model": {
+    "repo_id": "PekingU/rtdetr_r18vd",
+    "revision": "ac77a11ff0170a41b771c03264987f8ce2b0d753",
+    "license": "apache-2.0",
+    "source": "https://huggingface.co/PekingU/rtdetr_r18vd",
+    "files": {
+      "config.json": "sha256:8493be71f51a1c0a741f8f71ec151039227579379de7bcba047c0470d9320c3c",
+      "model.safetensors": "sha256:fe87a5a30f5daf298d10794c7682a63b6107986f97d6a770ba948d89e4340093",
+      "preprocessor_config.json": "sha256:ffb4b9461a1dad746be8f0f9c8330ed7743a1ba5fba4f75c232cd281b3d4c64a"
+    },
+    "person_label": "person",
+    "person_class_index": 0
+  },
+  "runtime": {
+    "device": "cuda",
+    "dtype": "float32"
+  },
+  "input": {
+    "camera": "left",
+    "encoding": "rgb8",
+    "width_px": 640,
+    "height_px": 480
+  },
+  "preprocessing": {
+    "processor": "RTDetrImageProcessor",
+    "backend": "pil",
+    "crop": "none",
+    "resize": {
+      "height_px": 640,
+      "width_px": 640,
+      "resample": "bilinear",
+      "keep_aspect_ratio": false
+    },
+    "rescale_factor": 0.00392156862745098,
+    "normalize": false,
+    "pad": false
+  },
+  "postprocessing": {
+    "score": "sigmoid of the person logit of each of the 300 queries",
+    "box_mapping": "normalized centre/size times the source width and height; the resize is a pure stretch with no padding",
+    "clip_to_image": true,
+    "nms": "none"
+  },
+  "thresholds": {
+    "record_floor": 0.05,
+    "candidate": 0.25,
+    "max_records_per_image": 100
+  },
+  "selection": {
+    "policy": "sensor-time-bins/v1",
+    "period_ns": 500000000
+  },
+  "queue": {
+    "max_pending": 2,
+    "overflow": "drop_oldest"
+  }
+}

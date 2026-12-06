@@ -275,6 +275,22 @@ Source `gz_harmonic_env.sh` and `gpu_render_env.sh` first for the calibration ch
 
 Recording raw stereo during a flight (the stream check, or `ARGUS_RECORD_STEREO=1`) has triggered PX4 failsafes on the 8 GB reference machine. Causes seen so far: disk stalls, and a Gazebo clock freeze when the recorder disconnects. Treat a flight that carries a recording as a sensor run, not flight evidence. See [the M2-CAM01 evidence](evidence/m2-cam01.md).
 
+## Person detection (M2-DET01, manual)
+
+`argus-detect` (`packages/detection/`) runs the pinned pretrained detector `PekingU/rtdetr_r18vd` on the stereo rig's left camera. It writes image-local person regions; it adds no depth or pose. torch and Transformers are an optional extra, so ordinary checks never install them. The weights stay outside Git:
+
+```bash
+uv sync --frozen --all-packages --extra model   # a plain sync removes torch again
+uv run --frozen argus-detect verify --image <image>        # pins, load, one inference
+source /opt/ros/jazzy/setup.bash                            # for live and bag
+uv run --frozen argus-detect live --out data/runs/det01-<name> --condition layout=flood-dev-a
+uv run --frozen argus-detect annotate data/runs/det01-<name>
+```
+
+Images are selected by sensor time (the first frame of each 0.5 s bin), never by SLAM keyframes. The configuration is versioned in `config/detection/`. `replay` re-detects an earlier run's exact images under another configuration. `experiments/evaluation/detection_score.py` scores runs against hand-checked reference labels. Use development scenes only: the CLI refuses the sealed evaluation layout. The default configuration is `rtdetr-r18vd-pilot-v2` (candidate threshold 0.10, chosen from the reference sweep).
+
+**Fixed-pose frame sets** come from `simulation/scripts/capture_detection_frames.py`. It holds the stereo rig at five poses in a generated development scene and writes a compressed stereo bag for `argus-detect bag`. Gazebo runs alone, with no PX4. **Reference labels** are checked on the page `experiments/evaluation/reference_review.py` builds from drafted boxes; its export is the scorer's `labels.jsonl`. See [the M2-DET01 evidence](evidence/m2-det01.md).
+
 ## Raw stereo/IMU record and replay (M5-REP01, manual)
 
 `experiments/replay/raw_replay.py` records the rig's allowlisted raw inputs from a running `x500_stereo` stack, seals and checks them, and replays them at 1×. Commands and archive layout are in [its README](../experiments/replay/README.md); results are in [the M5-REP01 evidence](evidence/m5-rep01.md). Its controlled tests are part of `pytest`.
