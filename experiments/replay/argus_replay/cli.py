@@ -14,6 +14,7 @@ import shutil
 import signal
 import sys
 import time
+import uuid
 from pathlib import Path
 
 from . import archive as arc
@@ -31,7 +32,18 @@ KINDS = (
     "unpaused-control",
     "other",
 )
-FAULTS = ("truncate-bag", "flip-byte", "drop-calibration", "drop-manifest", "drop-stream")
+FAULTS = (
+    "truncate-bag",
+    "flip-byte",
+    "drop-calibration",
+    "drop-manifest",
+    "drop-stream",
+    "camera-blackout",
+    "camera-dropout",
+)
+CAMERA_FAULTS = ("camera-blackout", "camera-dropout")
+CAMERA_FAULT_RANGE_S = (3.0, 5.0)
+"""Owner decision for #91/#99 (2026-12-06): a 3–5 s camera blackout for tracking loss/reset."""
 
 
 def _print(doc: dict) -> None:
@@ -240,10 +252,19 @@ def cmd_derive_fault(args: argparse.Namespace) -> int:
         _print({"status": "refused", "refusals": [arc.refusal("request_refused", f"{dst} exists")]})
         return 2
     fault, _, stream = args.fault.partition(":")
-    if fault not in FAULTS or (fault == "drop-stream") != bool(stream):
+    needs_argument = fault in ("drop-stream", *CAMERA_FAULTS)
+    if fault not in FAULTS or needs_argument != bool(stream):
         _print({"status": "refused", "refusals": [arc.refusal("request_refused", args.fault)]})
         return 2
-    rewrite = fault in ("truncate-bag", "flip-byte", "drop-stream")
+    window = None
+    if fault in CAMERA_FAULTS:
+        window = _camera_window(stream)
+        if window is None:
+            lo, hi = CAMERA_FAULT_RANGE_S
+            detail = f"{args.fault}: want {fault}:<start_s>:<duration_s>, duration {lo:g}-{hi:g} s"
+            _print({"status": "refused", "refusals": [arc.refusal("request_refused", detail)]})
+            return 2
+    rewrite = fault in ("truncate-bag", "flip-byte", "drop-stream", *CAMERA_FAULTS)
     shutil.copytree(
         src,
         dst,
@@ -295,18 +316,91 @@ def cmd_derive_fault(args: argparse.Namespace) -> int:
             arc.seal(dst, recording, inputs.Inputs.from_dict(manifest["inputs"]))
         except arc.Refused:
             pass  # expected: the dropped stream is a missing required input
+    derived = {"from": str(src), "fault": args.fault}
+    if fault in CAMERA_FAULTS:
+        derived |= _camera_fault(dst, bag, fault, window)
     attempt = dst / "record-attempt.json"
     if attempt.exists() or fault == "drop-stream":
         doc = json.loads(attempt.read_text()) if attempt.exists() else {}
         doc |= {
             "verdict": "failed",
             "reasons": [f"derived fault copy ({args.fault}) of {src}"],
-            "derived_fault": {"from": str(src), "fault": args.fault},
+            "derived_fault": derived,
         }
         arc.write_json(attempt, doc)
     result = arc.verify(dst)
     _print({"derived": str(dst), "fault": args.fault, "verify": result})
     return 0
+
+
+def _camera_window(arg: str) -> tuple[float, float] | None:
+    start, _, duration = arg.partition(":")
+    try:
+        start_s, duration_s = float(start), float(duration)
+    except ValueError:
+        return None
+    lo, hi = CAMERA_FAULT_RANGE_S
+    if start_s < 0 or not lo <= duration_s <= hi:
+        return None
+    return start_s, duration_s
+
+
+def _camera_fault(dst: Path, bag: Path, fault: str, window: tuple[float, float]) -> dict:
+    """Black out (zero pixels) or drop (images and camera_info) both cameras in a window.
+
+    The window starts ``start_s`` after the first left image. The copy gets a new recording
+    ID and a FAULT TEST label, is resealed (so its integrity verifies) and keeps the
+    source's compression. Its attempt verdict is ``failed``: replay needs ``--diagnostic``.
+    """
+
+    from . import cdr
+
+    manifest = arc.load_manifest(dst)
+    streams = {s["stream"]: s["topic"] for s in manifest["inputs"]["streams"]}
+    images = {streams["left_image"], streams["right_image"]}
+    infos = {streams["left_camera_info"], streams["right_camera_info"]}
+    start_s, duration_s = window
+    first = manifest["streams"]["left_image"]["first_stamp_ns"]
+    lo = first + round(start_s * 1e9)
+    hi = lo + round(duration_s * 1e9)
+    tmp = bag.with_suffix(".rewrite")
+    first_msg = next(iter(McapReader(bag).messages()), None)
+    compressed = first_msg is not None and first_msg.chunk is not None
+    affected = {"images": 0, "camera_info": 0}
+    with McapWriter(tmp, compression="zstd" if compressed else "") as w:
+        for msg in McapReader(bag).messages():
+            data = msg.data
+            topic = msg.channel.topic
+            if topic in images | infos and lo <= cdr.stamp_ns(data, "header") < hi:
+                if fault == "camera-dropout":
+                    affected["images" if topic in images else "camera_info"] += 1
+                    continue
+                if topic in images:
+                    size = cdr.image_info(data)["data_bytes"]
+                    data = data[: len(data) - size] + bytes(size)
+                    affected["images"] += 1
+            cid = w.channel(topic, msg.channel.schema_name)
+            w.message(cid, msg.log_time, data, msg.publish_time)
+    tmp.replace(bag)
+    what = "black frames" if fault == "camera-blackout" else "no camera messages"
+    recording = {
+        k: manifest[k] for k in ("created_utc", "source", "recorder", "storage", "capture_window")
+    } | {
+        "recording_id": str(uuid.uuid4()),
+        "kind": "other",
+        "label": (
+            f"FAULT TEST ({fault}): {what} for {duration_s:g} s from {start_s:g} s after the "
+            f"first image; derived from {manifest['recording_id']}"
+        ),
+    }
+    arc.seal(dst, recording, inputs.Inputs.from_dict(manifest["inputs"]))
+    return {
+        "from_recording_id": manifest["recording_id"],
+        "window_stamp_ns": [lo, hi],
+        "start_s": start_s,
+        "duration_s": duration_s,
+        "affected": affected,
+    }
 
 
 def _link_or_copy(src: str, dst: str) -> None:
@@ -408,7 +502,13 @@ def parser() -> argparse.ArgumentParser:
     d = sub.add_parser("derive-fault", help="a labelled faulty copy, to exercise refusals")
     d.add_argument("archive", type=Path)
     d.add_argument("out", type=Path)
-    d.add_argument("--fault", required=True, help=", ".join(FAULTS) + " (drop-stream:<stream>)")
+    d.add_argument(
+        "--fault",
+        required=True,
+        help=", ".join(FAULTS)
+        + " (drop-stream:<stream>; camera-blackout|camera-dropout:<start_s>:<duration_s>,"
+        " duration 3-5 s)",
+    )
     d.set_defaults(func=cmd_derive_fault)
     pr = sub.add_parser(
         "prune", help="after verify, replays and compare: delete the bag, keep the evidence"

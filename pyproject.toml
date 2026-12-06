@@ -31,5 +31,7 @@ testpaths = [
   "simulation/tests",
   "experiments/replay/tests",
   "experiments/slam/orbslam3/tests",
+  "runtime/ros2_ws/src/argus_slam/test",
+  "experiments/slam/vins_fusion/tests",
 ]
-pythonpath = ["experiments/replay", "experiments/slam/orbslam3"]
+pythonpath = ["experiments/replay", "experiments/slam/orbslam3", "runtime/ros2_ws/src/argus_slam", "experiments/slam/vins_fusion"]

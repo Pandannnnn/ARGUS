@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>argus_slam_msgs</name>
+  <version>0.1.0</version>
+  <description>ARGUS SLAM transport (M2-VIN01 #99, shared with M2-SLM01 #91): one envelope that carries the normalized argus_contracts.observations records of any SLAM adapter.</description>
+  <maintainer email="noreply@example.invalid">ARGUS maintainers</maintainer>
+  <license>Proprietary</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <buildtool_depend>rosidl_default_generators</buildtool_depend>
+  <exec_depend>rosidl_default_runtime</exec_depend>
+  <member_of_group>rosidl_interface_packages</member_of_group>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>
