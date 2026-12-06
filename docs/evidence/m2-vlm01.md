@@ -2,12 +2,13 @@
 
 Issue: [#93](https://github.com/Pandannnnn/ARGUS/issues/93). The contract is the owner-confirmed grilling record of 2026-12-05 in the issue body. The owner's start instruction (2026-12-05, repeated 2026-12-06) covers implementation and the downloads of both checkpoints.
 
-**Status (2026-12-06): built; checkpoints downloaded and loaded; screening and the live gate not run yet.** No checkpoint is admitted. What is left, in order:
-1. the owner checks the 40 review pairs;
-2. the owner confirms or changes the proposed criteria;
-3. the reply-format pilot (GPU, about 4 minutes);
-4. the GPU screening of both checkpoints and its score;
-5. the live coexistence test, which needs #91's ORB-SLAM3 runtime.
+**Status (2026-12-06): the screening ran; neither checkpoint passed.** No checkpoint is admitted, and the live coexistence test has no candidate (see *Screening*). Done so far:
+1. the owner checked the 40 review pairs (30 person yes, 9 no, 1 unclear);
+2. the owner confirmed the criteria as proposed, frozen in `screening-criteria-v1.json`;
+3. the reply-format pilot chose `fields`;
+4. the screening of both checkpoints and its score.
+
+A documented alternative is the owner's decision; acceptance is not weakened. The live coexistence test also needs #91's ORB-SLAM3 runtime.
 
 Pair sets, runs and weights stay outside Git (`data/`, `~/argus-deps/`).
 
@@ -99,11 +100,11 @@ Candidates in between are skipped. A first version of the rule took any candidat
 
 A **pilot set** (`dev-pilot-v1`, 16 pairs: each v2 run's 7th processed frame outside the reference set, top candidate) is for choosing the format only. It has no references and no quality score.
 
-## Screening criteria (proposed, `config/vlm/screening-criteria-v1.json`)
+## Screening criteria (owner-confirmed 2026-12-06, `config/vlm/screening-criteria-v1.json`)
 
 Over all n pairs, a missing or invalid reply counts against every rate:
 
-| Gate | Proposed |
+| Gate | Pass mark |
 |---|---|
 | Schema-valid replies | ≥ 0.90 |
 | `person` equals the reference | ≥ 0.70 |
@@ -127,7 +128,59 @@ Reported but not gated: landmark and condition recall; uncertainty flagged on ha
 - VLM ≥ 20 completed requests, none failed, request p95 ≤ 8 s, evidence age p95 ≤ 15 s;
 - ORB-SLAM3 tracking p95 with the VLM ≤ 1.10 × without it, and no extra lost-tracking events or dropped frames.
 
-These numbers have no pilot data behind them and need the owner's confirmation.
+The owner confirmed these marks as proposed on 2026-12-06, before any model saw the review set.
+
+## Format pilot (GPU, 2026-12-06)
+
+Six runs of the 16-pair pilot set (`dev-pilot-v1`, no references), at `eea76e7` (clean tree), each run alone on the RTX 3050 Laptop GPU:
+
+| Format | Checkpoint | Schema-valid | Hit the 160-token limit | Request p50 / p95 | Tokens p50 |
+|---|---|---|---|---|---|
+| json | 256M | 0 / 16 (all `not_json`) | 0 | 2.34 / 2.81 s | 79 |
+| json | 500M | 0 / 16 (all `not_json`) | 16 | 4.48 / 4.67 s | 160 |
+| lines | 256M | 0 / 16 | 0 | 0.49 / 0.50 s | 16 |
+| lines | 500M | 0 / 16 | 12 | 4.47 / 4.58 s | 160 |
+| **fields** | 256M | 2 / 16 | 1 | 1.76 / 2.48 s | 34 |
+| **fields** | 500M | **16 / 16** | 0 | 1.60 / 1.82 s | 33 |
+
+The raw replies were read to rule out a parser fault.
+- **json and lines:** both checkpoints copy the prompt's option lists back, for example `{"person": "yes", "no": "unclear", …` or `person: yes, no or unclear (is there a person in Image 1?) support: …`. The 500M model then runs into the token limit.
+- **fields:** 256M answers outside the allowed values, for example `support: none of the above` or `landmarks: answer: building`.
+
+**Pilot rule:** the format whose lower schema-valid rate across the two checkpoints is highest wins, so **`fields`** (0.125, against 0 and 0).
+
+## Screening (GPU, 2026-12-06)
+
+Both checkpoints in the `fields` format on the 40 owner-checked pairs (`dev-review-v1`, `sha256:a03e72bd…`, references `sha256:4a049bb4…`), scored with `vlm-screen-v1` (`sha256:a5fb72c1…`) at `eea76e7`:
+
+| Gate (pass mark) | 256M `fields` | 500M `fields` |
+|---|---|---|
+| Schema-valid (≥ 0.90) | 0.050 ✗ | 0.975 ✓ |
+| `person` equals the reference (≥ 0.70) | 0.025 ✗ | 0.725 ✓ |
+| False confirmations (≤ 0.30) | 0.000 ✓ | **1.000** ✗ |
+| `support` correct (≥ 0.60) | 0.000 ✗ | 0.067 ✗ |
+| Unsupported claims (≤ 0.25) | 1.000 ✗ | 0.551 ✗ |
+| Prohibited claims (0) | 0 ✓ | 4 ✗ |
+| Landmark / condition recall (reported) | 0.000 / 0.000 | 0.215 / 0.000 |
+| Uncertainty flagged on hard / clear pairs (reported) | 0.000 / 0.091 | 1.000 / 0.955 |
+| **Passed screening** | **no** | **no** |
+
+**Decision of the score:** neither checkpoint passed, so there is no live order. A documented alternative is required, and acceptance is not weakened.
+
+What the replies show:
+- **500M gives nearly one answer regardless of the image.** 34 of 40 replies are `person: yes, support: ground, conditions: occlusion, uncertain: not_person`, and 5 more differ only in `support: roof`. It said `yes` on every one of the 9 no-person pairs. Its 0.725 person accuracy is the 29 person pairs it answered (the 30th reply was the one invalid reply), not discrimination: it never answered `no`.
+- **500M's descriptions are invented**, for example "sitting on a bench in a park, holding a book" or "standing in a grassy field, holding a camera". Four said "possibly injured", which the criteria prohibit.
+- **256M rarely keeps to the allowed values** (38 schema errors, mostly `support`). Its two valid replies are wrong on `person`.
+
+**Cost** (each process alone on the GPU, no simulator):
+
+| | 256M | 500M |
+|---|---|---|
+| Request p50 / p95 | 1.79 / 2.07 s | 1.63 / 1.86 s |
+| GPU memory allocated / reserved | 548 / 592 MB | 1040 / 1092 MB |
+| Process RSS max | 1.8 GB | 3.7 GB |
+
+Runs: `data/runs/vlm01-pilot-*`, `data/runs/vlm01-screen-*-fields`; score: `data/vlm/score-dev-review-v1-fields/score.{md,json}`. These are small JSON results; no raw recordings were made.
 
 ## Controlled checks
 
@@ -171,8 +224,8 @@ These numbers have no pilot data behind them and need the owner's confirmation.
 
 | Acceptance (issue) | Status |
 |---|---|
-| Both checkpoints compared on the same predeclared grounded-description, schema and uncertainty checks with actual paired-image inference | **Pending**: owner review and criteria, then the pilot and the screening |
-| One admitted after the live single-UAV Gazebo/ORB-SLAM3 coexistence gate | **Pending**: #91 |
+| Both checkpoints compared on the same predeclared grounded-description, schema and uncertainty checks with actual paired-image inference | **Done; neither passed** (*Screening*) |
+| One admitted after the live single-UAV Gazebo/ORB-SLAM3 coexistence gate | **Blocked**: no checkpoint passed screening (an owner decision on an alternative), and #91 is not yet available |
 | Peak RAM/VRAM, latency, simulator behaviour and SLAM timing recorded, not inferred from model cards | Load-test memory recorded above; live measurements pending |
 | Admitted checkpoint, processor/runtime, precision and bounded image/output settings pinned | Pinned for both candidates; admission pending |
 
