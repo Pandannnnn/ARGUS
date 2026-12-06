@@ -226,7 +226,7 @@ def test_startup_window_cap_and_missing_alignment():
 @pytest.mark.parametrize(
     "source",
     [
-        "/world/argus_flood/pose/info",
+        "/world/argus_flood/state",
         "/model/x500/odometry",
         "groundtruth",
         "gazebo/spawn",

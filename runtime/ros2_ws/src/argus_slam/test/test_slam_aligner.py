@@ -93,7 +93,7 @@ def test_other_sessions_do_not_feed_the_window():
 
 @pytest.mark.parametrize(
     "topic",
-    ["/world/argus_flood/pose/info", "/uav_1/groundtruth/odom", "/model/x500/pose", "/uav_1/imu"],
+    ["/world/argus_flood/state", "/uav_1/groundtruth/odom", "/model/x500/pose", "/uav_1/imu"],
 )
 def test_reference_topic_refuses_truth_and_other_inputs(topic):
     with pytest.raises(al.RefusedSource):
