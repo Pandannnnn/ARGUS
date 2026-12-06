@@ -349,7 +349,9 @@ def resolution(lines: list[dict], mem: dict, alignment: dict) -> dict:
     """Which positions can be expressed in the mission frame, per session, and why not."""
 
     aligned = alignment.get("status") == "aligned"
-    joined = {alignment.get("map_session_id")}
+    first = next((s["capture_pose"]["map_session_id"] for s in _of(lines, rec.POSE_SAMPLE)), None)
+    # The startup session: where the estimator initialized (the alignment's), else the first.
+    joined = {alignment.get("map_session_id") or first}
     for e in _of(lines, rec.SESSION_EVENT):  # native reconnection: merge/reconnect
         if e["kind"] in ("merge", "reconnect") and e["previous_session_id"] in joined:
             joined.add(e["session"]["map_session_id"])
@@ -365,12 +367,12 @@ def resolution(lines: list[dict], mem: dict, alignment: dict) -> dict:
     for sid in order:
         n_samples = sum(1 for k in mem["samples"] if k[0] == sid)
         n_hist = len(mem["state"].get(sid, {}))
-        if aligned and sid in joined:
-            resolved, reason = True, None
-        elif not aligned:
-            resolved, reason = False, "alignment_missing"
-        else:
+        if sid not in joined:  # disconnected: unresolved whatever the alignment
             resolved, reason = False, "session_reset"
+        elif aligned:
+            resolved, reason = True, None
+        else:
+            resolved, reason = False, "alignment_missing"
         out.append(
             {
                 "session": sid[:8],

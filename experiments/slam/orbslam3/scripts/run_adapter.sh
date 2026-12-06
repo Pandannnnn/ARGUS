@@ -80,7 +80,7 @@ set -u
   echo " \"argus_commit\": \"$(git -C "$ROOT" rev-parse HEAD)\", \"argus_dirty\": $([ -z "$(git -C "$ROOT" status --porcelain)" ] && echo false || echo true),"
   echo " \"orbslam3_tree\": \"$(git -C "$DEPS/ORB_SLAM3" rev-parse 'HEAD^{tree}')\", \"upstream_ref\": \"$UPSTREAM\","
   echo " \"config_sha256\": \"$CONFIG_SHA\", \"wrapper_sha256\": \"$WRAPPER_SHA\", \"init_reference_topic\": \"$INIT_TOPIC\","
-  echo " \"route_altitude_m\": \"$ALT\", \"diagnostic\": $([ ${#DIAG[@]} -gt 0 ] && echo true || echo false),"
+  echo " \"route_altitude_m\": \"$ALT\", \"diagnostic\": $([ ${#DIAG[@]} -gt 0 ] && echo true || echo false), \"node_args\": \"${ORB_NODE_ARGS:-}\","
   echo " \"started_utc\": \"$(date -u +%FT%TZ)\", \"ros_domain_id\": $ROS_DOMAIN_ID, \"host\": \"$(uname -r) cpus=$(nproc)\"}"
 } > "$OUT/run.json"
 
@@ -102,8 +102,12 @@ until grep -q "ARGUS ORB-SLAM3 adapter ready" "$OUT/logs/adapter.log"; do
 done
 # In a replay the node finishes 5 s after the input stops; live, it runs until stopped.
 IDLE=5.0; [ "$MODE" = live ] && IDLE=1000000.0
+# ORB_NODE_ARGS: extra node parameters, e.g. "-p reset_after_s:=50.0" (an induced
+# ResetActiveMap, a labelled diagnostic); recorded in run.json.
+# shellcheck disable=SC2086
 "$NODE" --ros-args -p vocabulary:="$VOC" -p settings:="$OUT/settings.yaml" \
-  -p output_dir:="$OUT/native" -p idle_stop_s:="$IDLE" < /dev/null > "$OUT/logs/orbslam3.log" 2>&1 &
+  -p output_dir:="$OUT/native" -p idle_stop_s:="$IDLE" ${ORB_NODE_ARGS:-} \
+  < /dev/null > "$OUT/logs/orbslam3.log" 2>&1 &
 ORB=$!; PIDS+=("$ORB")
 until grep -q "ORB-SLAM3 ready" "$OUT/logs/orbslam3.log"; do
   kill -0 "$ORB" 2>/dev/null || { echo "error: ORB-SLAM3 node exited; see $OUT/logs" >&2; cleanup; exit 1; }
