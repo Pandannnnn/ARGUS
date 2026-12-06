@@ -29,4 +29,6 @@ testpaths = [
   "experiments/evaluation/tests",
   "planning/tests",
   "simulation/tests",
+  "experiments/replay/tests",
 ]
+pythonpath = ["experiments/replay"]

@@ -52,7 +52,7 @@ packages/contracts/        Small versioned shared Python/JSON contracts
 packages/detection/        Pretrained person detector pilot (M2-DET01); model is an optional extra
 runtime/ros2_ws/src/        Planned executor, perception, SLAM and bringup packages
 simulation/                SITL scripts, the argus_flood world, planned models and scenarios
-experiments/               Planned replay/evaluation support
+experiments/               Raw stereo/IMU record/replay tool (M5-REP01); planned evaluation
 fixtures/                  Controlled report, zone and contract examples
 planning/                  Original plan, approved ADR amendment and live issue links
 docs/                      Architecture, ADRs, recovered interview and study scope
