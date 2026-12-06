@@ -189,12 +189,15 @@ def test_leave_one_out_validation_reports_errors_and_induced_location_error():
 
 
 def _refs(yaw: float, shift: tuple, climb_s: float = 12.0) -> tuple[list, list]:
+    """On the ground for 2 s, a vertical climb to 20 m, then a sideways leg."""
+
     mission_from_map = Pose.of(shift, q_from_yaw(yaw))
     refs, ests = [], []
     for i in range(0, 400):
         t = i * 100_000_000
         z = min(20.0, max(0.0, (t / 1e9 - 2.0) * 20.0 / climb_s))
-        body_map = Pose.of((0.01 * i, 0.0, z), q_from_yaw(0.3))
+        x = max(0.0, t / 1e9 - 2.0 - climb_s)
+        body_map = Pose.of((x, 0.0, z), q_from_yaw(0.3))
         body_mission = mission_from_map.compose(body_map)
         refs.append(al.Reference(t, body_mission.t, q_yaw(body_mission.q)))
         ests.append(al.EstimatorBodyPose(t, body_map))
@@ -203,24 +206,32 @@ def _refs(yaw: float, shift: tuple, climb_s: float = 12.0) -> tuple[list, list]:
 
 def test_startup_alignment_recovers_yaw_and_translation_without_scale():
     refs, ests = _refs(0.7, (5.0, -3.0, 0.5))
-    window = al.startup_window(1_000_000_000, refs, route_altitude_m=20.0)
-    assert window["status"] == "window" and window["end_reason"] == "route_altitude_reached"
+    takeoff = al.takeoff_time(refs)
+    assert 2_200_000_000 < takeoff <= 2_400_000_000  # 0.5 m above the ground sample
+    window = al.startup_window(5_000_000_000, takeoff)
+    assert window["status"] == "window"
+    assert window["end_ns"] - window["start_ns"] == 10_000_000_000  # the first 10 s after init
     result = al.fit(window, ests, refs)
     assert result["status"] == "aligned" and result["frozen"] and not result["scale_fitted"]
+    assert result["pairs"] == 101
     assert math.isclose(result["yaw_rad"], 0.7, abs_tol=1e-9)
     assert result["position_residual_rms_m"] < 1e-9
     mission = al.mission_pose(result, ests[-1].pose)
     assert math.dist(mission.t, refs[-1].position_enu) < 1e-9
 
 
-def test_startup_window_cap_and_missing_alignment():
-    refs, _ = _refs(0.0, (0, 0, 0), climb_s=60.0)
-    capped = al.startup_window(1_000_000_000, refs, route_altitude_m=20.0)
-    assert capped["end_reason"] == "cap" and capped["end_ns"] == 31_000_000_000
-    late = al.startup_window(39_000_000_000, _refs(0.0, (0, 0, 0))[0], route_altitude_m=20.0)
-    assert late["status"] == "alignment_missing"
-    assert al.startup_window(None, refs, 20.0)["status"] == "alignment_missing"
+def test_no_alignment_without_initialization_within_30_s_of_takeoff():
+    refs, _ = _refs(0.0, (0, 0, 0))
+    takeoff = al.takeoff_time(refs)
+    assert al.startup_window(takeoff + 30_000_000_000, takeoff)["status"] == "window"
+    late = al.startup_window(takeoff + 30_000_000_001, takeoff)
+    assert late["status"] == "alignment_missing" and "30 s" in late["reason"]
+    assert al.startup_window(None, takeoff)["status"] == "alignment_missing"
+    assert al.startup_window(5_000_000_000, None)["status"] == "alignment_missing"
     assert al.mission_pose(late, Pose.identity()) is None
+    # Initialized before takeoff: the window still starts at initialization.
+    early = al.startup_window(1_000_000_000, takeoff)
+    assert early["start_ns"] == 1_000_000_000 and early["end_ns"] == 11_000_000_000
 
 
 @pytest.mark.parametrize(

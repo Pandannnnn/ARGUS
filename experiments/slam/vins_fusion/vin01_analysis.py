@@ -175,9 +175,25 @@ def _ulog_references(ulog: Path) -> list[al.Reference]:
     return refs
 
 
-def offline_px4_comparison(
-    lines: list[dict], ulog: Path, calibration: dict, route_altitude_m: float
-) -> dict:
+def operational_alignment(archive: Path) -> dict:
+    """The alignment the run itself could make: only from recorded PX4 navigation references."""
+
+    path = archive / "manifest.json"
+    streams = json.loads(path.read_text()).get("streams", {}) if path.exists() else {}
+    recorded = sorted(
+        s["topic"] for s in streams.values() if "init_reference" in s.get("topic", "")
+    )
+    if not recorded:
+        return {
+            "status": "alignment_missing",
+            "reason": "the recording holds no PX4 initialization references "
+            "(recorded without --with-init-refs); positions stay unresolved in mission ENU",
+        }
+    return {"status": "not_evaluated", "topics": recorded,
+            "reason": "references are recorded but this tool does not replay them yet"}
+
+
+def offline_px4_comparison(lines: list[dict], ulog: Path, calibration: dict) -> dict:
     """OFFLINE only: align with the startup-window rule using PX4's ulog estimate, then compare."""
 
     for name in ("px4/vehicle_local_position",):
@@ -201,7 +217,7 @@ def offline_px4_comparison(
         for s in samples
         if s["capture_pose"]["map_session_id"] == first_session
     ]
-    window = al.startup_window(init, refs, route_altitude_m)
+    window = al.startup_window(init, al.takeoff_time(refs))
     fit = al.fit(window, est, refs)
     out = {
         "label": "OFFLINE comparison against PX4's EKF estimate from the ulog (not ground truth, "
@@ -243,9 +259,7 @@ def offline_px4_comparison(
     return out
 
 
-def analyze(
-    run: Path, archive: Path, ulog: Path | None = None, route_altitude_m: float | None = None
-) -> dict:
+def analyze(run: Path, archive: Path, ulog: Path | None = None) -> dict:
     lines = list(runlog.read(run / runlog.LOG_NAME))
     calibration = json.loads((archive / "calibration.json").read_text())
     report: dict = {"run": str(run), "archive": str(archive)}
@@ -370,10 +384,9 @@ def analyze(
             "covariance_populated"
         ),
     }
-    if ulog is not None and route_altitude_m is not None:
-        report["offline_px4_comparison"] = offline_px4_comparison(
-            lines, ulog, calibration, route_altitude_m
-        )
+    report["alignment"] = operational_alignment(archive)
+    if ulog is not None:
+        report["offline_px4_comparison"] = offline_px4_comparison(lines, ulog, calibration)
     return report
 
 

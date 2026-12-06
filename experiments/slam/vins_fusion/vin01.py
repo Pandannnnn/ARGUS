@@ -4,7 +4,7 @@
     python3 experiments/slam/vins_fusion/vin01.py wrapper-hash
     python3 experiments/slam/vins_fusion/vin01.py sample-resources --pids 1,2 --out F
     uv run --frozen python experiments/slam/vins_fusion/vin01.py analyze RUN --archive A \
-        [--ulog U --route-altitude-m 5]
+        [--ulog U]
 
 ``config``, ``wrapper-hash`` and ``sample-resources`` need only the standard library (system
 Python beside ROS). ``analyze`` validates every record against ``argus_contracts`` and so runs
@@ -23,6 +23,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT / "runtime/ros2_ws/src/argus_slam"))
+sys.path.insert(0, str(ROOT / "experiments/replay"))  # the standard-library ULog reader
 
 from argus_slam.common.records import sha256_files  # noqa: E402
 from argus_slam.vins_fusion import config as vins_config  # noqa: E402
@@ -86,7 +87,7 @@ def _sample_resources(args: argparse.Namespace) -> int:
 def _analyze(args: argparse.Namespace) -> int:
     from vin01_analysis import analyze, summary_text
 
-    report = analyze(args.run, args.archive, ulog=args.ulog, route_altitude_m=args.route_altitude_m)
+    report = analyze(args.run, args.archive, ulog=args.ulog)
     out = args.out or args.run / "analysis.json"
     out.write_text(json.dumps(report, indent=2) + "\n")
     print(summary_text(report))
@@ -113,7 +114,6 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("run", type=Path)
     a.add_argument("--archive", type=Path, required=True)
     a.add_argument("--ulog", type=Path, help="PX4 flight ulog: OFFLINE comparison only")
-    a.add_argument("--route-altitude-m", type=float, help="route altitude, for the window")
     a.add_argument("--out", type=Path)
     a.set_defaults(func=_analyze)
     args = p.parse_args(argv)
