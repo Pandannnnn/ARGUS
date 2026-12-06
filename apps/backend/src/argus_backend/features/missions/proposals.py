@@ -70,6 +70,7 @@ def propose(
         uav_ids=proposal.eligible_uav_ids,
         task_classes=proposal.requested_task_classes,
         limits=proposal.requested_limits,
+        survey=proposal.survey,
     )  # interruption policy defaults to complete_approved_route (owner decision Q10)
     envelope = build_envelope(spec, zones)
     mission = create_mission(
