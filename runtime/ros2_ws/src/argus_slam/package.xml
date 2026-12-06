@@ -3,7 +3,7 @@
 <package format="3">
   <name>argus_slam</name>
   <version>0.1.0</version>
-  <description>ARGUS SLAM adapters: estimator-neutral record building, run log, ROS transport, reconstruction, alignment and admission (shared), plus the VINS-Fusion adapter (M2-VIN01 #99).</description>
+  <description>ARGUS SLAM adapters: estimator-neutral record building, run log, ROS transport, reconstruction, alignment and admission (shared), plus the VINS-Fusion (M2-VIN01 #99) and ORB-SLAM3 (M2-SLM01 #91) adapters. The startup alignment reads px4_msgs only when an initialization reference topic is configured.</description>
   <maintainer email="noreply@example.invalid">ARGUS maintainers</maintainer>
   <license>Proprietary</license>
 

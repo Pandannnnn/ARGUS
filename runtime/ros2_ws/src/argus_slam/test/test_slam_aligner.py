@@ -1,0 +1,105 @@
+"""argus_slam.common.aligner (#91, shared): the online startup alignment, frozen once decided."""
+
+import math
+
+import pytest
+from argus_slam.common import aligner as alg
+from argus_slam.common import alignment as al
+from argus_slam.common.geometry import Pose, pose_error, q_from_yaw
+
+NS = 1_000_000_000
+YAW = 0.7  # mission ← map heading
+SHIFT = (3.0, -2.0, 0.0)
+
+
+def mission_from_map() -> Pose:
+    return Pose(SHIFT, q_from_yaw(YAW))
+
+
+def climb(t_s: float) -> float:
+    return min(5.0, max(0.0, t_s - 25.0))  # 1 m/s from 25 s, route altitude 5 m at 30 s
+
+
+def body_in_mission(t_s: float) -> Pose:
+    return Pose.of((0.1 * (t_s - 25.0), 0.0, climb(t_s)), q_from_yaw(0.3))
+
+
+def feed_refs(a: alg.StartupAligner, until_s: float) -> None:
+    for k in range(2100, int(round(until_s * 100)) + 1):  # 100 Hz, on the pose times
+        t = k / 100
+        body = body_in_mission(t)
+        # PX4 NED and FRD heading from the ENU/FLU truth of this fixture.
+        heading = math.pi / 2 - 0.3
+        a.on_reference(
+            alg.reference_from_local_position(
+                round(t * 1e6), body.t[1], body.t[0], -body.t[2], heading, True, True
+            )
+        )
+
+
+def test_window_freezes_with_an_exact_rebase_inside_it():
+    a = alg.StartupAligner(5.0, Pose.identity())
+    a.on_initialized(int(26.0 * NS), "s0")
+    old_from_new = Pose.of((0.5, 0.2, 0.0), q_from_yaw(-0.4))
+    a.on_rebase("m_b1", "m_b2", old_from_new)
+    for k in range(int(26.0 * 20), int(31.0 * 20)):
+        t = k / 20
+        map_pose = mission_from_map().inverse().compose(body_in_mission(t))  # in frame m_b1
+        if t < 28.0:
+            a.on_pose("s0", round(t * NS), "m_b1", map_pose)
+        else:  # after the rebase the same geometry is published in the new frame
+            a.on_pose("s0", round(t * NS), "m_b2", old_from_new.inverse().compose(map_pose))
+    feed_refs(a, 29.0)
+    assert a.poll(int(29.0 * NS)) is None  # the climb has not ended yet
+    feed_refs(a, 31.0)
+    result = a.poll(int(31.0 * NS))
+    assert result["status"] == "aligned" and result["frozen"] and not result["scale_fitted"]
+    assert result["end_reason"] == "route_altitude_reached" and result["map_frame"] == "m_b2"
+    assert result["position_residual_max_m"] < 1e-6
+    assert a.poll(int(40.0 * NS)) is None  # frozen: never refit
+    assert a.finish(int(99 * NS)) is result
+    # A point published in m_b1 maps to the same mission point through the declared link.
+    probe = Pose.of((1.0, 2.0, 3.0), (0, 0, 0, 1))
+    via_link = alg.mission_pose(result, "m_b1", probe, a.links)
+    dt, _ = pose_error(via_link, mission_from_map().compose(probe))
+    assert dt < 1e-6
+    assert alg.mission_pose(result, "other_frame", probe, a.links) is None
+
+
+def test_no_references_or_late_initialization_leave_the_alignment_missing():
+    a = alg.StartupAligner(5.0, Pose.identity())
+    a.on_initialized(int(26.0 * NS), "s0")
+    assert a.poll(int(80 * NS)) is None
+    result = a.finish(int(99 * NS))
+    assert result["status"] == "alignment_missing"
+    assert result["reason"] == "no initialization references in the run inputs"
+    late = alg.StartupAligner(5.0, Pose.identity())
+    feed_refs(late, 40.0)
+    late.on_initialized(int(32.0 * NS), "s0")  # after the climb ended at 30 s
+    result = late.poll(int(40 * NS))
+    assert result["status"] == "alignment_missing"
+    assert "after the takeoff climb" in result["reason"]
+    never = alg.StartupAligner(5.0, Pose.identity())
+    feed_refs(never, 40.0)
+    assert never.finish(int(40 * NS))["reason"] == "estimator never initialized"
+
+
+def test_other_sessions_do_not_feed_the_window():
+    a = alg.StartupAligner(5.0, Pose.identity())
+    a.on_initialized(int(26.0 * NS), "s0")
+    a.on_pose("s1", int(27 * NS), "m", Pose.identity())
+    assert a.poses == []
+
+
+@pytest.mark.parametrize(
+    "topic",
+    ["/world/argus_flood/pose/info", "/uav_1/groundtruth/odom", "/model/x500/pose", "/uav_1/imu"],
+)
+def test_reference_topic_refuses_truth_and_other_inputs(topic):
+    with pytest.raises(al.RefusedSource):
+        alg.check_reference_topic(topic)
+
+
+def test_reference_topic_accepts_px4_local_position():
+    alg.check_reference_topic("/uav_1/replay/init_reference/vehicle_local_position")
+    assert alg.reference_from_local_position(1, 0, 0, 0, 0, False, True) is None

@@ -19,6 +19,7 @@ add_compile_definitions(ORBSLAM3_HEADLESS COMPILEDWITHC11)
 find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(sensor_msgs REQUIRED)
+find_package(std_msgs REQUIRED)
 find_package(cv_bridge REQUIRED)
 find_package(OpenCV 4 REQUIRED COMPONENTS core imgproc)
 find_package(Eigen3 3.3 REQUIRED)
@@ -35,6 +36,7 @@ target_include_directories(history_probe PRIVATE
 target_link_libraries(history_probe
   rclcpp::rclcpp
   ${sensor_msgs_TARGETS}
+  ${std_msgs_TARGETS}
   cv_bridge::cv_bridge
   ${OpenCV_LIBS}
   ${ORB_SLAM3_ROOT}/lib/libORB_SLAM3.so

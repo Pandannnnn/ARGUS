@@ -17,12 +17,18 @@
 //                    pose-write counter before/after (coherence check).
 //   resources.jsonl  CPU, RSS and queue counters once per second.
 //
-// This is a feasibility probe, not the normalized ARGUS adapter (#91): it emits raw records
-// that experiments/slam/orbslam3/orb01.py maps onto argus_contracts and checks.
+// M2-SLM01 (#91): the same pose, batch, event and resources lines are also published, in the
+// order they are written, on one std_msgs/String topic (`native_topic`, default
+// /orbslam3/argus_native), each with a leading publication counter "n". A pose line is written
+// under the same lock as the history reads, so it is always published before any batch that
+// contains its capture, and a rebase event before any pose in the new basis. The normalizing
+// adapter argus_slam.orbslam3 turns this stream into the common SLAM records. The JSONL files
+// stay the native audit copy. The probe itself still emits raw, estimator-specific records.
 
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <csignal>
 #include <cstdio>
 #include <deque>
 #include <fstream>
@@ -43,6 +49,7 @@
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/image.hpp>
 #include <sensor_msgs/msg/imu.hpp>
+#include <std_msgs/msg/string.hpp>
 
 #include "ArgusHistory.h"
 #include "Atlas.h"
@@ -121,11 +128,37 @@ std::string PoseJson(const Sophus::SE3f & Tcw)
   return buf;
 }
 
+// One ordered ROS stream of the native lines (#91). Publication order is call order.
+class NativeStream
+{
+public:
+  explicit NativeStream(rclcpp::Publisher<std_msgs::msg::String>::SharedPtr pub)
+  : pub_(std::move(pub)) {}
+  void Publish(const std::string & line)
+  {
+    std::lock_guard<std::mutex> lock(m_);
+    std_msgs::msg::String msg;
+    // {"n":<counter>,<rest of the line>}: the adapter detects a lost line by a counter gap.
+    msg.data = "{\"n\":" + std::to_string(n_++) + (line.size() > 2 ? "," : "") + line.substr(1);
+    try {
+      pub_->publish(msg);
+    } catch (const std::exception & e) {
+      // The JSONL file keeps the line; the adapter sees the gap in "n".
+      std::fprintf(stderr, "native stream: publish failed: %s\n", e.what());
+    }
+  }
+
+private:
+  rclcpp::Publisher<std_msgs::msg::String>::SharedPtr pub_;
+  std::mutex m_;
+  uint64_t n_ = 0;
+};
+
 class JsonlFile
 {
 public:
-  explicit JsonlFile(const std::string & path)
-  : f_(std::fopen(path.c_str(), "w"))
+  explicit JsonlFile(const std::string & path, NativeStream * stream = nullptr)
+  : f_(std::fopen(path.c_str(), "w")), stream_(stream)
   {
     if (!f_) {throw std::runtime_error("cannot open " + path);}
   }
@@ -136,10 +169,12 @@ public:
     std::fwrite(line.data(), 1, line.size(), f_);
     std::fputc('\n', f_);
     std::fflush(f_);  // online: a record exists on disk when it is written, not at shutdown
+    if (stream_) {stream_->Publish(line);}
   }
 
 private:
   std::FILE * f_;
+  NativeStream * stream_;
   std::mutex m_;
 };
 
@@ -228,18 +263,29 @@ public:
     // reconstructing the captures) so that concurrent pose writes, if any, overlap the read.
     snapshot_stretch_ms_ = declare_parameter<int>("snapshot_stretch_ms", 0);
     idle_stop_s_ = declare_parameter<double>("idle_stop_s", 5.0);
+    const auto native_topic = declare_parameter<std::string>("native_topic", "/orbslam3/argus_native");
+    // System::Reset() (full Atlas reset) segfaults in stereo-inertial mode (M3-ORB01 reset-full-1).
+    // It is refused unless explicitly requested as that diagnostic.
+    const bool diagnostic_full_reset = declare_parameter<bool>("diagnostic_full_reset", false);
     if (vocabulary_.empty() || settings_.empty() || out_.empty()) {
       throw std::runtime_error("vocabulary, settings and output_dir are required");
     }
-    if (reset_kind_ != "active_map" && reset_kind_ != "full") {
-      throw std::runtime_error("reset_kind must be active_map or full");
+    if (reset_kind_ != "active_map" && !(reset_kind_ == "full" && diagnostic_full_reset)) {
+      throw std::runtime_error(
+        "reset_kind must be active_map (full needs diagnostic_full_reset: it crashes upstream)");
     }
 
-    poses_ = std::make_unique<JsonlFile>(out_ + "/poses.jsonl");
-    batches_ = std::make_unique<JsonlFile>(out_ + "/batches.jsonl");
-    events_ = std::make_unique<JsonlFile>(out_ + "/events.jsonl");
+    if (!native_topic.empty()) {
+      // Reliable and transient-local: an adapter that joins late still gets the session start.
+      auto qos = rclcpp::QoS(rclcpp::KeepLast(1000)).reliable().transient_local();
+      stream_ = std::make_unique<NativeStream>(
+        create_publisher<std_msgs::msg::String>(native_topic, qos));
+    }
+    poses_ = std::make_unique<JsonlFile>(out_ + "/poses.jsonl", stream_.get());
+    batches_ = std::make_unique<JsonlFile>(out_ + "/batches.jsonl", stream_.get());
+    events_ = std::make_unique<JsonlFile>(out_ + "/events.jsonl", stream_.get());
     snapshots_ = std::make_unique<JsonlFile>(out_ + "/snapshots.jsonl");
-    resources_ = std::make_unique<JsonlFile>(out_ + "/resources.jsonl");
+    resources_ = std::make_unique<JsonlFile>(out_ + "/resources.jsonl", stream_.get());
 
     const auto t0 = Clock::now();
     slam_ = std::make_unique<ORB_SLAM3::System>(
@@ -294,6 +340,7 @@ private:
   {
     const int64_t t = StampNs(m->header.stamp);
     std::lock_guard<std::mutex> lock(in_);
+    (is_left ? left_in_ : right_in_)++;
     (is_left ? left_ : right_)[t] = m;
     latest_input_ns_ = std::max(latest_input_ns_, t);
     last_input_steady_ = Clock::now();
@@ -360,6 +407,10 @@ private:
         if (imu_latest_ns_ < t) {imu_late_++;}
         l = left_[t];
         r = right_[t];
+        // Older images without a partner are discarded here: counted, so that every received
+        // image is accounted for (tracked, dropped as a pair, or unpaired).
+        unpaired_left_ += std::distance(left_.begin(), left_.upper_bound(t)) - 1;
+        unpaired_right_ += std::distance(right_.begin(), right_.upper_bound(t)) - 1;
         left_.erase(left_.begin(), left_.upper_bound(t));
         right_.erase(right_.begin(), right_.upper_bound(t));
         while (!imu_.empty() && StampNs(imu_.front()->header.stamp) <= t) {
@@ -449,7 +500,10 @@ private:
     int basis = 0;
     int pose_revision = 0;
     std::string session_uuid;
+    processed_++;
     {
+      // The pose line is written under state_, as every history read is: it is therefore
+      // published before any batch that contains this capture (#91 ordering).
       std::lock_guard<std::mutex> lock(state_);
       IngestLocked();
       if (reset_now) {
@@ -473,22 +527,21 @@ private:
         events_->Write(e.str());
         last_state_ = state;
       }
+      o << "{\"type\":\"pose\",\"seq\":" << seq << ",\"stamp_ns\":" << t << ",\"frame_id\":" << c.frame_id
+        << ",\"state\":\"" << StateName(state) << "\",\"has_pose\":" << (c.has_pose ? "true" : "false")
+        << ",\"session\":\"" << session_uuid << "\",\"session_index\":" << c.session
+        << ",\"basis\":" << basis << ",\"event_seq\":" << event_seq
+        << ",\"pose_revision\":" << pose_revision;
+      if (c.has_pose) {
+        o << ",\"ref_kf\":" << c.ref->mnId << ",\"ref_kf_frame\":" << c.ref->mnFrameId
+          << ",\"T_map_cam\":[" << PoseJson(Tcw) << "]";
+      }
+      o << ",\"avail_wall_ns\":" << WallNs() << ",\"avail_steady_ns\":" << SteadyNs()
+        << ",\"avail_sim_ns\":" << LatestInputNs() << ",\"track_ms\":" << track_ms << ",\"features\":" << n_features
+        << ",\"tracked_points\":" << n_tracked << ",\"imu_n\":" << imu.size()
+        << ",\"imu_wait_ms\":" << imu_wait_ms << ",\"pending_pairs\":" << pending << "}";
+      poses_->Write(o.str());
     }
-    processed_++;
-    o << "{\"type\":\"pose\",\"seq\":" << seq << ",\"stamp_ns\":" << t << ",\"frame_id\":" << c.frame_id
-      << ",\"state\":\"" << StateName(state) << "\",\"has_pose\":" << (c.has_pose ? "true" : "false")
-      << ",\"session\":\"" << session_uuid << "\",\"session_index\":" << c.session
-      << ",\"basis\":" << basis << ",\"event_seq\":" << event_seq
-      << ",\"pose_revision\":" << pose_revision;
-    if (c.has_pose) {
-      o << ",\"ref_kf\":" << c.ref->mnId << ",\"ref_kf_frame\":" << c.ref->mnFrameId
-        << ",\"T_map_cam\":[" << PoseJson(Tcw) << "]";
-    }
-    o << ",\"avail_wall_ns\":" << WallNs() << ",\"avail_steady_ns\":" << SteadyNs()
-      << ",\"avail_sim_ns\":" << LatestInputNs() << ",\"track_ms\":" << track_ms << ",\"features\":" << n_features
-      << ",\"tracked_points\":" << n_tracked << ",\"imu_n\":" << imu.size()
-      << ",\"imu_wait_ms\":" << imu_wait_ms << ",\"pending_pairs\":" << pending << "}";
-    poses_->Write(o.str());
   }
 
   // ---------------------------------------------------------------- sessions and events
@@ -795,7 +848,9 @@ private:
         << ",\"batches\":" << batches_total_.load() << ",\"snapshot_attempts\":"
         << snapshot_attempts_.load() << ",\"snapshots_rejected\":" << rejected_.load()
         << ",\"queue_imu\":" << imu_q << ",\"queue_left\":" << img_l << ",\"queue_right\":" << img_r
-        << ",\"avail_sim_ns\":" << LatestInputNs() << "}";
+        << ",\"left_in\":" << left_in_.load() << ",\"right_in\":" << right_in_.load()
+        << ",\"unpaired_left\":" << unpaired_left_.load() << ",\"unpaired_right\":"
+        << unpaired_right_.load() << ",\"avail_sim_ns\":" << LatestInputNs() << "}";
       resources_->Write(o.str());
       if (idle_ && running_) {
         RCLCPP_INFO(get_logger(), "input idle for %.1f s; finishing", idle_stop_s_);
@@ -845,8 +900,18 @@ private:
       std::lock_guard<std::mutex> lock(state_);
       IngestLocked();
     }
+    size_t pending_left = 0, pending_right = 0;
+    {
+      std::lock_guard<std::mutex> lock(in_);
+      pending_left = left_.size();
+      pending_right = right_.size();
+    }
     std::ostringstream o;
     o << "{\"type\":\"probe_end\",\"wall_ns\":" << WallNs() << ",\"shutdown_ms\":" << shutdown_ms
+      << ",\"left_in\":" << left_in_.load() << ",\"right_in\":" << right_in_.load()
+      << ",\"unpaired_left\":" << unpaired_left_.load() << ",\"unpaired_right\":"
+      << unpaired_right_.load() << ",\"pending_left\":" << pending_left
+      << ",\"pending_right\":" << pending_right
       << ",\"processed\":" << processed_.load() << ",\"dropped_pairs\":" << dropped_total_.load()
       << ",\"batches\":" << batches_total_.load() << ",\"snapshot_attempts\":"
       << snapshot_attempts_.load() << ",\"snapshots_rejected\":" << rejected_.load()
@@ -864,6 +929,7 @@ private:
   int snapshot_stretch_ms_ = 0;
 
   std::unique_ptr<ORB_SLAM3::System> slam_;
+  std::unique_ptr<NativeStream> stream_;
   std::unique_ptr<JsonlFile> poses_, batches_, events_, snapshots_, resources_;
   rclcpp::Subscription<sensor_msgs::msg::Image>::SharedPtr sub_left_, sub_right_;
   rclcpp::Subscription<sensor_msgs::msg::Imu>::SharedPtr sub_imu_;
@@ -891,16 +957,25 @@ private:
   std::atomic<bool> running_{true}, idle_{false}, finished_{false}, monitor_stop_{false};
   std::atomic<long> processed_{0}, dropped_total_{0}, imu_late_{0}, batches_total_{0};
   std::atomic<long> snapshot_attempts_{0}, rejected_{0};
+  std::atomic<long> left_in_{0}, right_in_{0}, unpaired_left_{0}, unpaired_right_{0};
   std::thread worker_, exporter_, monitor_;
 };
 
+std::atomic<bool> g_stop{false};
+
+void OnSignal(int) {g_stop = true;}
+
 int main(int argc, char ** argv)
 {
-  rclcpp::init(argc, argv);
+  // SIGINT/SIGTERM only set a flag, so the ROS context stays valid while Stop() reads and
+  // publishes the final histories (#91: a live run is stopped by a signal).
+  rclcpp::init(argc, argv, rclcpp::InitOptions(), rclcpp::SignalHandlerOptions::None);
+  std::signal(SIGINT, OnSignal);
+  std::signal(SIGTERM, OnSignal);
   auto node = std::make_shared<HistoryProbe>();
   rclcpp::executors::SingleThreadedExecutor exec;
   exec.add_node(node);
-  while (rclcpp::ok() && !node->Finished()) {
+  while (rclcpp::ok() && !node->Finished() && !g_stop) {
     exec.spin_some(std::chrono::milliseconds(20));
   }
   node->Stop();

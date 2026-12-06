@@ -12,12 +12,13 @@ setup(
     ],
     install_requires=["setuptools"],
     zip_safe=True,
-    description="ARGUS SLAM adapters: common records/transport and the VINS-Fusion adapter",
+    description="ARGUS SLAM adapters: common records/transport, VINS-Fusion and ORB-SLAM3",
     license="Proprietary",
     tests_require=["pytest"],
     entry_points={
         "console_scripts": [
             "vins_adapter = argus_slam.vins_fusion.node:main",
+            "orbslam3_adapter = argus_slam.orbslam3.node:main",
         ],
     },
 )

@@ -88,6 +88,15 @@ class RecordFactory:
     def map_frame(self) -> str:
         return f"{ros_name(self.uav_id)}/{ros_name(self.estimator_instance_id)}/map"
 
+    def basis_frame(self, session_index: int, basis: int) -> str:
+        """Map frame of one coordinate basis of one session (``…/map_s<i>_b<n>``).
+
+        For an estimator that changes its map's basis (a declared pure rebase): each basis is
+        its own frame, linked to the previous one by the rebase event's exact transform.
+        """
+
+        return f"{self.map_frame}_s{int(session_index)}_b{int(basis)}"
+
     def session(self, map_session_id: str) -> dict:
         return {
             "uav_id": self.uav_id,
@@ -154,12 +163,13 @@ class RecordFactory:
         tracking: str,
         pose_revision: int,
         covariance: object = UNAVAILABLE,
+        parent_frame: str | None = None,
     ) -> dict:
         return {
             "metadata": self._metadata(now_ns),
             "capture_pose": self.session(session_id)
             | {"capture_sequence": capture_sequence, "capture_time_ns": capture_time_ns},
-            "pose": transform(self.map_frame, child_frame, pose),
+            "pose": transform(parent_frame or self.map_frame, child_frame, pose),
             "tracking": tracking,
             "pose_revision": pose_revision,
             "availability_time_ns": int(now_ns),
@@ -175,12 +185,13 @@ class RecordFactory:
         child_frame: str,
         anchor_sequence: int | None = None,
         reconstruction_rule: str | None = None,
+        parent_frame: str | None = None,
     ) -> dict:
         reconstructed = anchor_sequence is not None
         return {
             "capture_sequence": capture_sequence,
             "capture_time_ns": capture_time_ns,
-            "pose": transform(self.map_frame, child_frame, pose),
+            "pose": transform(parent_frame or self.map_frame, child_frame, pose),
             "origin": "reconstructed" if reconstructed else "native",
             "anchor_sequence": anchor_sequence,
             "reconstruction_rule": reconstruction_rule,

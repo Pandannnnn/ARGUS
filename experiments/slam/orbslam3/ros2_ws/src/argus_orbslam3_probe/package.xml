@@ -3,13 +3,14 @@
 <package format="3">
   <name>argus_orbslam3_probe</name>
   <version>0.1.0</version>
-  <description>M3-ORB01 (#90) feasibility probe: ORB-SLAM3 stereo-inertial on replayed ARGUS stereo/IMU, exporting live pose history. Not the normalized adapter (#91).</description>
+  <description>ORB-SLAM3 stereo-inertial on ARGUS stereo/IMU with a live native pose-history export (M3-ORB01 #90). Since M2-SLM01 (#91) it also publishes that export, in order, for the normalizing adapter argus_slam.orbslam3.</description>
   <maintainer email="noreply@example.invalid">ARGUS</maintainer>
   <!-- Links the GPLv3 ORB-SLAM3 library; see experiments/slam/orbslam3/README.md -->
   <license>GPL-3.0-only</license>
   <buildtool_depend>ament_cmake</buildtool_depend>
   <depend>rclcpp</depend>
   <depend>sensor_msgs</depend>
+  <depend>std_msgs</depend>
   <depend>cv_bridge</depend>
   <export>
     <build_type>ament_cmake</build_type>

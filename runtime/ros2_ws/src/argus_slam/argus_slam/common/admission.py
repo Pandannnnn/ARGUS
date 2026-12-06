@@ -5,15 +5,20 @@ historical corrections and, in the run, a native optimization actually delivers 
 batch that changes earlier captures' poses, with its availability time. An odometry-only path
 (no declared corrections, no batches, or only a latest-pose/drift transform) fails. The check
 reads only the normalized records, so it is the same for every estimator.
+
+Poses are compared in one frame per session: a declared rebase (``SessionEvent`` ``rebase``,
+the new map frame expressed in the old one) links the frames exactly, so a pure change of basis
+moves no capture here, while a genuine correction does.
 """
 
 from __future__ import annotations
 
-from argus_slam.common.geometry import pose_error
+from argus_slam.common.geometry import Pose, pose_error
 from argus_slam.common.records import (
     ESTIMATOR_DECLARATION,
     POSE_REVISION_BATCH,
     POSE_SAMPLE,
+    SESSION_EVENT,
     pose_of,
 )
 
@@ -36,19 +41,28 @@ def admission(lines: list[dict]) -> dict:
         reasons.append("odometry_only: historical corrections are declared unavailable")
 
     latest: dict[tuple[str, int], tuple] = {}  # (session, capture seq) → (pose, time)
+    frames: dict[str, Pose] = {}  # map frame → its pose in the first frame of its rebase chain
+
+    def common(transform: dict) -> Pose:
+        base = frames.get(transform["parent_frame"], Pose.identity())
+        return base.compose(pose_of(transform))
+
     batches = []
     for ln in lines:
         rec = ln["record"]
-        if ln["record_type"] == POSE_SAMPLE:
+        if ln["record_type"] == SESSION_EVENT and rec.get("rebase"):
+            rb = rec["rebase"]
+            frames[rb["child_frame"]] = common(rb)
+        elif ln["record_type"] == POSE_SAMPLE:
             ref = rec["capture_pose"]
             key = (ref["map_session_id"], ref["capture_sequence"])
-            latest[key] = (pose_of(rec["pose"]), ref["capture_time_ns"])
+            latest[key] = (common(rec["pose"]), ref["capture_time_ns"])
         elif ln["record_type"] == POSE_REVISION_BATCH:
             sid = rec["session"]["map_session_id"]
             moved, deltas = [], []
             for c in rec["corrected"]:
                 key = (sid, c["capture_sequence"])
-                new = pose_of(c["pose"])
+                new = common(c["pose"])
                 if key in latest:
                     dt, _ = pose_error(latest[key][0], new)
                     delta = tuple(new.t[k] - latest[key][0].t[k] for k in range(3))
