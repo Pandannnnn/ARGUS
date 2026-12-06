@@ -50,7 +50,9 @@ VOC="$SRC/Vocabulary/ORBvoc.txt"
 [ -f "$VOC" ] || tar -xf "$SRC/Vocabulary/ORBvoc.txt.tar.gz" -C "$SRC/Vocabulary"
 echo "$(pin "['orbslam3']['vocabulary_sha256']" | sed 's/^sha256://')  $VOC" | sha256sum -c -
 
-# The probe: colcon with build/install trees outside the repository.
+# The ORB-SLAM3 node (the probe, with the #91 native stream): colcon with build/install trees
+# outside the repository. node_ws (#91) is separate from M3-ORB01's probe_ws, so each keeps
+# the binary of its own source.
 set +u
 # shellcheck disable=SC1091
 source /opt/ros/jazzy/setup.bash
@@ -58,9 +60,9 @@ set -u
 cd "$DEPS"
 MAKEFLAGS="-j$JOBS" PYTHONNOUSERSITE=1 nice -n 10 colcon build --parallel-workers 1 \
   --base-paths "$HERE/ros2_ws/src" \
-  --build-base "$DEPS/probe_ws/build" --install-base "$DEPS/probe_ws/install" \
+  --build-base "$DEPS/node_ws/build" --install-base "$DEPS/node_ws/install" \
   --cmake-args -DCMAKE_BUILD_TYPE=Release -DORB_SLAM3_ROOT="$SRC"
-echo "probe: $DEPS/probe_ws/install/argus_orbslam3_probe/lib/argus_orbslam3_probe/history_probe"
+echo "node: $DEPS/node_ws/install/argus_orbslam3_probe/lib/argus_orbslam3_probe/history_probe"
 
 # The adapter and its message package (M2-SLM01, #91), from this checkout.
 MAKEFLAGS="-j$JOBS" PYTHONNOUSERSITE=1 nice -n 10 colcon build --parallel-workers 1 \

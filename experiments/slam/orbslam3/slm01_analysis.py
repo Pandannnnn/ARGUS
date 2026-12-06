@@ -257,13 +257,17 @@ def reconstruction(lines: list[dict], mem: dict, native: orb.Run, calibration: d
     return report
 
 
-def coverage(native: orb.Run, archive: Path, lines: list[dict]) -> dict:
-    stamps = []
-    with (archive / "index.jsonl").open() as f:
-        for line in f:
-            e = json.loads(line)
-            if e.get("stream") == "left_image":
-                stamps.append(int(e["stamp_ns"]))
+def coverage(native: orb.Run, source: Path, lines: list[dict]) -> dict:
+    """``source`` is the replayed archive (its index lists every image) or a live run."""
+
+    stamps: list[int] | None = None
+    if (source / "index.jsonl").exists():
+        stamps = []
+        with (source / "index.jsonl").open() as f:
+            for line in f:
+                e = json.loads(line)
+                if e.get("stream") == "left_image":
+                    stamps.append(int(e["stamp_ns"]))
     samples = _of(lines, rec.POSE_SAMPLE)
     sampled = {s["capture_pose"]["capture_time_ns"] for s in samples}
     end = native.end
@@ -281,12 +285,12 @@ def coverage(native: orb.Run, archive: Path, lines: list[dict]) -> dict:
             == len(processed) + dropped + end["unpaired_left"] + end["pending_left"],
         }
     return {
-        "archive_left_images": len(stamps),
+        "archive_left_images": len(stamps) if stamps is not None else None,
         "node_pose_lines": len(native.poses),
         "node_processed": len(processed),
         "node_dropped_pairs": dropped,
         "pose_samples": len(samples),
-        "images_with_pose_sample": len(sampled & set(stamps)),
+        "images_with_pose_sample": len(sampled & set(stamps)) if stamps is not None else None,
         "accounting": accounted,
     }
 
@@ -499,6 +503,8 @@ def offline_px4_comparison(
 def analyze(
     run: Path, archive: Path, ulog: Path | None = None, route_altitude_m: float | None = None
 ) -> dict:
+    """``archive`` is the replayed #89 archive, or for a live run its SITL run folder."""
+
     lines = list(runlog.read(run / runlog.LOG_NAME))
     calibration = json.loads((archive / "calibration.json").read_text())
     native = orb.Run(run / "native")

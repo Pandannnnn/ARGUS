@@ -37,7 +37,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 DEPS="${ARGUS_DEPS:-$HOME/argus-deps}/orbslam3"
-NODE="$DEPS/probe_ws/install/argus_orbslam3_probe/lib/argus_orbslam3_probe/history_probe"
+NODE="$DEPS/node_ws/install/argus_orbslam3_probe/lib/argus_orbslam3_probe/history_probe"
 VOC="$DEPS/ORB_SLAM3/Vocabulary/ORBvoc.txt"
 OUT="${ARGUS_SLM01_OUT:-$ROOT/data/slam/slm01}/$RUN"
 [ -e "$OUT" ] && { echo "error: $OUT exists" >&2; exit 2; }
