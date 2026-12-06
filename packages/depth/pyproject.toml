@@ -1,0 +1,26 @@
+[project]
+name = "argus-depth"
+version = "0.1.0"
+description = "The common stereo-depth procedure: image-local camera-frame person points (M2-DPT01)"
+requires-python = ">=3.12,<3.13"
+# numpy stays below 2 for the same reason as argus-detection: the live and bag sources import
+# ROS 2 Jazzy's Python modules, built against Ubuntu 24.04's NumPy 1.26. OpenCV 4.12 and later
+# need NumPy 2, so OpenCV stays below 4.12.
+dependencies = [
+  "argus-contracts",
+  "argus-detection",
+  "numpy>=1.26,<2",
+  "opencv-python-headless>=4.10,<4.12",
+  "pillow>=10,<13",
+]
+
+[project.scripts]
+argus-depth = "argus_depth.cli:main"
+
+[tool.uv.sources]
+argus-contracts = { workspace = true }
+argus-detection = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

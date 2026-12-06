@@ -70,6 +70,10 @@ inventory = load("machine_inventory")
             "vlm-worker",
         ),
         (
+            "/home/u/ARGUS/.venv/bin/python3 /home/u/ARGUS/.venv/bin/argus-depth live --out x",
+            "stereo-depth",
+        ),
+        (
             "python3 /home/u/ARGUS/simulation/scripts/executor_scenario.py --scenario happy",
             "scenario",
         ),

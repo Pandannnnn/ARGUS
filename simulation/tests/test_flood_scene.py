@@ -123,6 +123,9 @@ ONLINE = [
     # The person detector (#87) and its config: online perception never reads the answer key.
     "packages/detection/src",
     "config/detection",
+    # The common stereo-depth procedure (#88) and its config: depth never reads it either.
+    "packages/depth/src",
+    "config/depth",
     # The VLM screening/live worker (#93) and its configs and prompts.
     "packages/vlm/src",
     "config/vlm",

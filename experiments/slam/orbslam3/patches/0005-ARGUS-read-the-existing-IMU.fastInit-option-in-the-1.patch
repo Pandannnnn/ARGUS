@@ -1,0 +1,64 @@
+From 6e4c7734f7ec04484c60684bda162a6f20fb22f1 Mon Sep 17 00:00:00 2001
+From: argus <argus@localhost>
+Date: Sun, 6 Dec 2026 19:17:27 +0800
+Subject: [PATCH 5/5] ARGUS: read the existing IMU.fastInit option in the 1.0
+ settings format
+
+---
+ include/Settings.h | 2 ++
+ src/Settings.cc    | 4 ++++
+ src/Tracking.cc    | 3 +++
+ 3 files changed, 9 insertions(+)
+
+diff --git a/include/Settings.h b/include/Settings.h
+index beab7de..c54ba9f 100644
+--- a/include/Settings.h
++++ b/include/Settings.h
+@@ -91,6 +91,7 @@ namespace ORB_SLAM3 {
+         float imuFrequency() {return imuFrequency_;}
+         Sophus::SE3f Tbc() {return Tbc_;}
+         bool insertKFsWhenLost() {return insertKFsWhenLost_;}
++        bool fastInit() {return fastInit_;}  // ARGUS
+ 
+         float depthMapFactor() {return depthMapFactor_;}
+ 
+@@ -192,6 +193,7 @@ namespace ORB_SLAM3 {
+         float imuFrequency_;
+         Sophus::SE3f Tbc_;
+         bool insertKFsWhenLost_;
++        bool fastInit_ = false;  // ARGUS
+ 
+         /*
+          * RGBD stuff
+diff --git a/src/Settings.cc b/src/Settings.cc
+index 8f139b5..b32fc3f 100644
+--- a/src/Settings.cc
++++ b/src/Settings.cc
+@@ -432,6 +432,10 @@ namespace ORB_SLAM3 {
+         else{
+             insertKFsWhenLost_ = true;
+         }
++
++        // ARGUS: IMU.fastInit existed only in the pre-1.0 settings reader (Tracking::ParseIMUParamFile).
++        readParameter<int>(fSettings,"IMU.fastInit",found,false);
++        fastInit_ = found && readParameter<int>(fSettings,"IMU.fastInit",found,false) != 0;
+     }
+ 
+     void Settings::readRGBD(cv::FileStorage& fSettings) {
+diff --git a/src/Tracking.cc b/src/Tracking.cc
+index efe0592..ba2eea9 100644
+--- a/src/Tracking.cc
++++ b/src/Tracking.cc
+@@ -604,6 +604,9 @@ void Tracking::newParameterLoader(Settings *settings) {
+     //IMU parameters
+     Sophus::SE3f Tbc = settings->Tbc();
+     mInsertKFsLost = settings->insertKFsWhenLost();
++    mFastInit = settings->fastInit();  // ARGUS
++    if(mFastInit)
++        cout << "Fast IMU initialization. Acceleration is not checked" << endl;
+     mImuFreq = settings->imuFrequency();
+     mImuPer = 0.001; //1.0 / (double) mImuFreq;     //TODO: ESTO ESTA BIEN?
+     float Ng = settings->noiseGyro();
+-- 
+2.43.0
+
