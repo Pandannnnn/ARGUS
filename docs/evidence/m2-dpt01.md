@@ -4,6 +4,8 @@ Issue: [#88](https://github.com/Pandannnnn/ARGUS/issues/88). The owner confirmed
 
 **Status:** procedure, controlled checks and offline development evidence on #87's fixed-pose frame sets, 2026-12-06. Development scenes only; the sealed `flood-eval-a` was never rendered or read. Runs and scores stay in the git-ignored `data/`. The resource cost with the live cameras and detector active was measured on one SITL flight (*Live cost*): the flight passed, and depth costs about 12 % of one core and 130 MB. **Finding:** the Python subscribers receive about 16–17 of the cameras' 20 Hz, so 16 % of selected pairs lack their right image.
 
+**Owner decisions (2026-12-06, [issue comment](https://github.com/Pandannnnn/ARGUS/issues/88#issuecomment-7457666301)):** `sgbm-pilot-v1` (`sha256:475e67343f201960e0916ee5d47f1bbd4f49c495145c07da68de5fd49d994310`) and `supported-core-mode/v1` are **frozen**, before any held-out evaluation; a change needs a new config id and an owner decision. The lost live pairs are **accepted for now** and stay `missing_stereo_pair`; revisit only if #92 (Spatial Memory) shows the coverage matters.
+
 ## What was built
 
 | Part | Where | What it does |
@@ -246,9 +248,9 @@ Every unresolved region keeps its candidate pixel, disparity and statistics in `
 | Rooftop observations are not flattened onto a single water/ground plane | **Met** | Analytic rooftop test; 0 of 897 development estimates near the water plane, heights kept |
 | Invalid disparity, background contamination and missing depth give explicit unresolved results | **Met** | Seven closed reasons, tested; on development frames 241 unresolved person regions, each with its reason and kept inputs |
 | The target reference and horizontal revisit representation are documented before evaluation | **Met** | *The reference*; `docs/spatial-memory.md` |
-| Select a physical reference and matching depth-selection/scoring rule on development evidence; freeze before held-out evaluation | **Selected on development evidence; freeze is the owner's decision** | `sgbm-pilot-v1` and `supported-core-mode/v1`, with the evaluator's matching envelope reference. No held-out scene was touched. |
+| Select a physical reference and matching depth-selection/scoring rule on development evidence; freeze before held-out evaluation | **Met; frozen by the owner on 2026-12-06** | `sgbm-pilot-v1` (`sha256:475e6734…`) and `supported-core-mode/v1`, with the evaluator's matching envelope reference, selected on development evidence. No held-out scene was touched. |
 | Projection and quality rules identical for both pipelines; native pose covariance diagnostic only | **Met for this stage** | The procedure has no pipeline or pose input, so both pipelines get identical image-local evidence. Mission-frame use of covariance is #92's. |
-| Measure CPU/resource cost with cameras and detector active | **Met; with a receive-rate finding** | *Live cost*: stereo-depth 12.2 % of one core, 130 MB, RTF mean 1.005, flight passed. 16 % of selected pairs had no right image, because the Python subscribers receive about 16–17 Hz of 20 Hz. |
+| Measure CPU/resource cost with cameras and detector active | **Met; receive-rate finding accepted by the owner** | *Live cost*: stereo-depth 12.2 % of one core, 130 MB, RTF mean 1.005, flight passed. 16 % of selected pairs had no right image, because the Python subscribers receive about 16–17 Hz of 20 Hz. |
 
 ## Live cost with cameras and detector active (`dpt01-live-1`)
 
@@ -256,7 +258,7 @@ Recorded 2026-12-06 at `b812417` (clean tree) on the owner's laptop: WSL2, 8 CPU
 - the `x500_stereo` rig flying `happy` in `argus_flood`;
 - a loopback-only network namespace (*Network* in `docs/development.md`);
 - `FASTDDS_BUILTIN_TRANSPORTS=SHM`;
-- `argus-detect live --device cuda` and `argus-depth live`, both started at mission approval for 100 s.
+- `argus-detect live --device cuda` and `argus-depth live`, both launched at mission approval for 100 s. The detector's first selected capture came 13.2 simulated seconds after depth's (31.05 s against 17.85 s), presumably because it loads its model first, so the two runs overlap on 174 of the detector's 200 captures.
 
 Run from the repository root at this branch, after `uv sync --frozen --all-packages --extra model`, with `D` the main checkout's `data/runs`:
 
@@ -320,7 +322,9 @@ The detector, subscribed to the left stream alone, received 1615 (16.2 Hz). In #
 
 The 0.5 s selection tolerates this: neither process missed a bin. Depth also needs the right frame with the identical stamp, so a frame lost on either side loses the pair. The 32 missing pairs are spread across the flight, not bunched at start or end. No pair was lost to matcher load. This is the receive limit #86 reported (M2-CAM01: "Python consumers cannot keep up with two raw 640 × 480 streams"), not a matcher cost. It was not tuned around.
 
-Possible responses, each the owner's decision:
+The two processes lose different frames, yet the shared policy still chose the **same captures**: across the 174 detector captures both runs covered, every one was also depth's selection. All 31 `missing_stereo_pair` regions below fall on captures whose right image did not arrive; none comes from the two processes choosing different frames.
+
+Possible responses (the owner chose the first, for now):
 - accept about 16 % missing pairs, recorded as `missing_stereo_pair`;
 - a C++ receiver;
 - pair from the recorded stereo bag;
@@ -348,10 +352,10 @@ The JSON and log results stay in `data/runs/dpt01-live-1*` and `data/runs/det01-
 - **The person reference is bounded, not exact.** Rigged meshes were not ray-cast. The envelope makes the lower bound optimistic and the upper bound pessimistic. An isolated depth render of each asset would tighten it; that needs Gazebo and a separate decision.
 - **Beyond 34.8 m** (the far half of the 16/18 m views), people stay unresolved. Flying lower, a longer baseline, higher resolution or learned stereo would each be a separate scope (grill record).
 - **The left 48-px band** has no disparity by construction of a left-reference matcher.
-- **Live pairing loses about 16 % of pairs** to the Python subscribers' receive rate (*Live cost*). One flight only; the remedy is the owner's decision.
+- **Live pairing loses about 16 % of pairs** to the Python subscribers' receive rate (*Live cost*). One flight only; accepted by the owner for now, to revisit if #92 needs the coverage.
 - **Depth does not decide person-ness.** False-positive regions get depth too; `surface_attribution` stays `unverified`.
 - **The observation contract is unchanged.** `DepthEvidence` carries the method version, disparity, depth and valid fraction. The selected pixel and the camera-frame point live in the depth region record, because the M2 observation contract is final (#84). Whether `Observation` should carry them is for #92.
-- **Freezing** `sgbm-pilot-v1` before held-out evaluation is the owner's decision.
+- **Frozen** by the owner on 2026-12-06: `sgbm-pilot-v1` and `supported-core-mode/v1` may not be retuned on held-out results; a change is a new config id.
 
 ## Commands
 

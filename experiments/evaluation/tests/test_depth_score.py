@@ -150,3 +150,11 @@ def test_matching_uses_box_overlap_with_the_projected_envelope(world):
 def test_the_sealed_layout_is_refused():
     with pytest.raises(SystemExit):
         score.refuse_sealed(["data/runs/dpt01-flood-eval-a-baseline-h12"])
+
+
+def test_a_live_run_is_refused_with_a_reason(tmp_path):
+    run = tmp_path / "dpt01-live-1-stereo"
+    run.mkdir()
+    (run / "run.json").write_text(json.dumps({"source": {"kind": "ros_topic"}}))
+    with pytest.raises(SystemExit, match="not an argus-depth bag run"):
+        score.main([str(run), "--out", str(tmp_path / "score")])

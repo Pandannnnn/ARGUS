@@ -302,10 +302,12 @@ uv run --frozen argus-depth bag --bag data/detection/frames/<set>/bag \
 uv run --frozen argus-depth live --out data/runs/dpt01-live-<name> --duration-s 100
 uv run --frozen argus-depth regions --run data/runs/dpt01-live-<name> --detections data/runs/det01-live-<name>
 uv run --frozen python experiments/evaluation/depth_score.py --out data/depth/score-<config_id> \
-  --labels data/detection/reference/labels.jsonl data/runs/dpt01-*/
+  --labels data/detection/reference/labels.jsonl data/runs/dpt01-flood-dev-*/
 ```
 
-The scorer is evaluator-only: it reads the rendered world, the fixed poses and the answer key; the procedure never does. Use development scenes only. See [the M2-DPT01 evidence](evidence/m2-dpt01.md).
+The scorer is evaluator-only: it reads the rendered world, the fixed poses and the answer key; the procedure never does. Use development scenes only. It scores `bag` runs of the fixed-pose frame sets only; a `live` run has no frame set and is refused.
+
+The owner froze `sgbm-pilot-v1` (`sha256:475e6734…`) and `supported-core-mode/v1` on 2026-12-06, before any held-out evaluation: a change needs a new config id and an owner decision. See [the M2-DPT01 evidence](evidence/m2-dpt01.md).
 
 ## Raw stereo/IMU record and replay (M5-REP01, manual)
 

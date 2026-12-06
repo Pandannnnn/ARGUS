@@ -250,6 +250,12 @@ def score(args) -> dict:
         run_dir = Path(run_dir)
         refuse_sealed([run_dir])
         manifest = json.loads((run_dir / "run.json").read_text())
+        source = manifest.get("source", {})
+        if source.get("kind") != "bag":
+            raise SystemExit(
+                f"{run_dir}: not an argus-depth bag run of a frame set "
+                f"(source {source.get('kind')!r}); only those can be scored"
+            )
         run_config = load_config(manifest["config_path"])
         if run_config.sha256 != manifest["config_sha256"]:
             raise SystemExit(f"{run_dir}: its config file changed since the run")
@@ -257,7 +263,7 @@ def score(args) -> dict:
             config = run_config
         elif config.sha256 != run_config.sha256:
             raise SystemExit("all scored runs must use one depth configuration")
-        frames_dir = Path(manifest["source"]["bag"]).parent
+        frames_dir = Path(source["bag"]).parent
         group = frames_dir.name
         fs = FrameSet(frames_dir, args.scenes_root, args.truth_root, calibration_raw)
         frames = {
