@@ -218,7 +218,7 @@ The same replay passes natively, every time. Every failure was explicit; none re
 
 ## Checks
 
-- `bash scripts/check` at `e0cfe72`: ruff clean, **664 Python tests passed**, plan and decision checks OK, and the dashboard's 16 tests passed.
+- `bash scripts/check` at `61fe105`: ruff clean, **664 Python tests passed**, plan and decision checks OK, and the dashboard's 16 tests passed.
 - Controlled tests in `experiments/replay/tests/` cover:
   - the formats;
   - the allowlist and isolation;
