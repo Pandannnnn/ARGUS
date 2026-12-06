@@ -291,6 +291,24 @@ Images are selected by sensor time (the first frame of each 0.5 s bin), never by
 
 **Fixed-pose frame sets** come from `simulation/scripts/capture_detection_frames.py`. It holds the stereo rig at five poses in a generated development scene and writes a compressed stereo bag for `argus-detect bag`. Gazebo runs alone, with no PX4. **Reference labels** are checked on the page `experiments/evaluation/reference_review.py` builds from drafted boxes; its export is the scorer's `labels.jsonl`. See [the M2-DET01 evidence](evidence/m2-det01.md).
 
+## Common stereo depth (M2-DPT01, manual)
+
+`argus-depth` (`packages/depth/`) turns detector regions into image-local, left camera-frame person points with OpenCV's CPU `StereoSGBM` and the fixed sampling rule `supported-core-mode/v1`, or into explicit unresolved results. It reads no pose, map or simulator state; mission-frame projection belongs to Spatial Memory. The configuration is versioned in `config/depth/`:
+
+```bash
+source /opt/ros/jazzy/setup.bash                            # for bag and live
+uv run --frozen argus-depth bag --bag data/detection/frames/<set>/bag \
+  --detections data/runs/det01v2-<set> --out data/runs/dpt01-<set>
+uv run --frozen argus-depth live --out data/runs/dpt01-live-<name> --duration-s 100
+uv run --frozen argus-depth regions --run data/runs/dpt01-live-<name> --detections data/runs/det01-live-<name>
+uv run --frozen python experiments/evaluation/depth_score.py --out data/depth/score-<config_id> \
+  --labels data/detection/reference/labels.jsonl data/runs/dpt01-flood-dev-*/
+```
+
+The scorer is evaluator-only: it reads the rendered world, the fixed poses and the answer key; the procedure never does. Use development scenes only. It scores `bag` runs of the fixed-pose frame sets only; a `live` run has no frame set and is refused.
+
+The owner froze `sgbm-pilot-v1` (`sha256:475e6734…`) and `supported-core-mode/v1` on 2026-12-06, before any held-out evaluation: a change needs a new config id and an owner decision. See [the M2-DPT01 evidence](evidence/m2-dpt01.md).
+
 ## Raw stereo/IMU record and replay (M5-REP01, manual)
 
 `experiments/replay/raw_replay.py` records the rig's allowlisted raw inputs from a running `x500_stereo` stack, seals and checks them, and replays them at 1×. Commands and archive layout are in [its README](../experiments/replay/README.md); results are in [the M5-REP01 evidence](evidence/m5-rep01.md). Its controlled tests are part of `pytest`.
