@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 from argus_vlm.config import (
+    MINICPM_V_FILES,
     WEIGHT_FILES,
     PinMismatch,
     VlmConfig,
@@ -23,7 +24,7 @@ CANDIDATES = [p for p in CONFIGS if p.name != "screening-criteria-v1.json"]
 
 
 def test_every_candidate_config_loads_with_its_pinned_prompt():
-    assert len(CANDIDATES) == 6
+    assert len(CANDIDATES) == 9
     for path in CANDIDATES:
         config = load_config(path)
         assert path.stem == config.config_id
@@ -31,18 +32,19 @@ def test_every_candidate_config_loads_with_its_pinned_prompt():
         assert prompt.count("<image:crop>") == 1
 
 
-def test_both_checkpoints_of_a_variant_share_every_task_setting():
+def test_every_checkpoint_of_a_variant_shares_every_task_setting():
     """#93: same pairs, same criteria. Only the checkpoint may differ within a variant."""
 
     for variant in ("json", "lines", "fields"):
-        a, b = (
+        a, b, c = (
             load_config(CONFIG_DIR / f"{m}-{variant}-v1.json")
-            for m in ("smolvlm-256m", "smolvlm2-500m")
+            for m in ("smolvlm-256m", "smolvlm2-500m", "minicpm-v4.6")
         )
-        assert a.task_sha256 == b.task_sha256
+        assert a.task_sha256 == b.task_sha256 == c.task_sha256
         assert a.model.repo_id == "HuggingFaceTB/SmolVLM-256M-Instruct"
         assert b.model.repo_id == "HuggingFaceTB/SmolVLM2-500M-Video-Instruct"
-        assert a.images.sha256 == b.images.sha256
+        assert c.model.repo_id == "openbmb/MiniCPM-V-4.6"
+        assert a.images.sha256 == b.images.sha256 == c.images.sha256
     json_cfg = load_config(CONFIG_DIR / "smolvlm-256m-json-v1.json")
     lines_cfg = load_config(CONFIG_DIR / "smolvlm-256m-lines-v1.json")
     assert json_cfg.task_sha256 != lines_cfg.task_sha256
@@ -181,3 +183,83 @@ def test_per_field_answers_join_as_unprefixed_key_value_lines(config):
     data["output"]["strategy"] = "per_field"
     with pytest.raises(ValidationError, match="key-value lines"):
         VlmConfig.model_validate(data)
+
+
+MINICPM = CONFIG_DIR / "minicpm-v4.6-fields-v1.json"
+
+
+def fake_minicpm_weights(tmp_path, preprocessor=None):
+    config = load_config(MINICPM)
+    folder = tmp_path / "minicpm"
+    folder.mkdir(parents=True)
+    family = {
+        "config.json": {
+            "architectures": ["MiniCPMV4_6ForConditionalGeneration"],
+            "model_type": "minicpmv4_6",
+        },
+        "preprocessor_config.json": preprocessor
+        or {
+            "image_processor_type": "MiniCPMV4_6ImageProcessor",
+            "processor_class": "MiniCPMV4_6Processor",
+            "scale_resolution": 448,
+            "patch_size": 14,
+        },
+    }
+    for name in MINICPM_V_FILES:
+        (folder / name).write_text(json.dumps(family[name]) if name in family else name)
+    files = {name: file_sha256(folder / name) for name in MINICPM_V_FILES}
+    pinned = config.model_copy(update={"model": config.model.model_copy(update={"files": files})})
+    return folder, pinned
+
+
+def test_minicpm_pins_its_own_files_and_tile(tmp_path):
+    """MiniCPM-V 4.6 reads seven files and turns each image into one 448 px tile of 64 tokens."""
+
+    config = load_config(MINICPM)
+    assert set(config.model.files) == set(MINICPM_V_FILES)
+    data = config.model_dump(mode="json")
+    data["model"]["files"]["processor_config.json"] = data["model"]["files"]["config.json"]
+    with pytest.raises(ValidationError, match="pin exactly"):
+        VlmConfig.model_validate(data)
+    folder, pinned = fake_minicpm_weights(tmp_path)
+    assert set(verify_weights(pinned, folder)) == set(MINICPM_V_FILES)
+    folder, pinned = fake_minicpm_weights(
+        tmp_path / "x",
+        {
+            "image_processor_type": "MiniCPMV4_6ImageProcessor",
+            "processor_class": "MiniCPMV4_6Processor",
+            "scale_resolution": 980,
+            "patch_size": 14,
+        },
+    )
+    with pytest.raises(PinMismatch, match="scale_resolution"):
+        verify_weights(pinned, folder)
+
+
+def test_the_loaded_minicpm_processor_must_be_one_448_px_tile():
+    from types import SimpleNamespace
+
+    from argus_vlm.model import check_loaded_processor, image_processor_options
+
+    config = load_config(MINICPM)
+    assert image_processor_options(config) == {
+        "backend": "pil",
+        "slice_mode": False,
+        "downsample_mode": "16x",
+    }
+
+    class MiniCPMV4_6ImageProcessorPil(SimpleNamespace):
+        pass
+
+    class MiniCPMV4_6Processor(SimpleNamespace):
+        pass
+
+    def loaded(**changes):
+        values = dict(slice_mode=False, scale_resolution=448, patch_size=14, downsample_mode="16x")
+        image = MiniCPMV4_6ImageProcessorPil(**(values | changes))
+        return MiniCPMV4_6Processor(image_processor=image, slice_mode=image.slice_mode)
+
+    check_loaded_processor(config, loaded())
+    for change in ({"slice_mode": True}, {"downsample_mode": "4x"}, {"scale_resolution": 980}):
+        with pytest.raises(PinMismatch, match="differs from the config"):
+            check_loaded_processor(config, loaded(**change))

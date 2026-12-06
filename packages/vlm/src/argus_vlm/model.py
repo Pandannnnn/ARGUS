@@ -1,10 +1,10 @@
 """The model seam: a VLM takes a crop and a context image and returns its raw reply.
 
-:class:`SmolVlmModel` loads a pinned SmolVLM checkpoint through Hugging Face Transformers.
-It imports torch lazily, loads only verified local files, never contacts the network, and
-refuses a processor or model that differs from the config: another class, image splitting,
-another tile size or token count, or incompletely loaded weights. Tests substitute a
-controlled model with the same methods.
+:class:`TransformersVlmModel` loads a pinned SmolVLM or MiniCPM-V checkpoint through Hugging
+Face Transformers (native classes, no remote code). It imports torch lazily, loads only
+verified local files, never contacts the network, and refuses a processor or model that
+differs from the config: another class, image splitting, another tile size or token count, or
+incompletely loaded weights. Tests substitute a controlled model with the same methods.
 
 The output strategy decides how many generations one request takes:
 
@@ -21,7 +21,15 @@ from typing import Protocol
 
 from PIL import Image
 
-from argus_vlm.config import PinMismatch, VlmConfig, split_fields, split_prompt, verify_weights
+from argus_vlm.config import (
+    FAMILIES,
+    PinMismatch,
+    VlmConfig,
+    minicpm_tokens_per_image,
+    split_fields,
+    split_prompt,
+    verify_weights,
+)
 
 
 @dataclass(frozen=True)
@@ -75,6 +83,9 @@ def field_answer(key: str, generated: str) -> str:
 def check_loaded_processor(config: VlmConfig, processor) -> None:
     """The processor as loaded (library defaults included) must match the declared bounds."""
 
+    family = FAMILIES[config.model.architecture]
+    if "tile_px" in family:
+        return _check_minicpm_processor(config, family, processor)
     image = processor.image_processor
     size = image.size
     longest = size.get("longest_edge") if isinstance(size, dict) else size.longest_edge
@@ -100,7 +111,56 @@ def check_loaded_processor(config: VlmConfig, processor) -> None:
         raise PinMismatch(f"the loaded processor differs from the config: {wrong}")
 
 
-class SmolVlmModel:
+def _check_minicpm_processor(config: VlmConfig, family: dict, processor) -> None:
+    image = processor.image_processor
+    divisor = 4 if image.downsample_mode == "4x" else 16
+    actual = {
+        "processor": type(processor).__name__,
+        "image_processor": type(image).__name__,
+        "slice_mode": bool(image.slice_mode),
+        "processor_slice_mode": bool(processor.slice_mode),
+        "scale_resolution": image.scale_resolution,
+        "patch_size": image.patch_size,
+        "downsample_mode": image.downsample_mode,
+        "image_seq_len": (image.scale_resolution // image.patch_size) ** 2 // divisor,
+    }
+    expected = {
+        "processor": config.processor.processor,
+        "image_processor": config.processor.image_processor,
+        "slice_mode": config.processor.do_image_splitting,
+        "processor_slice_mode": config.processor.do_image_splitting,
+        "scale_resolution": family["tile_px"],
+        "patch_size": family["patch_px"],
+        "downsample_mode": family["downsample_mode"],
+        "image_seq_len": minicpm_tokens_per_image(family),
+    }
+    if expected["image_seq_len"] != config.processor.image_seq_len:
+        raise PinMismatch("the config's image_seq_len is not the family's tile token count")
+    wrong = {k: actual[k] for k in expected if actual[k] != expected[k]}
+    if wrong:
+        raise PinMismatch(f"the loaded processor differs from the config: {wrong}")
+
+
+def image_processor_options(config: VlmConfig) -> dict:
+    """What ARGUS sets on the checkpoint's image processor: the PIL backend, one tile."""
+
+    family = FAMILIES[config.model.architecture]
+    if "tile_px" in family:
+        return {
+            "backend": "pil",
+            "slice_mode": config.processor.do_image_splitting,
+            "downsample_mode": family["downsample_mode"],
+        }
+    edge = config.processor.longest_edge_px
+    return {
+        "backend": "pil",
+        "do_image_splitting": config.processor.do_image_splitting,
+        "size": {"longest_edge": edge},
+        "max_image_size": {"longest_edge": edge},
+    }
+
+
+class TransformersVlmModel:
     def __init__(
         self, config: VlmConfig, weights_dir: Path, prompt: str, device: str | None = None
     ):
@@ -116,16 +176,11 @@ class SmolVlmModel:
             raise RuntimeError("CUDA was requested but torch sees no CUDA device")
         self._torch = torch
         self._transformers_version = transformers.__version__
-        edge = config.processor.longest_edge_px
         # The PIL image backend, as pinned. The rest of the processor (tokenizer, chat template
-        # and, for SmolVLM2, an unused video processor) comes from the checkpoint as it is.
+        # and, for SmolVLM2 and MiniCPM-V, an unused video processor) comes from the checkpoint
+        # as it is.
         image_processor = AutoImageProcessor.from_pretrained(
-            self.weights_dir,
-            local_files_only=True,
-            backend="pil",
-            do_image_splitting=False,
-            size={"longest_edge": edge},
-            max_image_size={"longest_edge": edge},
+            self.weights_dir, local_files_only=True, **image_processor_options(config)
         )
         self.processor = AutoProcessor.from_pretrained(
             self.weights_dir, local_files_only=True, image_processor=image_processor
@@ -152,6 +207,9 @@ class SmolVlmModel:
         if incomplete:
             raise PinMismatch(f"the checkpoint did not load completely: {incomplete}")
         self.model.to(self.device).eval()
+        # MiniCPM-V: each image must reach the model as exactly its tile's placeholder tokens.
+        minicpm = "tile_px" in FAMILIES[config.model.architecture]
+        self.image_token_id = self.processor.image_token_id if minicpm else None
         self.reply_prefix = config.output.reply_prefix
         self.prompts = self._prompts(prompt)
         self.warmup_ms = None
@@ -192,6 +250,10 @@ class SmolVlmModel:
         if "pixel_values" in inputs:
             inputs["pixel_values"] = inputs["pixel_values"].to(self.model.dtype)
         prompt_tokens = int(inputs["input_ids"].shape[1])
+        if self.image_token_id is not None:
+            image_tokens = int((inputs["input_ids"] == self.image_token_id).sum())
+            if image_tokens != 2 * self.config.processor.image_seq_len:
+                raise PinMismatch(f"{image_tokens} image tokens for two images")
         self._sync()
         prepared = time.perf_counter()
         with torch.inference_mode():
@@ -244,7 +306,7 @@ class SmolVlmModel:
     def describe(self) -> dict:
         torch = self._torch
         facts = {
-            "adapter": "SmolVlmModel",
+            "adapter": "TransformersVlmModel",
             "weights_dir": str(self.weights_dir),
             "verified_files": self.verified_files,
             "device": self.device,

@@ -6,9 +6,9 @@ tile and 64 image tokens per image), how the crop and context images are built, 
 file and its hash, the output schema and token limit, and the live queue. Its canonical hash
 is recorded with every output. Changing any value means a new ``config_id``.
 
-Screening compares two checkpoints "with the same criteria" (#93): their configs may differ
-only in the model pin, the processor class names and the identity fields. ``task_sha256``
-covers everything else, and the two screening configs must share it.
+Screening compares checkpoints "with the same criteria" (#93): their configs may differ only
+in the model pin, the processor class names and the identity fields. ``task_sha256`` covers
+everything else, and the screening configs of one reply format must share it.
 """
 
 import hashlib
@@ -26,7 +26,7 @@ Rgb = tuple[
     Annotated[int, Field(ge=0, le=255)],
     Annotated[int, Field(ge=0, le=255)],
 ]
-WEIGHT_FILES = (
+SMOLVLM_FILES = (
     "added_tokens.json",
     "chat_template.json",
     "config.json",
@@ -40,27 +40,67 @@ WEIGHT_FILES = (
     "tokenizer_config.json",
     "vocab.json",
 )
-"""Every file the processor and model read. The model card (README.md) is recorded, not pinned."""
+"""Every file a SmolVLM processor and model read. The model card (README.md) is recorded, not
+pinned."""
+WEIGHT_FILES = SMOLVLM_FILES
+MINICPM_V_FILES = (
+    "chat_template.jinja",
+    "config.json",
+    "generation_config.json",
+    "model.safetensors",
+    "preprocessor_config.json",
+    "tokenizer.json",
+    "tokenizer_config.json",
+)
+"""Every file the MiniCPM-V 4.6 processor and model read (no processor_config.json: its
+processor settings are in preprocessor_config.json)."""
 CROP_MARK = "<image:crop>"
 CONTEXT_MARK = "<image:context>"
 """Where the prompt file places the crop and the context image."""
 
-# Each checkpoint family's upstream class names. Transformers 5 picks the PIL image-processor
-# backend when torchvision is absent, which is how ARGUS installs it.
+# Each checkpoint family's upstream class names and the files it reads. ARGUS always asks for
+# the PIL image-processor backend.
+#
+# MiniCPM-V 4.6 has no size setting: its image processor resizes each (512 px) image to its own
+# ``scale_resolution`` tile, 448 px here, with ``patch_px`` patches merged ``merge``-fold
+# ("16x" downsampling), so one image is (448 / 14)² / 16 = 64 tokens. Those values come from the
+# pinned preprocessor_config.json and are checked against the config's ``image_seq_len``.
 FAMILIES = {
     "Idefics3ForConditionalGeneration": {
         "model_type": "idefics3",
         "processor": "Idefics3Processor",
         "image_processor_type": "Idefics3ImageProcessor",
         "image_processor": "Idefics3ImageProcessorPil",
+        "files": SMOLVLM_FILES,
     },
     "SmolVLMForConditionalGeneration": {
         "model_type": "smolvlm",
         "processor": "SmolVLMProcessor",
         "image_processor_type": "SmolVLMImageProcessor",
         "image_processor": "SmolVLMImageProcessorPil",
+        "files": SMOLVLM_FILES,
+    },
+    "MiniCPMV4_6ForConditionalGeneration": {
+        "model_type": "minicpmv4_6",
+        "processor": "MiniCPMV4_6Processor",
+        "image_processor_type": "MiniCPMV4_6ImageProcessor",
+        "image_processor": "MiniCPMV4_6ImageProcessorPil",
+        "files": MINICPM_V_FILES,
+        "tile_px": 448,
+        "patch_px": 14,
+        "downsample_mode": "16x",
+        "merge": 16,
     },
 }
+Architecture = Literal[
+    "Idefics3ForConditionalGeneration",
+    "SmolVLMForConditionalGeneration",
+    "MiniCPMV4_6ForConditionalGeneration",
+]
+
+
+def minicpm_tokens_per_image(family: dict) -> int:
+    return (family["tile_px"] // family["patch_px"]) ** 2 // family["merge"]
 
 
 class ModelPin(ContractModel):
@@ -68,13 +108,14 @@ class ModelPin(ContractModel):
     revision: GitRevision
     license: Annotated[str, Field(min_length=1, max_length=50)]
     source: Annotated[str, Field(min_length=1, max_length=200)]
-    architecture: Literal["Idefics3ForConditionalGeneration", "SmolVLMForConditionalGeneration"]
+    architecture: Architecture
     files: dict[str, Sha256Digest]
 
     @model_validator(mode="after")
     def _all_files(self) -> Self:
-        if set(self.files) != set(WEIGHT_FILES):
-            raise ValueError(f"files must pin exactly {', '.join(WEIGHT_FILES)}")
+        expected = FAMILIES[self.architecture]["files"]
+        if set(self.files) != set(expected):
+            raise ValueError(f"files must pin exactly {', '.join(expected)}")
         return self
 
 
@@ -85,14 +126,19 @@ class Runtime(ContractModel):
 
 
 class ProcessorSpec(ContractModel):
-    processor: Literal["Idefics3Processor", "SmolVLMProcessor"]
-    image_processor: Literal["Idefics3ImageProcessorPil", "SmolVLMImageProcessorPil"]
+    processor: Literal["Idefics3Processor", "SmolVLMProcessor", "MiniCPMV4_6Processor"]
+    image_processor: Literal[
+        "Idefics3ImageProcessorPil", "SmolVLMImageProcessorPil", "MiniCPMV4_6ImageProcessorPil"
+    ]
     do_image_splitting: Literal[False]
-    """One tile per image: the token count per request is fixed and small."""
+    """One tile per image: the token count per request is fixed and small (MiniCPM-V:
+    ``slice_mode`` off)."""
     longest_edge_px: int = Field(gt=0, le=2048)
-    """Both the processor's ``size`` and ``max_image_size``. The images arrive at this size."""
+    """The images arrive at this size. SmolVLM: also the processor's ``size`` and
+    ``max_image_size``. MiniCPM-V resizes them to its own fixed tile (see ``FAMILIES``)."""
     image_seq_len: int = Field(gt=0)
-    """Image tokens per tile, as the checkpoint's processor_config.json declares."""
+    """Image tokens per tile, as the checkpoint's processor files declare (SmolVLM's
+    processor_config.json; MiniCPM-V's tile, patch and downsampling)."""
 
 
 class CropSpec(ContractModel):
@@ -319,23 +365,40 @@ def check_upstream_files(config: VlmConfig, weights_dir: Path) -> None:
     family = FAMILIES[config.model.architecture]
     model = json.loads((weights_dir / "config.json").read_text())
     image = json.loads((weights_dir / "preprocessor_config.json").read_text())
-    processor = json.loads((weights_dir / "processor_config.json").read_text())
     expected = {
         "architectures": [config.model.architecture],
         "model_type": family["model_type"],
         "image_processor_type": family["image_processor_type"],
         "processor_class": config.processor.processor,
-        "max_image_size": {"longest_edge": config.processor.longest_edge_px},
-        "image_seq_len": config.processor.image_seq_len,
     }
     actual = {
         "architectures": model.get("architectures"),
         "model_type": model.get("model_type"),
         "image_processor_type": image.get("image_processor_type"),
-        "processor_class": processor.get("processor_class"),
-        "max_image_size": image.get("max_image_size"),
-        "image_seq_len": processor.get("image_seq_len"),
     }
+    if "tile_px" in family:
+        expected |= {
+            "scale_resolution": family["tile_px"],
+            "patch_size": family["patch_px"],
+            "image_seq_len": config.processor.image_seq_len,
+        }
+        actual |= {
+            "processor_class": image.get("processor_class"),
+            "scale_resolution": image.get("scale_resolution"),
+            "patch_size": image.get("patch_size"),
+            "image_seq_len": minicpm_tokens_per_image(family),
+        }
+    else:
+        processor = json.loads((weights_dir / "processor_config.json").read_text())
+        expected |= {
+            "max_image_size": {"longest_edge": config.processor.longest_edge_px},
+            "image_seq_len": config.processor.image_seq_len,
+        }
+        actual |= {
+            "processor_class": processor.get("processor_class"),
+            "max_image_size": image.get("max_image_size"),
+            "image_seq_len": processor.get("image_seq_len"),
+        }
     wrong = {k: actual[k] for k in expected if actual[k] != expected[k]}
     if wrong:
         raise PinMismatch(f"the checkpoint's files differ from the config: {wrong}")

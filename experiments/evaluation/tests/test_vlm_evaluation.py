@@ -206,6 +206,39 @@ def test_a_clearly_better_larger_checkpoint_goes_first(tmp_path, pair_set):
     assert decision["smaller_worse_by"]["support_accuracy"] == 0.5
 
 
+def test_three_checkpoints_follow_the_same_rule_pairwise(tmp_path, pair_set):
+    """The owner's third checkpoint (2026-12-06): only passing ones are ordered; a smaller one
+    goes ahead of a larger one when it is comparable on every gated rate."""
+
+    folder, _, _ = pair_set
+    sha = score.sha256_file(folder / "pairs.jsonl")
+    bad = {p: "No." for p in ("p0", "p1", "p2", "p3")}
+    a = write_run(tmp_path / "a", "smolvlm-256m", 256, bad, sha)
+    b = write_run(tmp_path / "b", "smolvlm2-500m", 507, bad, sha)
+    c = perfect(sha, tmp_path / "c", "minicpm-v4.6", 1300)
+    report = run_main(tmp_path, folder, [str(a), str(b), str(c)])
+    assert [r["passed"] for r in report["runs"]] == [False, False, True]
+    assert report["decision"]["live_order"] == ["minicpm-v4.6"]
+    runs = [{**r, "passed": True} for r in report["runs"]]
+    for r in runs[:2]:
+        r["metrics"] = dict(runs[2]["metrics"])
+    runs[1]["metrics"]["support_accuracy"] -= 0.5
+    runs[1]["quality_score"] = runs[2]["quality_score"] - 0.1
+    decision = score.decide(runs, 0.05)
+    assert decision["live_order"] == ["smolvlm-256m", "minicpm-v4.6", "smolvlm2-500m"]
+    assert score.decide(runs[:1], 0.05)["live_order"] == []
+
+
+def test_no_checkpoint_passing_admits_nothing(tmp_path, pair_set):
+    folder, _, _ = pair_set
+    sha = score.sha256_file(folder / "pairs.jsonl")
+    bad = {p: "No." for p in ("p0", "p1", "p2", "p3")}
+    runs = [write_run(tmp_path / n, n, s, bad, sha) for n, s in (("a", 256), ("b", 507), ("c", 9))]
+    report = run_main(tmp_path, folder, [str(r) for r in runs])
+    assert report["decision"]["live_order"] == []
+    assert report["decision"]["decision"].startswith("no checkpoint passed")
+
+
 def test_neither_passing_admits_nothing(tmp_path, pair_set):
     folder, _, _ = pair_set
     sha = score.sha256_file(folder / "pairs.jsonl")

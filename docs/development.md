@@ -311,7 +311,7 @@ The owner froze `sgbm-pilot-v1` (`sha256:475e6734…`) and `supported-core-mode/
 
 ## VLM screening (M2-VLM01, manual)
 
-`argus-vlm` (`packages/vlm/`) describes one candidate crop and its context image from the same capture with a pinned pretrained VLM, as a short structured record. Two checkpoints are screened: `HuggingFaceTB/SmolVLM-256M-Instruct` and `HuggingFaceTB/SmolVLM2-500M-Video-Instruct`. torch, torchvision and Transformers come with the same optional `model` extra as the detector; the weights stay outside Git:
+`argus-vlm` (`packages/vlm/`) describes one candidate crop and its context image from the same capture with a pinned pretrained VLM, as a short structured record. Three checkpoints are screened: `HuggingFaceTB/SmolVLM-256M-Instruct`, `HuggingFaceTB/SmolVLM2-500M-Video-Instruct` and, by the owner's 2026-12-06 amendment, `openbmb/MiniCPM-V-4.6`. All three use Transformers' own classes (no remote code). torch, torchvision and Transformers come with the same optional `model` extra as the detector; the weights stay outside Git:
 
 ```bash
 uv sync --frozen --all-packages --extra model
@@ -321,7 +321,7 @@ uv run --frozen argus-vlm screen --config config/vlm/<config>.json --pairs data/
 uv run --frozen argus-vlm live --config config/vlm/<config>.json --detector-run data/runs/<detector run> --out data/runs/<name>-vlm
 ```
 
-Configurations are versioned in `config/vlm/`. The two configs of a reply format differ only in the checkpoint. `screen` refuses a review set until the owner has checked every pair on the page that `experiments/evaluation/vlm_reference_review.py` builds. `experiments/evaluation/vlm_score.py` scores both checkpoints with the same criteria and decides which goes to the live test. `vlm_live_gate.py` checks the live run. Development scenes only. See [the M2-VLM01 evidence](evidence/m2-vlm01.md).
+Configurations are versioned in `config/vlm/`. The configs of a reply format differ only in the checkpoint. `screen` refuses a review set until the owner has checked every pair on the page that `experiments/evaluation/vlm_reference_review.py` builds. `experiments/evaluation/vlm_score.py` scores the checkpoints with the same criteria and decides which goes to the live test. `vlm_live_gate.py` checks the live run. Development scenes only. See [the M2-VLM01 evidence](evidence/m2-vlm01.md).
 
 ## Raw stereo/IMU record and replay (M5-REP01, manual)
 

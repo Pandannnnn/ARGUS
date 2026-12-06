@@ -33,6 +33,10 @@ meets every gate. If both pass and the smaller checkpoint is within ``comparable
 the larger on every gated rate, quality is comparable and the smaller one goes to the live
 coexistence test first. Otherwise the higher mean of the gated rates is the stronger one. A
 checkpoint that fails screening never goes to the live test.
+
+With a third checkpoint (the owner's 2026-12-06 amendment), the same rule orders whichever
+checkpoints pass: by the mean of the gated rates, and a smaller checkpoint moves ahead of a
+larger one when it is within ``comparable_within`` of it on every gated rate.
 """
 
 import argparse
@@ -244,14 +248,28 @@ def quality_score(metrics: dict) -> float | None:
     return round(sum(values) / len(values), 4)
 
 
+def worse_by(small: dict, large: dict) -> dict:
+    """How much worse ``small`` is than ``large`` on each gated rate (negative: better)."""
+
+    out = {}
+    for name, direction in GATED:
+        a, b = small["metrics"][name], large["metrics"][name]
+        out[name] = round((b - a) if direction == "min" else (a - b), 4)
+    return out
+
+
+def size_key(s: dict) -> tuple:
+    return (s["parameters"] or 0, s["config_id"])
+
+
 def decide(scored: list[dict], within: float) -> dict:
-    if len(scored) != 2:
-        return {"decision": "screening compares exactly two checkpoints", "live_order": []}
-    small, large = sorted(scored, key=lambda s: (s["parameters"] or 0, s["config_id"]))
-    passed = [s for s in (small, large) if s["passed"]]
+    if len(scored) < 2:
+        return {"decision": "screening compares at least two checkpoints", "live_order": []}
+    passed = sorted((s for s in scored if s["passed"]), key=size_key)
     if not passed:
         return {
-            "decision": "neither checkpoint passed screening; a documented alternative is "
+            "decision": ("neither" if len(scored) == 2 else "no")
+            + " checkpoint passed screening; a documented alternative is "
             "required (acceptance is not weakened)",
             "comparable": None,
             "live_order": [],
@@ -262,11 +280,11 @@ def decide(scored: list[dict], within: float) -> dict:
             "comparable": None,
             "live_order": [passed[0]["config_id"]],
         }
-    worse_by = {}
-    for name, direction in GATED:
-        a, b = small["metrics"][name], large["metrics"][name]
-        worse_by[name] = round((b - a) if direction == "min" else (a - b), 4)
-    comparable = all(delta <= within for delta in worse_by.values())
+    if len(passed) > 2:
+        return decide_many(passed, within)
+    small, large = passed
+    worse = worse_by(small, large)
+    comparable = all(delta <= within for delta in worse.values())
     if comparable:
         order = [small["config_id"], large["config_id"]]
         why = (
@@ -282,8 +300,36 @@ def decide(scored: list[dict], within: float) -> dict:
     return {
         "decision": why,
         "comparable": comparable,
-        "smaller_worse_by": worse_by,
+        "smaller_worse_by": worse,
         "live_order": order,
+    }
+
+
+def decide_many(passed: list[dict], within: float) -> dict:
+    """Three or more passed: the two-checkpoint rule, applied pairwise. Start from the order of
+    the mean gated rate (smaller first on a tie); a smaller checkpoint moves ahead of the larger
+    one just before it when it is within ``within`` on every gated rate."""
+
+    order = sorted(passed, key=lambda s: (-(s["quality_score"] or 0), size_key(s)))
+    comparisons = {}
+    moved = True
+    while moved:
+        moved = False
+        for i in range(len(order) - 1):
+            ahead, behind = order[i], order[i + 1]
+            if size_key(behind) >= size_key(ahead):
+                continue
+            worse = worse_by(behind, ahead)
+            comparisons[f"{behind['config_id']} vs {ahead['config_id']}"] = worse
+            if all(delta <= within for delta in worse.values()):
+                order[i], order[i + 1] = behind, ahead
+                moved = True
+    return {
+        "decision": f"{len(passed)} passed; ordered by mean gated rate, a smaller checkpoint "
+        f"first when within {within} of a larger one on every gated rate",
+        "comparable": None,
+        "smaller_worse_by": comparisons,
+        "live_order": [s["config_id"] for s in order],
     }
 
 

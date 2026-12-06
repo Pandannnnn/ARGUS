@@ -40,10 +40,12 @@ def default_weights(config: VlmConfig) -> Path:
 
 
 def load_model(config: VlmConfig, args):
-    from argus_vlm.model import SmolVlmModel
+    from argus_vlm.model import TransformersVlmModel
 
     prompt = load_prompt(config, args.config)
-    model = SmolVlmModel(config, Path(args.weights or default_weights(config)), prompt, args.device)
+    model = TransformersVlmModel(
+        config, Path(args.weights or default_weights(config)), prompt, args.device
+    )
     model.warm_up()
     if model.device == "cpu":
         print("[vlm] CPU run: debugging evidence only", file=sys.stderr)
