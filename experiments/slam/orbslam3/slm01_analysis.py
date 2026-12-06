@@ -47,6 +47,7 @@ MODELS = {
 }
 MOVED_M = 0.01
 FRAME_PERIOD_MS = 50.0  # the rig's 20 Hz stereo
+ULOG_ASSESSMENT = "ulog-assessment.json"
 BASIS = re.compile(r"_s(\d+)_b(\d+)$")
 
 
@@ -624,6 +625,26 @@ def _flight_window(px4_run: Path) -> tuple[float, float] | None:
     return (armed[0], armed[-1]) if armed else None
 
 
+def _backend_executions(px4_run: Path) -> list[dict]:
+    """Execution states from the run's own backend database, read-only (console runs)."""
+
+    import sqlite3
+
+    db = px4_run / "backend" / "argus.db"
+    if not db.exists():
+        return []
+    con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+    try:
+        rows = con.execute(
+            "select execution_id, state, outcome_detail from executions order by issued_at"
+        ).fetchall()
+    except sqlite3.Error:
+        return []
+    finally:
+        con.close()
+    return [{"execution_id": r[0], "state": r[1], "outcome_detail": r[2]} for r in rows]
+
+
 def live_pass_marks(run: Path, px4_run: Path) -> dict:
     """The four live-flight pass marks of the #91 contract (2026-12-06)."""
 
@@ -633,9 +654,18 @@ def live_pass_marks(run: Path, px4_run: Path) -> dict:
     summary_path = px4_run / "summary.json"  # scripted scenarios; console runs have none
     summary = json.loads(summary_path.read_text()) if summary_path.exists() else {}
     timeline = _jsonl(px4_run / "timeline.jsonl")
-    states = [s.get("state") for s in timeline if s.get("state")]
-    completed = "completed" in states and bool(timeline) and timeline[-1].get("landed") is True
-    completed = completed and timeline[-1].get("armed") is False
+    executions = _backend_executions(px4_run)
+    if executions:  # the backend's own record (a console run's timeline carries no state)
+        states = [e["state"] for e in executions]
+        executed = all(st == "completed" for st in states)
+        source = f"backend executions {states}"
+    else:
+        states = [s.get("state") for s in timeline if s.get("state")]
+        executed = "completed" in states
+        source = "timeline execution state" + ("" if states else " (none recorded)")
+    landed = bool(timeline) and timeline[-1].get("landed") is True
+    landed = landed and timeline[-1].get("armed") is False
+    completed = executed and landed
     outcome = summary.get("result") == "passed" if summary else completed
     ulogs = sorted((px4_run / "ulog").glob("*.ulg")) or sorted(
         (px4_run / "px4-rootfs" / "log").rglob("*.ulg")
@@ -646,15 +676,25 @@ def live_pass_marks(run: Path, px4_run: Path) -> dict:
             assessed.append(assess_ulog(u))
         except (ULogError, OSError) as error:
             assessed.append({"ulog": str(u), "error": str(error)})
+    # The ulogs are raw data that the owner's disk rule deletes once evaluated: keep this
+    # assessment beside the run, and use it (labelled) when the ulogs are gone.
+    saved = run / ULOG_ASSESSMENT
+    ulog_source = "ulog assessed now"
+    if assessed:
+        saved.write_text(json.dumps({"px4_run": str(px4_run), "ulogs": assessed}, indent=2) + "\n")
+    elif saved.exists():
+        doc = json.loads(saved.read_text())
+        assessed = doc["ulogs"]
+        ulog_source = f"saved assessment {ULOG_ASSESSMENT} (ulogs since deleted)"
     flights = [a for a in assessed if a.get("flight")]
     failsafe = any(
         a.get("failsafe") or a.get("flight_termination") or a.get("error") for a in assessed
     )
     marks["flight_completes_without_px4_failsafe"] = {
         "pass": outcome and bool(flights) and not failsafe,
-        "evidence": f"scenario {summary.get('result', 'console run')}, execution completed and "
-        f"landed/disarmed {completed}, {len(flights)} flight ulog(s), "
-        f"failsafe/termination/error {failsafe}",
+        "evidence": f"scenario {summary.get('result', 'console run')}; {source}: completed "
+        f"{executed}; timeline ends landed and disarmed {landed}; {len(flights)} flight ulog(s), "
+        f"failsafe/termination/error {failsafe} ({ulog_source})",
     }
     window = _flight_window(px4_run)
     rows = _jsonl(px4_run / "resources.jsonl")
@@ -703,5 +743,6 @@ def live_pass_marks(run: Path, px4_run: Path) -> dict:
         "px4_run": str(px4_run),
         "marks": marks,
         "passed": all(m["pass"] for m in marks.values()),
+        "executions": executions,
         "latency": lat,
     }

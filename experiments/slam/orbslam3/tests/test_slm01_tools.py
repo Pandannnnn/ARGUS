@@ -171,3 +171,62 @@ def test_pass_marks_need_a_flight_log(tmp_path):
     assert marks["mean_gazebo_rtf_at_least_0_9"]["pass"]
     assert marks["orbslam3_keeps_up"]["pass"]
     assert marks["no_memory_crisis"]["pass"]
+
+
+def _console_run(tmp_path: Path, state: str) -> tuple[Path, Path]:
+    """A console run: no summary.json, a timeline without execution state, the backend DB."""
+
+    import sqlite3
+
+    run, _ = _synthetic_run(tmp_path)
+    (run / "run-end.json").write_text(json.dumps({"orbslam3_exit": 0, "adapter_exit": 0}))
+    px4 = tmp_path / "console"
+    (px4 / "backend").mkdir(parents=True)
+    (px4 / "ulog").mkdir()
+    (px4 / "ulog" / "flight.ulg").write_bytes(b"")
+    con = sqlite3.connect(px4 / "backend" / "argus.db")
+    con.execute("create table executions (execution_id, state, outcome_detail, issued_at)")
+    con.execute("insert into executions values ('e1', ?, null, '2026-12-06 14:34:01')", (state,))
+    con.commit()
+    con.close()
+    rows = [{"wall": 100.0 + i, "state": None, "armed": i < 4, "landed": i >= 4} for i in range(6)]
+    (px4 / "timeline.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    (px4 / "resources.jsonl").write_text(
+        "".join(
+            json.dumps(
+                {
+                    "wall": 100.0 + i,
+                    "sim": {"real_time_factor": 0.99},
+                    "system": {"swap_used_mb": 2, "mem_available_mb": 3000},
+                }
+            )
+            + "\n"
+            for i in range(6)
+        )
+    )
+    return run, px4
+
+
+def test_pass_marks_read_a_console_runs_execution_from_its_backend(tmp_path, monkeypatch):
+    import argus_replay.ulog
+
+    monkeypatch.setattr(
+        argus_replay.ulog, "assess_ulog", lambda path: {"ulog": str(path), "flight": True}
+    )
+    run, px4 = _console_run(tmp_path / "ok", "completed")
+    assert slm01.main(["pass-marks", str(run), "--px4-run", str(px4)]) == 0
+    report = json.loads((run / "pass-marks.json").read_text())
+    flight = report["marks"]["flight_completes_without_px4_failsafe"]
+    assert flight["pass"] and "backend executions ['completed']" in flight["evidence"]
+    assert report["executions"][0]["state"] == "completed"
+    # The ulog is deleted after evaluation (owner disk rule): the saved assessment is used.
+    (px4 / "ulog" / "flight.ulg").unlink()
+    assert slm01.main(["pass-marks", str(run), "--px4-run", str(px4)]) == 0
+    flight = json.loads((run / "pass-marks.json").read_text())["marks"][
+        "flight_completes_without_px4_failsafe"
+    ]
+    assert flight["pass"] and "saved assessment ulog-assessment.json" in flight["evidence"]
+    run, px4 = _console_run(tmp_path / "failed", "failed")
+    assert slm01.main(["pass-marks", str(run), "--px4-run", str(px4)]) == 1
+    marks = json.loads((run / "pass-marks.json").read_text())["marks"]
+    assert not marks["flight_completes_without_px4_failsafe"]["pass"]

@@ -7,7 +7,7 @@ Issue: [#91](https://github.com/Pandannnnn/ARGUS/issues/91). The contract is the
 - **Live, 2026-12-06** (machine tab, *Live results*):
   - the perimeter-sweep recording `slm01-perim-1` (`--with-init-refs`) was ACCEPTED and replayed into ORB-SLAM3 (`perim-1`);
   - the live SITL flight with ORB-SLAM3 online (`live-1`) ran.
-  - Both runs aligned online in the 10 s window and resolved every pose. The live flight meets all four pass marks. `pass-marks` reports the first as FAIL only because it cannot read a console run's execution state (*Live results*).
+  - Both runs aligned online in the 10 s window and resolved every pose. The live flight meets all four pass marks, and `pass-marks` reports all four PASS. The checker now reads a console run's execution state from its backend (*Live results*).
   - No loop closure occurred in either run (a finding).
 
 Machine: the owner's reference laptop (8 GB WSL2, 8 logical CPUs), shared with other agents. Every heavy job ran alone under the shared lock. No simulator ran for the replays.
@@ -322,12 +322,20 @@ The perimeter sweep was dispatched at 22:34:01 and completed: 62 claims, route `
 
 | Pass mark | Result | Evidence |
 |---|---|---|
-| The flight completes with no PX4 failsafe | **Met** (the tool says FAIL; see below) | Backend execution `completed`. The timeline ends landed and disarmed at (0.50, 0.62) m. 1 flight ulog: no failsafe, termination or error (`pass-marks`' own ulog assessment). |
+| The flight completes with no PX4 failsafe | **Met** | Backend execution `completed`. The timeline ends landed and disarmed at (0.50, 0.62) m. 1 flight ulog: no failsafe, termination or error (`pass-marks`' own ulog assessment, kept in `ulog-assessment.json`; see below). |
 | Mean Gazebo RTF ≥ 0.9 | **Met** | 0.995 over 60 armed samples (whole run 0.998, min 0.60 in one sample) |
 | ORB-SLAM3 keeps up | **Met** | capture → pose growth +0.13 ms over the run (limit 50 ms). 1,462 received = 1,462 processed + 0 + 0 + 0. |
 | No memory crisis | **Met** | swap growth 6 MB (limit 1,024), min MemAvailable 4,728 MB (limit 256), node and adapter exit 0 |
 
-**Why `pass-marks` printed FAIL for the first mark.** It looks for `completed` in `timeline.jsonl`'s `state` field. In console mode, `sitl_executor.sh` never fills that field: all 170 rows here are null, and so are all 4,581 rows of #126's console session. The check can therefore never pass a console run. The flight itself met the mark, by the evidence above. The checker needs to read the execution state from the backend (or the run export) for console runs; that change is left to the implementer.
+`slm01.py pass-marks` reports all four marks **PASS** (`data/slam/slm01/live-1/pass-marks.json`, exit 0). Its output for the first mark is: `scenario console run; backend executions ['completed']: completed True; timeline ends landed and disarmed True; 1 flight ulog(s), failsafe/termination/error False (saved assessment ulog-assessment.json (ulogs since deleted))`.
+
+**The checker was fixed after the flight.** Its first run on `live-1` printed FAIL for the first mark, although the flight met it.
+- **Cause:** it looked for `completed` in `timeline.jsonl`'s `state` field, which `sitl_executor.sh` never fills in console mode (all 170 rows are null here).
+- **Fix:** for a console run it now reads the execution state from the run's own backend database, read-only (`backend/argus.db`, `executions`), and the landed/disarmed end from `timeline.jsonl`. A controlled test covers both a completed and a failed console execution.
+- **The ulog problem:** the flight ulog had been deleted (disk rule) after that first run assessed it. Its result survives in that run's output (`data/slam/slm01-live-1-passmarks.log`: "1 flight ulog(s), failsafe/termination/error False").
+  - `pass-marks` now keeps its ulog assessment beside the run (`ulog-assessment.json`) and uses it, labelled, once the ulogs are gone.
+  - For `live-1` that file was written after the fact from the surviving output. It is marked as reconstructed and corroborated by `px4.log`: one flight log, `14_33_32.ulg`, and no failsafe or termination message.
+- The rerun with the fixed tool (`data/slam/slm01-live-1-passmarks-2.log`) gives the four PASS lines above.
 
 **Live measurements** (`slm01.py analyze`):
 
