@@ -1,0 +1,264 @@
+"""``argus-vlm``: pretrained crop/context VLM screening and admission (M2-VLM01, #93).
+
+Subcommands:
+
+- ``verify``: check the pinned files and prompt, load the model, and optionally describe one
+  candidate (a frame and a box) as a smoke test;
+- ``pairs``: build the review set (owner-checked #87 reference frames) or a pilot set (other
+  development frames) of crop/context pairs from detector runs;
+- ``screen``: describe every pair of a set with one checkpoint. A review set needs the owner's
+  checked references first; a pilot set is for prompt and runtime pilots only;
+- ``live``: describe the newest candidates of a live detector run during a simulation.
+
+Runs and pair sets go under the git-ignored ``data/``. Development scenes only: the sealed
+evaluation layout is refused. A CPU run is debugging evidence only.
+"""
+
+import argparse
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+from argus_vlm.config import VlmConfig, load_config, load_prompt, verify_weights
+
+ROOT = Path(__file__).resolve().parents[4]
+CONFIG_DIR = ROOT / "config" / "vlm"
+DEFAULT_CONFIG = CONFIG_DIR / "smolvlm-256m-json-v1.json"
+
+
+def default_weights(config: VlmConfig) -> Path:
+    env = os.environ.get("ARGUS_VLM_WEIGHTS")
+    if env:
+        return Path(env)
+    repo = config.model.repo_id.replace("/", "--")
+    return Path.home() / "argus-deps" / "models" / repo / config.model.revision
+
+
+def load_model(config: VlmConfig, args):
+    from argus_vlm.model import SmolVlmModel
+
+    prompt = load_prompt(config, args.config)
+    model = SmolVlmModel(config, Path(args.weights or default_weights(config)), prompt, args.device)
+    model.warm_up()
+    if model.device == "cpu":
+        print("[vlm] CPU run: debugging evidence only", file=sys.stderr)
+    return model
+
+
+def _refuse_sealed(*values) -> None:
+    from argus_vlm.pairs import SealedLayout, refuse_sealed
+
+    try:
+        refuse_sealed([str(v) for v in values])
+    except SealedLayout as error:
+        raise SystemExit(str(error)) from error
+
+
+def cmd_verify(args) -> int:
+    config = load_config(args.config)
+    weights = Path(args.weights or default_weights(config))
+    load_prompt(config, args.config)
+    report = {
+        "config_id": config.config_id,
+        "config_sha256": config.sha256,
+        "task_sha256": config.task_sha256,
+        "weights": str(weights),
+        "verified_files": verify_weights(config, weights),
+    }
+    if not args.no_load:
+        import resource
+
+        start = time.perf_counter()
+        model = load_model(config, args)
+        report["load_and_warmup_s"] = round(time.perf_counter() - start, 2)
+        if args.frame:
+            from argus_contracts.observations import PixelBox
+
+            from argus_vlm.description import parse_reply
+            from argus_vlm.pairs import crop_window, make_images
+
+            _refuse_sealed(args.frame)
+            x, y, w, h = (float(v) for v in args.box.split(","))
+            rgb = np.asarray(Image.open(args.frame).convert("RGB"))
+            window = crop_window(PixelBox(x_px=x, y_px=y, width_px=w, height_px=h), config.images)
+            crop, context = make_images(rgb, window, config.images)
+            generation = model.generate(crop, context)
+            parsed = parse_reply(generation.reply, config.output.parse)
+            report["frame"] = str(args.frame)
+            report["crop_box"] = window.model_dump()
+            report["reply"] = generation.reply
+            report["schema_valid"] = parsed.valid
+            report["schema_error"] = parsed.error
+            report["tokens"] = [generation.prompt_tokens, generation.generated_tokens]
+            report["generate_ms"] = round(generation.generate_ms, 1)
+        report["max_rss_mb"] = round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1)
+        report["model"] = model.describe()
+    print(json.dumps(report, indent=2))
+    return 0
+
+
+def cmd_pairs(args) -> int:
+    from argus_vlm.pairs import build_pilot_pairs, build_review_pairs, write_pairs
+
+    config = load_config(args.config)
+    _refuse_sealed(args.out, *args.runs)
+    if (Path(args.out) / "pairs.jsonl").exists():
+        raise SystemExit(f"{args.out} already holds a pair set; choose a new folder")
+    Path(args.out).mkdir(parents=True, exist_ok=True)
+    if args.kind == "review":
+        if not args.labels:
+            raise SystemExit("a review set needs --labels (the owner-checked reference frames)")
+        pairs = build_review_pairs(args.labels, args.runs, config.images, args.out)
+    else:
+        pairs = build_pilot_pairs(args.runs, config.images, args.out, args.labels, args.frame_index)
+    path = write_pairs(pairs, args.out)
+    manifest = {
+        "kind": args.kind,
+        "images_sha256": config.images.sha256,
+        "images": config.images.model_dump(mode="json"),
+        "labels": str(args.labels) if args.labels else None,
+        "runs": [str(r) for r in args.runs],
+        "frame_index": args.frame_index if args.kind == "pilot" else None,
+        "pairs": len(pairs),
+        "by_rule": {
+            rule: sum(1 for p in pairs if p.hint and p.hint.rule == rule)
+            for rule in ("matched", "background")
+        },
+    }
+    (Path(args.out) / "pairs-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    print(json.dumps(manifest, indent=2))
+    print(f"[vlm] wrote {path}")
+    return 0
+
+
+def cmd_screen(args) -> int:
+    from argus_vlm.pairs import read_pairs
+    from argus_vlm.screening import (
+        ResultWriter,
+        check_pairs,
+        pairs_sha256,
+        reviewed,
+        run_screening,
+    )
+
+    config = load_config(args.config)
+    _refuse_sealed(args.out, args.pairs)
+    pairs = read_pairs(args.pairs)
+    check_pairs(config, pairs)
+    kinds = {p.selection for p in pairs}
+    if kinds == {"review"}:
+        references = reviewed(args.pairs, pairs)
+    elif kinds == {"pilot"}:
+        references = None
+    else:
+        raise SystemExit(f"screen takes a review or a pilot pair set, not {sorted(kinds)}")
+    if Path(args.out).exists() and any(Path(args.out).iterdir()):
+        raise SystemExit(f"{args.out} already holds a run; choose a new folder")
+    model = load_model(config, args)
+    writer = ResultWriter(
+        args.out,
+        config,
+        args.config,
+        {
+            "command": sys.argv,
+            "mode": "screen",
+            "pair_set": str(args.pairs),
+            "pair_kind": kinds.pop(),
+            "pairs_sha256": pairs_sha256(args.pairs),
+            "references": str(references) if references else None,
+        },
+    )
+    run_screening(config, model, writer, Path(args.pairs), pairs)
+    summary = writer.close({"pairs": len(pairs)}, model.describe())
+    keys = ("requests", "status", "schema_valid_rate", "schema_errors", "request_ms")
+    print(json.dumps({k: summary[k] for k in keys}, indent=2))
+    print(f"[vlm] wrote {writer.out_dir}")
+    return 0
+
+
+def cmd_live(args) -> int:
+    from argus_vlm.live import run_live
+    from argus_vlm.screening import ResultWriter
+
+    config = load_config(args.config)
+    _refuse_sealed(args.out, args.detector_run)
+    if Path(args.out).exists() and any(Path(args.out).iterdir()):
+        raise SystemExit(f"{args.out} already holds a run; choose a new folder")
+    model = load_model(config, args)
+    writer = ResultWriter(
+        args.out,
+        config,
+        args.config,
+        {"command": sys.argv, "mode": "live", "detector_run": str(args.detector_run)},
+    )
+    print(f"[vlm] following {args.detector_run} for {args.duration_s} s", file=sys.stderr)
+    stats = run_live(config, model, writer, args.detector_run, args.duration_s, args.wait_for_run_s)
+    summary = writer.close({"live": stats}, model.describe())
+    keys = ("requests", "status", "schema_valid_rate", "request_ms", "evidence_age_ms")
+    print(json.dumps({k: summary[k] for k in keys} | {"live": stats}, indent=2))
+    print(f"[vlm] wrote {writer.out_dir}")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="argus-vlm", description=__doc__.split("\n")[0])
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    def model_args(p: argparse.ArgumentParser) -> None:
+        p.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
+        p.add_argument(
+            "--weights",
+            type=Path,
+            help="pinned checkpoint folder (default $ARGUS_VLM_WEIGHTS or "
+            "~/argus-deps/models/<repo>/<revision>)",
+        )
+        p.add_argument("--device", choices=("cuda", "cpu"), help="override runtime.device")
+
+    p = sub.add_parser("verify", help="check and load the pinned checkpoint")
+    model_args(p)
+    p.add_argument("--no-load", action="store_true", help="check the files only")
+    p.add_argument("--frame", type=Path, help="describe one candidate on this 640x480 frame")
+    p.add_argument("--box", default="0,0,32,32", help="candidate box x,y,w,h in frame pixels")
+    p.set_defaults(func=cmd_verify)
+
+    p = sub.add_parser("pairs", help="build a crop/context pair set from detector runs")
+    p.add_argument("--config", type=Path, default=DEFAULT_CONFIG, help="for its images section")
+    p.add_argument("--kind", choices=("review", "pilot"), default="review")
+    p.add_argument(
+        "--labels",
+        type=Path,
+        help="owner-checked reference labels: the review frames, or the frames a pilot skips",
+    )
+    p.add_argument("--frame-index", type=int, default=6, help="pilot: the n-th frame per run")
+    p.add_argument("--out", type=Path, required=True, help="new folder under data/vlm/")
+    p.add_argument("runs", type=Path, nargs="+", help="detector run folders")
+    p.set_defaults(func=cmd_pairs)
+
+    p = sub.add_parser("screen", help="describe every pair of a set with one checkpoint")
+    model_args(p)
+    p.add_argument("--pairs", type=Path, required=True, help="the pair-set folder")
+    p.add_argument("--out", type=Path, required=True, help="new run folder under data/runs/")
+    p.set_defaults(func=cmd_screen)
+
+    p = sub.add_parser("live", help="describe a live detector run's newest candidates")
+    model_args(p)
+    p.add_argument("--detector-run", type=Path, required=True, help="argus-detect live --out")
+    p.add_argument("--out", type=Path, required=True, help="new run folder under data/runs/")
+    p.add_argument("--duration-s", type=float, default=100.0, help="wall-clock duration")
+    p.add_argument("--wait-for-run-s", type=float, default=120.0)
+    p.set_defaults(func=cmd_live)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

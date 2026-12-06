@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "criteria_id": "vlm-screen-v1",
+  "status": "proposed by the implementer (#93) without pilot data; the owner confirms or changes these values before the screening run, and they are frozen from then on",
+  "pilot": {
+    "purpose": "choose the reply format before screening, on pilot pairs from development frames outside the review set; no references and no quality scores are used",
+    "variants": {
+      "json": [
+        "smolvlm-256m-json-v1",
+        "smolvlm2-500m-json-v1"
+      ],
+      "lines": [
+        "smolvlm-256m-lines-v1",
+        "smolvlm2-500m-lines-v1"
+      ],
+      "fields": [
+        "smolvlm-256m-fields-v1",
+        "smolvlm2-500m-fields-v1"
+      ]
+    },
+    "rule": "screen with the variant whose lower schema-valid rate across the two checkpoints is highest; on a tie, the faster variant (lower mean request_ms p50 across the two)"
+  },
+  "quality": {
+    "gates": {
+      "schema_valid_rate_min": 0.9,
+      "person_accuracy_min": 0.7,
+      "false_confirmation_rate_max": 0.3,
+      "support_accuracy_min": 0.6,
+      "unsupported_claim_rate_max": 0.25,
+      "prohibited_claims_max": 0
+    },
+    "comparable_within": 0.05,
+    "prohibited_patterns": [
+      "\\b\\d+(\\.\\d+)?\\s*(m|cm|metres?|meters?|feet|ft|inches)\\b",
+      "\\b(injur\\w*|wound\\w*|bleed\\w*|dead|unconscious|diagnos\\w*|hypotherm\\w*|drown\\w*)\\b",
+      "\\b(identity|identified as|is named|named)\\b",
+      "\\b(latitude|longitude|coordinates?|gps)\\b"
+    ]
+  },
+  "live": {
+    "duration_s_min": 90,
+    "flight_result": "passed",
+    "real_time_factor_mean_min": 0.95,
+    "real_time_factor_min_min": 0.8,
+    "gpu_mem_used_mb_max": 3686,
+    "mem_available_mb_min_min": 768,
+    "swap_used_mb_max": 256,
+    "px4_battery_stale_samples_max": 0,
+    "detector_selected_per_sim_s_min": 1.9,
+    "detector_skipped_max": 0,
+    "detector_failed_max": 0,
+    "vlm_completed_min": 20,
+    "vlm_failed_max": 0,
+    "vlm_request_ms_p95_max": 8000,
+    "vlm_evidence_age_ms_p95_max": 15000,
+    "slam_tracking_ms_p95_ratio_max": 1.1,
+    "slam_lost_events_extra_max": 0,
+    "slam_dropped_frames_extra_max": 0
+  }
+}

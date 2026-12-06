@@ -66,6 +66,10 @@ inventory = load("machine_inventory")
             "person-detector",
         ),
         (
+            "/home/u/ARGUS/.venv/bin/python3 /home/u/ARGUS/.venv/bin/argus-vlm live --out x",
+            "vlm-worker",
+        ),
+        (
             "python3 /home/u/ARGUS/simulation/scripts/executor_scenario.py --scenario happy",
             "scenario",
         ),

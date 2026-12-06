@@ -123,6 +123,9 @@ ONLINE = [
     # The person detector (#87) and its config: online perception never reads the answer key.
     "packages/detection/src",
     "config/detection",
+    # The VLM screening/live worker (#93) and its configs and prompts.
+    "packages/vlm/src",
+    "config/vlm",
     "config/openclaw",
     # The ros_gz_bridge configs are the only path from Gazebo state into ROS, and the Docker
     # launchers start the online stack: neither may bridge or read ground truth.
