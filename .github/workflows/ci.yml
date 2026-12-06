@@ -123,3 +123,13 @@ jobs:
           colcon test --base-paths runtime/ros2_ws/src/argus_bringup \
             runtime/ros2_ws/src/argus_executor --packages-select argus_bringup argus_executor
           colcon test-result --verbose
+      - name: Build the shared SLAM transport and adapter (argus_slam_msgs, argus_slam)
+        # Build/import check only; their contract tests run in the Python job (pytest), and no
+        # estimator is built or run in CI.
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          colcon build --base-paths runtime/ros2_ws/src/argus_slam_msgs \
+            runtime/ros2_ws/src/argus_slam --packages-select argus_slam_msgs argus_slam \
+            --event-handlers console_cohesion-
+          source install/setup.bash
+          python3 -c "from argus_slam_msgs.msg import SlamRecord; import argus_slam.vins_fusion.node, argus_slam.common.transport; assert SlamRecord.SCHEMA_V1 == 'argus-slam-record/v1'"
