@@ -13,7 +13,7 @@ while the estimator runs, from run inputs only:
 The alignment is computed once, when the window can be decided, and then frozen: nothing
 refits it. It belongs to the one map session in which the estimator initialized. Positions of
 any other session stay unresolved until the estimator itself reconnects that session. Without
-references, or without initialization before the climb ends, the result says why
+references, or without initialization within 30 s of takeoff, the result says why
 (``alignment_missing``) and every position stays unresolved.
 """
 
@@ -57,10 +57,10 @@ def reference_from_local_position(
 
 @dataclass
 class StartupAligner:
-    route_altitude_m: float
     child_to_body: Pose
     """``T_child_body``: from the frame the pose samples are of to the reference body (FLU)."""
-    cap_s: float = al.WINDOW_CAP_S
+    window_s: float = al.WINDOW_S
+    init_deadline_s: float = al.INIT_DEADLINE_S
     references: list[al.Reference] = field(default_factory=list)
     init: tuple[int, str] | None = None  # (time, map session)
     poses: list[tuple[int, str, Pose]] = field(default_factory=list)  # (time, frame, T_frame_body)
@@ -113,16 +113,29 @@ class StartupAligner:
     def poll(self, now_ns: int) -> dict | None:
         """Freeze when the window can be decided; returns the result once, when frozen."""
 
-        if self.frozen or self.init is None or not self.references:
+        if self.frozen or not self.references:
             return None
-        window = al.startup_window(self.init[0], self.references, self.route_altitude_m, self.cap_s)
+        init = self.init[0] if self.init else None
+        window = self._window(init)
+        latest = self.references[-1].time_ns
         if window.get("status") == "window":
-            decided = self.references[-1].time_ns >= window["end_ns"]
+            decided = latest >= window["end_ns"]
+        elif init is None:
+            # Not initialized yet: final only once the deadline after takeoff has passed.
+            takeoff = window.get("takeoff_ns")
+            decided = takeoff is not None and latest > takeoff + int(self.init_deadline_s * 1e9)
+            if decided:
+                window = window | {
+                    "reason": f"estimator not initialized within {self.init_deadline_s:g} s "
+                    "of takeoff"
+                }
         else:
-            # Initialized only after the climb ended: final. "Route altitude never reached"
-            # is not final yet: the climb or the cap may still end the window.
+            # Initialized too late: final. No takeoff yet: not final.
             decided = "init_time_ns" in window
         return self._freeze(window, now_ns) if decided else None
+
+    def _window(self, init: int | None) -> dict:
+        return al.startup_window(init, self.references, self.window_s, self.init_deadline_s)
 
     def finish(self, now_ns: int) -> dict:
         """At the end of the run: the frozen result, or the reason there is none."""
@@ -137,13 +150,7 @@ class StartupAligner:
                 },
                 now_ns,
             )
-        if self.init is None:
-            window = {"status": "alignment_missing", "reason": "estimator never initialized"}
-        else:
-            window = al.startup_window(
-                self.init[0], self.references, self.route_altitude_m, self.cap_s
-            )
-        return self._freeze(window, now_ns)
+        return self._freeze(self._window(self.init[0] if self.init else None), now_ns)
 
     def _freeze(self, window: dict, now_ns: int) -> dict:
         result = dict(window)
@@ -160,8 +167,8 @@ class StartupAligner:
         result |= {
             "map_session_id": self.init[1] if self.init else None,
             "init_time_ns": self.init[0] if self.init else None,
-            "route_altitude_m": self.route_altitude_m,
-            "cap_s": self.cap_s,
+            "window_s": self.window_s,
+            "init_deadline_s": self.init_deadline_s,
             "reference_source": REFERENCE_SOURCE,
             "reference_samples": len(self.references),
             "frozen_at_ns": int(now_ns),
@@ -180,7 +187,7 @@ def mission_pose(result: dict, frame: str, pose: Pose, links: dict[str, tuple[st
 
     if result.get("status") != "aligned":
         return None
-    helper = StartupAligner(0.0, Pose.identity(), links=links)
+    helper = StartupAligner(Pose.identity(), links=links)
     t_aligned_frame = helper.express(frame, result["map_frame"])
     if t_aligned_frame is None:
         return None

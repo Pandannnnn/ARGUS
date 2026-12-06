@@ -201,7 +201,7 @@ def offline_px4_comparison(
         for s in samples
         if s["capture_pose"]["map_session_id"] == first_session
     ]
-    window = al.startup_window(init, refs, route_altitude_m)
+    window = al.startup_window(init, refs)  # the shared rule; route_altitude_m is unused now
     fit = al.fit(window, est, refs)
     out = {
         "label": "OFFLINE comparison against PX4's EKF estimate from the ulog (not ground truth, "

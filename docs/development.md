@@ -432,10 +432,10 @@ experiments/slam/orbslam3/scripts/run_adapter.sh replay $A nominal-1          # 
 python3 experiments/replay/raw_replay.py derive-fault $A data/replay/slm01-blackout-40s4 --fault camera-blackout:40:4
 experiments/slam/orbslam3/scripts/run_adapter.sh replay data/replay/slm01-blackout-40s4 blackout-1 --diagnostic
 uv run --frozen python experiments/slam/orbslam3/slm01.py analyze data/slam/slm01/nominal-1 --archive $A \
-  --ulog data/runs/rep05-dev-1/ulog/<flight>.ulg --route-altitude-m 5   # the ulog part is an OFFLINE comparison only
+  --ulog data/runs/rep05-dev-1/ulog/<flight>.ulg   # the ulog part is an OFFLINE comparison only
 ```
 
-A recording made with `--with-init-refs` gives the startup alignment its PX4 references; pass `--route-altitude-m`. `ORB_NODE_ARGS="-p reset_after_s:=29.0"` adds an induced `ResetActiveMap` (a labelled diagnostic). The live flight steps and pass marks are in the evidence. The adapter's tests run in `bash scripts/check` without ROS.
+A recording made with `--with-init-refs` gives the startup alignment its PX4 references (the first 10 s after the estimator's IMU initialization, if within 30 s of takeoff). `ORB_NODE_ARGS="-p reset_after_s:=29.0"` adds an induced `ResetActiveMap` (a labelled diagnostic). The live flight steps and pass marks are in the evidence. The adapter's tests run in `bash scripts/check` without ROS.
 
 ## VINS-Fusion on recorded inputs (M2-VIN01, manual)
 

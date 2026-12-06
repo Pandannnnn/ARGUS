@@ -1,14 +1,14 @@
 """Initialization-only alignment of an estimator map to the metric mission frame (ADR 0026).
 
-The window (owner decision for #91, shared by #99): from the estimator's IMU initialization
-to the end of the takeoff climb (the route altitude reached), capped at 30 s. Without
-initialization by the end of the climb there is no alignment, and positions stay unresolved
-for that flight.
+The window (owner amendment of 2026-12-06 for #91, shared by #99): the first
+``WINDOW_S`` = 10 s after the estimator's IMU initialization. It covers the end of the climb
+and the start of the route. If the estimator has not initialized within ``INIT_DEADLINE_S`` =
+30 s of takeoff, there is no alignment, and positions stay unresolved for that flight.
+Takeoff is the first reference at least ``TAKEOFF_CLIMB_M`` above the first reference.
 
 The map is gravity-aligned (stereo-inertial), so only yaw and translation are estimated, never
-scale. The takeoff climb is nearly vertical, so positions alone cannot observe yaw: yaw comes
-from the body heading (estimator body vs the reference attitude) and translation from body
-positions. The residuals are kept as the measured initialization error. The result is frozen:
+scale. Yaw comes from the body heading (estimator body vs the reference attitude) and
+translation from body positions. The residuals are kept as the measured initialization error. The result is frozen:
 nothing later refits it, and a genuine historical correction must move mission coordinates.
 
 References must be PX4's sensor-derived navigation outputs. Simulator poses, spawn metadata,
@@ -23,8 +23,12 @@ from dataclasses import dataclass
 
 from argus_slam.common.geometry import Pose, q_from_yaw, q_yaw
 
-WINDOW_CAP_S = 30.0
-ROUTE_ALTITUDE_TOLERANCE_M = 0.5
+WINDOW_S = 10.0
+"""The alignment window: the first 10 s after the estimator's IMU initialization."""
+INIT_DEADLINE_S = 30.0
+"""No alignment if the estimator has not initialized within 30 s of takeoff."""
+TAKEOFF_CLIMB_M = 0.5
+"""Takeoff: the first reference at least this far above the first reference."""
 PAIRING_TOLERANCE_NS = 20_000_000
 MIN_PAIRS = 10
 
@@ -71,44 +75,47 @@ class EstimatorBodyPose:
     pose: Pose  # T_map_body, body = the same physical frame as the reference (FLU base_link)
 
 
+def takeoff_time(references: list[Reference]) -> int | None:
+    refs = sorted(references, key=lambda r: r.time_ns)
+    if not refs:
+        return None
+    ground = refs[0].position_enu[2]
+    return next((r.time_ns for r in refs if r.position_enu[2] - ground >= TAKEOFF_CLIMB_M), None)
+
+
 def startup_window(
     init_time_ns: int | None,
     references: list[Reference],
-    route_altitude_m: float,
-    cap_s: float = WINDOW_CAP_S,
+    window_s: float = WINDOW_S,
+    init_deadline_s: float = INIT_DEADLINE_S,
 ) -> dict:
-    """The fixed window, or why there is none."""
+    """The fixed window, or why there is none (as far as the references show it)."""
 
-    refs = sorted(references, key=lambda r: r.time_ns)
-    climb_end = next(
-        (
-            r.time_ns
-            for r in refs
-            if r.position_enu[2] >= route_altitude_m - ROUTE_ALTITUDE_TOLERANCE_M
-        ),
-        None,
-    )
+    takeoff = takeoff_time(references)
+    deadline = None if takeoff is None else takeoff + int(init_deadline_s * 1e9)
     if init_time_ns is None:
-        return {"status": "alignment_missing", "reason": "estimator never initialized"}
-    cap_end = init_time_ns + int(cap_s * 1e9)
-    if climb_end is None:
-        if refs and refs[-1].time_ns >= cap_end:
-            return {
-                "status": "window",
-                "start_ns": init_time_ns,
-                "end_ns": cap_end,
-                "end_reason": "cap",
-            }
-        return {"status": "alignment_missing", "reason": "route altitude never reached"}
-    if init_time_ns > climb_end:
         return {
             "status": "alignment_missing",
-            "reason": "estimator initialized only after the takeoff climb ended",
-            "init_time_ns": init_time_ns,
-            "climb_end_ns": climb_end,
+            "reason": "estimator never initialized",
+            "takeoff_ns": takeoff,
         }
-    end, why = (climb_end, "route_altitude_reached") if climb_end <= cap_end else (cap_end, "cap")
-    return {"status": "window", "start_ns": init_time_ns, "end_ns": end, "end_reason": why}
+    if takeoff is None:
+        return {"status": "alignment_missing", "reason": "no takeoff in the references"}
+    if init_time_ns > deadline:
+        return {
+            "status": "alignment_missing",
+            "reason": f"estimator initialized more than {init_deadline_s:g} s after takeoff",
+            "init_time_ns": init_time_ns,
+            "takeoff_ns": takeoff,
+        }
+    return {
+        "status": "window",
+        "start_ns": init_time_ns,
+        "end_ns": init_time_ns + int(window_s * 1e9),
+        "end_reason": f"{window_s:g} s after initialization",
+        "takeoff_ns": takeoff,
+        "init_after_takeoff_s": (init_time_ns - takeoff) / 1e9,
+    }
 
 
 def _wrap(a: float) -> float:

@@ -2,12 +2,12 @@
 # M2-SLM01 (#91): ORB-SLAM3 stereo-inertial with the ARGUS adapter, on a replayed #89 recording
 # or live beside a running SITL stack.
 #
-#   run_adapter.sh replay <archive> <run-name> [--diagnostic] [--route-altitude-m M]
+#   run_adapter.sh replay <archive> <run-name> [--diagnostic]
 #       Replays the archive at 1x in ROS domain 89 (raw_replay.py --sink ros). --diagnostic
 #       replays a labelled non-accepted copy (the derived camera-fault tests). If the archive
 #       was recorded --with-init-refs, its replayed PX4 local position feeds the startup
-#       alignment (needs --route-altitude-m); otherwise the run reports the alignment missing.
-#   run_adapter.sh live <run-name> --px4-run <sitl run dir> --route-altitude-m M
+#       alignment; otherwise the run reports the alignment missing.
+#   run_adapter.sh live <run-name> --px4-run <sitl run dir>
 #       Runs beside the live stack (domain 0, use_sim_time), with PX4's live local position as
 #       the alignment reference. It stops when <out>/stop is touched (a console run: after
 #       landing), or when <px4-run>/summary.json appears (a scripted scenario finished). It
@@ -22,16 +22,15 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
 MODE="$1"; shift
-ARCHIVE=""; PX4_RUN=""; DIAG=(); ALT=""
+ARCHIVE=""; PX4_RUN=""; DIAG=()
 case "$MODE" in
   replay) ARCHIVE="$(cd "$1" && pwd)"; RUN="$2"; shift 2 ;;
   live) RUN="$1"; shift ;;
-  *) echo "usage: run_adapter.sh replay <archive> <run> | live <run> --px4-run R --route-altitude-m M" >&2; exit 2 ;;
+  *) echo "usage: run_adapter.sh replay <archive> <run> [--diagnostic] | live <run> --px4-run R" >&2; exit 2 ;;
 esac
 while [ $# -gt 0 ]; do
   case "$1" in
     --diagnostic) DIAG=(--diagnostic); shift ;;
-    --route-altitude-m) ALT="$2"; shift 2 ;;
     --px4-run) PX4_RUN="$(cd "$2" && pwd)"; shift 2 ;;
     *) echo "error: unknown option $1" >&2; exit 2 ;;
   esac
@@ -50,13 +49,10 @@ if [ "$MODE" = replay ]; then
     INIT_TOPIC=/uav_1/replay/init_reference/vehicle_local_position
   fi
 else
-  [ -n "$PX4_RUN" ] && [ -n "$ALT" ] || { echo "error: live needs --px4-run and --route-altitude-m" >&2; exit 2; }
+  [ -n "$PX4_RUN" ] || { echo "error: live needs --px4-run" >&2; exit 2; }
   export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-0}"
   CAL="$PX4_RUN/calibration.json"
   INIT_TOPIC=/uav_1/fmu/out/vehicle_local_position_v1   # PX4 sensor-derived output (ADR 0026)
-fi
-if [ -n "$INIT_TOPIC" ] && [ -z "$ALT" ]; then
-  echo "error: this run has alignment references; give --route-altitude-m" >&2; exit 2
 fi
 mkdir -p "$OUT/native" "$OUT/logs"
 export PYTHONNOUSERSITE=1 FASTDDS_BUILTIN_TRANSPORTS=SHM
@@ -80,7 +76,7 @@ set -u
   echo " \"argus_commit\": \"$(git -C "$ROOT" rev-parse HEAD)\", \"argus_dirty\": $([ -z "$(git -C "$ROOT" status --porcelain)" ] && echo false || echo true),"
   echo " \"orbslam3_tree\": \"$(git -C "$DEPS/ORB_SLAM3" rev-parse 'HEAD^{tree}')\", \"upstream_ref\": \"$UPSTREAM\","
   echo " \"config_sha256\": \"$CONFIG_SHA\", \"wrapper_sha256\": \"$WRAPPER_SHA\", \"init_reference_topic\": \"$INIT_TOPIC\","
-  echo " \"route_altitude_m\": \"$ALT\", \"diagnostic\": $([ ${#DIAG[@]} -gt 0 ] && echo true || echo false), \"node_args\": \"${ORB_NODE_ARGS:-}\","
+  echo " \"diagnostic\": $([ ${#DIAG[@]} -gt 0 ] && echo true || echo false), \"node_args\": \"${ORB_NODE_ARGS:-}\","
   echo " \"started_utc\": \"$(date -u +%FT%TZ)\", \"ros_domain_id\": $ROS_DOMAIN_ID, \"host\": \"$(uname -r) cpus=$(nproc)\"}"
 } > "$OUT/run.json"
 
@@ -91,7 +87,7 @@ trap cleanup INT TERM
 ADAPTER_ARGS=(-p use_sim_time:=true -p output_dir:="$OUT" -p upstream_ref:="$UPSTREAM"
   -p config_sha256:="$CONFIG_SHA" -p wrapper_sha256:="$WRAPPER_SHA" -p calibration:="$CAL")
 if [ -n "$INIT_TOPIC" ]; then
-  ADAPTER_ARGS+=(-p init_reference_topic:="$INIT_TOPIC" -p route_altitude_m:="$ALT")
+  ADAPTER_ARGS+=(-p init_reference_topic:="$INIT_TOPIC")
 fi
 "$DEPS/argus_install/argus_slam/lib/argus_slam/orbslam3_adapter" --ros-args "${ADAPTER_ARGS[@]}" \
   < /dev/null > "$OUT/logs/adapter.log" 2>&1 &

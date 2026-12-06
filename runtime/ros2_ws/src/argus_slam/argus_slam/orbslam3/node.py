@@ -64,7 +64,6 @@ def main() -> None:
             "wrapper_sha256": "",
             "calibration": "",
             "init_reference_topic": "",
-            "route_altitude_m": 0.0,
         }.items()
     }
     out = Path(p["output_dir"])
@@ -74,7 +73,7 @@ def main() -> None:
     aligner = None
     if p["init_reference_topic"]:
         alg.check_reference_topic(p["init_reference_topic"])
-        aligner = alg.StartupAligner(float(p["route_altitude_m"]), camera_to_body(p["calibration"]))
+        aligner = alg.StartupAligner(camera_to_body(p["calibration"]))
     refs_log = (out / "init-references.jsonl").open("a", encoding="utf-8") if aligner else None
     norm = OrbNormalizer(
         factory,

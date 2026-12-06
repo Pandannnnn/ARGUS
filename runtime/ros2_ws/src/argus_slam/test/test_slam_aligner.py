@@ -38,23 +38,24 @@ def feed_refs(a: alg.StartupAligner, until_s: float) -> None:
 
 
 def test_window_freezes_with_an_exact_rebase_inside_it():
-    a = alg.StartupAligner(5.0, Pose.identity())
+    a = alg.StartupAligner(Pose.identity())
     a.on_initialized(int(26.0 * NS), "s0")
     old_from_new = Pose.of((0.5, 0.2, 0.0), q_from_yaw(-0.4))
     a.on_rebase("m_b1", "m_b2", old_from_new)
-    for k in range(int(26.0 * 20), int(31.0 * 20)):
+    for k in range(int(26.0 * 20), int(37.0 * 20)):
         t = k / 20
         map_pose = mission_from_map().inverse().compose(body_in_mission(t))  # in frame m_b1
         if t < 28.0:
             a.on_pose("s0", round(t * NS), "m_b1", map_pose)
         else:  # after the rebase the same geometry is published in the new frame
             a.on_pose("s0", round(t * NS), "m_b2", old_from_new.inverse().compose(map_pose))
-    feed_refs(a, 29.0)
-    assert a.poll(int(29.0 * NS)) is None  # the climb has not ended yet
-    feed_refs(a, 31.0)
-    result = a.poll(int(31.0 * NS))
+    feed_refs(a, 35.0)
+    assert a.poll(int(35.0 * NS)) is None  # the 10 s window has not closed yet
+    feed_refs(a, 37.0)
+    result = a.poll(int(37.0 * NS))
     assert result["status"] == "aligned" and result["frozen"] and not result["scale_fitted"]
-    assert result["end_reason"] == "route_altitude_reached" and result["map_frame"] == "m_b2"
+    assert (result["start_ns"], result["end_ns"]) == (26 * NS, 36 * NS)
+    assert result["takeoff_ns"] == round(25.5 * NS) and result["map_frame"] == "m_b2"
     assert result["position_residual_max_m"] < 1e-6
     assert a.poll(int(40.0 * NS)) is None  # frozen: never refit
     assert a.finish(int(99 * NS)) is result
@@ -67,25 +68,29 @@ def test_window_freezes_with_an_exact_rebase_inside_it():
 
 
 def test_no_references_or_late_initialization_leave_the_alignment_missing():
-    a = alg.StartupAligner(5.0, Pose.identity())
+    a = alg.StartupAligner(Pose.identity())
     a.on_initialized(int(26.0 * NS), "s0")
     assert a.poll(int(80 * NS)) is None
     result = a.finish(int(99 * NS))
     assert result["status"] == "alignment_missing"
     assert result["reason"] == "no initialization references in the run inputs"
-    late = alg.StartupAligner(5.0, Pose.identity())
-    feed_refs(late, 40.0)
-    late.on_initialized(int(32.0 * NS), "s0")  # after the climb ended at 30 s
-    result = late.poll(int(40 * NS))
+    late = alg.StartupAligner(Pose.identity())
+    feed_refs(late, 60.0)  # takeoff at 25.5 s
+    late.on_initialized(int(56.0 * NS), "s0")  # 30.5 s after takeoff
+    result = late.poll(int(60 * NS))
     assert result["status"] == "alignment_missing"
-    assert "after the takeoff climb" in result["reason"]
-    never = alg.StartupAligner(5.0, Pose.identity())
-    feed_refs(never, 40.0)
-    assert never.finish(int(40 * NS))["reason"] == "estimator never initialized"
+    assert "30 s after takeoff" in result["reason"]
+    never = alg.StartupAligner(Pose.identity())
+    feed_refs(never, 50.0)
+    assert never.poll(int(50 * NS)) is None  # the deadline (55.5 s) has not passed yet
+    feed_refs(never, 60.0)
+    result = never.poll(int(60 * NS))
+    assert result["reason"] == "estimator not initialized within 30 s of takeoff"
+    assert never.finish(int(99 * NS)) is result
 
 
 def test_other_sessions_do_not_feed_the_window():
-    a = alg.StartupAligner(5.0, Pose.identity())
+    a = alg.StartupAligner(Pose.identity())
     a.on_initialized(int(26.0 * NS), "s0")
     a.on_pose("s1", int(27 * NS), "m", Pose.identity())
     assert a.poses == []

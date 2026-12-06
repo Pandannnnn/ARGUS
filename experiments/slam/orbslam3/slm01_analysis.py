@@ -104,7 +104,7 @@ def rebase_links(lines: list[dict]) -> dict[str, tuple[str, Pose]]:
 
 
 def _express(links: dict, frame: str, target: str) -> Pose | None:
-    return alg.StartupAligner(0.0, Pose.identity(), links=links).express(frame, target)
+    return alg.StartupAligner(Pose.identity(), links=links).express(frame, target)
 
 
 def memory_replay(lines: list[dict]) -> dict:
@@ -444,14 +444,14 @@ def _ulog_references(ulog: Path) -> list[al.Reference]:
 
 
 def offline_px4_comparison(
-    lines: list[dict], mem: dict, ulog: Path, calibration_path: Path, route_altitude_m: float
+    lines: list[dict], mem: dict, ulog: Path, calibration_path: Path
 ) -> dict:
     """OFFLINE only: the startup rule applied to PX4's ulog estimate, then a comparison."""
 
     from argus_slam.orbslam3.node import camera_to_body
 
     refs = _ulog_references(ulog)
-    aligner = alg.StartupAligner(route_altitude_m, camera_to_body(str(calibration_path)))
+    aligner = alg.StartupAligner(camera_to_body(str(calibration_path)))
     for r in refs:
         aligner.on_reference(r)
     aligner.links = dict(mem["links"])
@@ -502,9 +502,7 @@ def offline_px4_comparison(
     return out
 
 
-def analyze(
-    run: Path, archive: Path, ulog: Path | None = None, route_altitude_m: float | None = None
-) -> dict:
+def analyze(run: Path, archive: Path, ulog: Path | None = None) -> dict:
     """``archive`` is the replayed #89 archive, or for a live run its SITL run folder."""
 
     lines = list(runlog.read(run / runlog.LOG_NAME))
@@ -565,9 +563,9 @@ def analyze(
         if (run / "adapter-stats.json").exists()
         else None,
     }
-    if ulog is not None and route_altitude_m is not None:
+    if ulog is not None:
         report["offline_px4_comparison"] = offline_px4_comparison(
-            lines, mem, ulog, archive / "calibration.json", route_altitude_m
+            lines, mem, ulog, archive / "calibration.json"
         )
     return report
 

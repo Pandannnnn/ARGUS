@@ -2,8 +2,7 @@
 """M2-SLM01 (#91) tools: the wrapper hash, live pass marks and the analysis of one adapter run.
 
     python3 experiments/slam/orbslam3/slm01.py wrapper-hash
-    uv run --frozen python experiments/slam/orbslam3/slm01.py analyze RUN --archive A \
-        [--ulog U --route-altitude-m 5]
+    uv run --frozen python experiments/slam/orbslam3/slm01.py analyze RUN --archive A [--ulog U]
     uv run --frozen python experiments/slam/orbslam3/slm01.py pass-marks RUN --px4-run R
 
 ``wrapper-hash`` needs only the standard library (system Python beside ROS). ``analyze`` and
@@ -65,7 +64,7 @@ def _upstream_ref(_: argparse.Namespace) -> int:
 def _analyze(args: argparse.Namespace) -> int:
     from slm01_analysis import analyze, summary_text
 
-    report = analyze(args.run, args.archive, ulog=args.ulog, route_altitude_m=args.route_altitude_m)
+    report = analyze(args.run, args.archive, ulog=args.ulog)
     out = args.out or args.run / "analysis.json"
     out.write_text(json.dumps(report, indent=2) + "\n")
     print(summary_text(report))
@@ -98,7 +97,6 @@ def main(argv: list[str] | None = None) -> int:
     src.add_argument("--archive", type=Path, help="the replayed #89 archive")
     src.add_argument("--px4-run", type=Path, dest="archive", help="a live run: its SITL run folder")
     a.add_argument("--ulog", type=Path, help="PX4 flight ulog: OFFLINE comparison only")
-    a.add_argument("--route-altitude-m", type=float, help="route altitude, for the window")
     a.add_argument("--out", type=Path)
     a.set_defaults(func=_analyze)
     m = sub.add_parser("pass-marks", help="the live-flight pass marks of the #91 contract")

@@ -44,7 +44,7 @@ Machine: the owner's reference laptop (8 GB WSL2, 8 logical CPUs), shared with o
 | Node IDs, timestamps, culled/missing references and map resets are handled explicitly | **Met** | ARGUS capture sequences with native frame and keyframe IDs kept in the native export. 774 culled keyframes were resolved through retained ancestry (1,180 captures), with 0 lost anchors. A new map is a `reset` linked to its predecessor. A capture that loses its anchor forces a complete batch (controlled test). Clocks are kept separate. |
 | No latest-map-to-odom-only shortcut stands in for optimized history | **Met** | Every batch is a coherent read of the whole session under ORB-SLAM3's map lock (328 reads, 0 with a concurrent pose write), and each capture's own corrected pose is used. Admission passes on native optimizations that moved earlier captures (3 batches, all nonuniform). |
 | Actual online historical corrections, validated capture-pose reconstruction, stable removed-anchor handling and explicit tracking/reset/rebase cases pass the common contract | **Met** on recorded inputs | Every record of all four runs validates against `argus_contracts` (0 invalid, 0 order errors). Rebases: exact `rebase` events per session. Resets: three in `reset-1`, one natural reset per run; see *Tracking loss and reset*. |
-| Freeze external alignment after the fixed startup window; a disconnected new session remains unresolved until native recovery reconnects it | **Unresolved new sessions: met** (`reset-1`). **Alignment: implemented and controlled-tested; missing in the rep05 runs** | `rep05-dev-1` has no initialization references (recorded without `--with-init-refs`), so every run reports `alignment_missing`; nothing was fitted from the ulog. In `reset-1` the two new sessions (854 pose samples) are `session_reset`, and no earlier capture leaks into them. The offline ulog comparison shows that, under the agreed rule, this flight would get no alignment even with references (*Owner decisions*). |
+| Freeze external alignment after the fixed startup window; a disconnected new session remains unresolved until native recovery reconnects it | **Unresolved new sessions: met** (`reset-1`). **Alignment: implemented and controlled-tested; missing in the rep05 runs, which have no references** | The window is the owner's amended rule of 2026-12-06 (*Startup alignment*). `rep05-dev-1` was recorded without `--with-init-refs`, so every run reports `alignment_missing`; nothing was fitted from the ulog. In `reset-1` the two new sessions (854 pose samples) are `session_reset`, and no earlier capture leaks into them. The OFFLINE ulog comparison applies the same rule: session 0 aligns and resolves, and the new sessions stay unresolved. The online aligner on real references comes with the perimeter recording. |
 
 **Verification:** contract fixtures for the history/revision semantics are the controlled tests below. The real correction example is the VIBA 2 batch. Old observation poses changed online: capture 190 is traced under *Online corrections*.
 
@@ -173,7 +173,7 @@ Each flight is one stack ([#73](https://github.com/Pandannnnn/ARGUS/issues/73)).
 1. **Recording flight:** recorded with `--with-init-refs`, without ORB-SLAM3. It is replayed into ORB-SLAM3 afterwards, so the startup alignment can be computed from run inputs, and the route returns over its start (the loop-closure opportunity).
 2. **Live flight:** ORB-SLAM3 and the adapter run online beside the stack, without the recorder. It is judged on the four pass marks.
 
-Two flights keep the recorder's load out of the live pass marks: the recorder took about 31 % of a core during `rep05-dev-1`, and that run's whole-run mean RTF was 0.893. If the owner prefers one flight, run the adapter during the recording flight and report the pass marks with that load.
+Two flights (owner decision, 2026-12-06) keep the recorder's load out of the live pass marks: the recorder took about 31 % of a core during `rep05-dev-1`, and that run's whole-run mean RTF was 0.893.
 
 **Setup, once per flight.** The stack runs from the `main` checkout with #126 merged. The adapter is this branch's build (`experiments/slam/orbslam3/scripts/build.sh` from the #91 worktree, already done). All commands run in one loopback-only namespace shell (Wi-Fi protection, M5-REP01):
 
@@ -236,9 +236,9 @@ touch $R/control/stop; wait %1
 cd $SLM
 A=/home/pandan/ARGUS/data/replay/slm01-perim-1
 flock /home/pandan/.local/share/argus-watch/heavy.lock \
-  experiments/slam/orbslam3/scripts/run_adapter.sh replay $A perim-1 --route-altitude-m 5
+  experiments/slam/orbslam3/scripts/run_adapter.sh replay $A perim-1
 uv run --frozen python experiments/slam/orbslam3/slm01.py analyze /home/pandan/ARGUS/data/slam/slm01/perim-1 \
-  --archive $A --ulog /home/pandan/ARGUS/data/runs/slm01-perim-rec-1/ulog/<flight>.ulg --route-altitude-m 5
+  --archive $A --ulog /home/pandan/ARGUS/data/runs/slm01-perim-rec-1/ulog/<flight>.ulg
 ```
 
 **What to read in `analysis.json` (no pass/fail beyond the contract):**
@@ -253,7 +253,7 @@ uv run --frozen python experiments/slam/orbslam3/slm01.py analyze /home/pandan/A
 R=$PWD/data/runs/slm01-live-1
 ARGUS_RUN_DIR=$R bash simulation/scripts/sitl_executor.sh console > $R.out 2>&1 &
 until [ -e $R/console.json ]; do sleep 2; done
-$SLM/experiments/slam/orbslam3/scripts/run_adapter.sh live live-1 --px4-run $R --route-altitude-m 5 \
+$SLM/experiments/slam/orbslam3/scripts/run_adapter.sh live live-1 --px4-run $R \
   > /home/pandan/ARGUS/data/slam/slm01-live-1.log 2>&1 &
 until grep -q "waiting for" /home/pandan/ARGUS/data/slam/slm01-live-1.log; do sleep 2; done
 perimeter $R                      # approve and dispatch; wait for the landing
@@ -263,41 +263,49 @@ touch $R/control/stop; wait %1
 cd $SLM
 uv run --frozen python experiments/slam/orbslam3/slm01.py pass-marks /home/pandan/ARGUS/data/slam/slm01/live-1 --px4-run $R
 uv run --frozen python experiments/slam/orbslam3/slm01.py analyze /home/pandan/ARGUS/data/slam/slm01/live-1 \
-  --px4-run $R --ulog $R/ulog/<flight>.ulg --route-altitude-m 5   # the ulog part is OFFLINE only
+  --px4-run $R --ulog $R/ulog/<flight>.ulg   # the ulog part is OFFLINE only
 ```
 
-**The pass marks** (the #91 grill, 2026-12-06), as `slm01.py pass-marks` checks them:
+**The pass marks** (the #91 grill, 2026-12-06; limits confirmed by the owner's amendment), as `slm01.py pass-marks` checks them:
 
 | Pass mark | Check |
 |---|---|
 | The flight completes with no PX4 failsafe | the execution reaches `completed`, landed and disarmed (`timeline.jsonl`), and every flight ulog has no failsafe or flight termination (`assess_ulog`, as #89's check (a)) |
 | Mean Gazebo RTF ≥ 0.9 | mean of the resource sampler's `real_time_factor` over the armed span |
-| ORB-SLAM3 keeps up | (1) its processing delay does not grow: the least-squares growth of capture→pose latency over the flight stays below one 20 Hz frame period (50 ms, an ARGUS operationalization); (2) every received left image is processed, dropped as a reported pair, unpaired, or pending at the end (`left_in` = processed + dropped + unpaired + pending) |
-| No memory crisis | the ORB-SLAM3 node and the adapter exit 0 (no OOM kill); swap growth below 1 GB and MemAvailable above 256 MB throughout (ARGUS operationalization) |
+| ORB-SLAM3 keeps up | (1) its processing delay does not grow: the least-squares growth of capture→pose latency over the flight stays below 50 ms (one 20 Hz frame period); (2) every received left image is processed, dropped as a reported pair, unpaired, or pending at the end (`left_in` = processed + dropped + unpaired + pending) |
+| No memory crisis | the ORB-SLAM3 node and the adapter exit 0 (no OOM kill); swap growth below 1 GB and MemAvailable at least 256 MB throughout |
 
 Latencies are recorded with no fixed limit (#100/#104 set limits later).
 
-## Owner decisions needed
+## Startup alignment (owner amendment, 2026-12-06)
 
-1. **The startup window ends before ORB-SLAM3 initializes on a 5 m route.** The agreed rule runs from IMU initialization to the end of the takeoff climb, with "route altitude reached" meaning within the shared 0.5 m tolerance (`ROUTE_ALTITUDE_TOLERANCE_M`, #99).
-   - On `rep05-dev-1`, PX4 reached 4.5 m at 28.4 s, while ORB-SLAM3 tracked from 27.6 s and initialized its IMU at 30.3 s. So even with references, this flight has **no alignment**, and every position stays unresolved.
-   - DIAGNOSTIC (offline, PX4's ulog estimate, not a run input, not truth), with other tolerances on `nominal-1`:
+The owner's amendment ([comment](https://github.com/Pandannnnn/ARGUS/issues/91#issuecomment-7458696865)) replaces grill decision 3. It is shared with #99, and both branches use the same names and values in `argus_slam/common/alignment.py`:
+- `WINDOW_S = 10.0`: the window is the first 10 s after the estimator's IMU initialization;
+- `INIT_DEADLINE_S = 30.0`: if the estimator has not initialized within 30 s of takeoff, there is no alignment and positions stay unresolved;
+- `TAKEOFF_CLIMB_M = 0.5`: takeoff is the first reference at least 0.5 m above the first one.
 
-     | Tolerance | Window | Pairs | Fit residual RMS / max |
-     |---|---|---|---|
-     | 0.5 m (agreed) | none ("initialized only after the takeoff climb ended") | — | — |
-     | 0.1 m | 30.30–30.95 s | 14 | 0.02 / 0.04 m |
-     | 0.05 m | 30.30–32.62 s | 47 | 0.11 / 0.22 m |
+It still uses only run inputs (PX4 local position), fits yaw and translation with no scale, and is frozen once the window closes. `aligner.py` freezes it online as soon as the references pass the window's end, or pass the deadline without an initialization. The window spans rebases exactly: the poses are expressed in the last basis of the window.
 
-   - With an alignment, the online samples differ from PX4's EKF by a median of about 2.1 m over the flight, and the final history by 2.1–2.2 m. That is offline context, not an accuracy result.
-   - The perimeter sweep also flies at 5 m (`demo-zone-a`), so the live flight will likely hit the same rule.
-   - Options: keep the rule (the alignment is missing, a recorded failure); tighten the tolerance (shared with #99); or end the window at a later event, for example the first route waypoint, within the 30 s cap.
-   - Recommended: decide before the perimeter recording. The tolerance is a one-line shared constant; changing it is #99's and the owner's call. I have not changed it.
-2. **The 3–5 s camera blackout cannot force an ORB-SLAM3 reset** (*Tracking loss and reset*). Loss is reported, and the reset handling is shown by the induced `ResetActiveMap` and the landing reset.
-   - Options: accept this, or allow a longer blackout for this estimator. That would mean widening `derive-fault`'s 3–5 s range, which #99 shares.
-   - Recommended: accept. The contract's point, explicit loss/reset reporting with new sessions unresolved, is shown on real data.
-3. **Live flight shape:** two flights (a recording with `--with-init-refs`, then a live flight with ORB-SLAM3 online), to keep the recorder's load out of the RTF pass mark. One combined flight is possible if preferred.
-4. **Licence:** ORB-SLAM3, the patches and the node are GPLv3 (unchanged from M3-ORB01). The adapter (Python) only reads the node's JSON stream.
+**Why it changed.** The old rule ran from IMU initialization to the end of the takeoff climb, with "route altitude reached" meaning within 0.5 m. On `rep05-dev-1` PX4 reached 4.5 m at 28.4 s, but ORB-SLAM3 initialized its IMU at 30.3 s, so the window was empty. An OFFLINE comparison with PX4's ulog estimate (not a run input, not truth) gave no alignment at 0.5 m. A tighter 0.1 m or 0.05 m tolerance would have given only 14 or 47 pairs.
+
+**The new rule on the same flight**, as the OFFLINE comparison (`analysis.json` → `offline_px4_comparison`):
+
+| Run | Takeoff | Initialization | Window | Pairs | Residual RMS / max | Yaw residual RMS |
+|---|---|---|---|---|---|---|
+| `nominal-1` | 24.95 s | 30.30 s (5.35 s later) | 30.30–40.30 s | 201 | 0.35 / 0.47 m | 0.61° |
+| `reset-1` | 24.95 s | 30.30 s | 30.30–40.30 s | 201 | 0.42 / 0.75 m | 0.86° |
+
+- In `reset-1` it resolves session 0 (449 pose samples). The two sessions after the resets (854 samples) stay `session_reset`.
+- With that alignment, `nominal-1`'s online samples differ from PX4's EKF by a median of 2.5 m over the flight, and its final history by 2.5 m. That is context, not an accuracy result; PX4's estimate is not truth.
+
+## Owner decisions (2026-12-06, recorded in the amendment)
+
+1. **Startup alignment:** the 10 s window after initialization, with the 30 s deadline from takeoff (above). Implemented.
+2. **Camera blackout:** a 3–5 s blackout is reported as a loss and bridged by the IMU, with recovery in the same map; it does not force a reset. **Accepted.** The reset handling is shown by the induced map-reset replay (`reset-1`).
+3. **Live pass-mark limits** confirmed: capture-to-pose growth < 50 ms, every received image accounted for, swap growth < 1 GB, available memory ≥ 256 MB, clean exits.
+4. **Live evidence:** two separate flights (recording, then live).
+
+Still open: **Licence.** ORB-SLAM3, the patches and the node are GPLv3 (unchanged from M3-ORB01). The adapter (Python) only reads the node's JSON stream.
 
 ## Limits
 

@@ -203,8 +203,8 @@ def _refs(yaw: float, shift: tuple, climb_s: float = 12.0) -> tuple[list, list]:
 
 def test_startup_alignment_recovers_yaw_and_translation_without_scale():
     refs, ests = _refs(0.7, (5.0, -3.0, 0.5))
-    window = al.startup_window(1_000_000_000, refs, route_altitude_m=20.0)
-    assert window["status"] == "window" and window["end_reason"] == "route_altitude_reached"
+    window = al.startup_window(1_000_000_000, refs)
+    assert window["status"] == "window" and window["end_ns"] == 11_000_000_000
     result = al.fit(window, ests, refs)
     assert result["status"] == "aligned" and result["frozen"] and not result["scale_fitted"]
     assert math.isclose(result["yaw_rad"], 0.7, abs_tol=1e-9)
@@ -213,13 +213,19 @@ def test_startup_alignment_recovers_yaw_and_translation_without_scale():
     assert math.dist(mission.t, refs[-1].position_enu) < 1e-9
 
 
-def test_startup_window_cap_and_missing_alignment():
-    refs, _ = _refs(0.0, (0, 0, 0), climb_s=60.0)
-    capped = al.startup_window(1_000_000_000, refs, route_altitude_m=20.0)
-    assert capped["end_reason"] == "cap" and capped["end_ns"] == 31_000_000_000
-    late = al.startup_window(39_000_000_000, _refs(0.0, (0, 0, 0))[0], route_altitude_m=20.0)
-    assert late["status"] == "alignment_missing"
-    assert al.startup_window(None, refs, 20.0)["status"] == "alignment_missing"
+def test_startup_window_is_ten_seconds_after_init_within_thirty_seconds_of_takeoff():
+    """Owner amendment of 2026-12-06 (#91, shared with #99)."""
+
+    refs, _ = _refs(0.0, (0, 0, 0))  # climbs from 2.0 s: takeoff (0.5 m up) at the 2.4 s sample
+    assert al.takeoff_time(refs) == 2_400_000_000
+    window = al.startup_window(32_000_000_000, refs)  # 29.6 s after takeoff
+    assert window["status"] == "window"
+    assert (window["start_ns"], window["end_ns"]) == (32_000_000_000, 42_000_000_000)
+    late = al.startup_window(32_500_000_000, refs)  # 30.1 s after takeoff
+    assert late["status"] == "alignment_missing" and "30 s after takeoff" in late["reason"]
+    assert al.startup_window(None, refs)["status"] == "alignment_missing"
+    flat = [al.Reference(r.time_ns, (0.0, 0.0, 0.0), 0.0) for r in refs]
+    assert al.startup_window(1_000_000_000, flat)["reason"] == "no takeoff in the references"
     assert al.mission_pose(late, Pose.identity()) is None
 
 
