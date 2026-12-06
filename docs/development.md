@@ -275,6 +275,112 @@ Source `gz_harmonic_env.sh` and `gpu_render_env.sh` first for the calibration ch
 
 Recording raw stereo during a flight (the stream check, or `ARGUS_RECORD_STEREO=1`) has triggered PX4 failsafes on the 8 GB reference machine. Causes seen so far: disk stalls, and a Gazebo clock freeze when the recorder disconnects. Treat a flight that carries a recording as a sensor run, not flight evidence. See [the M2-CAM01 evidence](evidence/m2-cam01.md).
 
+## Raw stereo/IMU record and replay (M5-REP01, manual)
+
+`experiments/replay/raw_replay.py` records the rig's allowlisted raw inputs from a running `x500_stereo` stack, seals and checks them, and replays them at 1×. Commands and archive layout are in [its README](../experiments/replay/README.md); results are in [the M5-REP01 evidence](evidence/m5-rep01.md). Its controlled tests are part of `pytest`.
+
+Recording uses the system Python with ROS 2 sourced and the stack's DDS settings. Start it only when no other PX4/Gazebo stack is running, and keep archives under the git-ignored `data/`.
+
+**Network (WSL mirrored networking).** With `networkingMode=mirrored`, WSL uses the laptop's real Wi-Fi adapter. On 2026-12-05 a raw-stereo stack disconnected the reference laptop's Wi-Fi. Two protections:
+- `sitl_executor.sh` pins Gazebo transport to `127.0.0.1` for every process (`GZ_IP`, [#134](https://github.com/Pandannnnn/ARGUS/issues/134)/[#135](https://github.com/Pandannnnn/ARGUS/pull/135)). ROS 2 already uses shared memory only, and MAVLink is localhost-only.
+- For record/replay sessions, run the stack and the recorder in a private network namespace that has only loopback. Nothing inside can reach the Wi-Fi:
+  ```bash
+  unshare --user --map-root-user --net bash -c 'ip link set lo up && exec bash'
+  ```
+  `uv` installed as a snap refuses the namespace's mapped root. Inside it, call the snap's binary directly, for example via a `PATH` entry linking `uv` to `/snap/astral-uv/current/bin/uv`.
+
+**Wall-clock steps.** The WSL2 clock drifts and `systemd-timesyncd` steps it, on the reference machine by about 1.25 s every 32 s. The recorder logs every step and check (b) removes them, so a step is not reported as a simulator freeze. `record-attempt.json` → `clock_steps` lists them.
+
+**Storage (owner decision, 2026-12-05).** Recordings go to disk with lossless zstd chunk compression, the MCAP preset `zstd_fast`. Decompressed payloads, stamps and hashes are bit-identical to what was published. Two other approaches failed on the 8 GB reference machine:
+- uncompressed raw stereo (~37 MB/s) to disk stalled WSL and froze the simulator;
+- RAM capture in `/dev/shm` exhausted WSL's memory and crashed the VM.
+
+Before recording, the tool refuses if the archive's drive, or the Windows drive (`/mnt/c`) holding the WSL disk image, would keep less than 5 GB free. Remember that the WSL disk image grows and never shrinks on its own. **Once a recording has been verified, replayed twice and compared, prune its bag** with `rr prune <archive>`. That deletes the MCAP files and keeps the evidence: manifest with every message's hash, index, attempt and replay results, plus `pruned.json`. Until then, `prune` refuses an accepted recording (`not_replayed`).
+
+```bash
+source /opt/ros/jazzy/setup.bash
+export FASTDDS_BUILTIN_TRANSPORTS=SHM ROS_DOMAIN_ID=0
+rr() { PYTHONNOUSERSITE=1 python3 experiments/replay/raw_replay.py "$@"; }
+```
+
+1. **Freeze investigation: a static stack, the raw recorder started and stopped, no flight.**
+   - Terminal 1:
+     ```bash
+     ARGUS_RUN_DIR=$PWD/data/runs/rep01-static-1 ARGUS_VEHICLE=x500_stereo PX4_GZ_WORLD=argus_flood \
+       bash simulation/scripts/sitl_executor.sh console
+     ```
+   - Terminal 2, once `data/runs/rep01-static-1/console.json` exists:
+     ```bash
+     rr record --px4-run data/runs/rep01-static-1 --out data/replay/rep01-static-1 \
+       --flight none --kind freeze-repro --seconds 45 --wait-for-topics-s 120 --post-stop-observe-s 40
+     touch data/runs/rep01-static-1/control/stop
+     ```
+   - `record-attempt.md` → *After the stop request* shows whether the clock froze when the raw recorder disconnected. Compare it with `battery_age_s` in the run's `resources.jsonl`.
+2. **Calibration/low-motion recording: idle on the ground, no flight.**
+   - Use a fresh `console` stack (`rep01-cal-1`) as in step 1.
+   - Then run:
+     ```bash
+     rr record --px4-run data/runs/rep01-cal-1 --out data/replay/rep01-cal-1 --flight none --kind calibration \
+       --label "idle on the ground, argus_flood" --seconds 30 --wait-for-topics-s 120
+     ```
+3. **Development recording: the demo-zone-a route, with translation and turns. The recorder stops after landing.**
+   - Terminal 1:
+     ```bash
+     ARGUS_HOLD_AFTER_S=90 ARGUS_RUN_DIR=$PWD/data/runs/rep01-dev-1 ARGUS_VEHICLE=x500_stereo PX4_GZ_WORLD=argus_flood \
+       bash simulation/scripts/sitl_executor.sh happy
+     ```
+   - Terminal 2, started right after terminal 1. It starts recording when the mission is approved, not when the stack comes up:
+     ```bash
+     until grep -q ' approved$' data/runs/rep01-dev-1/sitl_executor.log 2>/dev/null; do sleep 0.5; done
+     rr record --px4-run data/runs/rep01-dev-1 --out data/replay/rep01-dev-1 --flight dispatched \
+       --kind development --stop-after-landing --after-landing-s 3 --wait-for-topics-s 120 --post-stop-observe-s 40
+     ```
+   - `ARGUS_HOLD_AFTER_S` keeps the stack up after landing, so the recorder stops and observes it before teardown.
+   - (a) reads the flight's ulog from `px4-rootfs/log` and the scenario's `summary.json`. If `summary.json` appeared late, re-run `rr assess data/replay/rep01-dev-1 --px4-run data/runs/rep01-dev-1`.
+4. **Replay each accepted recording twice through the controlled consumers, then compare.** Do this with no stack running:
+   ```bash
+   A=data/replay/rep01-dev-1
+   rr replay $A --sink inprocess --out $A/replays/inproc-1
+   rr replay $A --sink inprocess --out $A/replays/inproc-2
+   rr compare $A $A/replays/inproc-1 $A/replays/inproc-2
+   rr replay $A --sink ros-bag-consumer --out $A/replays/ros-1     # ROS domain 89
+   rr replay $A --sink ros-bag-consumer --out $A/replays/ros-2
+   rr compare $A $A/replays/ros-1 $A/replays/ros-2
+   ```
+   - Refusals and overflow on real data:
+     ```bash
+     rr derive-fault $A data/replay/rep01-dev-1-truncated --fault truncate-bag
+     rr derive-fault $A data/replay/rep01-dev-1-nocal --fault drop-calibration
+     rr derive-fault $A data/replay/rep01-dev-1-noimu --fault drop-stream:imu
+     rr replay data/replay/rep01-dev-1-noimu                         # exit 2, refused
+     rr replay $A --queue-depth 4 --consumer-delay-ms 50 --out $A/replays/overflow-1   # exit 1, buffer_overflow
+     ```
+   - Repeat the replay and compare steps for `rep01-cal-1`.
+   - Then prune each checked recording: `rr prune $A`.
+5. **Freeze check on a deliberately paused world. It must fail (b); the unpaused control must pass.**
+   - On a static `console` stack (`rep01-pause-1`), from terminal 2:
+     ```bash
+     rr record --px4-run data/runs/rep01-pause-1 --out data/replay/rep01-paused-1 --flight none \
+       --kind paused-negative --seconds 40 --wait-for-topics-s 120 &
+     ```
+   - In terminal 3, without ROS sourced:
+     ```bash
+     source simulation/scripts/gz_harmonic_env.sh
+     sleep 15; GZ_IP=127.0.0.1 gz service -s /world/argus_flood/control --reqtype gz.msgs.WorldControl \
+       --reptype gz.msgs.Boolean --timeout 3000 --req 'pause: true'
+     sleep 5;  GZ_IP=127.0.0.1 gz service -s /world/argus_flood/control --reqtype gz.msgs.WorldControl \
+       --reptype gz.msgs.Boolean --timeout 3000 --req 'pause: false'
+     ```
+   - Back in terminal 2:
+     ```bash
+     wait   # exit 1: (b) failed, retained and marked
+     rr record --px4-run data/runs/rep01-pause-1 --out data/replay/rep01-unpaused-1 --flight none \
+       --kind unpaused-control --seconds 40     # exit 0
+     ```
+6. **Docker offline replay** is in [docker.md](docker.md#offline-raw-replay-m5-rep01).
+
+`check-ulog` runs check (a) on its own, e.g. `python3 experiments/replay/raw_replay.py check-ulog data/runs/cam01-flight5/ulog/*.ulg`. Exit 0 means a flight without a PX4 failsafe.
+
 ## Simulation smoke test (manual, not CI)
 
 The one-UAV PX4/Gazebo/ROS 2 SITL stack and its exact pins are recorded in [the M1-SIM01 evidence](evidence/m1-sim01.md). After the one-time host setup and builds described there, `bash simulation/scripts/sitl_smoke.sh` runs a clean-state takeoff/box/landing and retains its artifacts under the ignored `data/runs/`. It exits 0 only when the route summary passes. It refuses to start while another PX4/Gazebo/agent stack is running or when PX4, the XRCE Agent or `px4_msgs` differ from the pinned commits, and only stops the processes it started. `ARGUS_SMOKE_TIMEOUT_S` (default 600) bounds the flight in wall-clock seconds, and `ARGUS_SMOKE_ROUTE` selects another route file (copied into the run directory). The smoke node has no ARGUS mission authority. CI builds `px4_msgs`, `argus_bringup` and `argus_executor` and runs their tests, but never runs the simulator.

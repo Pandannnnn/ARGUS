@@ -84,6 +84,24 @@ services:
       start_period: 180s
       retries: 3
 
+  # M5-REP01 (#89): offline raw stereo/IMU replay. Reuses the simulation image for ROS 2,
+  # with no network, no backend and no simulator: the entrypoint runs only raw_replay.py.
+  replay:
+    image: argus-simulation:local
+    profiles: [replay]
+    init: true
+    working_dir: /workspace
+    network_mode: none
+    entrypoint: [/bin/bash, /workspace/docker/replay-entrypoint.sh]
+    command: [--help]
+    volumes:
+      - .:/workspace:ro
+      - ${ARGUS_REPLAY_DATA:-./data/replay}:/recordings
+    environment:
+      FASTDDS_BUILTIN_TRANSPORTS: SHM
+      PYTHONDONTWRITEBYTECODE: "1"
+    shm_size: 1gb
+
 networks:
   argus:
 

@@ -1,0 +1,213 @@
+"""Synthetic recordings, ulogs and runs for the M5-REP01 controlled tests (no ROS, no simulator)."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import struct
+import time
+from pathlib import Path
+
+from argus_replay import cdr
+from argus_replay.mcap import McapWriter
+
+ROOT = Path(__file__).resolve().parents[3]
+CALIBRATION = ROOT / "simulation" / "models" / "x500_stereo" / "calibration.json"
+CAL = json.loads(CALIBRATION.read_text())
+TOPICS = CAL["topics"]
+FRAMES = CAL["frames"]
+K = [320.0, 0.0, 320.0, 0.0, 320.0, 240.0, 0.0, 0.0, 1.0]
+TYPES = {
+    TOPICS["left_image"]: "sensor_msgs/msg/Image",
+    TOPICS["right_image"]: "sensor_msgs/msg/Image",
+    TOPICS["left_camera_info"]: "sensor_msgs/msg/CameraInfo",
+    TOPICS["right_camera_info"]: "sensor_msgs/msg/CameraInfo",
+    TOPICS["imu"]: "sensor_msgs/msg/Imu",
+    "/clock": "rosgraph_msgs/msg/Clock",
+}
+NS = 1_000_000_000
+
+
+def messages_at(sim_ns: int, step_ns: int, k: list[float] = K, topics: set | None = None):
+    """The messages a stereo rig publishes in the 4 ms physics step ending at ``sim_ns``."""
+
+    out = []
+    want = topics or set(TYPES)
+
+    def crosses(period_ms: int) -> bool:
+        period = period_ms * 10**6
+        return sim_ns // period != (sim_ns - step_ns) // period
+
+    if crosses(50):
+        pixels = bytes((sim_ns // 10**6 + i) % 256 for i in range(4 * 3 * 3))
+        for side in ("left", "right"):
+            if TOPICS[f"{side}_image"] in want:
+                out.append(
+                    (
+                        TOPICS[f"{side}_image"],
+                        cdr.encode_image(sim_ns, FRAMES[side], 4, 3, pixels),
+                    )
+                )
+            if TOPICS[f"{side}_camera_info"] in want:
+                out.append(
+                    (
+                        TOPICS[f"{side}_camera_info"],
+                        cdr.encode_camera_info(sim_ns, FRAMES[side], 640, 480, k),
+                    )
+                )
+    if crosses(5) and TOPICS["imu"] in want:
+        out.append((TOPICS["imu"], cdr.encode_imu(sim_ns, FRAMES["imu"], [sim_ns / 1e9] * 37)))
+    if crosses(10) and "/clock" in want:
+        out.append(("/clock", cdr.encode_clock(sim_ns)))
+    return out
+
+
+def write_bag(
+    bag: Path,
+    seconds: float = 2.0,
+    start_wall_ns: int = 1_800_000_000 * NS,
+    sim0_ns: int = 20 * NS,
+    pause: tuple[float, float] | None = None,
+    rtf: float = 1.0,
+    drop_topics: tuple[str, ...] = (),
+    extra_topics: dict[str, str] | None = None,
+    k: list[float] = K,
+    metadata: bool = True,
+) -> Path:
+    """A finished rosbag2-like MCAP bag. ``pause`` = (at_s, for_s) of wall time with no messages."""
+
+    bag.mkdir(parents=True)
+    step = 4 * 10**6
+    with McapWriter(bag / "bag_0.mcap", chunk_bytes=64 * 1024) as w:
+        channels = {}
+        sim = sim0_ns
+        wall = start_wall_ns
+        end = start_wall_ns + int(seconds * NS)
+        while wall < end:
+            sim += step
+            wall += int(step / rtf)
+            if pause and start_wall_ns + pause[0] * NS <= wall < start_wall_ns + sum(pause) * NS:
+                wall = start_wall_ns + int(sum(pause) * NS)
+            for topic, data in messages_at(sim, step, k):
+                if topic in drop_topics:
+                    continue
+                if topic not in channels:
+                    channels[topic] = w.channel(topic, TYPES[topic])
+                w.message(channels[topic], wall + 200_000, data, publish_time=wall)
+            for topic, schema in (extra_topics or {}).items():
+                if topic not in channels:
+                    channels[topic] = w.channel(topic, schema)
+                w.message(channels[topic], wall, cdr.encode_clock(sim), publish_time=wall)
+    if metadata:
+        (bag / "metadata.yaml").write_text("rosbag2_bagfile_information:\n  version: 9\n")
+    return bag
+
+
+def make_archive(root: Path, name: str = "rec", accepted: bool = True, **bag) -> Path:
+    """A sealed archive with a record-attempt verdict, without running the recorder."""
+
+    from argus_replay import archive as arc
+    from argus_replay import inputs
+
+    archive = root / name
+    archive.mkdir(parents=True)
+    shutil.copy2(CALIBRATION, archive / "calibration.json")
+    write_bag(archive / "bag", **bag)
+    recording = {
+        "recording_id": f"rec-{name}",
+        "kind": "development",
+        "label": "synthetic",
+        "created_utc": "2026-12-05T00:00:00Z",
+        "source": {"run_dir": None, "env": {}, "flight": "none"},
+        "recorder": {"command": ["synthetic"]},
+        "storage": {"mode": "disk"},
+        "capture_window": {"start_wall_ns": 0, "stop_request_wall_ns": 0},
+    }
+    try:
+        arc.seal(archive, recording, inputs.load())
+    except arc.Refused:
+        pass
+    arc.write_json(
+        archive / "record-attempt.json",
+        {"attempt_id": "synthetic", "verdict": "accepted" if accepted else "failed", "reasons": []},
+    )
+    return archive
+
+
+# --- ULog -------------------------------------------------------------------------------------
+
+STATUS_FORMAT = "vehicle_status:uint64_t timestamp;uint8_t arming_state;uint8_t nav_state;bool failsafe;uint8_t[5] _padding0;"
+FLAGS_FORMAT = (
+    "failsafe_flags:uint64_t timestamp;uint32_t mode_req_offboard_signal;bool auto_mission_missing;"
+    "bool offboard_control_signal_lost;bool gcs_connection_lost;bool fd_critical_failure;"
+    "uint8_t battery_warning;uint8_t[3] _padding0;"
+)
+LAND_FORMAT = "vehicle_land_detected:uint64_t timestamp;bool landed;uint8_t[7] _padding0;"
+
+
+def _msg(kind: str, body: bytes) -> bytes:
+    return struct.pack("<HB", len(body), ord(kind)) + body
+
+
+def write_ulog(
+    path: Path,
+    flight: bool = True,
+    failsafe_at: float | None = None,
+    terminate: bool = False,
+    seconds: float = 30.0,
+    trim_padding: bool = True,
+) -> Path:
+    """A minimal PX4-like ulog of a flight: arm, take off, land, disarm (1 Hz samples)."""
+
+    out = bytearray(b"ULog\x01\x12\x35\x01" + struct.pack("<Q", 0))
+    out += _msg("B", bytes(40))
+    for fmt in (STATUS_FORMAT, FLAGS_FORMAT, LAND_FORMAT):
+        out += _msg("F", fmt.encode())
+    for msg_id, name in enumerate(("vehicle_status", "failsafe_flags", "vehicle_land_detected")):
+        out += _msg("A", struct.pack("<BH", 0, msg_id) + name.encode())
+
+    def data(msg_id: int, payload: bytes, padding: int) -> bytes:
+        if not trim_padding:
+            payload += bytes(padding)
+        return _msg("D", struct.pack("<H", msg_id) + payload)
+
+    for i in range(int(seconds)):
+        t = (i + 1) * 1_000_000
+        armed = flight and 2 <= i <= seconds - 3
+        airborne = flight and 4 <= i <= seconds - 5
+        fs = failsafe_at is not None and armed and i >= failsafe_at
+        nav = 13 if (fs and terminate) else (5 if fs else (14 if armed else 4))
+        out += data(0, struct.pack("<QBB?", t, 2 if armed else 1, nav, fs), 5)
+        out += data(
+            1,
+            struct.pack("<QI????B", t, 0, True, fs or (armed and i > seconds - 4), True, False, 0),
+            3,
+        )
+        out += data(2, struct.pack("<Q?", t, not airborne), 7)
+        if fs and i == failsafe_at:
+            text = b"[failsafe] Failsafe activated\t"
+            out += _msg("L", bytes([3]) + struct.pack("<Q", t) + text)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(bytes(out))
+    return path
+
+
+# --- a sitl_executor.sh-like run folder -------------------------------------------------------
+
+
+def make_run(root: Path) -> Path:
+    run = root / "run"
+    (run / "px4-rootfs" / "log" / "2026-12-05").mkdir(parents=True)
+    shutil.copy2(CALIBRATION, run / "calibration.json")
+    (run / "env.txt").write_text("scenario=console\nvehicle=x500_stereo\nargus_commit=synthetic\n")
+    return run
+
+
+def write_timeline(run: Path, samples: list[dict]) -> None:
+    with (run / "timeline.jsonl").open("a") as f:
+        for s in samples:
+            f.write(json.dumps(s) + "\n")
+
+
+def idle_sample(wall: float | None = None) -> dict:
+    return {"wall": wall or time.time(), "armed": False, "landed": True, "mode": "AUTO_LOITER"}

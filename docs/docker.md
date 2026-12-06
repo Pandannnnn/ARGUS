@@ -132,6 +132,38 @@ It is not enabled or accepted by this implementation; if CPU rendering prevents
 flight acceptance, record that failure and qualify the fallback before claiming
 the demo works. Do not silently accept a headless demo instead.
 
+## Offline raw replay (M5-REP01)
+
+The `replay` profile replays raw stereo/IMU recordings ([#89](https://github.com/Pandannnnn/ARGUS/issues/89)) offline, with no simulator, PX4, executor or backend:
+- **Image:** the existing `argus-simulation:local` image, for ROS 2, with an entrypoint that runs only `experiments/replay/raw_replay.py`.
+- **No network:** `network_mode: none`. ROS 2 traffic stays in the container's shared memory, in replay domain 89.
+- **Mounts:** the source read-only; the recordings from `ARGUS_REPLAY_DATA` (default `./data/replay`) at `/recordings`.
+
+Build the simulation image first if it does not exist (`docker compose build simulation`).
+
+```bash
+export ARGUS_REPLAY_DATA=./data/replay
+docker image inspect --format '{{.Id}}' argus-simulation:local          # record the image ID
+docker compose --profile replay run --rm replay verify /recordings/rep01-dev-1
+docker compose --profile replay run --rm replay replay /recordings/rep01-dev-1 \
+  --sink inprocess --out /recordings/rep01-dev-1/replays/docker-inproc-1
+docker compose --profile replay run --rm replay replay /recordings/rep01-dev-1 \
+  --sink inprocess --out /recordings/rep01-dev-1/replays/docker-inproc-2
+docker compose --profile replay run --rm replay compare /recordings/rep01-dev-1 \
+  /recordings/rep01-dev-1/replays/docker-inproc-1 /recordings/rep01-dev-1/replays/docker-inproc-2
+docker compose --profile replay run --rm replay replay /recordings/rep01-dev-1 \
+  --sink ros-bag-consumer --out /recordings/rep01-dev-1/replays/docker-ros-1
+docker compose --profile replay run --rm replay replay /recordings/rep01-dev-1 \
+  --sink ros-bag-consumer --out /recordings/rep01-dev-1/replays/docker-ros-2
+docker compose --profile replay run --rm replay compare /recordings/rep01-dev-1 \
+  /recordings/rep01-dev-1/replays/docker-ros-1 /recordings/rep01-dev-1/replays/docker-ros-2
+docker compose --profile replay run --rm --entrypoint cat replay /proc/net/dev   # only lo
+```
+
+- The same archive can be compared across native and Docker attempts: `compare` takes any number of attempt folders.
+- Files written into `ARGUS_REPLAY_DATA` are owned by the container user (root), as for the `simulation` service.
+- A replay never changes the sealed archive. Attempts go to `replays/`, which `verify` ignores.
+
 ## Persistence and a fresh environment
 
 The default bind mount is `data/runs/docker-default/` on your host, mounted at
