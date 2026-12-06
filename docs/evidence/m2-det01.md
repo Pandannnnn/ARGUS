@@ -154,6 +154,7 @@ This checks the subscription, decoding, selection and queue only. It says nothin
 | Fixed sensor-time selection independent of SLAM keyframes; image-local outputs kept for identical-evidence replay | **Met** | `sensor-time-bins/v1`, 2 per simulated second. v2 replayed v1's exact images. |
 | Actual inference on the RTX 3050 alongside the active camera rig: sustained 2 Hz, latency, skips/delays, CPU/RAM/VRAM and simulation speed | **Met** | *GPU coexistence*: 2.01 per simulated second, 0 skipped or missed; latency p95 236 ms; real-time factor 1.00 |
 | 16 condition groups: 2 development layouts × 4 variants × 2 safe camera heights | **Met** | *Frame sets and detection* |
+| Reference set manually checked, including empty views and partly occluded people | **Partly met; owner-accepted limit** | 32 owner-checked frames with 22 partly visible people, but no empty views, so false alarms on empty views are not measured. The owner accepted this as a limit on 2026-12-06 ([#87](https://github.com/Pandannnnn/ARGUS/issues/87)); they are to be measured in the live spot checks after #97. |
 
 ## Frame sets (fixed poses, owner decision Q2)
 
@@ -205,7 +206,7 @@ The live queue (`max_pending` 2, dropping the oldest) and fp32 never dropped a f
 **Limits of the set:**
 - **The same people repeat.** The 32 frames show 8 viewpoints (2 scenes × 2 heights × 2 poses), each seen in all 4 variants, so there are only about 29 distinct people. Variant comparisons are paired.
 - **Awnings hide few people:** from this camera angle only 3 are actually covered.
-- **No empty or unusable frames**, so false alarms on empty views are not measured.
+- **No empty or unusable frames**, so false alarms on empty views are not measured. The owner accepted this as a limit on 2026-12-06; the live spot checks after #97 measure it.
 
 ## Scores (IoU ≥ 0.5)
 
