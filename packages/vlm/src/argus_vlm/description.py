@@ -11,7 +11,10 @@ truth (ADR 0020), and the raw reply is always kept beside it.
 - ``json-object-optional-fence``: the whole reply, stripped of surrounding whitespace and of at
   most one surrounding Markdown code fence, must be exactly one JSON object;
 - ``key-value-lines``: one ``key: value`` line per key (lists comma-separated), for checkpoints
-  that keep a line format better than JSON.
+  that keep a line format better than JSON;
+- ``person-line-then-json``: the two-step reply (v2 form). Its first line is ``person: <answer>``,
+  the first word of the model's first turn (see :func:`two_step_reply`); the rest must be
+  exactly one JSON object (optional fence) with the other five keys and no ``person``.
 
 Nothing is searched for, repaired or completed, so schema validity measures the model, not
 the parser.
@@ -150,9 +153,41 @@ def parse_key_value_lines(text: str) -> ParsedReply:
     return _validate(value)
 
 
+def two_step_reply(first_turn: str, second_turn: str) -> str:
+    """The reply of the two-step form: ``person: <first word of turn 1>`` and turn 2.
+
+    The first word is lowercased and loses trailing punctuation ("Yes," is ``yes``), as a
+    per-field answer does; whether it is in the vocabulary is still checked strictly.
+    """
+
+    words = first_turn.strip().split(maxsplit=1)
+    person = words[0].lower().rstrip(".,!:;") if words else ""
+    return f"person: {person}\n{second_turn.strip()}"
+
+
+def parse_person_line_then_json(text: str) -> ParsedReply:
+    """``person-line-then-json``: ``person: <answer>`` then one JSON object without ``person``."""
+
+    head, _, body = text.partition("\n")
+    key, sep, person = head.partition(":")
+    if key.strip() != "person" or not sep:
+        return ParsedReply(None, "schema: person: missing")
+    body = _strip_fence(body.strip())
+    try:
+        value = json.loads(body)
+    except ValueError:
+        return ParsedReply(None, "not_json")
+    if not isinstance(value, dict):
+        return ParsedReply(None, "not_object")
+    if "person" in value:
+        return ParsedReply(None, "schema: person: repeated")
+    return _validate({"person": person.strip(), **value})
+
+
 PARSERS = {
     "json-object-optional-fence": parse_json_object,
     "key-value-lines": parse_key_value_lines,
+    "person-line-then-json": parse_person_line_then_json,
 }
 
 

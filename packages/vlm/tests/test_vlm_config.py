@@ -24,7 +24,7 @@ CANDIDATES = [p for p in CONFIGS if p.name != "screening-criteria-v1.json"]
 
 
 def test_every_candidate_config_loads_with_its_pinned_prompt():
-    assert len(CANDIDATES) == 9
+    assert len(CANDIDATES) == 12
     for path in CANDIDATES:
         config = load_config(path)
         assert path.stem == config.config_id
@@ -263,3 +263,34 @@ def test_the_loaded_minicpm_processor_must_be_one_448_px_tile():
     for change in ({"slice_mode": True}, {"downsample_mode": "4x"}, {"scale_resolution": 980}):
         with pytest.raises(PinMismatch, match="differs from the config"):
             check_loaded_processor(config, loaded(**change))
+
+
+def test_the_v2_two_step_form_is_one_task_for_all_three_checkpoints():
+    """Owner decision 2026-12-06: a new reply form, re-screened on all three checkpoints."""
+
+    from argus_vlm.config import split_two_step
+
+    configs = [
+        load_config(CONFIG_DIR / f"{m}-twostep-v2.json")
+        for m in ("smolvlm-256m", "smolvlm2-500m", "minicpm-v4.6")
+    ]
+    assert len({c.task_sha256 for c in configs}) == 1
+    v2 = configs[0]
+    assert (v2.output.strategy, v2.output.parse) == ("two_step", "person-line-then-json")
+    assert v2.output.stop_strings == () and v2.output.reply_prefix == ""
+    v1 = load_config(CONFIG_DIR / "smolvlm-256m-json-v1.json")
+    assert v2.images == v1.images and v2.model == v1.model and v2.runtime == v1.runtime
+    first, second = split_two_step(load_prompt(v2, CONFIG_DIR / "x.json"))
+    assert "Start your reply with yes, no or unclear" in first
+    assert '"person"' not in second and second.startswith("Now answer as one JSON object")
+    for bad in (first, first + "\n### then\n<image:crop>", first + "\n### then\n "):
+        with pytest.raises(PinMismatch):
+            split_two_step(bad)
+    data = v2.model_dump(mode="json")
+    data["output"]["parse"] = "json-object-optional-fence"
+    with pytest.raises(ValidationError, match="two_step"):
+        VlmConfig.model_validate(data)
+    data = v2.model_dump(mode="json")
+    data["output"]["reply_prefix"] = "{"
+    with pytest.raises(ValidationError, match="no reply prefix"):
+        VlmConfig.model_validate(data)

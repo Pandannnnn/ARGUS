@@ -11,7 +11,10 @@ The output strategy decides how many generations one request takes:
 - ``single``: one generation; the reply is the pinned reply prefix plus the generated text;
 - ``per_field``: one short question per key over the same two images; each answer is its
   first line (enumerated answers lowercased, one trailing full stop removed) and the reply is
-  the ``key: answer`` lines. Every generated text is kept as well.
+  the ``key: answer`` lines. Every generated text is kept as well;
+- ``two_step`` (v2 form): two turns of one conversation over the same two images. Turn 1 asks
+  whether there is a person and for one sentence; turn 2, with turn 1 in the history, asks for
+  the other five keys as JSON. The reply is ``person: <first word of turn 1>`` and turn 2.
 """
 
 import time
@@ -28,8 +31,10 @@ from argus_vlm.config import (
     minicpm_tokens_per_image,
     split_fields,
     split_prompt,
+    split_two_step,
     verify_weights,
 )
+from argus_vlm.description import two_step_reply
 
 
 @dataclass(frozen=True)
@@ -221,6 +226,10 @@ class TransformersVlmModel:
         if self.config.output.strategy == "single":
             text = template(chat_messages(prompt), add_generation_prompt=True)
             return [(None, text + self.reply_prefix)]
+        if self.config.output.strategy == "two_step":
+            first, self.second_turn = split_two_step(prompt)
+            self.first_chat = chat_messages(first)
+            return [(None, template(self.first_chat, add_generation_prompt=True))]
         intro, questions = split_fields(prompt)
         return [
             (key, template(chat_messages(f"{intro.rstrip()}\n{q}"), add_generation_prompt=True))
@@ -275,6 +284,8 @@ class TransformersVlmModel:
         self, crop: Image.Image, context: Image.Image, max_new_tokens: int | None = None
     ) -> Generation:
         limit = max_new_tokens or self.config.output.max_new_tokens
+        if self.config.output.strategy == "two_step":
+            return self._two_step(crop, context, limit)
         texts, lines = [], []
         prompt_tokens = generated_tokens = 0
         hit = False
@@ -301,6 +312,24 @@ class TransformersVlmModel:
             hit_token_limit=hit,
             preprocess_ms=pre_s * 1e3,
             generate_ms=gen_s * 1e3,
+        )
+
+    def _two_step(self, crop: Image.Image, context: Image.Image, limit: int) -> Generation:
+        first, n1, g1, pre1, gen1 = self._one(self.prompts[0][1], crop, context, limit)
+        chat = self.first_chat + [
+            {"role": "assistant", "content": [{"type": "text", "text": first.strip()}]},
+            {"role": "user", "content": [{"type": "text", "text": self.second_turn}]},
+        ]
+        text = self.processor.apply_chat_template(chat, add_generation_prompt=True)
+        second, n2, g2, pre2, gen2 = self._one(text, crop, context, limit)
+        return Generation(
+            reply=two_step_reply(first, second),
+            generated=f"[turn 1] {first}\n[turn 2] {second}",
+            prompt_tokens=n1 + n2,
+            generated_tokens=g1 + g2,
+            hit_token_limit=g1 >= limit or g2 >= limit,
+            preprocess_ms=(pre1 + pre2) * 1e3,
+            generate_ms=(gen1 + gen2) * 1e3,
         )
 
     def describe(self) -> dict:

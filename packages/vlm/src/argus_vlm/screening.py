@@ -86,6 +86,9 @@ class VlmResult(ContractModel):
     annotation: SemanticAnnotation
     schema_valid: bool
     schema_error: Annotated[str, Field(max_length=300)] | None = None
+    generated: Annotated[str, Field(max_length=8000)] | None = None
+    """Everything the model generated, per question or turn, when the reply was assembled from
+    several generations (``per_field``, ``two_step``); the reply alone is ``raw_output``."""
     tokens: Tokens | None = None
     timing: Timing
 
@@ -137,6 +140,9 @@ def annotate(
         annotation=annotation,
         schema_valid=bool(parsed and parsed.valid),
         schema_error=parsed.error if parsed else None,
+        generated=(
+            generation.generated if generation and config.output.strategy != "single" else None
+        ),
         tokens=(
             Tokens(
                 prompt=generation.prompt_tokens,

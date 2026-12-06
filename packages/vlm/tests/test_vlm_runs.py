@@ -61,6 +61,24 @@ def test_a_screening_run_keeps_every_reply_and_its_validity(tmp_path, config, st
     assert manifest["model"]["adapter"] == "StubVlm"
 
 
+def test_a_two_step_result_keeps_both_turns(tmp_path, stub_vlm, pair_set):
+    from argus_vlm.config import load_config
+    from argus_vlm.description import two_step_reply
+
+    config = load_config(cli.CONFIG_DIR / "minicpm-v4.6-twostep-v2.json")
+    second = (
+        '{"support": "roof", "landmarks": [], "conditions": [], "uncertain": [], '
+        '"description": "A person on a roof."}'
+    )
+    model = stub_vlm(replies=(two_step_reply("Yes, a person on a roof.", second),))
+    writer = writer_for(tmp_path, config)
+    run_screening(config, model, writer, pair_set, read_pairs(pair_set))
+    writer.close({}, {})
+    first = json.loads((writer.out_dir / "results.jsonl").read_text().splitlines()[0])
+    assert first["schema_valid"] and first["annotation"]["structured"]["person"] == "yes"
+    assert first["generated"] == model.replies[0]  # the stub's "generated" is its reply
+
+
 def test_an_inference_error_is_a_failed_annotation(tmp_path, config, stub_vlm, pair_set):
     writer = writer_for(tmp_path, config)
     model = stub_vlm(fail=RuntimeError("CUDA OOM"))

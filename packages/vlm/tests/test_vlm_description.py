@@ -139,3 +139,26 @@ def test_per_field_answers_keep_the_first_line_and_stay_strict():
         ]
     )
     assert d.parse_reply(joined, "key-value-lines").valid
+
+
+def test_the_two_step_reply_takes_person_from_turn_one_and_stays_strict():
+    rest = (
+        '{"support": "roof", "landmarks": ["tree"], "conditions": [], "uncertain": [], '
+        '"description": "A person on a roof."}'
+    )
+    reply = d.two_step_reply("Yes, there is a person in Image 1.", "```json\n" + rest + "\n```")
+    assert reply.startswith("person: yes\n")
+    parsed = d.parse_reply(reply, "person-line-then-json")
+    assert parsed.valid and parsed.description.person == "yes"
+    assert d.parse_reply(d.two_step_reply("No.", rest), "person-line-then-json").valid
+    for first, second, error in (
+        ("Let me look.", rest, "schema: person"),
+        ("", rest, "schema: person"),
+        ("Yes", rest + ",", "not_json"),
+        ("Yes", '{"person": "yes", ' + rest[1:], "schema: person: repeated"),
+        ("Yes", "[]", "not_object"),
+        ("Yes", rest.replace('"tree"', '"tree", "tree"'), "schema: object"),
+    ):
+        parsed = d.parse_reply(d.two_step_reply(first, second), "person-line-then-json")
+        assert not parsed.valid and parsed.error.startswith(error), (first, parsed.error)
+    assert not d.parse_reply(rest, "person-line-then-json").valid

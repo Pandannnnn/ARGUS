@@ -182,10 +182,14 @@ class PromptSpec(ContractModel):
 
 class OutputSpec(ContractModel):
     schema_id: Literal["argus.vlm-description/v1"]
-    strategy: Literal["single", "per_field"]
+    strategy: Literal["single", "per_field", "two_step"]
     """``single``: one reply holds the whole description. ``per_field``: one short question per
     key (the prompt file's ``### fields`` section), each answered on its own over the same two
-    images; the answers are joined as ``key: answer`` lines, the reply that is parsed."""
+    images; the answers are joined as ``key: answer`` lines, the reply that is parsed.
+    ``two_step`` (v2 form): a first turn asks only whether there is a person and for one
+    sentence; a second turn in the same conversation (the prompt file's ``### then`` section)
+    asks for the other five keys as JSON. The reply is ``person: <first word of turn 1>`` and
+    turn 2 (``argus_vlm.description.two_step_reply``)."""
     reply_prefix: Annotated[str, Field(max_length=40)]
     """Pinned text the assistant turn starts with; the reply is this prefix plus the generation."""
     stop_strings: Annotated[
@@ -193,9 +197,9 @@ class OutputSpec(ContractModel):
     ]
     """Generation also stops once the reply ends with one of these (besides end of turn)."""
     max_new_tokens: int = Field(gt=0, le=512)
-    """Per request (``single``) or per question (``per_field``)."""
+    """Per request (``single``), per question (``per_field``) or per turn (``two_step``)."""
     decoding: Literal["greedy"]
-    parse: Literal["json-object-optional-fence", "key-value-lines"]
+    parse: Literal["json-object-optional-fence", "key-value-lines", "person-line-then-json"]
     """How the reply must be laid out (``argus_vlm.description``); nothing is repaired."""
 
     @model_validator(mode="after")
@@ -205,6 +209,10 @@ class OutputSpec(ContractModel):
             "",
         ):
             raise ValueError("per_field answers are joined as key-value lines with no prefix")
+        if (self.strategy == "two_step") != (self.parse == "person-line-then-json"):
+            raise ValueError("two_step replies, and only they, parse as person-line-then-json")
+        if self.strategy == "two_step" and self.reply_prefix:
+            raise ValueError("two_step turns have no reply prefix")
         return self
 
 
@@ -297,9 +305,27 @@ def load_prompt(config: VlmConfig, config_path: Path) -> str:
     text = path.read_text(encoding="utf-8")
     if config.output.strategy == "per_field":
         split_fields(text)
+    elif config.output.strategy == "two_step":
+        split_two_step(text)
     else:
         split_prompt(text)
     return text
+
+
+TURN_MARK = "\n### then\n"
+"""In a ``two_step`` prompt file, the second turn's text follows this line."""
+
+
+def split_two_step(text: str) -> tuple[str, str]:
+    """``(first turn with both images, second turn's text)`` of a two-step prompt file."""
+
+    if text.count(TURN_MARK) != 1:
+        raise PinMismatch("a two-step prompt has exactly one '### then' section")
+    first, second = text.split(TURN_MARK)
+    split_prompt(first)
+    if CROP_MARK in second or CONTEXT_MARK in second or not second.strip():
+        raise PinMismatch("the second turn is text only; the images come in the first turn")
+    return first, second.strip()
 
 
 FIELDS_MARK = "\n### fields\n"
