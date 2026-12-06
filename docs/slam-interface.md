@@ -1,6 +1,6 @@
 # SLAM integration interface — planned
 
-Status: owner-approved design. The normalized records below exist as versioned contracts in `packages/contracts/src/argus_contracts/observations.py` (M2-OBS01, #84); adapters, ROS messages and endpoints are still unimplemented. [ADR 0025](adr/0025-visual-inertial-pipeline-comparison.md) selects the treatment; [ADR 0026](adr/0026-causal-pose-history-and-initialization.md) defines history/alignment semantics. These are transport requirements for future issue-level schemas, not implemented ROS messages or endpoints.
+Status: owner-approved design. The normalized records below exist as versioned contracts in `packages/contracts/src/argus_contracts/observations.py` (M2-OBS01, #84). Their transport and the first adapter exist since M2-VIN01 (#99); see *Transport* below. Ground ingestion (#92/#95) is still unimplemented. [ADR 0025](adr/0025-visual-inertial-pipeline-comparison.md) selects the treatment; [ADR 0026](adr/0026-causal-pose-history-and-initialization.md) defines history/alignment semantics. These are transport requirements for future issue-level schemas, not implemented ROS messages or endpoints.
 
 ## Small adapter interface
 
@@ -16,6 +16,14 @@ Each adapter declares capabilities/configuration and produces pose samples, cohe
 | Measurements | Wall processing time, capture-to-pose availability, correction delay, queue/drop/late status and CPU/RAM/GPU/VRAM observations with measurement method. |
 
 An unsupported optional field is unavailable, never a fabricated zero covariance, synthetic loop closure or implied confidence. Native keyframe IDs supplement ARGUS identities; indices/timestamps alone cannot survive ID reuse and resets. A loop event is diagnostic; revision batches specify what geometry changed. Distinguish uncertainty of the latest local estimate from uncertainty of globally corrected historical states.
+
+### Transport (M2-VIN01, #99; shared with #91)
+
+Owner decision for #91, which #99 shares: ROS 2 topics through a small ARGUS message package, plus an append-only JSON-lines log of the same records in each run folder.
+
+- `runtime/ros2_ws/src/argus_slam_msgs`: `SlamRecord` carries one record as the JSON of its contract model (the JSON Schemas in `packages/contracts/schemas/` stay the only schema), with routing copies of its type, durable sequence, UAV, estimator instance, map session and simulation time. Topics: `/<uav>/slam/records` (reliable, every record in sequence order) and `/<uav>/slam/declaration` (latched).
+- `records.jsonl` in the run folder: one envelope per line with the same fields and the record itself, opened append-only.
+- `runtime/ros2_ws/src/argus_slam`: `argus_slam.common` builds the records, writes the log and publishes them, and holds the estimator-neutral reconstruction rule (`anchor_relative_odometry/v1`), startup alignment and history-admission check. Estimator adapters live beside it (`argus_slam.vins_fusion`); nothing in `common`, the contracts or the message names an estimator.
 
 ## Pose history and observations
 
