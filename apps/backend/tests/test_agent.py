@@ -314,6 +314,127 @@ def test_a_second_refusal_fails_and_the_reports_carry_forward(backend):
     assert backend.runner.pending() == [str(report)]  # carried into the next analysis
 
 
+def test_the_model_chooses_a_survey_pattern_only_through_submit_proposal(backend):
+    """MIS-PAT01: the catalog's patterns are offered, and the choice is compiled by ARGUS."""
+
+    run_id = backend.start_run()
+    report = backend.report("Family on a roof by the school; water rising.")
+    sector = {"pattern": "sector_search", "landmark_id": "school-side", "radius_m": 3}
+    fake = backend.use(
+        FakeOpenClaw(response(call("submit_proposal", proposal_args([report], survey=sector))))
+    )
+    backend.tick()
+    (analysis,) = backend.analyses()
+    assert analysis["status"] == "proposed" and analysis["refused_proposals"] == 0
+    mission = backend.get(f"/api/v1/missions/{analysis['mission_id']}")
+    (revision,) = mission["revisions"]
+    assert revision["envelope"]["survey"]["landmark"]["landmark_id"] == "school-side"
+    assert revision["envelope"]["survey"]["radius_m"] == 3
+    assert revision["route"]["pattern"] == "sector_search"
+    assert mission["status"] == "pending_review"  # the operator still decides
+
+    # The tool exposes the pattern choice; the context lists what the zone permits.
+    opening = fake.bodies[0]
+    submit = next(t for t in opening["tools"] if t["name"] == "submit_proposal")
+    survey = submit["parameters"]["properties"]["survey"]
+    assert survey["properties"]["pattern"]["enum"] == [
+        "lawnmower",
+        "expanding_square",
+        "perimeter_sweep",
+        "sector_search",
+        "corridor_scan",
+    ]
+    assert "survey" not in submit["parameters"]["required"]
+    context = json.loads(opening["input"][0]["content"].split("ARGUS context (JSON):\n", 1)[1])
+    offered = context["zones"][0]["survey_patterns"]
+    assert offered["permitted"] == survey["properties"]["pattern"]["enum"]
+    assert [m["landmark_id"] for m in offered["landmarks"]] == ["staging-pad", "school-side"]
+    assert "position_m" not in offered["landmarks"][0]  # names, not coordinates
+    assert offered["sector_search"] == {"radius_m": {"default": 4, "min": 2, "max": 8}}
+    assert [e["event_type"] for e in agent_events(backend.events(run_id))] == [
+        "AgentAnalysisStarted",
+        "AgentProposed",
+    ]
+
+
+def test_an_invalid_pattern_choice_is_refused_recorded_and_correctable_once(backend):
+    run_id = backend.start_run()
+    report = backend.report()
+    bridge = {"pattern": "sector_search", "landmark_id": "bridge"}
+    fake = backend.use(
+        FakeOpenClaw(
+            response(
+                call("submit_proposal", proposal_args([report], survey=bridge), call_id="bad")
+            ),
+            response(
+                call(
+                    "submit_proposal",
+                    proposal_args([report], survey=bridge | {"landmark_id": "staging-pad"}),
+                )
+            ),
+        )
+    )
+    backend.tick()
+    (analysis,) = backend.analyses()
+    assert analysis["status"] == "proposed" and analysis["refused_proposals"] == 1
+    feedback = next(
+        i
+        for i in fake.bodies[1]["input"]
+        if i.get("call_id") == "bad" and i["type"] == "function_call_output"
+    )
+    error = json.loads(feedback["output"])
+    assert error["error"] == "out_of_envelope"
+    assert error["detail"] == (
+        "unknown landmark 'bridge' in demo-zone-a; known: staging-pad, school-side"
+    )
+    refused = [
+        e for e in backend.events(run_id)["events"] if e["event_type"] == "AgentProposalRefused"
+    ]
+    assert len(refused) == 1
+    assert refused[0]["payload"] == {
+        "reason": "out_of_envelope",
+        "detail": error["detail"],
+        "zone_id": "demo-zone-a",
+        "survey": bridge,
+    }
+    assert len(backend.get("/api/v1/missions")) == 1
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        (
+            {"pattern": "sector_search", "landmark_id": "school-side", "radius_m": 30},
+            {"pattern": "corridor_scan", "corridor_id": "school-axis", "width_m": 40},
+        ),
+        (
+            {"pattern": "sector_search", "landmark_id": "school-side", "radius_m": 6},
+            {"pattern": "spiral"},
+        ),
+    ],
+)
+def test_out_of_bounds_or_unknown_patterns_never_become_missions(backend, first, second):
+    run_id = backend.start_run()
+    report = backend.report()
+    backend.use(
+        FakeOpenClaw(
+            response(call("submit_proposal", proposal_args([report], survey=first))),
+            response(call("submit_proposal", proposal_args([report], survey=second))),
+        )
+    )
+    backend.tick()
+    (analysis,) = backend.analyses()
+    assert analysis["status"] == "failed" and analysis["failure_kind"] == "invalid_proposal"
+    assert backend.get("/api/v1/missions") == []
+    refused = [
+        e["payload"]
+        for e in backend.events(run_id)["events"]
+        if e["event_type"] == "AgentProposalRefused"
+    ]
+    assert [r["survey"] for r in refused] == [first, second]
+    assert refused[0]["reason"] == "out_of_envelope"
+
+
 @pytest.mark.parametrize(
     ("script", "kind"),
     [
