@@ -2,7 +2,7 @@
 
 Issue: [#89](https://github.com/Pandannnnn/ARGUS/issues/89). The contract is the owner-approved grill outcome of 2026-12-02 and its amendment of 2026-12-05 (*recording during flight*). The owner gave the start instruction on 2026-12-05. Recordings, archives and replay results stay in the git-ignored `data/`.
 
-**Status:** live recordings, replays and refusals are done on the owner's reference laptop (8 GB WSL2, NVIDIA through D3D12, PX4 v1.17.0, Gazebo Harmonic 8.15.0) at `e0cfe72`. The Docker offline replay is the one live step still to run (see *Docker offline replay*). The archives' evidence stays in the git-ignored `data/replay/`.
+**Status:** live recordings, replays and refusals are done on the owner's reference laptop (8 GB WSL2, NVIDIA through D3D12, PX4 v1.17.0, Gazebo Harmonic 8.15.0) at `e0cfe72`. The Docker offline replay passed with the in-process consumer; the ROS consumer inside Docker is a follow-up, [#136](https://github.com/Pandannnnn/ARGUS/issues/136). The archives' evidence stays in the git-ignored `data/replay/`.
 
 **The contract changed once during the work.** The owner decided storage and retention on 2026-12-05 ([comment](https://github.com/Pandannnnn/ARGUS/issues/89#issuecomment-7439744445)). Recordings are written to disk with lossless zstd compression; RAM capture was removed. Each recording's bag is pruned after it has been verified, replayed twice and compared, and its evidence is kept.
 
@@ -25,7 +25,7 @@ Recording and ROS publishing import ROS lazily. Everything else uses only the st
 
 | Criterion | Status | Evidence |
 |---|---|---|
-| A small calibration/development recording replays independently with stable capture identities, timestamps, frame/calibration provenance and configuration hashes | **Met** | `rep04-cal-1` and `rep04-dev-1`, each replayed twice in-process and twice through ROS. Every attempt matched every capture identity, payload hash and source stamp of the archive, and every pair compared identical. See *Replays*. Docker: pending. |
+| A small calibration/development recording replays independently with stable capture identities, timestamps, frame/calibration provenance and configuration hashes | **Met** | Native: `rep04-cal-1` and `rep04-dev-1`, each replayed twice in-process and twice through ROS. Every attempt matched every capture identity, payload hash and source stamp, and every pair compared identical. Docker, offline: both recordings twice in-process, identical. See *Replays* and *Docker offline replay*; ROS inside Docker is #136. |
 | The raw replay gate needs no detector, depth, person storage, memory, VLM, full M2 acceptance, fleet or final protocol | **Met by construction** | The tool reads only the allowlisted raw inputs and the rig calibration |
 | Evaluator truth is segregated from replay inputs, and no flight dispatch is possible | **Met** (controlled and live) | The allowlist refuses truth and flight-input topics. Replay publishes only allowlisted replay topics, never on `/fmu/`, in domain 89 (domain 0 is refused by default). A static test finds no simulator, executor, backend or dispatch entry point in the replay code. |
 | Incomplete or corrupt recordings and missing calibration are refused explicitly; replay failures and pacing are retained | **Met** (controlled and live) | Five faulty copies of `rep04-cal-1` were refused with the right codes. The overflow attempt failed with `buffer_overflow`. Pacing and lateness are in every attempt result. See *Refusals*. |
@@ -165,23 +165,28 @@ Every attempt is 1× baseline pacing with a bounded queue of 512 messages, and n
 | Overflow (`--queue-depth 4 --consumer-delay-ms 50`) | exit 1 | `buffer_overflow`; released messages delivered, none dropped |
 | Replay of the failed `rep04-paused-1` | exit 2 | refused (not accepted; needs `--diagnostic`) |
 
-## Docker offline replay: PENDING
+## Docker offline replay
 
-The compose `replay` profile reuses the existing `argus-simulation:local` image (`sha256:8ace2c2c…`), so no image change is needed:
+The compose `replay` profile reuses the existing `argus-simulation:local` image (`sha256:8ace2c2c381199d1b23d8ec8768be3a80ace51729f92be26fb05195a9038ee9f`, Docker Desktop 29.6.2 on the same laptop), so no image change is needed:
 - `network_mode: none`;
 - the source mounted read-only;
-- recordings from `ARGUS_REPLAY_DATA`;
+- the same recordings, mounted from `ARGUS_REPLAY_DATA`;
 - an entrypoint that runs only `raw_replay.py`.
 
-`docker compose --profile replay config` validates. In the container, `/proc/net/dev` lists only `lo`, and `verify` of `rep04-cal-1` passes (exit 0). The machine was shut down mid-run, and Docker Desktop was not running afterwards. The two in-process and two ROS replays per recording, with their comparisons, are still to run. See the PR.
+`docker compose --profile replay config` validates, and in the container `/proc/net/dev` lists only `lo`.
 
-| Step | Result |
-|---|---|
-| Image | `sha256:8ace2c2c381199d1b23d8ec8768be3a80ace51729f92be26fb05195a9038ee9f` |
-| Container has no network (only `lo`) | **yes** |
-| `verify` in the container (`rep04-cal-1`) | **passed** |
-| Two in-process replays and `compare` | PENDING |
-| Two ROS bag-consumer replays and `compare` | PENDING |
+| Recording | `verify` | In-process ×2 (matched / missing) | Compare | ROS + bag consumer ×2 | Compare |
+|---|---|---|---|---|---|
+| `rep04-cal-1` | passed | 15,672 / 0, both | identical | 15,672 / 0, both | identical |
+| `rep04-dev-1` | passed | 44,839 / 0, both | identical | **4 attempts failed explicitly** (see below) | — |
+
+**Owner decision, 2026-12-06:** #89's Docker evidence is the in-process consumer: both recordings, twice each, compared identical. The ROS consumer on the long flight recording inside Docker is tracked in [#136](https://github.com/Pandannnnn/ARGUS/issues/136).
+
+**The four failed attempts** (kept in `replays/failed-docker-ros/` and `replays/docker-ros-bag-consumer-*`):
+- three failed on `pacing_lag`: 0.37–3.7 s late;
+- one completed with 25 of 44,839 messages lost (the consumer reported "lost on the transport layer").
+
+The same replay passes natively, every time. Every failure was explicit; none reported a false success.
 
 ## Design choices made during implementation
 

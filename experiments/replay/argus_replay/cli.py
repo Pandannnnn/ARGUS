@@ -268,8 +268,12 @@ def cmd_derive_fault(args: argparse.Namespace) -> int:
         manifest = arc.load_manifest(dst)
         topic = next(s["topic"] for s in manifest["inputs"]["streams"] if s["stream"] == stream)
         tmp = bag.with_suffix(".rewrite")
-        with McapWriter(tmp) as w:
-            for msg in McapReader(bag).messages():
+        source = McapReader(bag)
+        # Keep the source's compression, so a derived copy is no larger than the recording.
+        first = next(iter(McapReader(bag).messages()), None)
+        compressed = first is not None and first.chunk is not None
+        with McapWriter(tmp, compression="zstd" if compressed else "") as w:
+            for msg in source.messages():
                 if msg.channel.topic != topic:
                     cid = w.channel(msg.channel.topic, msg.channel.schema_name)
                     w.message(cid, msg.log_time, msg.data, msg.publish_time)
