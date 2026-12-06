@@ -79,3 +79,62 @@ def test_check_ulog_exit_codes(tmp_path, capsys):
     assert main(["check-ulog", str(idle), str(failsafe)]) == 1
     assert not out_json(capsys)["passed"]
     assert main(["check-ulog", str(idle)]) == 1  # no flight at all is not a passing flight
+
+
+@pytest.mark.parametrize("fault", ["camera-blackout", "camera-dropout"])
+def test_camera_fault_copies_verify_and_replay_only_as_labelled_diagnostics(
+    tmp_path, capsys, fault
+):
+    """#91/#99: a 3–5 s camera fault on a copy, for tracking loss and reset evidence."""
+
+    from argus_replay import cdr
+    from argus_replay.mcap import McapReader
+    from synth import TOPICS
+
+    archive = make_archive(tmp_path, seconds=6.0)
+    dst = tmp_path / "fault"
+    assert main(["derive-fault", str(archive), str(dst), "--fault", f"{fault}:1:3"]) == 0
+    derived = out_json(capsys)
+    assert derived["verify"]["ok"]  # resealed: integrity holds, the content is the fault
+    manifest = arc.load_manifest(dst)
+    source = arc.load_manifest(archive)
+    assert manifest["recording_id"] != source["recording_id"]
+    assert manifest["label"].startswith(f"FAULT TEST ({fault})")
+    status = arc.recording_status(dst)
+    assert status["verdict"] == "failed"
+    window = status["derived_fault"]["window_stamp_ns"]
+    assert window[1] - window[0] == 3_000_000_000
+    images = {TOPICS["left_image"], TOPICS["right_image"]}
+    seen_in_window = 0
+    for msg in McapReader(arc.bag_files(dst)[0]).messages():
+        if msg.channel.topic not in images:
+            continue
+        stamp = cdr.stamp_ns(msg.data, "header")
+        if window[0] <= stamp < window[1]:
+            seen_in_window += 1
+            size = cdr.image_info(msg.data)["data_bytes"]
+            assert msg.data[-size:] == bytes(size)  # black
+    assert (seen_in_window > 0) == (fault == "camera-blackout")
+    assert status["derived_fault"]["affected"]["images"] == 2 * 60
+    # Only a labelled diagnostic replay uses it.
+    assert main(["replay", str(dst), "--out", str(tmp_path / "r")]) == 2
+    capsys.readouterr()
+    assert main(["replay", str(dst), "--diagnostic", "--out", str(tmp_path / "d")]) == 0
+    assert arc.verify(archive)["ok"]  # the original is untouched
+
+
+@pytest.mark.parametrize(
+    "arg",
+    [
+        "camera-blackout",
+        "camera-blackout:1:2",
+        "camera-dropout:1:6",
+        "camera-dropout:-1:4",
+        "camera-blackout:x:4",
+    ],
+)
+def test_camera_fault_duration_is_three_to_five_seconds(tmp_path, capsys, arg):
+    archive = make_archive(tmp_path, seconds=0.5)
+    assert main(["derive-fault", str(archive), str(tmp_path / "f"), "--fault", arg]) == 2
+    assert out_json(capsys)["status"] == "refused"
+    assert not (tmp_path / "f").exists()
