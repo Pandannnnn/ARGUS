@@ -123,6 +123,9 @@ ONLINE = [
     # The person detector (#87) and its config: online perception never reads the answer key.
     "packages/detection/src",
     "config/detection",
+    # The common stereo-depth procedure (#88) and its config: depth never reads it either.
+    "packages/depth/src",
+    "config/depth",
     "config/openclaw",
     # The ros_gz_bridge configs are the only path from Gazebo state into ROS, and the Docker
     # launchers start the online stack: neither may bridge or read ground truth.
