@@ -18,6 +18,7 @@ from argus_backend.features.missions.models import (
     ReviewDecision,
     RoutePlan,
 )
+from argus_backend.features.missions.patterns import resolve_survey
 from argus_backend.features.missions.schemas import (
     ApprovalView,
     DecisionView,
@@ -72,7 +73,7 @@ def view_context(request: Request) -> ViewContext:
 
 
 def build_envelope(spec: MissionSpec, zones: ZoneCatalog) -> MissionEnvelope:
-    """Resolve the catalog zone and refuse anything outside its UAVs or caps."""
+    """Resolve the catalog zone and survey pattern; refuse anything outside the catalog."""
 
     entry = zones.zones.get(spec.zone_id)
     if entry is None:
@@ -98,6 +99,7 @@ def build_envelope(spec: MissionSpec, zones: ZoneCatalog) -> MissionEnvelope:
         task_classes=spec.task_classes,
         limits=spec.limits,
         interruption_policy=spec.interruption_policy,
+        survey=resolve_survey(spec.survey, entry),
     )
 
 

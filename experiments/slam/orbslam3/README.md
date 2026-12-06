@@ -53,6 +53,8 @@ The values the calibration does not give are tuning values, listed with their re
    - loop correction, essential graph and global BA;
    - map merges, map creation, map clearing and map changes.
 
+   One exception: keyframe culling (`KeyFrame::SetBadFlag`, called from `LocalMapping::KeyFrameCulling`) holds only the keyframe's own connection and feature mutexes, not `mMutexMapUpdate`. A history read under the map lock can therefore traverse, and list as culled, a keyframe whose `kf_culled` event comes after the batch's cut. Culling changes ancestry, not poses, so the reconstructed poses are unaffected; only the `culled` list can run ahead of the cut.
+
    `KeyFrame::SetPose` increments a pose-write counter. `System::GetAtlas()` and `GetTracker()` give read access. Tracking records the ledger position its stored frame pose reflects.
 
    One coherence fix: `LoopClosing::CorrectLoop` wrote the current keyframe's corrected pose *before* taking `mMutexMapUpdate`. A reader holding that lock could then see it corrected and its neighbours not. The write now happens under the lock.

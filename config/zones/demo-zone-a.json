@@ -24,6 +24,43 @@
     "track_spacing_m": 4,
     "edge_margin_m": 2
   },
+  "survey_patterns": {
+    "landmarks": [
+      {
+        "landmark_id": "staging-pad",
+        "label": "Dry staging pad at the launch origin",
+        "position_m": [0, 0]
+      },
+      {
+        "landmark_id": "school-side",
+        "label": "North part of zone A, facing the school (school centre 17 m north, outside the zone)",
+        "position_m": [0, 4]
+      }
+    ],
+    "corridors": [
+      {
+        "corridor_id": "school-axis",
+        "label": "North-south line through the staging pad towards the school",
+        "path_m": [
+          [0, -6],
+          [0, 6]
+        ]
+      }
+    ],
+    "expanding_square": {
+      "track_spacing_m": {"default": 2, "min": 1.5, "max": 4},
+      "max_legs": {"default": 8, "min": 4, "max": 16}
+    },
+    "perimeter_sweep": {
+      "inset_m": {"default": 2, "min": 2, "max": 6}
+    },
+    "sector_search": {
+      "radius_m": {"default": 4, "min": 2, "max": 8}
+    },
+    "corridor_scan": {
+      "width_m": {"default": 4, "min": 2, "max": 12}
+    }
+  },
   "scenario_verification": {
     "scene": "PX4 v1.17.0 gz_x500 in PX4's default empty Gazebo world (simulation/scripts/sitl_smoke.sh)",
     "evidence": "docs/evidence/m1-val01.md"

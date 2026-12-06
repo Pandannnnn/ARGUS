@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "proposal_id": "0b6f2f7e-4c1d-4e8a-9f3b-6a5d4c3b2a10",
+  "objective": "Sector search around the school side of demo zone A",
+  "zone_id": "demo-zone-a",
+  "eligible_uav_ids": [
+    "uav-1"
+  ],
+  "requested_task_classes": [
+    "zone_survey"
+  ],
+  "requested_limits": {
+    "min_altitude_m": 3,
+    "max_altitude_m": 10,
+    "max_speed_m_s": 3,
+    "max_duration_sim_s": 600
+  },
+  "source_report_ids": [
+    "9a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c31"
+  ],
+  "rationale": "Synthetic report R1 places stranded persons inside demo zone A.",
+  "proposed_at": "2026-11-03T08:00:00Z",
+  "survey": {
+    "pattern": "sector_search",
+    "landmark_id": "school-side",
+    "radius_m": 4
+  }
+}

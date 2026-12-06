@@ -1,9 +1,10 @@
 # Missions
 
-Status: proposal, manual creation and review (M1-MIS01), route compilation with readiness (M1-VAL01), and approval with durable dispatch (M1-MIS02) are implemented. Operator abort arrives with the executor (M1-EXE01). This module owns the authorization model.
+Status: proposal, manual creation and review (M1-MIS01), route compilation with readiness (M1-VAL01), approval with durable dispatch (M1-MIS02) and selectable survey patterns (MIS-PAT01) are implemented. Operator abort arrives with the executor (M1-EXE01). This module owns the authorization model.
 
 - `zones.py`: the reviewed zone catalog (`config/zones/`) with allowed UAVs, hard caps, route settings and scene verification.
-- `routes.py` (with `geometry.py`): the deterministic lawnmower route compiler. It runs for every new revision and refuses the write on failure.
+- `routes.py` (with `geometry.py`): the deterministic route compiler. It runs for every new revision and refuses the write on failure.
+- `patterns.py`: survey patterns besides the lawnmower (MIS-PAT01): resolving a requested pattern against the zone's `survey_patterns` (references, defaults, bounds) into the envelope's `survey`, and the expanding-square, perimeter, sector and corridor geometry.
 - `readiness.py`: a pure readiness evaluation (zone, catalog, UAV snapshot from `features/fleet/snapshot.py`), shown in the mission view and rechecked at dispatch.
 - `smoke_export.py`: `argus-admin routes export-smoke`, a zone's route in the SITL smoke format.
 - `proposals.py`: agent proposals (idempotent per `proposal_id`); `manual.py`: operator missions — both create revision 1 via `lifecycle.py`.

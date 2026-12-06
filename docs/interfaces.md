@@ -43,24 +43,45 @@ Slices record through `features/runs/recording.py` (`record_event`, `record_mode
 
 The backend resolves `zone_id` from the reviewed catalog in `config/zones/` and refuses (422 `out_of_envelope`) an unknown zone, a UAV the zone does not allow, or limits beyond the zone's caps. Agent proposals default to the `complete_approved_route` interruption policy; the operator can change it.
 
+Proposals (`MissionProposal.survey`) and operator specs (`MissionSpec.survey`, for manual missions and `modify`) may name a survey pattern ([MIS-PAT01](#survey-patterns-mis-pat01)). Null, or `lawnmower` without settings, flies the zone's lawnmower.
+
 Review transitions: `pending_review --modify--> pending_review` (new immutable revision n+1 with its own authorization hash; earlier revisions unchanged), `pending_review --defer--> deferred --reopen--> pending_review`, and `pending_review | deferred --reject--> rejected` (final; a retry is a new proposal). A different `expected_revision` returns 409 `stale_revision` with expected and actual revisions; any other transition is 409 `invalid_transition`; `modify` with no change is refused; the same envelope counts as a change when its recompiled route differs from the current revision's (or that revision has no route), so an operator can refresh a `zone_changed` or `no_route` revision. All mission actions need an active run (409 `no_active_run`) and are recorded as `MissionProposed`, `MissionRevised`, `MissionDeferred`, `MissionReopened` or `MissionRejected` in the same transaction. An approved mission can also be modified (back to `pending_review`), deferred or rejected; each withdraws its approval. Dispatched and completed missions cannot be reviewed.
 
 ## Routes and readiness (M1-VAL01)
 
-Every revision (proposal, manual mission or `modify`) compiles a deterministic route before it is stored; if compilation fails, nothing is written. `RevisionView.route` is the `CompiledRoute` contract and `route_hash` is `sha256:` + SHA-256 of its JCS canonical JSON (like the authorization hash). The route is stored per revision (`route_plans`) and kept separate from the envelope, so approval still binds only the authorization hash. `MissionProposed`/`MissionRevised` events carry the `route_hash`.
+Every revision (proposal, manual mission or `modify`) compiles a deterministic route before it is stored; if compilation fails, nothing is written. `RevisionView.route` is the `CompiledRoute` contract and `route_hash` is `sha256:` + SHA-256 of its JCS canonical JSON (like the authorization hash). The route is stored per revision (`route_plans`) and kept separate from the envelope. Approval binds the authorization hash; the envelope holds the resolved survey pattern, and the route is a deterministic function of the envelope and the zone's catalog entry, whose change makes the route `zone_changed` at dispatch. Approval therefore binds the exact reviewed route. `MissionProposed`/`MissionRevised`/`MissionApproved` events carry the `route_hash`.
 
-- **Pattern:** `lawnmower/1`. The route takes off at the `mission_enu` origin and climbs to the zone's `route.altitude_m`. It then flies east–west passes `track_spacing_m` apart, from the southern row (`min north + edge_margin_m`) northwards, alternating direction and starting at the western end. It returns to the origin and lands. Every waypoint lies at least `edge_margin_m` inside the zone; the zone must be convex, so every leg does too. Coordinates are rounded to the millimetre, towards the interior.
+- **Pattern:** `lawnmower/1` unless the envelope has a survey pattern (next section). The route takes off at the `mission_enu` origin and climbs to the zone's `route.altitude_m`. It then flies east–west passes `track_spacing_m` apart, from the southern row (`min north + edge_margin_m`) northwards, alternating direction and starting at the western end. It returns to the origin and lands. Every waypoint lies at least `edge_margin_m` inside the zone; the zone must be convex, so every leg does too. Coordinates are rounded to the millimetre, towards the interior.
 - **Duration:** `1.2 × (horizontal length ÷ cruise speed + 2 × altitude ÷ 1 m/s)` simulated seconds.
 - **Refusals (422):**
-  - `out_of_envelope`: route altitude outside the mission's altitude limits, cruise speed above `max_speed_m_s`, or estimated duration above `max_duration_sim_s`.
+  - `out_of_envelope`: route altitude outside the mission's altitude limits or below the scene's minimum safe altitude, cruise speed above `max_speed_m_s`, or estimated duration above `max_duration_sim_s`.
   - `unsupported_geometry`: a non-convex zone, an origin closer than `edge_margin_m` to the boundary, no pass fitting, or more than 200 waypoints.
+
+## Survey patterns (MIS-PAT01)
+
+A zone's catalog entry may permit survey patterns besides the lawnmower in `survey_patterns` ([config/zones](../config/zones/README.md)). OpenClaw chooses one through `submit_proposal`; an operator can keep, change or drop it with `modify`. ARGUS resolves the request (`SurveyRequest{pattern, landmark_id?, corridor_id?, track_spacing_m?, max_legs?, inset_m?, radius_m?, width_m?}`) against the catalog and stores the result in the envelope as `MissionEnvelope.survey`: every setting explicit and each landmark or corridor with its geometry. The authorization hash therefore binds the pattern. A revised pattern is a new revision that needs a new approval. An envelope or route without a survey serializes exactly as before, so earlier hashes are unchanged.
+
+| Pattern (`generator_version`) | Settings | Route between take-off and landing at the origin |
+|---|---|---|
+| `expanding_square/1` | `landmark_id`, `track_spacing_m`, `max_legs` | From the landmark: legs north, east, south, west, … of 1, 1, 2, 2, 3, 3, … × spacing |
+| `perimeter_sweep/1` | `inset_m` (≥ the edge margin) | One counter-clockwise loop of the zone boundary moved `inset_m` inwards, from its corner nearest the origin |
+| `sector_search/1` | `landmark_id`, `radius_m` | Three triangles through the landmark: corners at bearings 0°, 60°, (landmark), 240°, 300°, (landmark), 120°, 180°, back to the landmark |
+| `corridor_scan/1` | `corridor_id`, `width_m` | Lanes along the corridor's centre line covering `width_m`, at most the zone's `track_spacing_m` apart, alternating direction, right lane first |
+
+Every pattern flies at the zone's route altitude and speed, keeps every waypoint `edge_margin_m` inside the convex zone, uses the lawnmower's duration formula, and is rounded to the millimetre. `CompiledRoute.survey` repeats the selection; `track_spacing_m` is null for `perimeter_sweep` and `sector_search`.
+
+**Refusals (422), with an actionable `detail`:**
+- `malformed`: a reference the pattern needs is missing, or a setting it does not take is given (including any setting for `lawnmower`); an unknown pattern fails contract validation.
+- `out_of_envelope`: the zone does not permit the pattern, an unknown landmark or corridor (the detail lists the known ones), a setting outside the catalog's bounds (the detail gives them), a pattern that would leave the edge margin (the detail gives the most legs, radius or width that fits), a duration above the mission's limit, or a selection the zone's catalog no longer resolves to the same references.
+
+Through OpenClaw, every refused `submit_proposal` is also recorded in the run as `AgentProposalRefused{reason, detail, zone_id, survey}`.
 
 `MissionView.readiness` is evaluated for the current revision whenever the view is generated. It never blocks review; dispatch (M1-MIS02) must re-evaluate it. `ready` is true only with no `problems`:
 
 | Code | Meaning |
 |---|---|
 | `no_route` | The revision predates route compilation |
-| `zone_unknown` / `zone_changed` | The zone left the catalog, or its polygon, UAVs, caps or route settings changed after compilation |
+| `zone_unknown` / `zone_changed` | The zone left the catalog, or its polygon, UAVs, caps, route settings or survey patterns changed after compilation |
 | `zone_not_scenario_verified` | The zone file has no `scenario_verification` evidence |
 | `uav_unregistered` / `uav_retired` | The envelope's UAV is not in service |
 | `telemetry_stale` | No telemetry, or older than `ARGUS_TELEMETRY_STALE_S` |
@@ -172,7 +193,7 @@ Each analysis takes every report of the run that no running or successful analys
 **The tool loop:**
 - The first message holds the new reports in full plus a snapshot: zones, fleet and open missions.
 - The model may call `get_report`, `list_reports`, `list_zones`, `get_fleet` and `list_missions`. ARGUS executes them with the agent principal's scopes and returns the results.
-- It must finish with `submit_proposal` (a `MissionProposal` validated by Missions, with `zone_survey` and the default `complete_approved_route` policy) or `no_proposal(reason)`.
+- It must finish with `submit_proposal` (a `MissionProposal` validated by Missions, with `zone_survey`, the default `complete_approved_route` policy and an optional `survey` pattern from the zone's `survey_patterns`) or `no_proposal(reason)`. `list_zones` and the snapshot list each zone's permitted patterns, landmark and corridor IDs and labels (no coordinates), defaults and bounds.
 
 **Limits and failures:**
 - At most `ARGUS_AGENT_MAX_TURNS` (8) model turns within `ARGUS_AGENT_TIMEOUT_S` (120 s).
@@ -181,7 +202,7 @@ Each analysis takes every report of the run that no running or successful analys
 - Failures are recorded and never executable: `tools_not_forwarded` (the check failed), `no_tool_call`, `refusal`, `malformed`, `unknown_tool` (any tool ARGUS does not offer), `timeout`, `too_many_turns`, `provider_error`, `invalid_proposal`, `configuration`, and `interrupted` (cut off by a backend restart).
 
 **What the run records:**
-- events: `AgentAnalysisStarted`, `AgentProposed`, `AgentNoProposal`, `AgentAnalysisFailed`;
+- events: `AgentAnalysisStarted`, `AgentProposed`, `AgentNoProposal`, `AgentAnalysisFailed`, and `AgentProposalRefused` for every refused `submit_proposal` (also one the model then corrected);
 - every request and response or error, as a `ModelExchange` with credentials redacted;
 - in the manifest: the model, the instructions hash and the OpenClaw agent.
 
@@ -206,10 +227,10 @@ Availability is `available` only when the report is fresh, health and pre-flight
 | Contract | Producer | Consumer | Invariants |
 |---|---|---|---|
 | `MissionProposal` | Agent-tool handler | Missions | No authority, approval, revision, plan or execution fields; unknown fields are rejected. Requires source report IDs, rationale and an aware timestamp. Never dispatches. |
-| `MissionEnvelope` / `MissionRevision` | Missions | Operator review, validation | Immutable revision with its own `revision_id` and order `revision` ≥ 1. M1 envelopes name exactly one UAV and a simple (non-self-intersecting) zone polygon. `authorization_hash` = `sha256:` + SHA-256 of the envelope's [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785) (JCS) canonical JSON: UTF-16-ordered keys, no whitespace, ECMAScript number text (`10.0` → `10`), UTF-8; set-valued fields sorted. Any JCS implementation reproduces the hash. A hash that does not match the content is rejected. |
+| `MissionEnvelope` / `MissionRevision` | Missions | Operator review, validation | Immutable revision with its own `revision_id` and order `revision` ≥ 1. M1 envelopes name exactly one UAV and a simple (non-self-intersecting) zone polygon. `authorization_hash` = `sha256:` + SHA-256 of the envelope's [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785) (JCS) canonical JSON: UTF-16-ordered keys, no whitespace, ECMAScript number text (`10.0` → `10`), UTF-8; set-valued fields sorted. Any JCS implementation reproduces the hash. A hash that does not match the content is rejected. The optional `survey` (MIS-PAT01) is omitted while null, so envelopes without it keep their hash. |
 | `ApprovalRecord` | Missions (operator session) | Dispatch | Binds mission ID, exact revision, authorization hash and operator principal. Editing the envelope creates a new revision that needs new approval. |
 | `TaskPlan` | Missions | Executor | Separate `plan_id`/`plan_version`; binds authorization revision and hash; every waypoint carries its frame. Envelope containment is validated by M1-VAL01. |
-| `CompiledRoute` | Missions route compiler (M1-VAL01) | Operator review, dispatch | Deterministic route of one revision: pattern, generator version, zone digest, altitude, speed, spacing, margin, waypoints in `mission_enu`, length and estimated simulated duration. Carries no authority. |
+| `CompiledRoute` | Missions route compiler (M1-VAL01, MIS-PAT01) | Operator review, dispatch | Deterministic route of one revision: pattern and its resolved `survey` (omitted for the lawnmower), generator version, zone digest, altitude, speed, spacing (omitted when the pattern has none), margin, waypoints in `mission_enu`, length and estimated simulated duration. Carries no authority. |
 | `ExecutionCommand` | Missions dispatch | Assigned executor | Persisted `execution_id` reused on retry. Plan mission, UAV and authorization must match the command. Wall-clock `expires_at` after `issued_at`. Contains the full plan so execution never contacts the agent. |
 | `ExecutionEvent` | Assigned executor | Missions/Fleet | `EventMetadata` with a required simulation timestamp; producer is the reporting UAV. Executors report only `received`, `started`, `completed`, `failed` (with reason) or `aborted`. |
 | `Principal` | Backend authentication (M1-AUTH01) | All handlers | Kind-limited scopes: only operators hold `mission:approve`/`execution:abort`/`run:manage`; executors are bound to exactly one UAV. Payload claims never establish a principal. |

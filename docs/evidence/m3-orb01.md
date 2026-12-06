@@ -186,6 +186,7 @@ Other checks:
 Code audit, from patch 2:
 - Every multi-keyframe pose write in the optimizers, merges and inertial initialization holds `mMutexMapUpdate`.
 - One exception was fixed: `LoopClosing::CorrectLoop` set the current keyframe's corrected pose before taking the lock. A loop closure never happened in this recording, so that path is **fixed but not exercised live**.
+- Keyframe culling is not under `mMutexMapUpdate`: `LocalMapping::KeyFrameCulling` calls `KeyFrame::SetBadFlag` with only the keyframe's own mutexes. A batch's `culled` list can therefore include a keyframe whose `kf_culled` event comes after the batch's cut. Culling writes no pose, so the reconstructed poses and the pose-write check are unaffected. #91 should either record culling under the map lock or treat the cut as covering geometry only.
 
 ## Contract records (`argus_contracts`)
 
@@ -234,6 +235,7 @@ There were **0 rejections**. With culled anchors unresolved, every 10th batch wa
   - reconstruction-error tolerances.
 
   The probe's JSON lines and frame names are feasibility formats, not contracts.
+- **The ledger cut covers geometry, not culling:** see *Coherent snapshots*. A batch's `culled` list may run ahead of its `cut_seq`.
 - **Licence:** ORB-SLAM3 and the patches are GPLv3, and a distributed probe or adapter binary would be too. This is an owner decision before ARGUS distributes it.
 - **Disk (owner rule of 2026-12-06):**
   - deleted the replay `deliveries.jsonl` copies (8.9 MB each) of all 11 runs;

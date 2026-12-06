@@ -57,6 +57,7 @@ def entry(polygon=None, **route) -> CatalogZone:
     data = DEMO.model_dump()
     if polygon is not None:
         data["zone"]["polygon_m"] = polygon
+        data["survey_patterns"] = None  # the demo's landmarks need not fit another polygon
     data["route"] |= route
     return CatalogZone.model_validate(data)
 

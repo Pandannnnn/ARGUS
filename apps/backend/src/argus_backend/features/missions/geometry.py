@@ -71,3 +71,61 @@ def chord(planes: Sequence[HalfPlane], north_m: float) -> tuple[float, float] | 
     if low > high + TOLERANCE_M or math.isinf(low) or math.isinf(high):
         return None
     return low, max(low, high)
+
+
+ROUNDING_M = 0.001
+"""Extra inset for points that are computed, then rounded to the millimetre: rounding moves a
+point by at most √2 · 0.5 mm, so it stays inside the region it was computed for."""
+
+
+def clip(polygon: Sequence[Point], planes: Sequence[HalfPlane]) -> list[Point]:
+    """The convex ``polygon`` cut down to ``planes`` (Sutherland–Hodgman), in its own order.
+
+    Returns fewer than three points when nothing of positive area is left.
+    """
+
+    points = list(polygon)
+    for a, b, c in planes:
+        if not points:
+            break
+        kept: list[Point] = []
+        for i, current in enumerate(points):
+            previous = points[i - 1]
+            current_in = a * current[0] + b * current[1] <= c
+            previous_in = a * previous[0] + b * previous[1] <= c
+            if current_in != previous_in:
+                da = a * previous[0] + b * previous[1] - c
+                db = a * current[0] + b * current[1] - c
+                t = da / (da - db)
+                kept.append(
+                    (
+                        previous[0] + t * (current[0] - previous[0]),
+                        previous[1] + t * (current[1] - previous[1]),
+                    )
+                )
+            if current_in:
+                kept.append(current)
+        points = kept
+    distinct: list[Point] = []
+    for point in points:
+        if not distinct or math.dist(point, distinct[-1]) > 1e-6:
+            distinct.append(point)
+    if len(distinct) > 1 and math.dist(distinct[0], distinct[-1]) <= 1e-6:
+        distinct.pop()
+    doubled_area = sum(
+        distinct[i][0] * distinct[(i + 1) % len(distinct)][1]
+        - distinct[(i + 1) % len(distinct)][0] * distinct[i][1]
+        for i in range(len(distinct))
+    )
+    return distinct if len(distinct) >= 3 and abs(doubled_area) > 1e-6 else []
+
+
+def reach(planes: Sequence[HalfPlane], point: Point, direction: Point) -> float:
+    """How far from ``point`` along the unit ``direction`` the region extends (inf if open)."""
+
+    limit = math.inf
+    for a, b, c in planes:
+        along = a * direction[0] + b * direction[1]
+        if along > 1e-12:
+            limit = min(limit, (c - a * point[0] - b * point[1]) / along)
+    return limit
