@@ -9,7 +9,9 @@ Issue: [#93](https://github.com/Pandannnnn/ARGUS/issues/93). The contract is the
 4. the screening of both SmolVLM checkpoints and its score: neither passed;
 5. by [the owner's amendment](https://github.com/Pandannnnn/ARGUS/issues/93#issuecomment-7458738511), a third checkpoint, MiniCPM-V 4.6 (1.3B), with the same pairs, criteria, pilot and scorer: it also failed, with no schema-valid reply in any format.
 
-The next step is again the owner's decision; acceptance is not weakened. The live coexistence test also needs #91 (ORB-SLAM3 SLAM integration)'s runtime.
+6. **In progress (2026-12-06, stopped for the day):** by [the owner's decision to fix the reply form](https://github.com/Pandannnnn/ARGUS/issues/93#issuecomment-7459367709), a pilot-only ablation, a v2 two-step form, and its screening. MiniCPM-V 4.6 in v2 improves a lot but still fails four gates; the two SmolVLM v2 screenings and the three-way score are **not run yet** (see *Reply-form ablation and v2*).
+
+Acceptance is not weakened. The live coexistence test also needs #91 (ORB-SLAM3 SLAM integration)'s runtime.
 
 Pair sets, runs and weights stay outside Git (`data/`, `~/argus-deps/`).
 
@@ -254,6 +256,66 @@ What MiniCPM-V's replies show (22 not JSON, 18 schema errors):
 MiniCPM-V in `fields` (pilot) costs 7.6 s per pair and up to 3,060 MB reserved. With the reference kernels its request times are close to the live gate's 8 s p95, and its GPU memory leaves under 1 GB for the detector under the 3,686 MB whole-GPU limit.
 
 Runs: `data/runs/vlm01-pilot-minicpm-v4.6-*`, `data/runs/vlm01-screen-*-json`; score: `data/vlm/score-dev-review-v1-json/score.{md,json}`.
+
+## Reply-form ablation and v2 (in progress, 2026-12-06)
+
+The owner decided to fix the reply form and re-screen all three checkpoints ([decision](https://github.com/Pandannnnn/ARGUS/issues/93#issuecomment-7459367709)). The coordinator's diagnostic that prompted it: MiniCPM-V 4.6, asked a plain question about the crop alone, found the person in 6 of 8 pairs. **Those 8 pairs were the first 8 of the 40 screening pairs** (`references.jsonl`); nothing below was tuned on them.
+
+**Pilot only.** `experiments/evaluation/vlm_form_ablation.py` runs on the 16 pilot pairs and refuses a review set. The pilot and review sets share no pair, candidate, source frame or image file (checked by ID and by file hash); they come from the same development runs. The pilot pairs have no owner references, so an agent labelled them from the images for this ablation only: 15 show a person on a roof, 1 (pilot pair 13) shows none. With a single no-person pair, the ablation cannot measure false confirmations.
+
+**Harness check.** ARGUS's prompt assembly (image placeholders through each model's chat template, then the processor) gives **the same token IDs** as the processor's own `apply_chat_template` with both images attached: 416/416 tokens (MiniCPM-V), 413/413 (each SmolVLM). The v1 failures were not a harness bug.
+
+One factor of the v1 `json` form changed at a time. Cells: schema-valid / persons found of 15 + correct "no" of 1 / `support` correct / request p50.
+
+| Variant | MiniCPM-V 4.6 | SmolVLM-256M | SmolVLM2-500M |
+|---|---|---|---|
+| a0, v1 `json` as screened | 0 / 2+1 / 0 / 2.61 s | 0 / 15+0 / 0 / 2.49 s | 0 / 15+0 / 0 / 4.53 s |
+| (a) crop only | 0 / 12+0 / 0 / 2.31 s | 0 / 15+0 / 0 / 2.88 s | 0 / 15+0 / 0 / 4.57 s |
+| (b) no reply prefix | 0 / 8+0 / 0 / 3.21 s | 0 / 1+0 / 0 / 1.22 s | 0 / 4+0 / 0 / 0.38 s |
+| (c) short question, both images | – / 15+1 / – / 1.95 s | – / 12+0 / – / 0.14 s | – / 0+1 / – / 0.13 s |
+| (c) short question, crop only | – / 15+1 / – / 1.76 s | – / 15+0 / – / 0.11 s | – / 12+1 / – / 0.11 s |
+| (c) short question, crop only, default slicing (as the diagnostic) | – / 15+1 / – / 1.97 s | | |
+| (d) `description` first, no prefix | 9 / 8+0 / 6 / 4.24 s | 0 / 6+0 / 0 / 4.37 s | 0 / 14+0 / 0 / 2.58 s |
+| (d) two turns: a free sentence, then all six keys as JSON | 9 / 10+0 / 6 / 4.82 s | 0 / 15+0 / 0 / 4.85 s | 0 / 15+0 / 0 / 4.36 s |
+| no `}` stop string | 0 / 2+1 / 0 / 2.67 s | 0 / 15+0 / 0 / 2.26 s | 0 / 15+0 / 0 / 4.53 s |
+| **v2 two-step** (below) | **15 / 15+1 / 8 / 3.96 s** | 0 / 2+0 / 0 / 0.25 s | 0 / 0+1 / 0 / 1.09 s |
+| v2 with "answer … first" wording | 15 / 15+0 / 10 / 4.29 s | | |
+| v2, crop only | 9 / 10+0 / 6 / 3.96 s | | |
+
+`person` is read from the raw text where the format breaks. For SmolVLM in the JSON variants that count is not a sign of sight: they copy the option list (`"person": "yes", "no": "unclear", …`), so the first value read is always `yes`.
+
+What it shows:
+- **The long six-field instruction is what breaks MiniCPM-V's person judgement.** Asked the short question, it is right on all 16 pilot pairs with both images and at 64 tokens per image; neither the second image nor slicing matters. With the instruction, the forced `{"person": "` prefix and the option lists, it says `no` to people.
+- **Its JSON breaks on details**: words outside the vocabularies, a repeated landmark, a missing `description`, and the `},` token at the `}` stop. Describing first helps the format.
+- **The SmolVLM checkpoints do not produce the JSON object in any variant.** They answer the short question, the 256M even on two images, but with both images the 500M says "No." to 15 of 15 people.
+
+**The v2 form** (`config/vlm/prompts/crop-context-twostep-v2.txt`; `*-twostep-v2.json`; `two_step` strategy, `person-line-then-json` parse):
+1. Turn 1, with both images: "Is there a person in Image 1? Start your reply with yes, no or unclear, then describe what you see in Image 1 in one short sentence."
+2. Turn 2, in the same conversation: the other five keys as one JSON object, "using only the listed words and never repeating one"; `[]` when none; `description` is "your sentence about Image 1".
+3. The reply that is parsed is `person: <first word of turn 1>` (lowercased, trailing punctuation removed) followed by turn 2; turn 2 must be exactly one JSON object without `person`. Nothing is repaired.
+4. No reply prefix and **no stop string**: a turn ends at the model's end of turn or at 160 tokens, so no list or sentence is cut at a `}`. Same schema, vocabularies, images (both), 64 tokens per image, greedy decoding. All three v2 configs share one `task_sha256`. Each result keeps both turns' text.
+
+The v2 pilot through `argus-vlm screen` reproduced the ablation: MiniCPM-V 15/16 valid (4.09 s p50); 256M 0/16 and 500M 0/16 (all not JSON).
+
+**v2 screening on the 40 pairs, so far (MiniCPM-V 4.6 only, at `d6c3933`, clean tree):**
+
+| Gate (pass mark) | MiniCPM-V 4.6 v2 | MiniCPM-V 4.6 v1 `json` |
+|---|---|---|
+| Schema-valid (≥ 0.90) | 0.875 ✗ (35/40) | 0.000 ✗ |
+| `person` equals the reference (≥ 0.70) | 0.650 ✗ (26/40) | 0.000 ✗ |
+| False confirmations (≤ 0.30) | 0.556 ✗ (5 of 9) | 0.000 (vacuous) |
+| `support` correct (≥ 0.60) | 0.533 ✗ (16 of 30) | 0.000 ✗ |
+| Unsupported claims (≤ 0.25) | 0.013 ✓ (1 of 75) | 0.000 (vacuous) |
+| Prohibited claims (0) | 0 ✓ | 0 (vacuous) |
+| Landmark / condition recall (reported) | 0.436 / 0.037 | 0 / 0 |
+| **Passed screening** | **no** | no |
+
+- Failures: 3 replies whose first word is not yes, no or unclear; 1 not JSON; 1 without `description`. `person: no` on 3 person pairs and on the 1 pair the owner found unclear; `yes` on 5 of the 9 no-person pairs; `ground` instead of the owner's `roof` on 12 person pairs (often the large flat red or grey roofs).
+- Cost: request 4.49 s p50 / 5.33 s p95 (8.8 s max); GPU 2,844 MB allocated / **3,788 MB reserved** at peak (the second turn re-reads both images); process RSS 3,531 MB.
+
+**Not done yet:** the v2 screenings of SmolVLM-256M and SmolVLM2-500M on the 40 pairs, and the three-way `vlm_score.py`. They were stopped for the day before they started. From the pilot, both are expected to fail (0/16 valid). The MiniCPM-only score above comes from `vlm_score.py` with the same criteria (`data/vlm/score-dev-review-v1-twostep-v2-minicpm-only/`); with one run it writes no live order.
+
+Runs: `data/vlm/ablation-{minicpm,smolvlm-256m,smolvlm2-500m}/`, `data/runs/vlm01-pilot-*-twostep-v2`, `data/runs/vlm01-screen-minicpm-v4.6-twostep-v2`.
 
 ## Controlled checks
 
