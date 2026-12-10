@@ -18,6 +18,10 @@ The approved area, vehicles, task classes and operating limits within which reco
 **Authorization revision**:
 The exact version of a mission envelope to which an operator's approval applies.
 
+**Survey pattern**:
+The deterministic route shape a mission flies inside its zone (lawnmower, expanding square, perimeter sweep, sector search or corridor scan), chosen with bounded settings from the zone's catalog and part of the authorized envelope.
+_Avoid_: Agent-drawn route
+
 **Task plan**:
 A particular arrangement of work inside a mission envelope, subject to validation against that authorization.
 

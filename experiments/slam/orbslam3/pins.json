@@ -1,0 +1,54 @@
+{
+  "schema": "argus-orbslam3-pins/v1",
+  "issue": "M3-ORB01 (#90)",
+  "note": "Sources live outside Git under ~/argus-deps/orbslam3 (scripts/build.sh). The ARGUS patches in patches/ apply in order with `git am` on the pinned commit.",
+  "orbslam3": {
+    "url": "https://github.com/UZ-SLAMLab/ORB_SLAM3.git",
+    "commit": "4452a3c4ab75b1cde34e5505a36ec3f9edcdc4c4",
+    "commit_date": "2022-02-10",
+    "release": "v1.0 (master head)",
+    "license": "GPL-3.0",
+    "vocabulary": "Vocabulary/ORBvoc.txt.tar.gz from the same commit",
+    "vocabulary_tar_sha256": "sha256:ff2d0e82a69a8f4c5c002e3a0dff82a00e5872e1659fac1b996f41166b92693b",
+    "vocabulary_sha256": "sha256:f8dd027f7a6cb88129821341194d7f2c75b77b3394257ddd0d2229863d1a3570",
+    "bundled": {
+      "DBoW2": "Thirdparty/DBoW2 (BSD; with DLib/DUtils, BSD)",
+      "g2o": "Thirdparty/g2o (BSD, license-bsd.txt)",
+      "Sophus": "Thirdparty/Sophus (MIT)"
+    },
+    "patched_tree": "f83934d12f3c9c269540a53e0779b22f8e66b723",
+    "patches": {
+      "0001-ARGUS-headless-portable-build-options.patch": "sha256:d53916e204ac5aeb7814e54247a49a94b8a67a54bb6c76490acb73f2820ba1a1",
+      "0002-ARGUS-native-history-export-ledger-and-loop-correcti.patch": "sha256:ec7269065ac4126221726a9b12256597fe4745d39d293cb255501720db5343e4",
+      "0003-ARGUS-do-not-dereference-the-unset-Camera-2-of-a-Rec.patch": "sha256:be32f6a34583581c8da3dbe9f6f2f25f4585faad376d4448e6460921598970ea",
+      "0004-ARGUS-create-a-Frame-s-IMU-mutex-before-the-no-featu.patch": "sha256:f80ac36d43dae27d8e8d28630a8fe042f8ab8ed896182992fa3c8b4e580dcccc",
+      "0005-ARGUS-read-the-existing-IMU.fastInit-option-in-the-1.patch": "sha256:6dc8c43566e0f838f483d7267002b5066de04aa72c06817c263997d481747838"
+    },
+    "build": {
+      "type": "Release (-O3, no -march=native)",
+      "options": "ORBSLAM3_HEADLESS=ON ORBSLAM3_BUILD_EXAMPLES=OFF ORBSLAM3_MARCH_NATIVE=OFF",
+      "standard": "C++11 (upstream); the probe is C++17",
+      "pangolin": "not used: the headless build compiles without Pangolin and never starts the viewer"
+    }
+  },
+  "ros2_wrapper": {
+    "selected": "ARGUS probe ros2_ws/src/argus_orbslam3_probe (this repository), a ROS 2 Jazzy port of upstream's Examples_old/ROS/ORB_SLAM3/src/ros_stereo_inertial.cc input handling plus the history export",
+    "surveyed_not_used": {
+      "zang09/ORB_SLAM3_ROS2": {
+        "url": "https://github.com/zang09/ORB_SLAM3_ROS2",
+        "main": "00c54335ccc010d74c1e24e336aa817604124947",
+        "humble": "ce6a4e42d8fdfabdf4172ab10d09cf1c846736dc",
+        "reason": "targets Foxy/Humble and publishes no corrected history, keyframe ancestry or session events; the history export needs ORB-SLAM3 internals either way"
+      }
+    }
+  },
+  "platform": {
+    "ros": "ROS 2 Jazzy (/opt/ros/jazzy), rmw_fastrtps_cpp, FASTDDS_BUILTIN_TRANSPORTS=SHM",
+    "os": "Ubuntu 24.04 on WSL2 (kernel 6.18.58.1-microsoft-standard-WSL2)",
+    "compiler": "gcc 13.3.0, cmake 3.28.3",
+    "opencv": "4.6.0+dfsg-13.1ubuntu1 (libopencv-dev, also used by ros-jazzy-cv-bridge 4.1.0)",
+    "eigen": "3.4.0-4build0.1",
+    "boost": "1.83 (serialization)",
+    "openssl": "3.0.13 (libcrypto)"
+  }
+}

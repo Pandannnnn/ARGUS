@@ -8,6 +8,8 @@ New accepted reports are analyzed by OpenClaw:
 
 One analysis runs at a time. The backend drives the tool loop: the model can only read ARGUS context and answer with `submit_proposal` or `no_proposal`. A proposal goes through the normal Missions validation and waits for operator review. It never dispatches.
 
+`submit_proposal` may choose a survey pattern from the zone's catalog (`survey`, MIS-PAT01); Missions resolves it and compiles the waypoints. Every refused proposal is returned to the model and recorded as an `AgentProposalRefused` run event.
+
 | File | Responsibility |
 |---|---|
 | `analysis.py` | `AgentRunner`: batching, single flight, the bounded tool loop, outcomes, restart recovery |

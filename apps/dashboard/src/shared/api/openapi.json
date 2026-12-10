@@ -2756,11 +2756,44 @@
           },
           "generator_version": {
             "type": "string",
-            "pattern": "^[a-z]+/[0-9]+$",
+            "pattern": "^[a-z_]+/[0-9]+$",
             "title": "Generator Version"
           },
           "pattern": {
             "$ref": "#/components/schemas/RoutePattern"
+          },
+          "survey": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ExpandingSquare"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PerimeterSweep"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SectorSearch"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CorridorScan"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "pattern",
+                  "mapping": {
+                    "corridor_scan": "#/components/schemas/CorridorScan",
+                    "expanding_square": "#/components/schemas/ExpandingSquare",
+                    "perimeter_sweep": "#/components/schemas/PerimeterSweep",
+                    "sector_search": "#/components/schemas/SectorSearch"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Survey"
           },
           "zone_id": {
             "type": "string",
@@ -2785,9 +2818,16 @@
             "title": "Cruise Speed M S"
           },
           "track_spacing_m": {
-            "type": "number",
-            "maximum": 100.0,
-            "exclusiveMinimum": 0.0,
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Track Spacing M"
           },
           "edge_margin_m": {
@@ -2827,14 +2867,82 @@
           "zone_digest",
           "altitude_m",
           "cruise_speed_m_s",
-          "track_spacing_m",
           "edge_margin_m",
           "waypoints",
           "length_m",
           "estimated_duration_sim_s"
         ],
         "title": "CompiledRoute",
-        "description": "The deterministic route compiled for one mission revision, shown before approval.\n\nIt is derived only from the revision's envelope and its zone's reviewed route settings,\nso equal inputs give equal routes. It carries no authority: approval binds the envelope,\nand dispatch rechecks the route against current conditions."
+        "description": "The deterministic route compiled for one mission revision, shown before approval.\n\nIt is derived only from the revision's envelope (including its survey pattern) and its\nzone's reviewed catalog entry, so equal inputs give equal routes. It carries no authority:\napproval binds the envelope, and dispatch rechecks the route against current conditions."
+      },
+      "Corridor": {
+        "properties": {
+          "corridor_id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+            "title": "Corridor Id"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Label"
+          },
+          "path_m": {
+            "items": {
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array",
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "type": "array",
+            "maxItems": 16,
+            "minItems": 2,
+            "title": "Path M"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "corridor_id",
+          "label",
+          "path_m"
+        ],
+        "title": "Corridor",
+        "description": "A named centre line of a zone's catalog (a street, a channel) that a scan follows."
+      },
+      "CorridorScan": {
+        "properties": {
+          "pattern": {
+            "type": "string",
+            "const": "corridor_scan",
+            "title": "Pattern"
+          },
+          "corridor": {
+            "$ref": "#/components/schemas/Corridor"
+          },
+          "width_m": {
+            "type": "number",
+            "maximum": 200.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Width M"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "pattern",
+          "corridor",
+          "width_m"
+        ],
+        "title": "CorridorScan"
       },
       "DecisionView": {
         "properties": {
@@ -3381,6 +3489,39 @@
         ],
         "title": "ExecutionView"
       },
+      "ExpandingSquare": {
+        "properties": {
+          "pattern": {
+            "type": "string",
+            "const": "expanding_square",
+            "title": "Pattern"
+          },
+          "landmark": {
+            "$ref": "#/components/schemas/Landmark"
+          },
+          "track_spacing_m": {
+            "type": "number",
+            "maximum": 100.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Track Spacing M"
+          },
+          "max_legs": {
+            "type": "integer",
+            "maximum": 64.0,
+            "minimum": 1.0,
+            "title": "Max Legs"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "pattern",
+          "landmark",
+          "track_spacing_m",
+          "max_legs"
+        ],
+        "title": "ExpandingSquare"
+      },
       "FleetView": {
         "properties": {
           "run_id": {
@@ -3464,6 +3605,44 @@
         ],
         "title": "InterruptionPolicy",
         "description": "What the executor does after losing the ground link (PX4 failsafes are separate)."
+      },
+      "Landmark": {
+        "properties": {
+          "landmark_id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+            "title": "Landmark Id"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Label"
+          },
+          "position_m": {
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "type": "array",
+            "maxItems": 2,
+            "minItems": 2,
+            "title": "Position M"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "landmark_id",
+          "label",
+          "position_m"
+        ],
+        "title": "Landmark",
+        "description": "A named point of a zone's catalog that a report can refer to (\"near the school\").\n\nLandmarks come from reviewed scene structure, never from evaluator truth."
       },
       "LoginRequest": {
         "properties": {
@@ -3562,6 +3741,16 @@
           "interruption_policy": {
             "$ref": "#/components/schemas/InterruptionPolicy",
             "default": "complete_approved_route"
+          },
+          "survey": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SurveyRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "source_report_ids": {
             "items": {
@@ -3691,6 +3880,39 @@
           },
           "interruption_policy": {
             "$ref": "#/components/schemas/InterruptionPolicy"
+          },
+          "survey": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ExpandingSquare"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PerimeterSweep"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SectorSearch"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CorridorScan"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "pattern",
+                  "mapping": {
+                    "corridor_scan": "#/components/schemas/CorridorScan",
+                    "expanding_square": "#/components/schemas/ExpandingSquare",
+                    "perimeter_sweep": "#/components/schemas/PerimeterSweep",
+                    "sector_search": "#/components/schemas/SectorSearch"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Survey"
           }
         },
         "additionalProperties": false,
@@ -3777,6 +3999,16 @@
             "type": "string",
             "format": "date-time",
             "title": "Proposed At"
+          },
+          "survey": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SurveyRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -3833,6 +4065,16 @@
           "interruption_policy": {
             "$ref": "#/components/schemas/InterruptionPolicy",
             "default": "complete_approved_route"
+          },
+          "survey": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SurveyRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -4133,6 +4375,28 @@
           "max_duration_sim_s"
         ],
         "title": "OperatingLimits"
+      },
+      "PerimeterSweep": {
+        "properties": {
+          "pattern": {
+            "type": "string",
+            "const": "perimeter_sweep",
+            "title": "Pattern"
+          },
+          "inset_m": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Inset M"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "pattern",
+          "inset_m"
+        ],
+        "title": "PerimeterSweep"
       },
       "Position": {
         "properties": {
@@ -4667,7 +4931,11 @@
       "RoutePattern": {
         "type": "string",
         "enum": [
-          "lawnmower"
+          "lawnmower",
+          "expanding_square",
+          "perimeter_sweep",
+          "sector_search",
+          "corridor_scan"
         ],
         "title": "RoutePattern"
       },
@@ -4823,6 +5091,32 @@
         ],
         "title": "Scope"
       },
+      "SectorSearch": {
+        "properties": {
+          "pattern": {
+            "type": "string",
+            "const": "sector_search",
+            "title": "Pattern"
+          },
+          "landmark": {
+            "$ref": "#/components/schemas/Landmark"
+          },
+          "radius_m": {
+            "type": "number",
+            "maximum": 500.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Radius M"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "pattern",
+          "landmark",
+          "radius_m"
+        ],
+        "title": "SectorSearch"
+      },
       "StartRunRequest": {
         "properties": {
           "label": {
@@ -4846,6 +5140,109 @@
         "additionalProperties": false,
         "type": "object",
         "title": "StartRunRequest"
+      },
+      "SurveyRequest": {
+        "properties": {
+          "pattern": {
+            "$ref": "#/components/schemas/RoutePattern"
+          },
+          "landmark_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Landmark Id"
+          },
+          "corridor_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Corridor Id"
+          },
+          "track_spacing_m": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Track Spacing M"
+          },
+          "max_legs": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 64.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Legs"
+          },
+          "inset_m": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inset M"
+          },
+          "radius_m": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 500.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Radius M"
+          },
+          "width_m": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 200.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width M"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "pattern"
+        ],
+        "title": "SurveyRequest",
+        "description": "A requested survey pattern and its settings, named from the zone's catalog.\n\nARGUS resolves the references, applies the catalog's defaults and bounds, and refuses\nanything else; the request itself never reaches a route. Omitted settings take the\ncatalog defaults. ``lawnmower`` takes no settings."
       },
       "TaskClass": {
         "type": "string",

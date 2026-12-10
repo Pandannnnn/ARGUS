@@ -11,6 +11,7 @@ from argus_contracts import (
     PERMITTED_SCOPES,
     TERMINAL_STATES,
     ApprovalRecord,
+    CompiledRoute,
     ExecutionCommand,
     ExecutionEvent,
     ExecutionState,
@@ -22,10 +23,12 @@ from argus_contracts import (
     PrincipalKind,
     RejectionResult,
     Scope,
+    SurveyRequest,
     TaskPlan,
     authorization_hash,
     can_transition,
     canonical_json,
+    route_hash,
 )
 from argus_contracts.common import _canonical, unique_sorted
 from pydantic import ValidationError
@@ -85,6 +88,7 @@ EXPECTED_REJECTIONS = {
     "mission_proposal__missing_timestamp": "Field required",
     "mission_proposal__naive_timestamp": "timezone info",
     "mission_proposal__no_source_reports": "at least 1 item",
+    "mission_proposal__unknown_survey_pattern": "Input should be 'lawnmower'",
     "mission_revision__degenerate_zone": "non-zero area",
     "mission_revision__hash_mismatch": "does not match the envelope content",
     "mission_revision__inverted_altitude_limits": "must not exceed max_altitude_m",
@@ -94,6 +98,7 @@ EXPECTED_REJECTIONS = {
     "mission_revision__missing_schema_version": "schema_version\n  Field required",
     "mission_revision__missing_zone_frame": "Field required",
     "mission_revision__self_intersecting_zone": "zone polygon must be simple",
+    "mission_revision__survey_without_landmark": "landmark\n  Field required",
     "mission_revision__unsupported_frame": "Input should be 'mission_enu'",
     "mission_revision__unsupported_version": "Input should be 1",
     "principal__agent_with_abort": "cannot hold: execution:abort",
@@ -263,3 +268,78 @@ def test_only_operators_may_approve_or_abort():
         holds = {Scope.MISSION_APPROVE, Scope.EXECUTION_ABORT} & scopes
         assert bool(holds) is (kind is PrincipalKind.OPERATOR)
     assert Scope.EXECUTION_CLAIM in PERMITTED_SCOPES[PrincipalKind.EXECUTOR]
+
+
+# --- survey patterns (MIS-PAT01) ---------------------------------------------------------------
+
+
+def test_fields_added_for_survey_patterns_leave_earlier_hashes_unchanged():
+    """Content without a survey serializes exactly as before, so its hashes still verify."""
+
+    revision = MissionRevision.model_validate(load("mission_revision__zone_survey"))
+    assert "survey" not in revision.envelope.model_dump(mode="json")
+    assert revision.authorization_hash == (
+        "sha256:2e130f38857dd83ae602890b96a71d34cee833ba615f7e6ac124a703f1609011"
+    )
+    proposal = MissionProposal.model_validate(load("mission_proposal__zone_survey"))
+    assert "survey" not in proposal.model_dump(mode="json")
+
+
+def test_the_survey_selection_is_part_of_what_approval_binds():
+    with_survey = MissionRevision.model_validate(load("mission_revision__sector_search"))
+    envelope = with_survey.envelope
+    assert envelope.survey.pattern == "sector_search"
+    assert envelope.survey.landmark.position_m == (10, 14)
+    without = envelope.model_copy(update={"survey": None})
+    wider = envelope.model_copy(
+        update={"survey": envelope.survey.model_copy(update={"radius_m": 5})}
+    )
+    hashes = {authorization_hash(e) for e in (envelope, without, wider)}
+    assert len(hashes) == 3
+
+
+def test_a_survey_request_names_catalog_references_and_drops_absent_settings():
+    request = SurveyRequest(pattern="expanding_square", landmark_id="school", max_legs=6)
+    assert request.model_dump(mode="json") == {
+        "pattern": "expanding_square",
+        "landmark_id": "school",
+        "max_legs": 6,
+    }
+    for bad in (
+        {"pattern": "sector_search", "landmark_id": "School!"},
+        {"pattern": "sector_search", "radius_m": -1},
+        {"pattern": "expanding_square", "max_legs": 0},
+        {"pattern": "sector_search", "waypoints": [[0, 0]]},
+    ):
+        with pytest.raises(ValidationError):
+            SurveyRequest.model_validate(bad)
+
+
+def test_a_compiled_route_states_the_pattern_of_its_survey():
+    revision = MissionRevision.model_validate(load("mission_revision__sector_search"))
+    route = {
+        "schema_version": 1,
+        "generator_version": "sector_search/1",
+        "pattern": "sector_search",
+        "survey": revision.envelope.survey.model_dump(mode="json"),
+        "zone_id": "demo-zone-a",
+        "zone_digest": "sha256:" + "a" * 64,
+        "altitude_m": 5,
+        "cruise_speed_m_s": 2,
+        "edge_margin_m": 2,
+        "waypoints": [
+            {"position": {"frame_id": "mission_enu", "east_m": 0, "north_m": 0, "up_m": 5}}
+        ],
+        "length_m": 0,
+        "estimated_duration_sim_s": 12,
+    }
+    parsed = CompiledRoute.model_validate(route)
+    assert parsed.track_spacing_m is None
+    assert "track_spacing_m" not in parsed.model_dump(mode="json")
+    assert route_hash(CompiledRoute.model_validate_json(parsed.model_dump_json())) == route_hash(
+        parsed
+    )
+    with pytest.raises(ValidationError, match="does not match the survey"):
+        CompiledRoute.model_validate(route | {"pattern": "lawnmower"})
+    with pytest.raises(ValidationError, match="does not match the survey"):
+        CompiledRoute.model_validate(route | {"survey": None})

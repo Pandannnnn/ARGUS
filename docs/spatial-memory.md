@@ -21,6 +21,8 @@ The initial alignment can change by an exact recorded native coordinate rebase, 
 
 Before acceptance/evaluation, pilots define the physical person reference point and matching depth/evaluator rule. Retain 3D geometry and height; horizontal location supports revisits. Reject or mark ambiguous depth unresolved; roofs/raised surfaces cannot be projected onto a single water/ground plane.
 
+M2-DPT01 (#88) selected the development reference: a *supported visible person-surface point*, the surface seen through one actual left-image pixel at that pixel's own disparity (`supported-core-mode/v1`, `config/depth/`). It is not a claimed foot, support point or body centre. The camera-frame point keeps its full 3D position; the mission-frame estimate keeps its height, and revisit planning uses its east/north components. The evaluator scores it against the same reference: the visible part of the selected pixel's ray inside an evaluator-only person envelope, with the actor support point reported separately. See [the M2-DPT01 evidence](evidence/m2-dpt01.md).
+
 ## Common revision and association procedure
 
 1. Retain selected detection/local depth evidence even if pose, tracking or alignment is unavailable.

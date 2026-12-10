@@ -1,4 +1,9 @@
-import type { MissionSpec, ZoneView } from "../../shared/api/types";
+import type {
+  MissionSpec,
+  SurveyRequest,
+  ZoneView,
+} from "../../shared/api/types";
+import { describeRequest } from "./survey";
 
 export type Draft = {
   objective: string;
@@ -11,6 +16,8 @@ export type Draft = {
     max_duration_sim_s: string;
   };
   interruption_policy: "complete_approved_route" | "return_to_launch";
+  /** The survey pattern to keep (OpenClaw's or an earlier revision's); null: the lawnmower. */
+  survey: SurveyRequest | null;
 };
 
 export function draftFrom(
@@ -30,6 +37,7 @@ export function draftFrom(
       max_duration_sim_s: String(limits?.max_duration_sim_s ?? ""),
     },
     interruption_policy: spec?.interruption_policy ?? "complete_approved_route",
+    survey: spec?.survey ?? null,
   };
 }
 
@@ -46,6 +54,7 @@ export function specFrom(draft: Draft): MissionSpec {
       max_duration_sim_s: Number(draft.limits.max_duration_sim_s),
     },
     interruption_policy: draft.interruption_policy,
+    ...(draft.survey ? { survey: draft.survey } : {}),
   };
 }
 
@@ -151,6 +160,23 @@ export function MissionFields({
           ))}
         </div>
       </fieldset>
+      {draft.survey ? (
+        <fieldset>
+          <legend>Survey pattern</legend>
+          <p>
+            Kept: {describeRequest(draft.survey)}.{" "}
+            <span className="supporting">
+              The backend compiles it again for this revision.
+            </span>
+          </p>
+          <button
+            type="button"
+            onClick={() => onChange({ ...draft, survey: null })}
+          >
+            Fly the zone&apos;s lawnmower instead
+          </button>
+        </fieldset>
+      ) : null}
       <fieldset>
         <legend>If the ground link is lost</legend>
         <label className="choice">
