@@ -1,4 +1,5 @@
-"""The HTTP side of the executor: claim commands, deliver journaled events, send telemetry.
+"""The HTTP side of the executor: claim commands, deliver journaled events, send telemetry
+and the runtime identity (#97).
 
 It runs on its own thread and never touches PX4. The flight thread never waits on it: they
 exchange only through the journal and a few lock-protected fields here. Every request has a
@@ -68,6 +69,7 @@ class SyncConfig:
     idle_claim_s: float = 2.0
     active_claim_s: float = 1.0
     telemetry_s: float = 1.0
+    runtime_s: float = 2.0
     link_timeout_s: float = 10.0
     loop_s: float = 0.1
 
@@ -83,6 +85,7 @@ class SyncWorker:
         telemetry: Callable[[], dict | None],
         sim_ns: Callable[[], int],
         clock: Callable[[], float] = time.monotonic,
+        runtime: Callable[[], dict | None] | None = None,
     ) -> None:
         self.backend = backend
         self.journal = journal
@@ -90,12 +93,14 @@ class SyncWorker:
         self.telemetry = telemetry
         self.sim_ns = sim_ns
         self.clock = clock
+        self.runtime = runtime
         self._lock = threading.Lock()
         self._last_contact: float | None = None
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._next_claim = 0.0
         self._next_telemetry = 0.0
+        self._next_runtime = 0.0
         self.new_commands = 0
 
     # --- shared state (read by the flight thread) ------------------------------------------
@@ -140,6 +145,9 @@ class SyncWorker:
         if now >= self._next_telemetry:
             self._next_telemetry = now + self.config.telemetry_s
             self._send_telemetry()
+        if self.runtime is not None and now >= self._next_runtime:
+            self._next_runtime = now + self.config.runtime_s
+            self._send_runtime()
 
     def _claim(self) -> None:
         try:
@@ -197,3 +205,18 @@ class SyncWorker:
             logger.debug("telemetry failed: %s", error)
             return
         self._contact()
+
+    def _send_runtime(self) -> None:
+        """What this UAV's runtime loaded (#97); the backend checks it before a configured run."""
+
+        body = self.runtime()
+        if body is None:
+            return
+        try:
+            response = self.backend.post(f"/api/v1/executors/{self.config.uav_id}/runtime", body)
+        except Unreachable as error:
+            logger.debug("runtime report failed: %s", error)
+            return
+        self._contact()
+        if response.status >= 400:
+            logger.warning("runtime report refused: %s %s", response.status, response.body)

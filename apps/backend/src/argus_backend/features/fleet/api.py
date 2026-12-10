@@ -2,8 +2,14 @@
 
 from typing import Any
 
-from argus_backend.features.fleet import queries, telemetry
-from argus_backend.features.fleet.schemas import FleetView, TelemetryAck, UavStatusView
+from argus_backend.features.fleet import queries, runtime, telemetry
+from argus_backend.features.fleet.schemas import (
+    FleetView,
+    RuntimeAck,
+    RuntimeReportView,
+    TelemetryAck,
+    UavStatusView,
+)
 from argus_contracts import RejectionResult
 from fastapi import APIRouter
 
@@ -32,5 +38,20 @@ router.add_api_route(
     queries.read_uav,
     methods=["GET"],
     response_model=UavStatusView,
+    responses=REFUSALS,
+)
+router.add_api_route(
+    "/api/v1/executors/{uav_id}/runtime",
+    runtime.ingest_runtime,
+    methods=["POST"],
+    response_model=RuntimeAck,
+    responses=REFUSALS,
+    summary="Report what this executor's UAV runtime loaded (launch verification)",
+)
+router.add_api_route(
+    "/api/v1/fleet/{uav_id}/runtime",
+    runtime.read_runtime,
+    methods=["GET"],
+    response_model=RuntimeReportView,
     responses=REFUSALS,
 )

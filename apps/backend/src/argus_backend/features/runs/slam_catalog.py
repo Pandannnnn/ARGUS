@@ -23,6 +23,8 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationErr
 ConfigurationId = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9._-]{0,63}$")]
 SUPPORTED_PIPELINES = ("orbslam3_stereo_inertial",)
 """Pipelines a run may select in this slice (M2: ORB-SLAM3 only)."""
+RUNTIME_ROLES = ("pins", "calibration")
+"""Pinned files the running adapter reports by hash (#97), so every entry must pin them."""
 
 
 def _repository_path(value: str) -> str:
@@ -55,6 +57,27 @@ class Admission(BaseModel):
     """The evidence record that admits it; required when admitted."""
 
 
+class SlamRuntime(BaseModel):
+    """What the running adapter must report for this configuration (#97, launch verification).
+
+    ``settings_sha256`` is the native settings file the pinned generator renders from the
+    pinned calibration; ``native_tree`` the patched source tree the native node is built from.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    declared_pipeline: Annotated[str, Field(min_length=1, max_length=64)]
+    """The ``pipeline`` of the adapter's estimator declaration."""
+    native_tree: Annotated[str, Field(pattern=r"^[0-9a-f]{40}$")]
+    settings_sha256: Sha256Digest
+    historical_corrections: Literal["native", "derived"]
+    """The declared history capability; an odometry-only adapter is never admissible."""
+    init_reference: Annotated[str, Field(pattern=r"^[a-z0-9_/]{1,100}$")]
+    """The initialization reference topic under the UAV namespace (ADR 0026)."""
+    vehicle: Annotated[str, Field(pattern=r"^[a-z0-9_]{1,64}$")]
+    """The simulated vehicle that carries the calibrated sensor rig."""
+
+
 class SlamConfiguration(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -65,6 +88,7 @@ class SlamConfiguration(BaseModel):
     upstream: dict[str, Annotated[str, Field(max_length=200)]] = {}
     """Upstream revisions the files pin (e.g. commit and patched tree), for the record."""
     files: Annotated[tuple[PinnedFile, ...], Field(min_length=1)]
+    runtime: SlamRuntime
     admission: Admission
     note: Annotated[str, Field(max_length=500)] | None = None
 
@@ -120,6 +144,16 @@ def resolve_slam(
             )
         ]
     problems = []
+    roles = {pinned.role for pinned in entry.files}
+    for role in RUNTIME_ROLES:
+        if role not in roles:
+            problems.append(
+                ReferenceProblem(
+                    f"{prefix}.files.{role}",
+                    "invalid",
+                    f"{configuration_id} pins no {role} file, which the running adapter reports",
+                )
+            )
     admission = entry.admission
     if admission.status != "admitted":
         pending = f" (#{admission.issue})" if admission.issue else ""
@@ -165,5 +199,6 @@ def resolve_slam(
         "catalog_path": _relative(path),
         "catalog_sha256": "sha256:" + hashlib.sha256(content).hexdigest(),
         "files": [pinned.model_dump() for pinned in entry.files],
+        "runtime": entry.runtime.model_dump(),
         "admission": admission.model_dump(),
     }, []

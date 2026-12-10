@@ -27,6 +27,7 @@ from argus_backend.infrastructure.auth import PrincipalStore
 from argus_backend.infrastructure.settings import Settings
 from argus_contracts import PrincipalKind
 from fastapi.testclient import TestClient
+from launch_support import launch, prepare
 from reports_support import REPORT_ID, seed_report
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
@@ -37,7 +38,9 @@ PINNED = {
     "pins": "experiments/slam/orbslam3/pins.json",
     "settings_generator": "experiments/slam/orbslam3/argus_orb01/settings.py",
     "rig": "simulation/rigs/stereo-v1.json",
+    "calibration": "simulation/models/x500_stereo/calibration.json",
 }
+SHIPPED = json.loads((REPOSITORY_ROOT / f"config/slam/{CONFIG_ID}.json").read_text())
 EARLIER_REPORT = UUID("5f0c1a52-0000-4000-8000-000000000002")
 LIMITS = {"min_altitude_m": 3, "max_altitude_m": 6, "max_speed_m_s": 2, "max_duration_sim_s": 300}
 
@@ -54,6 +57,7 @@ def slam_entry(**overrides):
         "version": 1,
         "upstream": {"orbslam3_commit": "4452a3c4ab75b1cde34e5505a36ec3f9edcdc4c4"},
         "files": [{"role": r, "path": p, "sha256": sha256(p)} for r, p in PINNED.items()],
+        "runtime": SHIPPED["runtime"],
         # Test fixture: admitted with an existing evidence record.
         "admission": {"status": "admitted", "issue": 91, "evidence": "docs/evidence/m3-orb01.md"},
         **overrides,
@@ -120,9 +124,10 @@ def open_client(settings: Settings, *, register: bool = True) -> TestClient:
 
 
 @pytest.fixture
-def client(profile_settings):
+def client(profile_settings, tmp_path):
     client = open_client(profile_settings)
     client.sequence = {}
+    client.tmp_dir = tmp_path
     yield client
     client.__exit__(None, None, None)
 
@@ -588,9 +593,15 @@ def test_saving_and_importing_start_nothing_and_authorize_nothing(client, tokens
 
 
 def start_run(client, tokens, profile=None, **extra):
+    """Start a run; with a profile, first prepare and (in a controlled way) launch it (#97)."""
+
     body = {"label": "configured"} | extra
     if profile is not None:
         body["profile_id"] = profile["profile_id"]
+        prepared = prepare(client, tokens, profile)
+        if prepared.status_code == 200:
+            launch(client, tokens, client.tmp_dir, prepared.json())
+            body.setdefault("launch_sha256", prepared.json()["launch_sha256"])
     return client.post("/api/v1/runs", json=body, headers=auth(tokens))
 
 

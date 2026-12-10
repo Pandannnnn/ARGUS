@@ -96,6 +96,8 @@ curl -X POST -H "Authorization: Bearer $OPERATOR" -H "Content-Type: application/
   -d '{"label": "configured", "profile_id": "<id>"}' http://127.0.0.1:8000/api/v1/runs
 ```
 
+Since #97 (launch configuration) the last call also needs `launch_sha256`. The flow is: prepare (`POST /api/v1/run-profiles/<id>/launch-configuration`), launch the runtime by hand from its `instructions`, verify (`.../launch-verification`), then start with `launch_sha256`. The start checks again and refuses missing, stale, unavailable or mismatched runtime evidence with the component and reason. The executor reports its runtime identity every 2 s; the ORB-SLAM3 adapter publishes its own on `/<uav>/slam/runtime`. `sitl_executor.sh external` with `ARGUS_EXTERNAL_BACKEND`, `ARGUS_EXECUTOR_KEY` and `ARGUS_EXECUTOR_DIR` runs PX4, Gazebo and the executor against a backend you started yourself. The record is [M2-CFG02](evidence/m2-cfg02.md).
+
 The shipped ORB-SLAM3 configuration is `admitted` by #91 (ORB-SLAM3 SLAM integration, [M2-SLM01](evidence/m2-slm01.md)), so this example resolves once `uav-1` is registered. `ARGUS_MONITORS_DIR`, `ARGUS_SCENES_DIR` and `ARGUS_SLAM_CONFIGS_DIR` select other catalogs. The endpoints and refusals are listed in [interfaces](interfaces.md#run-profiles-and-configured-runs-m2-cfg01); the controlled tests are `apps/backend/tests/test_run_profiles.py` and the record is [M2-CFG01](evidence/m2-cfg01.md).
 
 ## Reports (controlled feed)

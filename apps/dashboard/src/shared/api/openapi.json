@@ -235,7 +235,7 @@
           "runs"
         ],
         "summary": "Start Run",
-        "description": "Start the single active run and snapshot configuration and versions.\n\nWith ``profile_id`` the run is configured: the profile is resolved now, and the resolved\nsnapshot and participant set are stored with the run and never change. Starting a\nconfigured run launches nothing and approves nothing; live readiness of the selected\nresources is the launch-configuration slice (#97).",
+        "description": "Start the single active run and snapshot configuration and versions.\n\nWith ``profile_id`` the run is configured: the profile is resolved now, and the resolved\nsnapshot and participant set are stored with the run and never change. It starts only\nwhen the profile still resolves to the prepared ``launch_sha256`` and the running\ncomponents match it (#97); what they reported is recorded as ``RuntimeVerified``.\nStarting a configured run launches nothing and approves nothing.",
         "operationId": "start_run_api_v1_runs_post",
         "requestBody": {
           "content": {
@@ -1412,6 +1412,293 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProfileDocument"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/api/v1/run-profiles/{profile_id}/launch-configuration": {
+      "post": {
+        "tags": [
+          "launch configuration"
+        ],
+        "summary": "Prepare Launch",
+        "description": "Resolve the profile and return its launch configuration and manual instructions.\n\nStores nothing and starts nothing; the same profile revision and pinned files always give\nthe same ``launch_sha256``.",
+        "operationId": "prepare_launch_api_v1_run_profiles__profile_id__launch_configuration_post",
+        "security": [
+          {
+            "ArgusBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Profile Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrepareRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreparedLaunchView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/api/v1/run-profiles/{profile_id}/launch-verification": {
+      "post": {
+        "tags": [
+          "launch configuration"
+        ],
+        "summary": "Verify Launch",
+        "description": "Check the running components against the prepared configuration (writes nothing).",
+        "operationId": "verify_launch_api_v1_run_profiles__profile_id__launch_verification_post",
+        "security": [
+          {
+            "ArgusBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Profile Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LaunchVerificationView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/api/v1/runs/{run_id}/runtime": {
+      "get": {
+        "tags": [
+          "launch configuration"
+        ],
+        "summary": "Read Run Runtime",
+        "description": "The running components now against a configured run's fixed configuration (drift view).",
+        "operationId": "read_run_runtime_api_v1_runs__run_id__runtime_get",
+        "security": [
+          {
+            "ArgusBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunRuntimeView"
                 }
               }
             }
@@ -2754,6 +3041,191 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/UavStatusView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/executors/{uav_id}/runtime": {
+      "post": {
+        "tags": [
+          "fleet"
+        ],
+        "summary": "Report what this executor's UAV runtime loaded (launch verification)",
+        "operationId": "ingest_runtime_api_v1_executors__uav_id__runtime_post",
+        "security": [
+          {
+            "ArgusBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "uav_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Uav Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuntimeReport"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuntimeAck"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/fleet/{uav_id}/runtime": {
+      "get": {
+        "tags": [
+          "fleet"
+        ],
+        "summary": "Read Runtime",
+        "description": "The latest runtime identity reported for this UAV, as received.",
+        "operationId": "read_runtime_api_v1_fleet__uav_id__runtime_get",
+        "security": [
+          {
+            "ArgusBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "uav_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Uav Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuntimeReportView"
                 }
               }
             }
@@ -4647,6 +5119,56 @@
         "title": "Landmark",
         "description": "A named point of a zone's catalog that a report can refer to (\"near the school\").\n\nLandmarks come from reviewed scene structure, never from evaluator truth."
       },
+      "LaunchVerificationView": {
+        "properties": {
+          "profile_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Profile Id"
+          },
+          "profile_revision": {
+            "type": "integer",
+            "title": "Profile Revision"
+          },
+          "launch_sha256": {
+            "type": "string",
+            "title": "Launch Sha256"
+          },
+          "checked_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Checked At"
+          },
+          "verified": {
+            "type": "boolean",
+            "title": "Verified"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/RuntimeProblemView"
+            },
+            "type": "array",
+            "title": "Problems"
+          },
+          "observed": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Observed"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "profile_id",
+          "profile_revision",
+          "launch_sha256",
+          "checked_at",
+          "verified",
+          "problems",
+          "observed"
+        ],
+        "title": "LaunchVerificationView"
+      },
       "LoginRequest": {
         "properties": {
           "username": {
@@ -5430,6 +5952,77 @@
           "up_m"
         ],
         "title": "Position"
+      },
+      "PrepareRequest": {
+        "properties": {
+          "expected_revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Revision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PrepareRequest"
+      },
+      "PreparedLaunchView": {
+        "properties": {
+          "profile_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Profile Id"
+          },
+          "profile_revision": {
+            "type": "integer",
+            "title": "Profile Revision"
+          },
+          "launch_sha256": {
+            "type": "string",
+            "title": "Launch Sha256"
+          },
+          "prepared_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Prepared At"
+          },
+          "configuration": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Configuration"
+          },
+          "expected_runtime": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Expected Runtime"
+          },
+          "instructions": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Instructions"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "profile_id",
+          "profile_revision",
+          "launch_sha256",
+          "prepared_at",
+          "configuration",
+          "expected_runtime",
+          "instructions"
+        ],
+        "title": "PreparedLaunchView"
       },
       "Principal": {
         "properties": {
@@ -6371,6 +6964,46 @@
         ],
         "title": "RunMode"
       },
+      "RunRuntimeView": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Run Id"
+          },
+          "checked_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Checked At"
+          },
+          "matches": {
+            "type": "boolean",
+            "title": "Matches"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/RuntimeProblemView"
+            },
+            "type": "array",
+            "title": "Problems"
+          },
+          "observed": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Observed"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "run_id",
+          "checked_at",
+          "matches",
+          "problems",
+          "observed"
+        ],
+        "title": "RunRuntimeView"
+      },
       "RunView": {
         "properties": {
           "run_id": {
@@ -6469,6 +7102,121 @@
         ],
         "title": "RunView"
       },
+      "RuntimeAck": {
+        "properties": {
+          "accepted": {
+            "type": "boolean",
+            "title": "Accepted"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "accepted",
+          "detail"
+        ],
+        "title": "RuntimeAck"
+      },
+      "RuntimeProblemView": {
+        "properties": {
+          "component": {
+            "type": "string",
+            "title": "Component"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "component",
+          "code",
+          "detail"
+        ],
+        "title": "RuntimeProblemView"
+      },
+      "RuntimeReport": {
+        "properties": {
+          "executor_instance_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Executor Instance Id"
+          },
+          "sequence": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Sequence"
+          },
+          "px4_namespace": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Px4 Namespace"
+          },
+          "world": {
+            "$ref": "#/components/schemas/WorldReading"
+          },
+          "slam": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SlamRuntimeReading"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "executor_instance_id",
+          "sequence",
+          "px4_namespace",
+          "world"
+        ],
+        "title": "RuntimeReport",
+        "description": "What the running per-UAV components loaded, reported by the UAV's executor."
+      },
+      "RuntimeReportView": {
+        "properties": {
+          "uav_id": {
+            "type": "string",
+            "title": "Uav Id"
+          },
+          "received_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Received At"
+          },
+          "age_s": {
+            "type": "number",
+            "title": "Age S"
+          },
+          "report": {
+            "$ref": "#/components/schemas/RuntimeReport"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "uav_id",
+          "received_at",
+          "age_s",
+          "report"
+        ],
+        "title": "RuntimeReportView"
+      },
       "ScenarioSelection": {
         "properties": {
           "scene_id": {
@@ -6532,6 +7280,138 @@
         ],
         "title": "SectorSearch"
       },
+      "SlamRuntimeReading": {
+        "properties": {
+          "instance_id": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Instance Id",
+            "default": ""
+          },
+          "uav_id": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Uav Id",
+            "default": ""
+          },
+          "estimator_instance_id": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Estimator Instance Id",
+            "default": ""
+          },
+          "pipeline": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Pipeline",
+            "default": ""
+          },
+          "upstream_ref": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Upstream Ref",
+            "default": ""
+          },
+          "native_tree": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Native Tree",
+            "default": ""
+          },
+          "pins_sha256": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Pins Sha256",
+            "default": ""
+          },
+          "settings_sha256": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Settings Sha256",
+            "default": ""
+          },
+          "config_sha256": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Config Sha256",
+            "default": ""
+          },
+          "calibration_sha256": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Calibration Sha256",
+            "default": ""
+          },
+          "rig_id": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Rig Id",
+            "default": ""
+          },
+          "rig_sha256": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Rig Sha256",
+            "default": ""
+          },
+          "wrapper_sha256": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Wrapper Sha256",
+            "default": ""
+          },
+          "capabilities": {
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "type": "object",
+            "title": "Capabilities",
+            "default": {}
+          },
+          "correction_batches": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Correction Batches",
+            "default": ""
+          },
+          "init_reference_topic": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Init Reference Topic",
+            "default": ""
+          },
+          "native_lines": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Native Lines",
+            "default": 0
+          },
+          "native_age_s": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Native Age S"
+          },
+          "received_age_s": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Received Age S"
+          }
+        },
+        "type": "object",
+        "required": [
+          "received_age_s"
+        ],
+        "title": "SlamRuntimeReading",
+        "description": "The SLAM adapter's runtime identity (``/<uav>/slam/runtime``), as its executor got it.\n\nThe adapter hashes the files it actually loaded: the native settings and the calibration.\nUnknown fields from a newer adapter are ignored; a missing one reads as empty, so it is\nreported as a mismatch rather than refusing the whole report."
+      },
       "SlamSelection": {
         "properties": {
           "configuration_id": {
@@ -6589,6 +7469,18 @@
               }
             ],
             "title": "Profile Revision"
+          },
+          "launch_sha256": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^sha256:[0-9a-f]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Launch Sha256"
           }
         },
         "additionalProperties": false,
@@ -7169,6 +8061,33 @@
         ],
         "title": "ValidationError"
       },
+      "VerifyRequest": {
+        "properties": {
+          "expected_revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Revision"
+          },
+          "launch_sha256": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "title": "Launch Sha256"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "launch_sha256"
+        ],
+        "title": "VerifyRequest"
+      },
       "Waypoint": {
         "properties": {
           "position": {
@@ -7188,6 +8107,51 @@
           "position"
         ],
         "title": "Waypoint"
+      },
+      "WorldReading": {
+        "properties": {
+          "names": {
+            "items": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "type": "array",
+            "maxItems": 8,
+            "title": "Names"
+          },
+          "age_s": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age S"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "names",
+          "age_s"
+        ],
+        "title": "WorldReading",
+        "description": "The Gazebo worlds the executor's host currently serves (read from Gazebo transport)."
       },
       "Zone": {
         "properties": {
