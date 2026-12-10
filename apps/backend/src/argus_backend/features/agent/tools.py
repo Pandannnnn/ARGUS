@@ -16,6 +16,7 @@ from argus_backend.features.missions.proposals import propose
 from argus_backend.features.missions.queries import mission_summaries
 from argus_backend.features.missions.zones import CatalogZone, ZoneCatalog
 from argus_backend.features.reports.queries import report_views
+from argus_backend.features.runs.configuration import run_participants
 from argus_backend.features.runs.recording import record_event
 from argus_backend.infrastructure.database import Database, lock_for_write
 from argus_backend.infrastructure.rejections import RejectionError
@@ -209,6 +210,16 @@ class Toolbox:
 
     # --- context ----------------------------------------------------------------------------
 
+    def participants(self) -> frozenset[str] | None:
+        """The configured run's participant set; ``None`` (no restriction) for an unconfigured run.
+
+        The model sees only these UAVs: zones list just the participants among their allowed
+        UAVs, and the fleet just the participants. Missions still enforces the set itself.
+        """
+
+        with self.database.unit_of_work() as session:
+            return run_participants(session, self.run_id)
+
     def reports(self) -> list[dict[str, Any]]:
         with self.database.unit_of_work() as session:
             return [
@@ -217,10 +228,15 @@ class Toolbox:
             ]
 
     def zones_summary(self) -> list[dict[str, Any]]:
+        participants = self.participants()
         return [
             {
                 "zone_id": zone_id,
-                "uav_ids": list(entry.uav_ids),
+                "uav_ids": [
+                    uav_id
+                    for uav_id in entry.uav_ids
+                    if participants is None or uav_id in participants
+                ],
                 "caps": entry.caps.model_dump(),
                 "route": {
                     "pattern": entry.route.pattern.value,
@@ -237,6 +253,7 @@ class Toolbox:
         with self.database.unit_of_work() as session:
             lock_for_write(session)  # refreshing open executions may write
             board = fleet_view(session, self.now, self.settings)
+            participants = run_participants(session, self.run_id)
         return [
             {
                 "uav_id": uav.uav_id,
@@ -247,6 +264,7 @@ class Toolbox:
                 "position": uav.position.model_dump() if uav.position else None,
             }
             for uav in board.uavs
+            if participants is None or uav.uav_id in participants
         ]
 
     def missions(self, *, open_only: bool = False) -> list[dict[str, Any]]:

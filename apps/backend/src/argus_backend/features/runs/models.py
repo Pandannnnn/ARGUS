@@ -114,3 +114,54 @@ class Artifact(Base):
     size_bytes: Mapped[int] = mapped_column(BigInteger)
     media_type: Mapped[str] = mapped_column(String(100))
     created_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
+class RunProfile(Base):
+    """A reusable, editable set of system choices (M2-CFG01). Grants no flight authority.
+
+    Each edit or rename increments ``revision``; a run started from it keeps its own resolved
+    copy (``RunConfiguration``), so later edits never reach an earlier run.
+    """
+
+    __tablename__ = "run_profiles"
+
+    profile_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), unique=True)
+    revision: Mapped[int] = mapped_column(Integer)
+    settings_json: Mapped[str] = mapped_column(Text)
+    settings_sha256: Mapped[str] = mapped_column(String(71))
+    origin: Mapped[str] = mapped_column(String(16))
+    """``created``, ``duplicated`` or ``imported``."""
+    origin_json: Mapped[str | None] = mapped_column(Text)
+    """The source profile/revision of a duplicate, or the export provenance of an import."""
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    created_by: Mapped[UUID] = mapped_column(Uuid)
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    updated_by: Mapped[UUID] = mapped_column(Uuid)
+
+
+class RunConfiguration(Base):
+    """The immutable configuration a configured run resolved at its start.
+
+    Rows are never updated or deleted (database triggers refuse both); changing the resolved
+    setup requires a new run.
+    """
+
+    __tablename__ = "run_configurations"
+
+    run_id: Mapped[UUID] = mapped_column(ForeignKey("runs.run_id"), primary_key=True)
+    profile_id: Mapped[UUID] = mapped_column(Uuid)
+    """The source profile (no foreign key: the snapshot does not depend on the profile)."""
+    profile_revision: Mapped[int] = mapped_column(Integer)
+    configuration_json: Mapped[str] = mapped_column(Text)
+    configuration_sha256: Mapped[str] = mapped_column(String(71))
+    resolved_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
+class RunParticipant(Base):
+    """One UAV of a configured run's immutable participant set (immutable, like the config)."""
+
+    __tablename__ = "run_participants"
+
+    run_id: Mapped[UUID] = mapped_column(ForeignKey("runs.run_id"), primary_key=True)
+    uav_id: Mapped[str] = mapped_column(String(16), primary_key=True)
