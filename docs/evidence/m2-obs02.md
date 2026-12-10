@@ -4,7 +4,8 @@
 - Done:
   - the store, the projection and the controlled tests;
   - the end-to-end replays on real recorded data (*Replays on recorded data*).
-- Prepared, **not yet run:** the live single-UAV run (*Live steps*). Its results will be added under *Live results*.
+  - the live single-UAV run `obs02-live-1` (machine tab, 2026-12-10, *Live results*): every #92 check and every #91 pass mark holds.
+- **Finding:** 7 of 68 sightings resolved. With ORB-SLAM3, the detector and depth all live, the Python subscribers received about 8 of the cameras' 20 Hz, and 59 % of depth pairs had no right image.
 
 Issue: [#92](https://github.com/Pandannnnn/ARGUS/issues/92). The branch starts from #91 (ORB-SLAM3 integration, `124583d`), which contains #99's shared SLAM packages and `main` with #87 (detector) and #88 (stereo depth). Neither #91 nor #99 is merged yet.
 
@@ -61,13 +62,13 @@ All failing inputs are kept in the estimate's provenance. The contract's single 
 
 | Criterion | Status | Evidence |
 |---|---|---|
-| Each estimate traces back to image/depth/calibration and capture pose references | **Met (controlled and recorded data); live pending** | `show` returns the trace. `test_each_estimate_traces_…` checks every link. Recorded data: *Trace of one sighting*. |
+| Each estimate traces back to image/depth/calibration and capture pose references | **Met (controlled, recorded and live)** | `show` returns the trace. `test_each_estimate_traces_…` checks every link. Recorded data: *Trace of one sighting*. |
 | Valid observations retain x/y/z; tracking/depth/alignment failures remain unresolved | **Met (controlled; real data for depth, no-pose, alignment and reset cases)** | *Controlled tests*; *Replays on recorded data* |
-| Image artifacts and database records remain consistent after restart | **Met (controlled and recorded data); live pending** | `test_restart_…`, `test_an_interrupted_ingest_…`, `test_verify_reports_…`. `replay-check` verifies in new processes: consistent, no orphans. |
+| Image artifacts and database records remain consistent after restart | **Met (controlled, recorded and live)** | `test_restart_…`, `test_an_interrupted_ingest_…`, `test_verify_reports_…`. `replay-check` verifies in new processes: consistent, no orphans. |
 | Online projection uses no evaluator-only person/pose labels | **Met** | Inputs under `evaluation/`, or named as ground truth or an answer key, are refused. An alignment from any source other than PX4's local position is refused. The slice's code names no simulator or evaluation source (tested). |
 | VLM annotations append-only with independent status; evidence captured without waiting | **Met (controlled annotator)** | A sighting is stored with no annotation. A later `pending` then `completed` state attaches to its capture. Evidence and estimates are unchanged afterwards, also after a restart. A further state is refused once final. Real inference is #94. |
 | Evidence retains image/bbox/confidence, local depth/calibration, capture-pose/anchor/session references, availability and versioned estimates; no SLAM-selected subset | **Met** | Every detector candidate becomes a sighting, whether or not SLAM had a pose (tested; real data: 77 of 77 and 107 of 107). The estimate carries its memory revision, and the anchors are kept per capture. |
-| One live single-UAV run in the development flood scene | **Prepared, not run** | *Live steps*. See *Owner decisions*, 2. |
+| One live single-UAV run in the development flood scene | **Met** | `obs02-live-1` (*Live results*): the flight passed. 68 of 68 candidates became sightings, 7 resolved and traced. Consistent after restart. |
 
 ## Controlled tests
 
@@ -194,7 +195,7 @@ On real data, nothing resolves without an alignment.
 
 ## Live steps
 
-**Status:** prepared on this branch, not yet run. It runs in the machine tab on the reference laptop, with nothing else heavy running, in one loopback-only namespace shell (M5-REP01).
+**Status:** run on 2026-12-10 at `4868480` (*Live results*). It runs in the machine tab on the reference laptop, with nothing else heavy running, in one loopback-only namespace shell (M5-REP01).
 
 It is one flight: #126's perimeter sweep of `demo-zone-a` in `argus_flood`, as #91's `live-1`. Running online beside the stack:
 - ORB-SLAM3 and its adapter (with the startup alignment from PX4's live local position);
@@ -304,7 +305,56 @@ Afterwards, keep the small results: the ingest summary, annotation, read-backs, 
 
 ## Live results
 
-Pending: the run above.
+`obs02-live-1`, machine tab, 2026-12-10, at `4868480`: this branch with #91's alignment window and re-fit (`290379f`) merged; clean tree. It ran on the reference laptop under the shared heavy lock, in a loopback-only namespace.
+- The shared ORB-SLAM3 adapter install was rebuilt from this commit, from a clean Python build, inside the lock, and checked equal to the sources.
+- The detector ran on CUDA.
+- The perimeter sweep was dispatched at 16:55:30, completed, and landed and disarmed.
+
+| Check | Result |
+|---|---|
+| Flight without PX4 failsafe; ORB-SLAM3 keeps up (#91 pass marks) | **All four pass:**<br>- backend execution `completed`, landed and disarmed, 1 flight ulog with no failsafe;<br>- mean RTF 0.999 over 61 armed samples (min 0.951);<br>- capture → pose growth +1.06 ms; 4,991 images received = 4,990 processed + 1 dropped + 0 + 0;<br>- swap growth 18 MB, min MemAvailable 3,614 MB, node and adapter exit 0. |
+| The alignment froze `aligned` | **aligned**: version 1 from the startup window, 201 pairs, residual RMS 0.41 m. Then 15 re-fits after history corrections (versions 2–16, `cause: revision`), the last at RMS 0.30 m. |
+| Every detector candidate is a sighting | **68 of 68** (`observations_added` 68 = the detector's 68 candidates) |
+| At least one resolved sighting traces image → box → depth → calibration → pose → alignment | **Yes**: `trace-first-resolved.json`, capture 48.50 s, depth 13.76 m, at (11.79, −10.08, 2.80) m |
+| Failures are unresolved with a reason | **7 resolved, 61 `depth_unavailable`**. Every failing input: `depth_unavailable` 61, `pose_not_yet_available` 7 (captures before ORB-SLAM3 initialized). |
+| The annotation was appended after the sighting | **Yes**: `06c56f26`, states `pending` → `completed` |
+| Consistent after restart | **Yes**: `verify.json` `consistent`, 68 observations and 68 estimates, 66 artifacts checked, 0 problems, 0 orphans. `list.json` and `trace-first-resolved.json` are identical before and after the stack stopped. |
+
+**Finding: the receive rate with everything live.**
+- With ORB-SLAM3, the detector and depth all subscribed to the raw cameras, the Python subscribers received about **8 of the 20 Hz**:
+  - depth: 1,967 left and 2,070 right frames over 258 s;
+  - detector: 8.2 messages per simulated second, 6 of 474 selection bins missed.
+- ORB-SLAM3 (C++) received every frame.
+- Depth: 474 selected pairs, **279 (59 %) without a right image**, 195 processed, 0 skipped for a busy matcher. #88 lost 16 % with only the detector beside it.
+- Of the 68 regions:
+  - 31 had no stereo pair;
+  - 14 `no_valid_disparity`;
+  - 10 `insufficient_valid_disparity`;
+  - 4 `nearer_surface_in_region`;
+  - 2 `ambiguous_surfaces`;
+  - **7 resolved**.
+- The low resolved share is therefore mostly receive loss, then SGBM's usual unresolved cases. It is the #88 finding made worse by the extra subscriber. The remedy (a C++ receiver, pairing from a recording, or complete-pair selection) is the owner's decision.
+
+**Resources:**
+- system CPU mean 35.1 %, p95 49.5 %;
+- gz-server 79 % of a core; person-detector 22 % (1.6 GB RSS); stereo-depth 7 % (130 MB);
+- GPU load mean 25 %, memory max 560 of 4,096 MB.
+
+**Two earlier attempts were not used** (`obs02-attempt2-*`, kept as logs only).
+1. **The detector's "subscribed" line is buffered.** With stdout going to a file, `argus-detect` prints it only at exit. The steps' `until grep -q subscribed …` therefore waited out the whole 240 s window, and the flight was dispatched after detector and depth had stopped. Their windows covered only pre-flight time, and the adapter was then stopped mid-climb.
+   - The rerun set `PYTHONUNBUFFERED=1`: both subscribed within 8 s.
+   - It also waits for landed and disarmed before stopping ORB-SLAM3.
+   - The steps above should export `PYTHONUNBUFFERED=1`.
+2. **That attempt exposed an ingest bug.** Its alignment was `alignment_missing` (estimator never initialized). The ingest then failed with "alignment.json is not the latest version in alignments.jsonl" instead of storing unresolved estimates.
+   - `sources.py` `_alignment_versions` compares `single.get("alignment_version", 1)` with `versions[-1].get("alignment_version")`. When neither record has a version (alignment missing), that is 1 against `None`.
+   - Any run without an alignment fails the ingest. Not fixed here: it is the implementer's.
+
+**Raw data deleted** after these numbers were taken (owner rule):
+- the detector's frames;
+- the depth run's stored pairs and disparities;
+- the flight ulogs and the stack's bag (all attempts).
+
+The ingest summary, annotation, both read-backs, `alignment.json`, `alignments.jsonl`, `records.jsonl` and the sightings' managed copies under `obs02-live-1/backend/data/observations/` stay.
 
 ## Owner decisions
 
