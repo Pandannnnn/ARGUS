@@ -40,6 +40,7 @@ from argus_contracts.observations import (
 
 SELECTION_POLICY = "sensor-time-bins/v1"
 ALIGNMENT_REFERENCE = "px4/vehicle_local_position"
+ALIGNMENT_SCHEMA = "argus-slam-alignment/v1"
 _TRUTH_MARKERS = ("ground_truth", "groundtruth", "answer_key", "answer-key")
 
 
@@ -444,19 +445,20 @@ def _alignment_versions(slam_run: Path) -> list[dict]:
     lines_path, single_path = slam_run / "alignments.jsonl", slam_run / "alignment.json"
     single = json.loads(single_path.read_text()) if single_path.is_file() else None
     if lines_path.is_file():
-        versions = _lines(lines_path)
+        versions = [_numbered(raw, i) for i, raw in enumerate(_lines(lines_path), 1)]
         if not versions:
             raise SourceError(f"{lines_path} is empty")
-        if single is not None and single.get("alignment_version", 1) != versions[-1].get(
-            "alignment_version"
-        ):
+        for raw in versions:
+            if raw.get("schema", ALIGNMENT_SCHEMA) != ALIGNMENT_SCHEMA:
+                raise SourceError(f"unknown alignment schema {raw.get('schema')!r}")
+        if single is not None and _numbered(single, len(versions)) != versions[-1]:
             raise SourceError("alignment.json is not the latest version in alignments.jsonl")
     elif single is not None:
         if single.get("alignment_version", 1) != 1:
             raise SourceError(
                 "alignment.json names a re-fit version but alignments.jsonl is missing"
             )
-        versions = [single | {"alignment_version": 1}]
+        versions = [single | {"alignment_version": 1}]  # a run from before re-fits
     else:
         versions = [
             {
@@ -481,6 +483,15 @@ def _alignment_versions(slam_run: Path) -> list[dict]:
     if times != sorted(times):
         raise SourceError("a later alignment version cannot be available before an earlier one")
     return out
+
+
+def _numbered(raw: dict, position: int) -> dict:
+    """A version with its number. The adapters write ``alignment_missing`` (no fit at all)
+    without one; it can only be the first and only version, so it takes its position."""
+
+    if "alignment_version" not in raw and raw.get("status") != "aligned":
+        return raw | {"alignment_version": position}
+    return raw
 
 
 def _available(raw: dict) -> int | None:

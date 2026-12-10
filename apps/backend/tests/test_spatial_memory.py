@@ -319,6 +319,17 @@ def test_a_refitted_alignment_is_a_new_version_that_never_changes_earlier_estima
     # #91/#99: a revision batch corrected the startup window, so the alignment was re-fitted
     # (version 2, yaw 0 instead of 90°, frozen at 17.5 s, caused by pose revision 1).
     runs = flight(tmp_path)
+    # The adapters' format (argus_slam.common.alignment.AlignmentVersions): alignments.jsonl,
+    # one version per line; a re-fit names its cause, revision, batch and availability and may
+    # leave out the session/frame/reference it shares with the first fit.
+    header = {"schema": "argus-slam-alignment/v1"}
+    v1 = (
+        header
+        | aligned(math.pi / 2, (5.0, 0.0, 1.0), 9 * S + S // 2)
+        | {"sequence": 0, "alignment_version": 1, "cause": "startup window"}
+    )
+    (runs.slam / "alignments.jsonl").write_text(json.dumps(v1) + "\n")
+    (runs.slam / "alignment.json").write_text(json.dumps(v1))
     ingest(database, data_dir, inputs(runs))
     with database.unit_of_work() as session:
         run_id = session.scalar(select(ObservationRecord.run_id))
@@ -326,11 +337,8 @@ def test_a_refitted_alignment_is_a_new_version_that_never_changes_earlier_estima
             o["observation_id"]: show_observation(session, uuid.UUID(o["observation_id"]))
             for o in list_observations(session, run_id)
         }
-    # The adapters' format (argus_slam.common.alignment.AlignmentVersions): alignments.jsonl,
-    # one version per line; a re-fit names its cause, revision, batch and availability and may
-    # leave out the session/frame/reference it shares with the first fit.
-    v1 = aligned(math.pi / 2, (5.0, 0.0, 1.0), 9 * S + S // 2) | {"alignment_version": 1}
-    v2 = {
+    v2 = header | {
+        "sequence": 1,
         "status": "aligned",
         "frozen": True,
         "scale_fitted": False,
@@ -427,6 +435,32 @@ def test_alignment_versions_must_be_ordered_and_agree_with_the_latest(tmp_path, 
         ingest(database, data_dir, inputs(runs))
     lines.unlink()
     with pytest.raises(SourceError, match="alignments.jsonl is missing"):
+        ingest(database, data_dir, inputs(runs))
+
+
+def test_the_adapters_unnumbered_missing_alignment_is_version_1(tmp_path, database, data_dir):
+    # As the adapter writes it when the estimator never initialized (no alignment_version).
+    runs = flight(tmp_path, alignment=False)
+    missing = {
+        "schema": "argus-slam-alignment/v1",
+        "sequence": 0,
+        "status": "alignment_missing",
+        "reason": "estimator never initialized",
+        "frozen_at_ns": 20 * S,
+    }
+    (runs.slam / "alignments.jsonl").write_text(json.dumps(missing) + "\n")
+    (runs.slam / "alignment.json").write_text(json.dumps(missing))
+    result = ingest(database, data_dir, inputs(runs))
+    assert result.resolved == 0 and result.unresolved["alignment_missing"] == 2
+    with database.unit_of_work() as session:
+        row = session.scalars(select(MemoryAlignment)).one()
+    assert (row.revision, row.status, row.reason) == (
+        1,
+        "alignment_missing",
+        "estimator never initialized",
+    )
+    (runs.slam / "alignments.jsonl").write_text(json.dumps(missing | {"schema": "other/v9"}) + "\n")
+    with pytest.raises(SourceError, match="unknown alignment schema"):
         ingest(database, data_dir, inputs(runs))
 
 
