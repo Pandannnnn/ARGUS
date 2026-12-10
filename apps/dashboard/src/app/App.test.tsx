@@ -10,6 +10,7 @@ import {
   execution,
   installFakeApi,
   makeState,
+  sighting,
   signedIn,
   type FakeState,
 } from "../test/fakeApi";
@@ -576,5 +577,56 @@ describe("operator tools", () => {
     );
     expect(await screen.findByText(/Analysis requested/)).toBeInTheDocument();
     expect(posts(state, "/agent/analyze")).toHaveLength(1);
+  });
+
+  it("lists the run's sightings read-only, with each description's state and model label", async () => {
+    signedIn();
+    const state = makeState();
+    state.sightings = [
+      sighting(),
+      sighting({
+        observation_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        capture_time_ns: 48_000_000_000,
+        estimate_status: "unresolved",
+        position_enu_m: null,
+        unresolved_reason: "depth_unavailable",
+        picture: "frame",
+        annotation: {
+          ...sighting().annotation,
+          status: "skipped",
+          reason: "queue_full",
+          answer: null,
+          raw_output: null,
+        },
+      }),
+    ];
+    setup(state);
+    const panel = await screen.findByRole("region", {
+      name: /Sightings \(2\)/,
+    });
+    expect(
+      await within(panel).findByText(/E 11.8 m, N -10.1 m, U 2.8 m/),
+    ).toBeInTheDocument();
+    expect(within(panel).getByText("Described")).toBeInTheDocument();
+    expect(
+      within(panel).getByText(/Person: yes; on: roof/),
+    ).toBeInTheDocument();
+    expect(
+      within(panel).getByText(/Position unresolved: depth unavailable/),
+    ).toBeInTheDocument();
+    expect(within(panel).getByText("Not described")).toBeInTheDocument();
+    expect(within(panel).getByText(/queue full/)).toBeInTheDocument();
+    expect(
+      within(panel).getAllByText("development model, not admitted"),
+    ).toHaveLength(2);
+    expect(
+      await within(panel).findByRole("img", {
+        name: "The crop the model described",
+      }),
+    ).toHaveAttribute("src", "data:image/png;base64,iVBORw0KGgo=");
+    expect(within(panel).queryByRole("button")).toBeNull(); // read-only
+    expect(
+      state.calls.filter((c) => c.method !== "GET" && c.path.includes("sight")),
+    ).toHaveLength(0);
   });
 });

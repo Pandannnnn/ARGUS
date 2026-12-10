@@ -1,6 +1,6 @@
 # Spatial Memory
 
-Status: M2-OBS02 (#92) is implemented: immutable sightings, their evidence and first estimates. Later issues add pose-correction reprojection (#102), synchronization (#95), real annotation inference (#94) and person hypotheses.
+Status: M2-OBS02 (#92) is implemented: immutable sightings, their evidence and first estimates. M2-VLM02 (#94) binds the annotation worker's results after the flight. Later issues add pose-correction reprojection (#102), synchronization and live binding (#95) and person hypotheses.
 
 This capability owns immutable observation evidence, common stereo projection, causal versioned pose-dependent revisions, fixed geometry/time/quality association and inspectable snapshots. Native covariance is diagnostic; semantic text does not move coordinates or merge identities. Preserve unavailable geometry and prior results. The same worker consumes both primary adapters through [the SLAM contract](../../../../../../docs/slam-interface.md). See [spatial memory](../../../../../../docs/spatial-memory.md) for evidence, continuity and synchronization requirements.
 
@@ -20,11 +20,13 @@ This capability owns immutable observation evidence, common stereo projection, c
   - It writes the `Observation` and `ObservationEstimate` contracts, and the run events `ObservationRecorded` and `MemoryRevisionPublished`.
   - Reading the same folders again adds nothing.
 - `artifacts.py`: content-addressed copies under `ARGUS_DATA_DIR/observations/<run>/`, registered in `runs.artifacts`. It also verifies them and lists orphans.
-- `annotations.py`: provisional crop captures and append-only `SemanticAnnotation` states (`pending`, then one final state). They never touch evidence or estimates.
+- `annotations.py`: provisional crop captures and append-only `SemanticAnnotation` states (`pending`, then one final state), for sightings and, from #94, periodic frames (`frame_captures`, `frame_annotations`, migration `0014_frame_annotations`). They never touch evidence or estimates.
+- `annotation_runs.py` (#94): binds an `argus-vlm annotate` run folder. A first sighting's states go to the sighting of its detector candidate, as a crop capture with the worker's own capture ID, crop window and images, so a late answer stays on the original capture. A periodic frame's states go to a frame capture only, never a sighting. Idempotent: a later bind appends only the states written since.
+- `api.py` (#94): `GET /api/v1/sightings`, `/api/v1/sightings/{id}/picture` and `/api/v1/annotations`, read-only and operator only. Descriptions carry the model's label ("development model, not admitted").
 - `queries.py`:
   - a list of sightings;
   - the full trace of one sighting;
   - `verify`: the contracts parse, files match their recorded size and SHA-256, and memory revisions are contiguous.
 - `models.py`: the tables. The migration's triggers refuse UPDATE and DELETE on every one of them.
 
-CLI: `argus-admin observations ingest|list|show|verify|crop|annotate` (see `docs/development.md`).
+CLI: `argus-admin observations ingest [--annotations]|list|show|verify|crop|annotate|bind-annotations|annotations` (see `docs/development.md`).
