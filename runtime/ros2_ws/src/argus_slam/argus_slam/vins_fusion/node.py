@@ -2,7 +2,7 @@
 
 Run with ``use_sim_time`` so availability times are simulation time at receipt (the replayed
 ``/clock``). Writes ``records.jsonl``, ``native-history.jsonl`` (loop_fusion's raw export) and
-``native-vio.jsonl`` (the raw VIO odometry), for audit and offline validation, in ``output_dir`` and publishes on ``/<uav>/slam/records``.
+``native-vio.jsonl`` / ``native-status.jsonl`` (raw VIO odometry and estimator status), for audit and offline validation, in ``output_dir`` and publishes on ``/<uav>/slam/records``.
 """
 
 from __future__ import annotations
@@ -132,12 +132,13 @@ def main() -> None:
         native.flush()
         guarded(lambda ev, t: norm.on_history(ev, t))(json.loads(msg.data))
 
-    node.create_subscription(
-        String,
-        f"{vins}/argus_status",
-        lambda m: guarded(lambda st, t: norm.on_status(st, t))(json.loads(m.data)),
-        reliable,
-    )
+    status_log = (out / "native-status.jsonl").open("a", encoding="utf-8")
+
+    def on_status(m) -> None:
+        status_log.write(m.data + "\n")
+        guarded(lambda st, t: norm.on_status(st, t))(json.loads(m.data))
+
+    node.create_subscription(String, f"{vins}/argus_status", on_status, reliable)
     vio_log = (out / "native-vio.jsonl").open("a", encoding="utf-8")
 
     def on_vio(m) -> None:
@@ -180,6 +181,7 @@ def main() -> None:
         sink.close()
         native.close()
         vio_log.close()
+        status_log.close()
         node.destroy_node()
         rclpy.try_shutdown()
 

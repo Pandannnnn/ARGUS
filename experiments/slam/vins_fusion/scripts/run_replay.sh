@@ -44,6 +44,9 @@ set +u
 source /opt/ros/jazzy/setup.bash
 source "$DEPS/install/setup.bash"
 source "$DEPS/argus_install/setup.bash"
+# Recordings made with --with-init-refs carry px4_msgs types that the replay must publish.
+PX4_WS="${ARGUS_PX4_MSGS_WS:-$HOME/argus-deps/ws_px4/install}"
+[ -f "$PX4_WS/setup.bash" ] && source "$PX4_WS/setup.bash"
 set -u
 export LD_LIBRARY_PATH="$DEPS/ceres-install/lib:${LD_LIBRARY_PATH:-}"
 {
@@ -92,11 +95,12 @@ REPLAY=$?
 set -e
 # loop_fusion optimizes on a 2 s cycle: let the last frames and corrections arrive.
 sleep 8
-for p in "$ADAPTER" "${PIDS[@]}"; do kill -INT "$p" 2>/dev/null || true; done
-for p in "${PIDS[@]}"; do
-  for _ in $(seq 1 20); do kill -0 "$p" 2>/dev/null || break; sleep 0.5; done
-  kill -0 "$p" 2>/dev/null && kill -KILL "$p" 2>/dev/null || true
-done
+# Stop the adapter first (it flushes records.jsonl), then the VINS nodes. Upstream's nodes
+# abort with a core dump on SIGINT (their worker threads are never joined), so they get SIGKILL
+# once the adapter has consumed everything; their own files are written line by line.
+kill -INT "$ADAPTER" 2>/dev/null || true
+for _ in $(seq 1 20); do kill -0 "$ADAPTER" 2>/dev/null || break; sleep 0.5; done
+for p in "${PIDS[@]}"; do kill -KILL "$p" 2>/dev/null || true; done
 wait "$SAMPLER" 2>/dev/null || true
 echo "{\"replay_exit\": $REPLAY, \"finished_utc\": \"$(date -u +%FT%TZ)\"}" > "$OUT/run-end.json"
 echo "replay exit $REPLAY; records in $OUT"
