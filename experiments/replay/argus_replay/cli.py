@@ -73,6 +73,8 @@ def cmd_record(args: argparse.Namespace) -> int:
         post_stop_observe_s=args.post_stop_observe_s,
         thresholds=thresholds,
         calibration=args.calibration,
+        with_truth=args.with_truth,
+        truth_root=args.truth_root,
     )
     stop = {"requested": False}
 
@@ -452,6 +454,17 @@ def parser() -> argparse.ArgumentParser:
     r.add_argument("--no-sentinel", action="store_true")
     r.add_argument("--post-stop-observe-s", type=float, default=20.0)
     r.add_argument("--with-init-refs", action="store_true", help="also record PX4 init references")
+    r.add_argument(
+        "--with-truth",
+        action="store_true",
+        help="evaluator only (#100): seal the true path from the PX4 flight log beside the "
+        "archive; the manifest keeps only its hash",
+    )
+    r.add_argument(
+        "--truth-root",
+        type=Path,
+        help="where --with-truth writes (default: the evaluation folder beside the replay folder)",
+    )
     r.add_argument("--inputs", type=Path, default=inputs.DEFAULT_INPUTS)
     r.add_argument("--calibration", type=Path, help="default: <px4-run>/calibration.json")
     r.add_argument(
