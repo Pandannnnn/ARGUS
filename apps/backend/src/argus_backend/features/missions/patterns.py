@@ -17,7 +17,8 @@ Geometry, in ``mission_enu`` (bearings clockwise from north):
 - ``expanding_square``: from the landmark, legs north, east, south, west, … whose lengths
   grow by ``track_spacing_m`` every second leg (1, 1, 2, 2, 3, 3, … × spacing).
 - ``perimeter_sweep``: one counter-clockwise loop of the zone boundary moved ``inset_m``
-  inwards, starting and ending at its vertex nearest the launch origin.
+  inwards, starting and ending at its vertex nearest the launch origin; flown ``laps`` times
+  when the zone's catalog says so (default once).
 - ``sector_search``: three triangles through the landmark (the IAMSAR sector search with
   120° turns): out north to ``radius_m``, across to bearing 60°, back through the landmark
   to 240°, across to 300°, through the landmark to 120°, across to 180°, and back to the
@@ -283,7 +284,9 @@ def _perimeter(
         loop.reverse()  # counter-clockwise
     start = min(range(len(loop)), key=lambda i: (round(math.hypot(*loop[i]), 6), loop[i]))
     loop = loop[start:] + loop[:start]
-    return [*loop, loop[0]]
+    patterns = entry.survey_patterns
+    laps = (patterns.perimeter_sweep.laps if patterns and patterns.perimeter_sweep else None) or 1
+    return [*loop * laps, loop[0]]
 
 
 def _sector(

@@ -15,7 +15,14 @@ from argus_backend.features.missions.geometry import (
 )
 from argus_contracts import Corridor, Landmark, OperatingLimits, RoutePattern, UavId, Zone
 from argus_contracts.common import sha256_digest
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    model_serializer,
+    model_validator,
+)
 
 
 class ZoneCaps(BaseModel):
@@ -104,6 +111,18 @@ class PerimeterSweepBounds(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     inset_m: Annotated[Bound, AfterValidator(lambda b: _at_most(b, 100))]
+    laps: Annotated[int, Field(ge=1, le=4)] | None = None
+    """How many times the loop is flown (unset: once). A reviewed catalog value, not a
+    proposal setting (M2-SLM01 #91: a loop-closure recording flies the perimeter twice). When
+    set it is part of the zone's flight digest; unset, it is left out, so existing digests
+    and route hashes are unchanged. The compiled waypoints show every lap."""
+
+    @model_serializer(mode="wrap")
+    def _omit_unset_laps(self, handler):
+        data = handler(self)
+        if self.laps is None:
+            data.pop("laps", None)
+        return data
 
 
 class SectorSearchBounds(BaseModel):

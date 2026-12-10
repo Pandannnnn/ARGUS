@@ -461,7 +461,7 @@ uv run --frozen python experiments/slam/orbslam3/slm01.py analyze data/slam/slm0
   --ulog data/runs/rep05-dev-1/ulog/<flight>.ulg   # the ulog part is an OFFLINE comparison only
 ```
 
-A recording made with `--with-init-refs` gives the startup alignment its PX4 references (the first 10 s after the estimator's IMU initialization, if within 30 s of takeoff). `ORB_NODE_ARGS="-p reset_after_s:=29.0"` adds an induced `ResetActiveMap` (a labelled diagnostic). The live flight steps and pass marks are in the evidence. The adapter's tests run in `bash scripts/check` without ROS.
+A recording made with `--with-init-refs` gives the startup alignment its PX4 references (10 s from the later of the estimator's IMU initialization and takeoff, if it initialized within 30 s of takeoff). `ORB_NODE_ARGS="-p reset_after_s:=29.0"` adds an induced `ResetActiveMap` (a labelled diagnostic). The live flight steps and pass marks are in the evidence. The adapter's tests run in `bash scripts/check` without ROS.
 
 ## VINS-Fusion on recorded inputs (M2-VIN01, manual)
 

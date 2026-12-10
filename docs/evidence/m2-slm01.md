@@ -26,7 +26,7 @@ Machine: the owner's reference laptop (8 GB WSL2, 8 logical CPUs), shared with o
 - **Shared, estimator-neutral additions** (in `argus_slam.common`; #99's PR touches the same package):
   - `records.py`: an optional `parent_frame` per pose, and `RecordFactory.basis_frame()` for estimators whose map changes basis;
   - `admission.py`: poses are compared through declared rebases, so a pure change of basis is not counted as a correction;
-  - **`aligner.py` (new):** the online startup alignment. It applies #99's window rule (`alignment.py`) to PX4 local-position run inputs and freezes the result in `alignment.json`.
+  - **`aligner.py` (new):** the online startup alignment. It applies #99's window rule (`alignment.py`) to PX4 local-position run inputs. It fits v1 when the window closes, then re-fits a new version after each history correction of the window's captures. Every version is appended to `alignments.jsonl`, and `alignment.json` holds the latest.
 - **Tools:**
   - `experiments/slam/orbslam3/scripts/run_adapter.sh` (`replay` in domain 89 at 1×, or `live` beside SITL);
   - `slm01.py` (`wrapper-hash`, `upstream-ref`, `analyze`, `pass-marks`) and `slm01_analysis.py`;
@@ -282,6 +282,111 @@ uv run --frozen python experiments/slam/orbslam3/slm01.py analyze /home/pandan/A
 
 Latencies are recorded with no fixed limit (#100/#104 set limits later).
 
+## Loop-closure recording (prepared, not flown)
+
+Owner decision of 2026-12-10 ([comment](https://github.com/Pandannnnn/ARGUS/issues/91#issuecomment-7577919839)): one loop-friendly recording. It flies **two full laps** of the perimeter sweep at the same 5 m height, slower, recorded with `--with-init-refs`. Both estimators replay it. If neither closes a loop on it, that is recorded as a finding.
+
+**How two slow laps are flown.**
+- **Speed (no code change).** The cruise speed is the zone catalog's `route.cruise_speed_m_s` (2 m/s in `demo-zone-a`). The executor flies the speed in the approved plan. A **recording-only copy of the zone catalog**, selected with `ARGUS_ZONES_DIR` (the backend reads it from the environment), sets it to **1 m/s**.
+- **Laps (one small code addition on this branch).** #126's `perimeter_sweep` flies its loop once, and nothing lets a mission repeat it without landing in between. `PerimeterSweepBounds` gains an optional catalog value, `laps` (1–4, unset meaning once), and `patterns.py` repeats the ring that many times before returning home.
+  - It is a reviewed catalog value, not a proposal setting, so OpenClaw cannot choose it. It is not in the mission contract, the API or the dashboard.
+  - When unset it is left out of the serialization, so every existing zone digest and route hash is unchanged (`demo-zone-a` is still `sha256:4ceedc22…`).
+  - When set, it is part of the zone's flight digest, so approval binds it, and the compiled waypoints show both laps.
+  - Only the recording's zone copy sets `laps: 2`. Test: `apps/backend/tests/test_patterns.py::test_a_catalog_can_fly_the_perimeter_twice_without_changing_other_digests`.
+- **Compiled route** (checked from such a copy): 11 waypoints. It runs origin → (−8, −8) → (8, −8) → (8, 8) → (−8, 8), the same four corners again, (−8, −8) → origin, at 5 m. That is 150.6 m, an estimated **193 s** of flight (1 m/s horizontal, 1 m/s climb and descent, plus the backend's 20 % margin). The mission's duration limit is set to 400 s; the zone cap is 600 s.
+
+**Expected duration and size.**
+- **Duration:** a capture window of about **3.5 min** (about 20–30 s from recorder start to dispatch, the flight, and 3 s after landing). The stack's start-up and teardown add a few minutes of wall time.
+- **Size:** `slm01-perim-1` stored 113 MB for an 85.5 s window, about 1.3 MB/s with zstd. So expect a recording of about **250–300 MB**, plus about 25–40 MB for the SITL run folder (ulog, executor bag, logs).
+- **C: is the constraint.** `rr record` refuses to start when less than **5 GB** would stay free on `/mnt/c`; it had 4.8 GB on 2026-12-10. Free space first (`diskpart` compact of the WSL disk, owner rule), or the recorder refuses. Each replay adds only about 20–60 MB of run outputs.
+
+**Run it from the #91 worktree.** The `laps` code is on this branch only, so the stack (backend) must come from it, not from `main`. The worktree has `main` merged, its `.venv` synced, and uses the shared ROS install. One loopback-only namespace shell, as in *Live steps*:
+
+```bash
+SLM=/home/pandan/ARGUS-worktrees/91-orbslam3-integration
+D=/home/pandan/ARGUS/data
+cd $SLM
+unshare --user --map-root-user --net bash -c 'ip link set lo up && exec bash'
+source /opt/ros/jazzy/setup.bash
+source ~/argus-deps/ws_px4/install/setup.bash   # px4_msgs: the recorder needs it for the PX4 references
+export ARGUS_ROS_INSTALL=/home/pandan/ARGUS/runtime/ros2_ws/install
+export FASTDDS_BUILTIN_TRANSPORTS=SHM ROS_DOMAIN_ID=0 PYTHONNOUSERSITE=1
+export ARGUS_VEHICLE=x500_stereo PX4_GZ_WORLD=argus_flood ARGUS_HOLD_AFTER_S=90
+rr() { python3 experiments/replay/raw_replay.py "$@"; }
+
+# The recording-only zone catalog: demo-zone-a with the perimeter flown twice at 1 m/s.
+Z=$D/zones-slm01-loop
+rm -rf $Z && mkdir -p $Z && cp config/zones/*.json $Z/
+python3 - $Z/demo-zone-a.json <<'PY'
+import json, sys
+p = sys.argv[1]; z = json.load(open(p))
+z["route"]["cruise_speed_m_s"] = 1.0
+z["survey_patterns"]["perimeter_sweep"]["laps"] = 2
+z["note"] = "M2-SLM01 (#91) loop-closure recording only: the perimeter flown twice at 1 m/s."
+json.dump(z, open(p, "w"), indent=2)
+PY
+export ARGUS_ZONES_DIR=$Z
+
+# The two-lap mission, approved by the operator through the API (no network in the namespace).
+loop_mission() {
+  local R=$1 API TOK H MID HASH ok
+  API=$(python3 -c "import json;print(json.load(open('$R/console.json'))['api_url'])")
+  TOK=$(curl -s -X POST -H 'Content-Type: application/json' \
+    -d '{"username":"operator","password":"operator"}' "$API/api/v1/auth/login" \
+    | python3 -c 'import json,sys;print(json.load(sys.stdin)["token"])')
+  H="Authorization: Bearer $TOK"
+  curl -s -X POST -H "$H" -H 'Content-Type: application/json' -d '{"label":"m2-slm01-loop"}' "$API/api/v1/runs" >/dev/null
+  read -r MID HASH < <(curl -s -X POST -H "$H" -H 'Content-Type: application/json' -d '{
+      "objective": "M2-SLM01 loop-closure recording: two perimeter laps of demo zone A",
+      "zone_id": "demo-zone-a", "uav_ids": ["uav-1"], "task_classes": ["zone_survey"],
+      "limits": {"min_altitude_m": 3, "max_altitude_m": 6, "max_speed_m_s": 2, "max_duration_sim_s": 400},
+      "interruption_policy": "complete_approved_route", "survey": {"pattern": "perimeter_sweep"}}' \
+    "$API/api/v1/missions/manual" | tee "$R/slm01-mission.json" \
+    | python3 -c 'import json,sys;d=json.load(sys.stdin);r=d["revisions"][-1];print(d["mission_id"],r["authorization_hash"])')
+  python3 -c "import json;r=json.load(open('$R/slm01-mission.json'))['revisions'][-1]['route'];print('route', r['generator_version'], r['pattern'], r['cruise_speed_m_s'], 'm/s', r['length_m'], 'm', r['estimated_duration_sim_s'], 's');[print(' ', w['position']['east_m'], w['position']['north_m'], w['position']['up_m']) for w in r['waypoints']]"
+  read -r -p "mission $MID: expect 11 waypoints, 1.0 m/s, 150.6 m, ~193 s. Approve and dispatch? [y/N] " ok
+  [ "$ok" = y ] || return 1
+  curl -s -X POST -H "$H" -H 'Content-Type: application/json' \
+    -d "{\"expected_revision\": 1, \"authorization_hash\": \"$HASH\"}" "$API/api/v1/missions/$MID/approve" >/dev/null
+  until curl -s -H "$H" "$API/api/v1/missions/$MID" | python3 -c 'import json,sys;sys.exit(0 if json.load(sys.stdin)["readiness"]["ready"] else 1)'; do sleep 1; done
+  curl -s -X POST -H "$H" -H 'Content-Type: application/json' -d '{"expected_revision": 1}' \
+    "$API/api/v1/missions/$MID/dispatch" >/dev/null && echo "dispatched $MID"
+}
+
+df -h /mnt/c | tail -1            # needs > 5 GB free plus ~0.35 GB, or rr record refuses
+R=$D/runs/slm01-loop-rec-1
+ARGUS_RUN_DIR=$R bash simulation/scripts/sitl_executor.sh console > $R.out 2>&1 &
+until [ -e $R/console.json ]; do sleep 2; done
+rr record --px4-run $R --out $D/replay/slm01-loop-1 --flight dispatched --kind development \
+  --label "two perimeter laps at 1 m/s, demo-zone-a, loop-closure recording for #91/#99 (keep the bag)" \
+  --with-init-refs --stop-after-landing --after-landing-s 3 --wait-for-topics-s 120 --post-stop-observe-s 40 \
+  > $D/replay/slm01-loop-1.log 2>&1 &
+sleep 20; loop_mission $R         # review: 11 waypoints, 1.0 m/s; approve and dispatch
+wait %2; echo "recorder exit $?"  # stops after landing; exit 0 = accepted
+touch $R/control/stop; wait %1
+```
+
+**Accept the recording only if** all of these hold:
+- `record-attempt.md` says ACCEPTED (checks (a)–(c));
+- `manifest.json` lists `init_local_position`, and `bag/metadata.yaml` counts messages on `/uav_1/fmu/out/vehicle_local_position_v1`;
+- the run's `slm01-mission.json` route shows `cruise_speed_m_s` 1.0 and 11 waypoints;
+- the executor trace flew both laps.
+
+**Replays** (no stack running, each under the lock):
+
+```bash
+cd $SLM; A=$D/replay/slm01-loop-1
+flock /home/pandan/.local/share/argus-watch/heavy.lock \
+  env ARGUS_SLM01_OUT=$D/slam/slm01 experiments/slam/orbslam3/scripts/run_adapter.sh replay $A loop-1
+uv run --frozen python experiments/slam/orbslam3/slm01.py analyze $D/slam/slm01/loop-1 \
+  --archive $A --ulog $D/runs/slm01-loop-rec-1/ulog/<flight>.ulg   # the ulog part is OFFLINE only
+# VINS-Fusion (#99): from the #99 worktree, its run_replay.sh on the same archive.
+```
+
+Read `native.loop_merge_global_events` and `revisions.native_optimizations` for a `loop_closure` batch: which captures moved, by how much, and when. Read `alignment` and `resolution` as before. If neither estimator closes a loop, record that as the finding.
+
+**Disk afterwards:** delete the recording's bag once both estimators have replayed it and their numbers are written (`rr prune` needs two compared replays; otherwise delete it as the earlier recordings were). Also delete the run folder's bag and ulog, and `$D/zones-slm01-loop`.
+
 ## Live results (2026-12-06)
 
 Machine tab, at `da8eaac` (clean tree), on the reference laptop. Each step ran alone under the shared heavy lock, in a loopback-only network namespace. The stack ran from `main` at `bcfdfee` (#126 merged). The adapter install was rebuilt from this commit first: the install present before then still held the climb-end window.
@@ -355,7 +460,7 @@ The perimeter sweep was dispatched at 22:34:01 and completed: 62 claims, route `
 ### Findings
 
 - **No loop closure** on the perimeter sweep, recorded or live. The route returns over (−8, −8), but ORB-SLAM3 merged no maps and closed no loop. The contract allows this; nothing is faked. A longer or repeated route would be needed to show one.
-- **Inertial BA 2 runs after the alignment is frozen.** In both runs it came 2.3–2.5 s after the 10 s window closed and moved every earlier capture by up to 3.6 m (replay) and 1.6 m (live). The frozen alignment was fitted to the map before that correction. OFFLINE only, the online samples differ from PX4's EKF by a median of 3.5 m (replay) and 1.3 m (live). That is context from the ulog, not an accuracy result.
+- **Inertial BA 2 runs after the alignment is frozen** (addressed by the re-fit, *Alignment re-fit after history corrections*). In both runs it came 2.3–2.5 s after the 10 s window closed and moved every earlier capture by up to 3.6 m (replay) and 1.6 m (live). The frozen alignment was fitted to the map before that correction. OFFLINE only, the online samples differ from PX4's EKF by a median of 3.5 m (replay) and 1.3 m (live). That is context from the ulog, not an accuracy result.
 - **Live latency is higher than in replay** (44 ms against 20 ms median capture → pose) but flat over the flight.
 - **The steps' setup missed `px4_msgs`.** This is now fixed above, with a stronger acceptance check.
 
@@ -369,10 +474,10 @@ The perimeter sweep was dispatched at 22:34:01 and completed: 62 claims, route `
 
 The ORB-SLAM3 run folders, analyses, pass marks and logs stay in `data/slam/slm01/`.
 
-## Startup alignment (owner amendment, 2026-12-06)
+## Startup alignment (owner amendments, 2026-12-06 and 2026-12-10)
 
 The owner's amendment ([comment](https://github.com/Pandannnnn/ARGUS/issues/91#issuecomment-7458696865)) replaces grill decision 3. It is shared with #99, and both branches use the same names and values in `argus_slam/common/alignment.py`:
-- `WINDOW_S = 10.0`: the window is the first 10 s after the estimator's IMU initialization;
+- `WINDOW_S = 10.0`: the window is 10 s long. Since the owner's decision of 2026-12-10 ([comment](https://github.com/Pandannnnn/ARGUS/issues/91#issuecomment-7577919839)) it starts at the **later of the estimator's IMU initialization and takeoff**, and the result reports `start_reason`. An estimator that initializes on the ground is thus aligned in flight, not on the pad;
 - `INIT_DEADLINE_S = 30.0`: if the estimator has not initialized within 30 s of takeoff, there is no alignment and positions stay unresolved;
 - `TAKEOFF_CLIMB_M = 0.5`: takeoff is the first reference at least 0.5 m above the first one.
 
@@ -389,6 +494,44 @@ It still uses only run inputs (PX4 local position), fits yaw and translation wit
 
 - In `reset-1` it resolves session 0 (449 pose samples). The two sessions after the resets (854 samples) stay `session_reset`.
 - With that alignment, `nominal-1`'s online samples differ from PX4's EKF by a median of 2.5 m over the flight, and its final history by 2.5 m. That is context, not an accuracy result; PX4's estimate is not truth.
+
+**The 2026-12-10 change, taken verbatim from #99.** `alignment.py` and `test_slam_common.py` are #99's commit `d15c845`, checked out unchanged. `aligner.py` needed no change: it uses the window's start and end, not their reason. A new aligner test covers an estimator that initializes on the pad: its window starts at takeoff, with `start_reason` `takeoff`. ORB-SLAM3 initializes after takeoff, so nothing changes for it.
+- Recomputed from each run's own inputs under the new rule (`init-references.jsonl` and the records), the windows match the frozen `alignment.json` exactly. Both runs give the same 201 pairs, yaw and residuals:
+  - `perim-1`: 52.3–62.3 s, `start_reason` `initialization`, 0.55 m RMS;
+  - `live-1`: 43.4–53.4 s, 0.27 m RMS.
+- The OFFLINE ulog comparison of `perim-1` gives the same window.
+- `slm01.py analyze` was rerun on both: 0 invalid records, admitted, every pose of the first session resolved.
+
+## Alignment re-fit after history corrections (owner decision, 2026-12-10)
+
+**What failed.** #92 (person observations) replayed `slm01-perim-1`. After ORB-SLAM3's inertial BA 2, camera heights in the mission frame read about 7.7–8.4 m against the 5 m route. The alignment had been frozen from the window's poses before BA 2, and BA 2 corrected those poses afterwards ([decision](https://github.com/Pandannnnn/ARGUS/issues/91#issuecomment-7578228022)).
+
+**The rule.** Whenever a revision batch corrects poses of captures inside the startup window, the alignment is re-fitted from the same window and the same PX4 references against the corrected poses. Each re-fit is a new version linked to its revision. The window does not move, and earlier versions stay as they were. Reprojecting observations that used an earlier version is #102.
+
+**Implementation.**
+- `alignment.py` and `test_slam_common.py` are #99's commit `2706ca4`, taken verbatim (`AlignmentVersions`).
+- `aligner.py` fits v1 from the **latest** pose of each window capture when the window closes (online samples, already updated by any earlier corrections). Each revision batch then goes through `on_correction`.
+- Corrected poses published in a later map basis (BA 2 comes with a rebase) are expressed in v1's map frame through the exact rebase links before the re-fit.
+- `feed()` is the one place that turns records into aligner inputs; the node and the offline analysis both use it.
+- **Files** in the run folder:
+  - `alignments.jsonl`: every version, appended once, in order. Each line has `schema` `argus-slam-alignment/v1`, `sequence`, `alignment_version`, `cause` (`startup window` or `revision`), `revision`, `batch_id`, `available_ns`, `corrected_in_window`, the window, `map_frame`, `map_session_id`, `yaw_rad`, `translation_m`, `pairs` and residuals. #92 reads this file.
+  - `alignment.json` always holds the latest version, with its number.
+- **Tests:**
+  - a BA-style correction published after a rebase gives v2 with the exact alignment, the same window, and v1 kept;
+  - corrections outside the window, or in another session, give no version;
+  - corrections before the window closes feed v1;
+  - the log appends, continues after reopening, and keeps the latest.
+
+**Re-analysis.** `slm01.py analyze` → `alignment_versions` recomputes the versions from each run's own inputs: `init-references.jsonl` fed in time order with `records.jsonl`, through the same shared aligner. It then compares the final history's body heights at route altitude with PX4's local position at the same times.
+
+| Run | Versions | v1 | Version after BA 2 | Latest | Body height at route altitude, v1 → latest (median / p95) | PX4 height | Distance to PX4, v1 → latest (median) |
+|---|---|---|---|---|---|---|---|
+| `perim-1` | 15 | 0.51 m RMS | v13: revision 71 at 64.66 s, all 201 window captures, 0.30 m RMS | v15 | **7.10 / 7.62 m → 4.64 / 5.15 m** | 5.0 m | 2.67 → **0.49 m** |
+| `live-1` | 16 | 0.27 m RMS | v14: revision 73 at 55.88 s, 201 captures, 0.29 m RMS | v16 | 4.59 / 4.86 m → **5.08 / 5.35 m** | 5.0 m | 1.46 → **0.39 m** |
+
+- Versions 2–12 come from the local BA that keeps refining the window's last captures just after it closes; they move the fit by millimetres.
+- The large change is BA 2. In `perim-1` it shifts the translation by (1.5, 0.6, −2.5) m and the yaw by 8.5°.
+- This v1 is fitted from the latest poses at the window's close, so it differs slightly from the frozen `alignment.json` those runs wrote online (`perim-1` 0.51 m RMS here against 0.55 m). The online runs predate the re-fit and wrote only that one version.
 
 ## Owner decisions (2026-12-06, recorded in the amendment)
 
