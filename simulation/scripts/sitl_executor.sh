@@ -21,7 +21,7 @@
 # resources-summary.{json,md}. ARGUS_RESOURCE_SAMPLER=0 turns the sampler off. Rendering uses the
 # GPU from gpu_render_env.sh (ARGUS_RENDER_ADAPTER=NVIDIA by default; AMD or cpu).
 # ARGUS_VEHICLE=x500_stereo (M2-CAM01) flies the stereo RGB + IMU rig from simulation/models/ on
-# PX4's stock x500 airframe and bridges its topics to ROS 2; ARGUS_RECORD_STEREO=1 also bags them.
+# PX4's stock x500 airframe and bridges its topics to ROS 2; ARGUS_RECORD_STEREO=1 also bags them (zstd_fast).
 # #73: in console mode px4_watchdog.py watches for PX4's interval-task stall (stale battery_status)
 # and, once the UAV is landed, disarmed and idle, writes control/px4-restart; this script then
 # restarts PX4 (and with it Gazebo) and asks executor_scenario.py to restart the executor.
@@ -321,7 +321,11 @@ if [[ "$VEHICLE" == x500_stereo ]]; then
       "$ROOT/simulation/models/x500_stereo/calibration.json")
   fi
 fi
-start_group "$RUN/bag.log" ros2 bag record -s mcap -o "$RUN/bag" \
+# Raw stereo goes to disk losslessly zstd-compressed (M5-REP01 owner decision): uncompressed it
+# is about 37 MB/s and has stalled WSL. Without stereo the bag stays as before.
+BAG_STORAGE=()
+if ((${#STEREO_TOPICS[@]})); then BAG_STORAGE=(--storage-preset-profile zstd_fast); fi
+start_group "$RUN/bag.log" ros2 bag record -s mcap "${BAG_STORAGE[@]}" -o "$RUN/bag" \
   "${STEREO_TOPICS[@]}" \
   /clock \
   "/$NAMESPACE/fmu/out/vehicle_status_v1" \
