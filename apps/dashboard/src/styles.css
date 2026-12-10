@@ -318,16 +318,40 @@ fieldset {
 }
 .missions,
 .reports,
-.analyses {
+.analyses,
+.sightings {
   list-style: none;
   padding: 0;
   margin: 0;
 }
 .missions li,
 .reports li,
-.analyses li {
+.analyses li,
+.sightings li {
   padding: 0.6rem 0;
   border-bottom: 1px solid var(--divider);
+}
+.sightings li {
+  display: grid;
+  grid-template-columns: 6rem 1fr;
+  gap: 0.75rem;
+  align-items: start;
+}
+.sightings p {
+  margin: 0 0 0.25rem;
+}
+.sighting-picture {
+  width: 6rem;
+  height: 6rem;
+  object-fit: cover;
+  border: 1px solid var(--divider);
+  border-radius: 0.4rem;
+  background: var(--surface);
+}
+.model-label {
+  font-size: 0.8rem;
+  color: var(--supporting);
+  font-style: italic;
 }
 .missions li {
   display: flex;
