@@ -1,10 +1,10 @@
 """Initialization-only alignment of an estimator map to the metric mission frame (ADR 0026).
 
-The window (owner amendment of 2026-12-06 for #91, shared by #99): the first
-``WINDOW_S`` = 10 s after the estimator's IMU initialization. It covers the end of the climb
-and the start of the route. If the estimator has not initialized within ``INIT_DEADLINE_S`` =
-30 s of takeoff, there is no alignment, and positions stay unresolved for that flight.
-Takeoff is the first reference at least ``TAKEOFF_CLIMB_M`` above the first reference.
+The window (owner decision of 2026-12-10, #99 and #91): ``WINDOW_S`` = 10 s starting at the
+later of the estimator's IMU initialization and takeoff, so an estimator that initializes on the
+ground is aligned on flight, not on the pad. If the estimator has not initialized within
+``INIT_DEADLINE_S`` = 30 s of takeoff, there is no alignment, and positions stay unresolved for
+that flight. Takeoff is the first reference at least ``TAKEOFF_CLIMB_M`` above the first one.
 
 The map is gravity-aligned (stereo-inertial), so only yaw and translation are estimated, never
 scale. Yaw comes from the body heading (estimator body vs the reference attitude) and
@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from argus_slam.common.geometry import Pose, q_from_yaw, q_yaw
 
 WINDOW_S = 10.0
-"""The alignment window: the first 10 s after the estimator's IMU initialization."""
+"""The alignment window: 10 s from the later of IMU initialization and takeoff."""
 INIT_DEADLINE_S = 30.0
 """No alignment if the estimator has not initialized within 30 s of takeoff."""
 TAKEOFF_CLIMB_M = 0.5
@@ -108,11 +108,12 @@ def startup_window(
             "init_time_ns": init_time_ns,
             "takeoff_ns": takeoff,
         }
+    start = max(init_time_ns, takeoff)
     return {
         "status": "window",
-        "start_ns": init_time_ns,
-        "end_ns": init_time_ns + int(window_s * 1e9),
-        "end_reason": f"{window_s:g} s after initialization",
+        "start_ns": start,
+        "end_ns": start + int(window_s * 1e9),
+        "start_reason": "initialization" if init_time_ns >= takeoff else "takeoff",
         "takeoff_ns": takeoff,
         "init_after_takeoff_s": (init_time_ns - takeoff) / 1e9,
     }
