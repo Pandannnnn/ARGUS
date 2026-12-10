@@ -1,6 +1,6 @@
 # M2-VIN01 evidence: VINS-Fusion stereo-inertial + loop_fusion on recorded inputs
 
-Issue: [#99](https://github.com/Pandannnnn/ARGUS/issues/99). The contract is the issue plus the owner-approved grill comment of 2026-12-06, which shares #91's rules (same #89 recordings, startup alignment window, transport and camera-blackout fault replay), the owner's alignment amendment of 2026-12-06 ([comment](https://github.com/Pandannnnn/ARGUS/issues/99#issuecomment-7458697433)), and the owner's decisions of 2026-12-10 ([comment](https://github.com/Pandannnnn/ARGUS/issues/99#issuecomment-7577919249)). Under those decisions, the alignment window is 10 s from the later of initialization and takeoff, a loop-friendly recording will be flown, and the odometry-only pacing is investigated within a 30-minute limit. The runs use recordings only; nothing was flown. Run folders stay in the git-ignored `data/slam/vin01/`.
+Issue: [#99](https://github.com/Pandannnnn/ARGUS/issues/99). The contract is the issue plus the owner-approved grill comment of 2026-12-06, which shares #91's rules (same #89 recordings, startup alignment window, transport and camera-blackout fault replay), the owner's alignment amendment of 2026-12-06 ([comment](https://github.com/Pandannnnn/ARGUS/issues/99#issuecomment-7458697433)), and the owner's decisions of 2026-12-10 ([comment](https://github.com/Pandannnnn/ARGUS/issues/99#issuecomment-7577919249)). Under those decisions, the alignment window is 10 s from the later of initialization and takeoff, a loop-friendly recording was flown, and the alignment is re-fitted after history corrections ([comment](https://github.com/Pandannnnn/ARGUS/issues/99#issuecomment-7578227279)). The owner accepted the incomplete odometry-only replay as a limit on 2026-12-10 ([comment](https://github.com/Pandannnnn/ARGUS/issues/99#issuecomment-7581161324)). The runs use recordings only; nothing was flown. Run folders stay in the git-ignored `data/slam/vin01/`.
 
 **Status (2026-12-10): complete, with unmet criteria kept explicit.**
 - **Done:** the port is built. Replays are done on three recordings: `rep05-dev-1` (nominal, camera blackout, camera dropout), #91's perimeter recording `slm01-perim-1`, and the loop-friendly two-lap recording `slm01-loop-1`.
@@ -155,7 +155,7 @@ See [the SLAM interface](../slam-interface.md#transport-m2-vin01-99-shared-with-
 
 1. **Alignment start (decided):** 10 s from the later of IMU initialization and takeoff, with the 30 s deadline unchanged. Implemented in the shared `argus_slam.common.alignment`, which #91 takes verbatim. VINS now aligns on the perimeter recording (above). The offline comparison on `rep05-dev-1` with the same rule: the window is 24.95–34.95 s (takeoff), 98 pairs, 0.29 m RMS; online positions are mean 0.69 m, p95 1.31 m from PX4's estimate.
 2. **Loop closure:** the loop-friendly recording was flown and replayed (`loop-1` above). No loop closed, so the agreed finding is recorded: **VINS is not admitted as primary history in this scene.**
-3. **Odometry-only pacing (time-boxed, not fixed):** this is a limit.
+3. **Odometry-only pacing (not fixed; accepted by the owner as a limit on 2026-12-10, [comment](https://github.com/Pandannnnn/ARGUS/issues/99#issuecomment-7581161324)):** the fix belongs to #89's replay sink.
    - **Ruled out:** a subscriber that only loop_fusion would provide. The replay waits for subscribers only before pacing starts, capped at 10 s, and every run waits the full 10 s anyway, because nobody subscribes to `camera_info`.
    - **What all failing attempts share:** the ROS sink fell behind the pacer. It had 209 and 110 messages queued when the pacer slipped 0.78 s and 0.30 s, 5–8 s into the replay. A completed loop run (`perim-2`) also queued up to 376 messages, but stayed within 18 ms.
    - **Likely cause:** `publish()` of reliable 640×480 images stalls under load and starves the pacer thread. Nothing structural in the odometry-only path was found.
@@ -179,10 +179,10 @@ See [the SLAM interface](../slam-interface.md#transport-m2-vin01-99-shared-with-
 
 ## Checks
 
-The final check ran on this branch with `origin/main` (`facacf2`) merged in:
+The final check ran at `16e509f`, this branch with `origin/main` (`e694dee`, #93 merged) merged in, in review:
 - `npm --prefix apps/dashboard ci`, then `bash scripts/check`, **all passed**;
 - ruff format and check are clean;
-- **926 pytest tests passed**;
+- **1,006 pytest tests passed**;
 - plan validation and decision sync are OK;
 - the dashboard API types match, and lint, svelte-check, 19 Vitest tests and the build pass.
 

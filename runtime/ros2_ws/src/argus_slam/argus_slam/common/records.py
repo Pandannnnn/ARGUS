@@ -4,7 +4,8 @@ Each builder returns the JSON form of one ``argus_contracts.observations`` model
 :class:`EstimatorDeclaration`, :class:`PoseSample`, :class:`PoseRevisionBatch`,
 :class:`SessionEvent` or :class:`EstimatorMeasurement`. The builders use only the standard
 library so an adapter can run in the system Python beside rclpy; the contract models
-validate the same dicts in tests and in offline analysis (``validate.py``).
+validate the same dicts in the tests and in the offline analysis
+(``experiments/slam/vins_fusion/vin01_analysis.py``).
 
 Nothing here depends on one estimator. An adapter supplies its identity once, in
 :class:`RecordFactory`, and its native values per record.
