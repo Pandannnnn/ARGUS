@@ -282,6 +282,111 @@ uv run --frozen python experiments/slam/orbslam3/slm01.py analyze /home/pandan/A
 
 Latencies are recorded with no fixed limit (#100/#104 set limits later).
 
+## Loop-closure recording (prepared, not flown)
+
+Owner decision of 2026-12-10 ([comment](https://github.com/Pandannnnn/ARGUS/issues/91#issuecomment-7577919839)): one loop-friendly recording. It flies **two full laps** of the perimeter sweep at the same 5 m height, slower, recorded with `--with-init-refs`. Both estimators replay it. If neither closes a loop on it, that is recorded as a finding.
+
+**How two slow laps are flown.**
+- **Speed (no code change).** The cruise speed is the zone catalog's `route.cruise_speed_m_s` (2 m/s in `demo-zone-a`). The executor flies the speed in the approved plan. A **recording-only copy of the zone catalog**, selected with `ARGUS_ZONES_DIR` (the backend reads it from the environment), sets it to **1 m/s**.
+- **Laps (one small code addition on this branch).** #126's `perimeter_sweep` flies its loop once, and nothing lets a mission repeat it without landing in between. `PerimeterSweepBounds` gains an optional catalog value, `laps` (1–4, unset meaning once), and `patterns.py` repeats the ring that many times before returning home.
+  - It is a reviewed catalog value, not a proposal setting, so OpenClaw cannot choose it. It is not in the mission contract, the API or the dashboard.
+  - When unset it is left out of the serialization, so every existing zone digest and route hash is unchanged (`demo-zone-a` is still `sha256:4ceedc22…`).
+  - When set, it is part of the zone's flight digest, so approval binds it, and the compiled waypoints show both laps.
+  - Only the recording's zone copy sets `laps: 2`. Test: `apps/backend/tests/test_patterns.py::test_a_catalog_can_fly_the_perimeter_twice_without_changing_other_digests`.
+- **Compiled route** (checked from such a copy): 11 waypoints. It runs origin → (−8, −8) → (8, −8) → (8, 8) → (−8, 8), the same four corners again, (−8, −8) → origin, at 5 m. That is 150.6 m, an estimated **193 s** of flight (1 m/s horizontal, 1 m/s climb and descent, plus the backend's 20 % margin). The mission's duration limit is set to 400 s; the zone cap is 600 s.
+
+**Expected duration and size.**
+- **Duration:** a capture window of about **3.5 min** (about 20–30 s from recorder start to dispatch, the flight, and 3 s after landing). The stack's start-up and teardown add a few minutes of wall time.
+- **Size:** `slm01-perim-1` stored 113 MB for an 85.5 s window, about 1.3 MB/s with zstd. So expect a recording of about **250–300 MB**, plus about 25–40 MB for the SITL run folder (ulog, executor bag, logs).
+- **C: is the constraint.** `rr record` refuses to start when less than **5 GB** would stay free on `/mnt/c`; it had 4.8 GB on 2026-12-10. Free space first (`diskpart` compact of the WSL disk, owner rule), or the recorder refuses. Each replay adds only about 20–60 MB of run outputs.
+
+**Run it from the #91 worktree.** The `laps` code is on this branch only, so the stack (backend) must come from it, not from `main`. The worktree has `main` merged, its `.venv` synced, and uses the shared ROS install. One loopback-only namespace shell, as in *Live steps*:
+
+```bash
+SLM=/home/pandan/ARGUS-worktrees/91-orbslam3-integration
+D=/home/pandan/ARGUS/data
+cd $SLM
+unshare --user --map-root-user --net bash -c 'ip link set lo up && exec bash'
+source /opt/ros/jazzy/setup.bash
+source ~/argus-deps/ws_px4/install/setup.bash   # px4_msgs: the recorder needs it for the PX4 references
+export ARGUS_ROS_INSTALL=/home/pandan/ARGUS/runtime/ros2_ws/install
+export FASTDDS_BUILTIN_TRANSPORTS=SHM ROS_DOMAIN_ID=0 PYTHONNOUSERSITE=1
+export ARGUS_VEHICLE=x500_stereo PX4_GZ_WORLD=argus_flood ARGUS_HOLD_AFTER_S=90
+rr() { python3 experiments/replay/raw_replay.py "$@"; }
+
+# The recording-only zone catalog: demo-zone-a with the perimeter flown twice at 1 m/s.
+Z=$D/zones-slm01-loop
+rm -rf $Z && mkdir -p $Z && cp config/zones/*.json $Z/
+python3 - $Z/demo-zone-a.json <<'PY'
+import json, sys
+p = sys.argv[1]; z = json.load(open(p))
+z["route"]["cruise_speed_m_s"] = 1.0
+z["survey_patterns"]["perimeter_sweep"]["laps"] = 2
+z["note"] = "M2-SLM01 (#91) loop-closure recording only: the perimeter flown twice at 1 m/s."
+json.dump(z, open(p, "w"), indent=2)
+PY
+export ARGUS_ZONES_DIR=$Z
+
+# The two-lap mission, approved by the operator through the API (no network in the namespace).
+loop_mission() {
+  local R=$1 API TOK H MID HASH ok
+  API=$(python3 -c "import json;print(json.load(open('$R/console.json'))['api_url'])")
+  TOK=$(curl -s -X POST -H 'Content-Type: application/json' \
+    -d '{"username":"operator","password":"operator"}' "$API/api/v1/auth/login" \
+    | python3 -c 'import json,sys;print(json.load(sys.stdin)["token"])')
+  H="Authorization: Bearer $TOK"
+  curl -s -X POST -H "$H" -H 'Content-Type: application/json' -d '{"label":"m2-slm01-loop"}' "$API/api/v1/runs" >/dev/null
+  read -r MID HASH < <(curl -s -X POST -H "$H" -H 'Content-Type: application/json' -d '{
+      "objective": "M2-SLM01 loop-closure recording: two perimeter laps of demo zone A",
+      "zone_id": "demo-zone-a", "uav_ids": ["uav-1"], "task_classes": ["zone_survey"],
+      "limits": {"min_altitude_m": 3, "max_altitude_m": 6, "max_speed_m_s": 2, "max_duration_sim_s": 400},
+      "interruption_policy": "complete_approved_route", "survey": {"pattern": "perimeter_sweep"}}' \
+    "$API/api/v1/missions/manual" | tee "$R/slm01-mission.json" \
+    | python3 -c 'import json,sys;d=json.load(sys.stdin);r=d["revisions"][-1];print(d["mission_id"],r["authorization_hash"])')
+  python3 -c "import json;r=json.load(open('$R/slm01-mission.json'))['revisions'][-1]['route'];print('route', r['generator_version'], r['pattern'], r['cruise_speed_m_s'], 'm/s', r['length_m'], 'm', r['estimated_duration_sim_s'], 's');[print(' ', w['position']['east_m'], w['position']['north_m'], w['position']['up_m']) for w in r['waypoints']]"
+  read -r -p "mission $MID: expect 11 waypoints, 1.0 m/s, 150.6 m, ~193 s. Approve and dispatch? [y/N] " ok
+  [ "$ok" = y ] || return 1
+  curl -s -X POST -H "$H" -H 'Content-Type: application/json' \
+    -d "{\"expected_revision\": 1, \"authorization_hash\": \"$HASH\"}" "$API/api/v1/missions/$MID/approve" >/dev/null
+  until curl -s -H "$H" "$API/api/v1/missions/$MID" | python3 -c 'import json,sys;sys.exit(0 if json.load(sys.stdin)["readiness"]["ready"] else 1)'; do sleep 1; done
+  curl -s -X POST -H "$H" -H 'Content-Type: application/json' -d '{"expected_revision": 1}' \
+    "$API/api/v1/missions/$MID/dispatch" >/dev/null && echo "dispatched $MID"
+}
+
+df -h /mnt/c | tail -1            # needs > 5 GB free plus ~0.35 GB, or rr record refuses
+R=$D/runs/slm01-loop-rec-1
+ARGUS_RUN_DIR=$R bash simulation/scripts/sitl_executor.sh console > $R.out 2>&1 &
+until [ -e $R/console.json ]; do sleep 2; done
+rr record --px4-run $R --out $D/replay/slm01-loop-1 --flight dispatched --kind development \
+  --label "two perimeter laps at 1 m/s, demo-zone-a, loop-closure recording for #91/#99 (keep the bag)" \
+  --with-init-refs --stop-after-landing --after-landing-s 3 --wait-for-topics-s 120 --post-stop-observe-s 40 \
+  > $D/replay/slm01-loop-1.log 2>&1 &
+sleep 20; loop_mission $R         # review: 11 waypoints, 1.0 m/s; approve and dispatch
+wait %2; echo "recorder exit $?"  # stops after landing; exit 0 = accepted
+touch $R/control/stop; wait %1
+```
+
+**Accept the recording only if** all of these hold:
+- `record-attempt.md` says ACCEPTED (checks (a)–(c));
+- `manifest.json` lists `init_local_position`, and `bag/metadata.yaml` counts messages on `/uav_1/fmu/out/vehicle_local_position_v1`;
+- the run's `slm01-mission.json` route shows `cruise_speed_m_s` 1.0 and 11 waypoints;
+- the executor trace flew both laps.
+
+**Replays** (no stack running, each under the lock):
+
+```bash
+cd $SLM; A=$D/replay/slm01-loop-1
+flock /home/pandan/.local/share/argus-watch/heavy.lock \
+  env ARGUS_SLM01_OUT=$D/slam/slm01 experiments/slam/orbslam3/scripts/run_adapter.sh replay $A loop-1
+uv run --frozen python experiments/slam/orbslam3/slm01.py analyze $D/slam/slm01/loop-1 \
+  --archive $A --ulog $D/runs/slm01-loop-rec-1/ulog/<flight>.ulg   # the ulog part is OFFLINE only
+# VINS-Fusion (#99): from the #99 worktree, its run_replay.sh on the same archive.
+```
+
+Read `native.loop_merge_global_events` and `revisions.native_optimizations` for a `loop_closure` batch: which captures moved, by how much, and when. Read `alignment` and `resolution` as before. If neither estimator closes a loop, record that as the finding.
+
+**Disk afterwards:** delete the recording's bag once both estimators have replayed it and their numbers are written (`rr prune` needs two compared replays; otherwise delete it as the earlier recordings were). Also delete the run folder's bag and ulog, and `$D/zones-slm01-loop`.
+
 ## Live results (2026-12-06)
 
 Machine tab, at `da8eaac` (clean tree), on the reference laptop. Each step ran alone under the shared heavy lock, in a loopback-only network namespace. The stack ran from `main` at `bcfdfee` (#126 merged). The adapter install was rebuilt from this commit first: the install present before then still held the climb-end window.

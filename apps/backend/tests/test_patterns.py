@@ -114,6 +114,23 @@ def test_perimeter_sweep_loops_the_inset_boundary_from_the_nearest_corner():
     ]
 
 
+def test_a_catalog_can_fly_the_perimeter_twice_without_changing_other_digests():
+    """M2-SLM01 (#91): a loop-closure recording's zone copy sets laps (catalog only)."""
+
+    patterns = DEMO.survey_patterns
+    sweep = patterns.perimeter_sweep.model_copy(update={"laps": 2})
+    twice = DEMO.model_copy(
+        update={"survey_patterns": patterns.model_copy(update={"perimeter_sweep": sweep})}
+    )
+    once = points(compiled({"pattern": "perimeter_sweep"}))
+    route = compiled({"pattern": "perimeter_sweep"}, entry=twice, max_duration_sim_s=600)
+    ring = once[1:-2]  # the four corners, without the start's repeat and the return home
+    assert points(route) == [once[0], *ring, *ring, ring[0], once[-1]]
+    assert route.length_m > 1.9 * compiled({"pattern": "perimeter_sweep"}).length_m - 23
+    assert twice.flight_digest() != DEMO.flight_digest()
+    assert "laps" not in DEMO.model_dump(mode="json")["survey_patterns"]["perimeter_sweep"]
+
+
 def test_sector_search_flies_three_triangles_through_the_landmark():
     route = compiled({"pattern": "sector_search", "landmark_id": "staging-pad", "radius_m": 6})
     h = round(6 * math.sqrt(3) / 2, 3)
