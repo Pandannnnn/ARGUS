@@ -15,6 +15,7 @@ import { AnalysesPanel } from "../features/agent/AnalysesPanel";
 import { StatusStrip } from "../features/fleet/StatusStrip";
 import { FlightCard, openExecution } from "../features/missions/ActiveFlight";
 import { ReportsPanel } from "../features/reports/ReportsPanel";
+import { RunConfigurationPanel } from "../features/runs/RunConfigurationPanel";
 import { useAttention, useNotifyOnChange } from "./attention";
 import { href } from "./route";
 
@@ -49,6 +50,10 @@ export function Home({
           Fleet status could not be refreshed. Last data:{" "}
           {clock(fleet.updatedAt)}.
         </p>
+      ) : null}
+
+      {run?.profile_id ? (
+        <RunConfigurationPanel key={run.run_id} run={run} />
       ) : null}
 
       {flights.map((mission) => (

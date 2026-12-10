@@ -4,6 +4,7 @@
  * that the real backend behaves this way; the backend's own tests and the real run are.
  */
 import { vi } from "vitest";
+import { makeSetupState, runSetupRoute } from "./fakeRunSetup";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Json = any;
@@ -168,6 +169,7 @@ export function makeState() {
     }[],
     extraMissions: [] as Json[],
     pastRun: null as Json | null,
+    setup: makeSetupState(),
   };
 }
 
@@ -233,6 +235,8 @@ export function installFakeApi(state: FakeState) {
       return refuse(401, "malformed", "a bearer credential is required");
     if (token === "argus_s_revoked")
       return refuse(401, "wrong_principal", "unknown or revoked credential");
+    const setupReply = runSetupRoute(state, method, path, body, reply, refuse);
+    if (setupReply) return setupReply;
     const m = state.mission;
     const key = `${method} ${path}`;
     switch (key) {
