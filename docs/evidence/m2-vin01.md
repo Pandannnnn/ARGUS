@@ -127,6 +127,7 @@ See [the SLAM interface](../slam-interface.md#transport-m2-vin01-99-shared-with-
   - Online positions in mission ENU against PX4's own estimate over the whole flight (PX4's EKF, not ground truth): mean 0.91 m, p95 1.52 m.
   - Under the earlier rule (10 s after initialization), the window was 24.93–34.93 s, all on the ground while VINS was lost. It held 0 pose samples, so there was no alignment. That result is why the rule changed.
   - For comparison, ORB-SLAM3 aligned at about 0.55 m RMS on this recording (#91).
+  - **Re-fit after corrections** (owner decision of 2026-12-10, [comment](https://github.com/Pandannnnn/ARGUS/issues/99#issuecomment-7578227279)): version 1 is fitted from the poses available when the window closes, 100 pairs at 0.401 m RMS. Two later keyframe revisions (301 and 302, available at 56.99 and 57.09 s) corrected one window capture each, which produced versions 2 and 3. They moved the fit by less than 0.1 mm and 0.0003°, because VINS made no loop optimization. Against PX4's estimate under the latest version: mean 0.91 m, p95 1.53 m.
 
 ## Owner decisions (2026-12-10) and their outcome
 
