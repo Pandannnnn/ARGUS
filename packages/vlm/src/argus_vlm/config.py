@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Annotated, Literal, Self
 
 from argus_contracts.common import ContractModel, SchemaVersion, Sha256Digest, sha256_digest
-from pydantic import Field, StringConstraints, model_validator
+from pydantic import Field, StringConstraints, model_serializer, model_validator
 
 ConfigId = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9.-]{0,49}$")]
 GitRevision = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{40}$")]
@@ -54,6 +54,29 @@ MINICPM_V_FILES = (
 )
 """Every file the MiniCPM-V 4.6 processor and model read (no processor_config.json: its
 processor settings are in preprocessor_config.json)."""
+QWEN3_5_FILES = (
+    "chat_template.jinja",
+    "config.json",
+    "merges.txt",
+    "model.safetensors-00001-of-00001.safetensors",
+    "model.safetensors.index.json",
+    "preprocessor_config.json",
+    "tokenizer.json",
+    "tokenizer_config.json",
+    "video_preprocessor_config.json",
+    "vocab.json",
+)
+"""Every file the Qwen3.5 processor and model read (round 3, owner decision 2026-12-10)."""
+GEMMA4_FILES = (
+    "chat_template.jinja",
+    "config.json",
+    "generation_config.json",
+    "model.safetensors",
+    "processor_config.json",
+    "tokenizer.json",
+    "tokenizer_config.json",
+)
+"""Every file the Gemma 4 processor and model read (round 3, owner decision 2026-12-10)."""
 CROP_MARK = "<image:crop>"
 CONTEXT_MARK = "<image:context>"
 """Where the prompt file places the crop and the context image."""
@@ -91,11 +114,39 @@ FAMILIES = {
         "downsample_mode": "16x",
         "merge": 16,
     },
+    # Qwen3.5: each image is resized so its pixel count is at most ``max_pixels``; 16 px patches
+    # merged 2 × 2 give 64 tokens for a 256 × 256 image (65,536 pixels).
+    "Qwen3_5ForConditionalGeneration": {
+        "kind": "qwen",
+        "model_type": "qwen3_5",
+        "processor": "Qwen3VLProcessor",
+        "image_processor_type": "Qwen2VLImageProcessorFast",
+        "image_processor": "Qwen2VLImageProcessorPil",
+        "files": QWEN3_5_FILES,
+        "patch_px": 16,
+        "merge_size": 2,
+        "max_pixels": 65_536,
+    },
+    # Gemma 4: a soft-token budget (70, 140, 280, 560 or 1120); a square image within the
+    # 70-token budget is 384 × 384 px, 24 × 24 patches pooled 3 × 3: 64 tokens.
+    "Gemma4ForConditionalGeneration": {
+        "kind": "gemma",
+        "model_type": "gemma4",
+        "processor": "Gemma4Processor",
+        "image_processor_type": "Gemma4ImageProcessor",
+        "image_processor": "Gemma4ImageProcessorPil",
+        "files": GEMMA4_FILES,
+        "patch_px": 16,
+        "pooling": 3,
+        "max_soft_tokens": 70,
+    },
 }
 Architecture = Literal[
     "Idefics3ForConditionalGeneration",
     "SmolVLMForConditionalGeneration",
     "MiniCPMV4_6ForConditionalGeneration",
+    "Qwen3_5ForConditionalGeneration",
+    "Gemma4ForConditionalGeneration",
 ]
 
 
@@ -110,6 +161,10 @@ class ModelPin(ContractModel):
     source: Annotated[str, Field(min_length=1, max_length=200)]
     architecture: Architecture
     files: dict[str, Sha256Digest]
+    quantization: Literal["bnb-int8", "bnb-nf4"] | None = None
+    """How the weights are held on the GPU when bfloat16 does not fit: bitsandbytes 8-bit
+    (LLM.int8) or 4-bit NF4 linear layers, bfloat16 compute. ``None`` (omitted from the file and
+    the hash) is plain ``runtime.dtype``."""
 
     @model_validator(mode="after")
     def _all_files(self) -> Self:
@@ -117,6 +172,13 @@ class ModelPin(ContractModel):
         if set(self.files) != set(expected):
             raise ValueError(f"files must pin exactly {', '.join(expected)}")
         return self
+
+    @model_serializer(mode="wrap")
+    def _omit_unquantized(self, handler):
+        data = handler(self)
+        if data.get("quantization") is None:
+            data.pop("quantization", None)
+        return data
 
 
 class Runtime(ContractModel):
@@ -126,9 +188,19 @@ class Runtime(ContractModel):
 
 
 class ProcessorSpec(ContractModel):
-    processor: Literal["Idefics3Processor", "SmolVLMProcessor", "MiniCPMV4_6Processor"]
+    processor: Literal[
+        "Idefics3Processor",
+        "SmolVLMProcessor",
+        "MiniCPMV4_6Processor",
+        "Qwen3VLProcessor",
+        "Gemma4Processor",
+    ]
     image_processor: Literal[
-        "Idefics3ImageProcessorPil", "SmolVLMImageProcessorPil", "MiniCPMV4_6ImageProcessorPil"
+        "Idefics3ImageProcessorPil",
+        "SmolVLMImageProcessorPil",
+        "MiniCPMV4_6ImageProcessorPil",
+        "Qwen2VLImageProcessorPil",
+        "Gemma4ImageProcessorPil",
     ]
     do_image_splitting: Literal[False]
     """One tile per image: the token count per request is fixed and small (MiniCPM-V:
@@ -182,14 +254,19 @@ class PromptSpec(ContractModel):
 
 class OutputSpec(ContractModel):
     schema_id: Literal["argus.vlm-description/v1"]
-    strategy: Literal["single", "per_field", "two_step"]
+    strategy: Literal["single", "per_field", "two_step", "forced"]
     """``single``: one reply holds the whole description. ``per_field``: one short question per
     key (the prompt file's ``### fields`` section), each answered on its own over the same two
     images; the answers are joined as ``key: answer`` lines, the reply that is parsed.
     ``two_step`` (v2 form): a first turn asks only whether there is a person and for one
     sentence; a second turn in the same conversation (the prompt file's ``### then`` section)
     asks for the other five keys as JSON. The reply is ``person: <first word of turn 1>`` and
-    turn 2 (``argus_vlm.description.two_step_reply``)."""
+    turn 2 (``argus_vlm.description.two_step_reply``).
+    ``forced`` (v3, round 3): constrained decoding. Each enumerated field is the allowed value
+    the model scores highest; each list option is kept when the model scores "yes" above "no"
+    (strongest first, up to the schema's maximum); only ``description`` is generated freely
+    (``max_new_tokens``, ``stop_strings``). The reply is the resulting JSON object, so its
+    format is valid by construction."""
     reply_prefix: Annotated[str, Field(max_length=40)]
     """Pinned text the assistant turn starts with; the reply is this prefix plus the generation."""
     stop_strings: Annotated[
@@ -213,6 +290,11 @@ class OutputSpec(ContractModel):
             raise ValueError("two_step replies, and only they, parse as person-line-then-json")
         if self.strategy == "two_step" and self.reply_prefix:
             raise ValueError("two_step turns have no reply prefix")
+        if self.strategy == "forced" and (self.parse, self.reply_prefix) != (
+            "json-object-optional-fence",
+            "",
+        ):
+            raise ValueError("forced replies are one JSON object with no prefix")
         return self
 
 
@@ -286,7 +368,7 @@ def load_config(path: Path) -> VlmConfig:
 def file_sha256(path: Path) -> Sha256Digest:
     digest = hashlib.sha256()
     with open(path, "rb") as handle:
-        for chunk in iter(lambda: handle.read(1 << 20), b""):
+        for chunk in iter(lambda: handle.read(1 << 18), b""):
             digest.update(chunk)
     return "sha256:" + digest.hexdigest()
 
@@ -307,6 +389,8 @@ def load_prompt(config: VlmConfig, config_path: Path) -> str:
         split_fields(text)
     elif config.output.strategy == "two_step":
         split_two_step(text)
+    elif config.output.strategy == "forced":
+        split_forced(text)
     else:
         split_prompt(text)
     return text
@@ -352,6 +436,44 @@ def split_fields(text: str) -> tuple[str, dict[str, str]]:
     return intro, questions
 
 
+def split_forced(text: str) -> tuple[str, dict]:
+    """``(intro with both images, questions)`` of a forced (v3) prompt file.
+
+    Sections ``### person``, ``### support`` and ``### description`` hold one question each;
+    ``### landmarks``, ``### conditions`` and ``### uncertain`` hold one ``option: question``
+    line per allowed value, in the schema's order.
+    """
+
+    from argus_vlm.description import CONDITIONS, LANDMARKS, UNCERTAINTIES
+
+    lists = {"landmarks": LANDMARKS, "conditions": CONDITIONS, "uncertain": UNCERTAINTIES}
+    order = ("person", "support", "landmarks", "conditions", "uncertain", "description")
+    parts = text.split("\n### ")
+    intro, sections = parts[0], parts[1:]
+    if [section.split("\n", 1)[0].strip() for section in sections] != list(order):
+        raise PinMismatch(f"a forced prompt has the sections {', '.join(order)}, in order")
+    questions: dict = {}
+    for section in sections:
+        name, _, body = section.partition("\n")
+        name, body = name.strip(), body.strip()
+        if name in lists:
+            options = {}
+            for line in body.splitlines():
+                option, sep, question = line.partition(":")
+                if not sep or not question.strip():
+                    raise PinMismatch(f"bad {name} line: {line!r}")
+                options[option.strip()] = question.strip()
+            if tuple(options) != lists[name]:
+                raise PinMismatch(f"{name} must ask {', '.join(lists[name])}, in order")
+            questions[name] = options
+        else:
+            if not body or "\n" in body:
+                raise PinMismatch(f"the {name} section is one question")
+            questions[name] = body
+    split_prompt(intro)
+    return intro, questions
+
+
 def split_prompt(text: str) -> tuple[str, str, str]:
     """``(before crop, between crop and context, after context)``; each mark exactly once."""
 
@@ -390,6 +512,29 @@ def check_upstream_files(config: VlmConfig, weights_dir: Path) -> None:
 
     family = FAMILIES[config.model.architecture]
     model = json.loads((weights_dir / "config.json").read_text())
+    if family.get("kind") == "gemma":
+        processor = json.loads((weights_dir / "processor_config.json").read_text())
+        image = processor.get("image_processor", {})
+        expected = {
+            "architectures": [config.model.architecture],
+            "model_type": family["model_type"],
+            "image_processor_type": family["image_processor_type"],
+            "processor_class": config.processor.processor,
+            "patch_size": family["patch_px"],
+            "pooling_kernel_size": family["pooling"],
+        }
+        actual = {
+            "architectures": model.get("architectures"),
+            "model_type": model.get("model_type"),
+            "image_processor_type": image.get("image_processor_type"),
+            "processor_class": processor.get("processor_class"),
+            "patch_size": image.get("patch_size"),
+            "pooling_kernel_size": image.get("pooling_kernel_size"),
+        }
+        wrong = {k: actual[k] for k in expected if actual[k] != expected[k]}
+        if wrong:
+            raise PinMismatch(f"the checkpoint's files differ from the config: {wrong}")
+        return
     image = json.loads((weights_dir / "preprocessor_config.json").read_text())
     expected = {
         "architectures": [config.model.architecture],
@@ -402,7 +547,14 @@ def check_upstream_files(config: VlmConfig, weights_dir: Path) -> None:
         "model_type": model.get("model_type"),
         "image_processor_type": image.get("image_processor_type"),
     }
-    if "tile_px" in family:
+    if family.get("kind") == "qwen":
+        expected |= {"patch_size": family["patch_px"], "merge_size": family["merge_size"]}
+        actual |= {
+            "processor_class": image.get("processor_class"),
+            "patch_size": image.get("patch_size"),
+            "merge_size": image.get("merge_size"),
+        }
+    elif "tile_px" in family:
         expected |= {
             "scale_resolution": family["tile_px"],
             "patch_size": family["patch_px"],

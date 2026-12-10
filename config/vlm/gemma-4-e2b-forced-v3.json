@@ -1,0 +1,88 @@
+{
+  "schema_version": 1,
+  "config_id": "gemma-4-e2b-forced-v3",
+  "status": "round-3 screening candidate (#93, owner decision 2026-12-10), v3 forced-valid form: same task settings as the other v3 candidates; not admitted",
+  "model": {
+    "repo_id": "google/gemma-4-E2B-it",
+    "revision": "4adf15748de9e1a0097b6274cee9c15836c41c37",
+    "license": "apache-2.0",
+    "source": "https://huggingface.co/google/gemma-4-E2B-it",
+    "architecture": "Gemma4ForConditionalGeneration",
+    "files": {
+      "chat_template.jinja": "sha256:0a2c8073c878ab1da004bee933a998606537bbb62016310352c7285c3f01c5b5",
+      "config.json": "sha256:1b28f3d2c3100f6c594754b81107428bd7b822a7f48272ca681dae9d2ec38330",
+      "generation_config.json": "sha256:d4226bbe3117d2d253ba4609720ba82c6c4ce4627a9a6ae05387c78983ac03de",
+      "model.safetensors": "sha256:2db5482b20d746879bb3ef79b5203e9075a2e2b98f54ec7c2f281c1477ddc550",
+      "processor_config.json": "sha256:32bdf45d2ad4cc29a0822ddd157a182de76644f0419a6228d151495256e9813c",
+      "tokenizer.json": "sha256:ab26b2add729e6f645bd869f228f14190a06615538f3be6f7786f33d13d78ad2",
+      "tokenizer_config.json": "sha256:9f4fec4b1dc6ecddf8f4a92e9caea5971c0e67d81309f3f9066a2bee8c362633"
+    },
+    "quantization": "bnb-int8"
+  },
+  "runtime": {
+    "device": "cuda",
+    "dtype": "bfloat16",
+    "attention": "sdpa"
+  },
+  "processor": {
+    "processor": "Gemma4Processor",
+    "image_processor": "Gemma4ImageProcessorPil",
+    "do_image_splitting": false,
+    "longest_edge_px": 512,
+    "image_seq_len": 64
+  },
+  "images": {
+    "source_camera": "left",
+    "source_width_px": 640,
+    "source_height_px": 480,
+    "crop": {
+      "shape": "square",
+      "scale": 3.0,
+      "min_side_px": 64,
+      "out_px": 512,
+      "resample": "bicubic"
+    },
+    "context": {
+      "view": "full_frame",
+      "marker": "crop_window_outline",
+      "marker_rgb": [
+        255,
+        255,
+        0
+      ],
+      "marker_width_px": 2,
+      "letterbox_rgb": [
+        0,
+        0,
+        0
+      ],
+      "out_px": 512,
+      "resample": "bicubic"
+    },
+    "order": [
+      "crop",
+      "context"
+    ]
+  },
+  "prompt": {
+    "file": "prompts/crop-context-forced-v3.txt",
+    "sha256": "sha256:01e4f4858fc9a407fde81f93fa1c837829bda3270aaa8eb80cdd112c5da9d535"
+  },
+  "output": {
+    "schema_id": "argus.vlm-description/v1",
+    "strategy": "forced",
+    "reply_prefix": "",
+    "stop_strings": [
+      "\n"
+    ],
+    "max_new_tokens": 40,
+    "decoding": "greedy",
+    "parse": "json-object-optional-fence"
+  },
+  "queue": {
+    "selection": "top-candidate-newest-frame",
+    "max_pending": 1,
+    "overflow": "drop_oldest",
+    "batch_size": 1
+  }
+}

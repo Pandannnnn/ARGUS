@@ -24,7 +24,7 @@ CANDIDATES = [p for p in CONFIGS if p.name != "screening-criteria-v1.json"]
 
 
 def test_every_candidate_config_loads_with_its_pinned_prompt():
-    assert len(CANDIDATES) == 12
+    assert len(CANDIDATES) == 15
     for path in CANDIDATES:
         config = load_config(path)
         assert path.stem == config.config_id
@@ -294,3 +294,96 @@ def test_the_v2_two_step_form_is_one_task_for_all_three_checkpoints():
     data["output"]["reply_prefix"] = "{"
     with pytest.raises(ValidationError, match="no reply prefix"):
         VlmConfig.model_validate(data)
+
+
+def test_the_v3_forced_form_is_one_task_for_the_round_3_checkpoints():
+    """Owner decision 2026-12-10: Qwen3.5-2B and Gemma 4 E2B with forced-valid answers; the
+    same form once on MiniCPM-V 4.6 as a diagnostic."""
+
+    from argus_vlm.config import GEMMA4_FILES, QWEN3_5_FILES, split_forced
+    from argus_vlm.description import CONDITIONS, LANDMARKS, UNCERTAINTIES
+
+    qwen, gemma, minicpm = (
+        load_config(CONFIG_DIR / f"{m}-forced-v3.json")
+        for m in ("qwen3.5-2b", "gemma-4-e2b", "minicpm-v4.6")
+    )
+    assert qwen.task_sha256 == gemma.task_sha256 == minicpm.task_sha256
+    assert set(qwen.model.files) == set(QWEN3_5_FILES)
+    assert set(gemma.model.files) == set(GEMMA4_FILES)
+    assert qwen.model.license == gemma.model.license == "apache-2.0"
+    assert (qwen.output.strategy, qwen.output.parse) == ("forced", "json-object-optional-fence")
+    assert qwen.processor.image_seq_len == 64 and qwen.images == minicpm.images
+    intro, questions = split_forced(load_prompt(qwen, CONFIG_DIR / "x.json"))
+    assert "<image:context>" in intro
+    assert tuple(questions["landmarks"]) == LANDMARKS
+    assert tuple(questions["conditions"]) == CONDITIONS
+    assert tuple(questions["uncertain"]) == UNCERTAINTIES
+    assert "yes, no or unclear" in questions["person"]
+    text = load_prompt(qwen, CONFIG_DIR / "x.json")
+    for bad in (
+        text.replace("### support", "### supports"),
+        text.replace("boat: Is there", "ship: Is there"),
+        text.replace("blur: Is Image 1 blurry? Answer yes or no.\n", ""),
+    ):
+        with pytest.raises(PinMismatch):
+            split_forced(bad)
+    data = qwen.model_dump(mode="json")
+    data["output"]["parse"] = "key-value-lines"
+    with pytest.raises(ValidationError, match="forced"):
+        VlmConfig.model_validate(data)
+
+
+def test_quantization_is_pinned_with_the_checkpoint_and_absent_when_unused():
+    qwen = load_config(CONFIG_DIR / "qwen3.5-2b-forced-v3.json")
+    assert qwen.model.quantization == "bnb-int8"
+    unquantized = load_config(CONFIG_DIR / "minicpm-v4.6-json-v1.json")
+    assert "quantization" not in unquantized.model_dump(mode="json")["model"]
+    # the committed v1 config hash is unchanged by the new optional field
+    assert unquantized.sha256 == (
+        "sha256:f62aefd7abd31d511064cc21b497bfd4bea4ddf5d7a16c17b2b3e14c8513fe0a"
+    )
+    nf4 = qwen.model.model_copy(update={"quantization": "bnb-nf4"})
+    assert nf4 != qwen.model
+    data = qwen.model_dump(mode="json")
+    data["model"]["quantization"] = "gguf"
+    with pytest.raises(ValidationError):
+        VlmConfig.model_validate(data)
+
+
+def test_round_3_processors_must_be_set_to_64_tokens_per_image():
+    from types import SimpleNamespace
+
+    from argus_vlm.model import check_loaded_processor, image_processor_options
+
+    qwen = load_config(CONFIG_DIR / "qwen3.5-2b-forced-v3.json")
+    gemma = load_config(CONFIG_DIR / "gemma-4-e2b-forced-v3.json")
+    assert image_processor_options(qwen) == {
+        "backend": "pil",
+        "size": {"shortest_edge": 65536, "longest_edge": 65536},
+    }
+    assert image_processor_options(gemma) == {"backend": "pil", "max_soft_tokens": 70}
+
+    def named(name, **values):
+        return type(name, (SimpleNamespace,), {})(**values)
+
+    def qwen_processor(pixels=65536):
+        image = named(
+            "Qwen2VLImageProcessorPil",
+            size={"shortest_edge": pixels, "longest_edge": pixels},
+            patch_size=16,
+            merge_size=2,
+        )
+        return named("Qwen3VLProcessor", image_processor=image)
+
+    def gemma_processor(budget=70):
+        image = named(
+            "Gemma4ImageProcessorPil", max_soft_tokens=budget, patch_size=16, pooling_kernel_size=3
+        )
+        return named("Gemma4Processor", image_processor=image)
+
+    check_loaded_processor(qwen, qwen_processor())
+    check_loaded_processor(gemma, gemma_processor())
+    with pytest.raises(PinMismatch, match="max_pixels"):
+        check_loaded_processor(qwen, qwen_processor(pixels=16777216))
+    with pytest.raises(PinMismatch, match="max_soft_tokens"):
+        check_loaded_processor(gemma, gemma_processor(budget=280))

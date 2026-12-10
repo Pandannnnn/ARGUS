@@ -162,3 +162,23 @@ def test_the_two_step_reply_takes_person_from_turn_one_and_stays_strict():
         parsed = d.parse_reply(d.two_step_reply(first, second), "person-line-then-json")
         assert not parsed.valid and parsed.error.startswith(error), (first, parsed.error)
     assert not d.parse_reply(rest, "person-line-then-json").valid
+
+
+def test_forced_answers_are_always_in_the_vocabulary_and_within_the_limits():
+    from argus_vlm.model import forced_choice, forced_list
+
+    assert forced_choice({"yes": -2.0, "no": -0.1, "unclear": -3.0}, d.PERSON) == "no"
+    assert forced_choice({"yes": -1.0, "no": -1.0, "unclear": -1.0}, d.PERSON) == "yes"
+    margins = {"building": 2.0, "roof": 0.5, "tree": -0.3, "water": 3.1, "road": 0.0, "boat": 1.0}
+    assert forced_list(margins, 4) == ["water", "building", "boat", "roof"]
+    assert forced_list(margins, 2) == ["water", "building"]
+    assert forced_list({"blur": -1.0}, 3) == []
+    record = {
+        "person": forced_choice({p: float(i) for i, p in enumerate(d.PERSON)}, d.PERSON),
+        "support": forced_choice({s: 0.0 for s in d.SUPPORT}, d.SUPPORT),
+        "landmarks": forced_list({lm: 1.0 for lm in d.LANDMARKS}, d.MAX_LANDMARKS),
+        "conditions": forced_list({c: 1.0 for c in d.CONDITIONS}, d.MAX_CONDITIONS),
+        "uncertain": forced_list({u: 1.0 for u in d.UNCERTAINTIES}, d.MAX_UNCERTAINTIES),
+        "description": "A person on a roof.",
+    }
+    assert d.parse_reply(json.dumps(record)).valid
