@@ -31,7 +31,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-GENERATOR_VERSION = 1
+GENERATOR_VERSION = 2
+"""2: the zone entry carries survey patterns (MIS-PAT01, #126)."""
 ROOF_THICKNESS_M = 0.2
 """Roof slabs sit on top of the walls; people stand on the slab's top surface."""
 VARIANTS = ("baseline", "low_texture", "overcast", "occluded")
@@ -512,7 +513,38 @@ def layout_min_safe_altitude(config: dict, assets: dict, lay: Layout) -> float:
     return round(tallest + config["safe_altitude_margin_m"], 1)
 
 
-def zone_entry(config: dict, min_safe: float) -> dict:
+def survey_patterns(lay: Layout) -> dict:
+    """Landmarks, a corridor and bounds for the survey patterns of MIS-PAT01 (#126).
+
+    Only structure a report could name is used: the launch pad and the school. People (the
+    answer key) never place a landmark, so a pattern's start point cannot leak them.
+    """
+
+    school = next(b for b in lay.buildings if b.kind == "school")
+    centre = [round(school.x, 3), round(school.y, 3)]
+    return {
+        "landmarks": [
+            {"landmark_id": "launch-pad", "label": "Dry launch pad", "position_m": [0, 0]},
+            {"landmark_id": "school", "label": "The school", "position_m": centre},
+        ],
+        "corridors": [
+            {
+                "corridor_id": "pad-to-school",
+                "label": "Straight line from the launch pad to the school",
+                "path_m": [[0, 0], centre],
+            }
+        ],
+        "expanding_square": {
+            "track_spacing_m": {"default": 4, "min": 2, "max": 8},
+            "max_legs": {"default": 8, "min": 4, "max": 16},
+        },
+        "perimeter_sweep": {"inset_m": {"default": 4, "min": 2, "max": 15}},
+        "sector_search": {"radius_m": {"default": 8, "min": 4, "max": 20}},
+        "corridor_scan": {"width_m": {"default": 8, "min": 4, "max": 16}},
+    }
+
+
+def zone_entry(config: dict, min_safe: float, lay: Layout) -> dict:
     half = config["search_area_m"] / 2
     caps_max = round(min(min_safe + 12, 120), 1)
     return {
@@ -536,6 +568,7 @@ def zone_entry(config: dict, min_safe: float) -> dict:
             "track_spacing_m": 4,
             "edge_margin_m": 2,
         },
+        "survey_patterns": survey_patterns(lay),
         "min_safe_altitude_m": min_safe,
         "scenario_verification": {
             "scene": f"generated flood scene {config['scene_id']} (M2-FLD01)",
@@ -589,7 +622,7 @@ def generate(
     min_safe = layout_min_safe_altitude(config, assets, lay)
     sdf = world_sdf(world, config, assets, lay, variant, (out, inspect) if inspect else None)
     (out / f"{world}.sdf").write_text(sdf, encoding="utf-8")
-    zone = json.dumps(zone_entry(config, min_safe), indent=2) + "\n"
+    zone = json.dumps(zone_entry(config, min_safe, lay), indent=2) + "\n"
     (out / "zones" / f"{scene}.json").write_text(zone, encoding="utf-8")
     truth_dir = truth_root / scene / variant
     truth_dir.mkdir(parents=True, exist_ok=True)

@@ -124,6 +124,8 @@ curl -X POST -H "Authorization: Bearer $OPERATOR" -H "Content-Type: application/
 
 Approval and dispatch are M1-MIS02; nothing here can start a flight.
 
+A mission may fly a survey pattern from the zone's catalog instead of the lawnmower (MIS-PAT01): add `"survey": {"pattern": "sector_search", "landmark_id": "school-side"}` (or `expanding_square`, `perimeter_sweep`, `corridor_scan`; see [Survey patterns](interfaces.md#survey-patterns-mis-pat01)). Omitted settings take the catalog defaults. The controlled tests are `apps/backend/tests/test_patterns.py`; the live record is [the MIS-PAT01 evidence](evidence/mis-pat01.md).
+
 ## Fleet (UAV registry and status)
 
 ```bash

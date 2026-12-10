@@ -26,6 +26,7 @@ import {
   type Draft,
 } from "./MissionFields";
 import { RouteSketch } from "./RouteSketch";
+import { describeSurvey, requestFor } from "./survey";
 
 type Action = "approve" | "dispatch" | "defer" | "reject" | "reopen" | "modify";
 
@@ -271,6 +272,7 @@ function EnvelopePanel({
         <RouteSketch
           polygon={envelope.zone.polygon_m as [number, number][]}
           route={route}
+          survey={envelope.survey}
         />
         <dl className="facts">
           <div>
@@ -278,6 +280,10 @@ function EnvelopePanel({
             <dd>
               {envelope.zone.zone_id} · {envelope.uav_ids.join(", ")}
             </dd>
+          </div>
+          <div>
+            <dt>Survey pattern</dt>
+            <dd>{describeSurvey(envelope.survey)}</dd>
           </div>
           <div>
             <dt>Altitude limits</dt>
@@ -317,6 +323,12 @@ function EnvelopePanel({
                   {route.waypoints
                     .map((w) => `(${w.position.east_m}, ${w.position.north_m})`)
                     .join(" → ")}
+                </dd>
+              </div>
+              <div>
+                <dt>Route generator · hash</dt>
+                <dd>
+                  {route.generator_version} · <code>{revision.route_hash}</code>
                 </dd>
               </div>
             </>
@@ -360,6 +372,7 @@ function ReviewActions({
   const [reviewed, setReviewed] = useState<{
     revision: number;
     hash: string;
+    route: string;
   }>();
   const actions = ACTIONS[mission.status] ?? [];
   if (actions.length === 0) return null;
@@ -367,6 +380,9 @@ function ReviewActions({
     setReviewed({
       revision: current.revision,
       hash: current.authorization_hash,
+      route: current.route
+        ? `${describeSurvey(current.envelope.survey)}, ${current.route.waypoints.length} waypoints, route hash ${current.route_hash}`
+        : "no compiled route",
     });
   const changedMeanwhile =
     reviewed !== undefined && reviewed.revision !== current.revision;
@@ -462,6 +478,7 @@ function ReviewActions({
                         {
                           ...current.envelope,
                           zone_id: current.envelope.zone.zone_id,
+                          survey: requestFor(current.envelope.survey),
                         },
                         zones,
                       ),
@@ -498,8 +515,9 @@ function ReviewActions({
         {pending === "approve" ? (
           <p>
             You authorize revision {reviewed?.revision} exactly as shown, hash{" "}
-            <code>{reviewed?.hash}</code>. Approval does not fly anything;
-            dispatch is a separate step.
+            <code>{reviewed?.hash}</code>, including its route:{" "}
+            {reviewed?.route}. Approval does not fly anything; dispatch is a
+            separate step.
           </p>
         ) : pending === "dispatch" ? (
           <p>

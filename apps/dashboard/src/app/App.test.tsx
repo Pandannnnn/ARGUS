@@ -22,6 +22,30 @@ function setup(state: FakeState = makeState()) {
   return { state, user };
 }
 
+/** The fake mission, proposed with a sector search instead of the zone's lawnmower. */
+function withSectorSearch() {
+  const state = makeState();
+  const first = state.mission.revisions[0];
+  const survey = {
+    pattern: "sector_search",
+    landmark: {
+      landmark_id: "school-side",
+      label: "School side",
+      position_m: [0, 4],
+    },
+    radius_m: 4,
+  };
+  first.envelope.survey = survey;
+  first.route = {
+    ...first.route,
+    pattern: "sector_search",
+    generator_version: "sector_search/1",
+    survey,
+    track_spacing_m: undefined,
+  };
+  return state;
+}
+
 const posts = (state: FakeState, path: string) =>
   state.calls.filter((c) => c.method === "POST" && c.path === path);
 
@@ -208,6 +232,72 @@ describe("review and authorization", () => {
     expect(
       await screen.findByText(/Route and limits \(revision 2\)/),
     ).toBeInTheDocument();
+  });
+
+  it("shows the chosen survey pattern and binds the approval text to its route", async () => {
+    signedIn();
+    const { user } = setup(withSectorSearch());
+    await openMission(user);
+    expect(
+      screen.getByText(
+        "Sector search around School side (school-side), radius 4 m",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/sector_search\/1/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Approve" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Approve this mission?",
+    });
+    expect(dialog).toHaveTextContent(
+      `including its route: Sector search around School side (school-side), radius 4 m, 4 waypoints, route hash ${HASH_2}`,
+    );
+  });
+
+  it("keeps the survey pattern on modify unless the operator drops it", async () => {
+    signedIn();
+    const { user, state } = setup(withSectorSearch());
+    await openMission(user);
+    await user.click(screen.getByRole("button", { name: "Modify" }));
+    expect(
+      await screen.findByText(
+        /Kept: sector search: landmark school-side, radius 4 m/,
+      ),
+    ).toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", { name: "Save as a new revision" }),
+    );
+    await waitFor(() =>
+      expect(posts(state, `/missions/${MISSION_ID}/review`)).toHaveLength(1),
+    );
+    expect(
+      posts(state, `/missions/${MISSION_ID}/review`)[0].body.mission.survey,
+    ).toEqual({
+      pattern: "sector_search",
+      landmark_id: "school-side",
+      radius_m: 4,
+    });
+  });
+
+  it("can fly the zone's lawnmower instead of the proposed pattern", async () => {
+    signedIn();
+    const { user, state } = setup(withSectorSearch());
+    await openMission(user);
+    await user.click(screen.getByRole("button", { name: "Modify" }));
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Fly the zone's lawnmower instead",
+      }),
+    );
+    expect(screen.queryByText(/Kept: sector search/)).not.toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", { name: "Save as a new revision" }),
+    );
+    await waitFor(() =>
+      expect(posts(state, `/missions/${MISSION_ID}/review`)).toHaveLength(1),
+    );
+    expect(
+      posts(state, `/missions/${MISSION_ID}/review`)[0].body.mission,
+    ).not.toHaveProperty("survey");
   });
 
   it("defers and rejects through the review contract", async () => {

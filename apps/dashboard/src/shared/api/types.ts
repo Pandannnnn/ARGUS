@@ -20,3 +20,7 @@ export type OperatingLimits = Schemas["OperatingLimits"];
 export type ReadinessView = Schemas["ReadinessView"];
 export type RejectionResult = Schemas["RejectionResult"];
 export type CompiledRoute = Schemas["CompiledRoute"];
+export type MissionEnvelope = Schemas["MissionEnvelope"];
+export type SurveyRequest = Schemas["SurveyRequest"];
+/** A resolved survey pattern as the operator reviews it; absent for the zone's lawnmower. */
+export type SurveySelection = NonNullable<MissionEnvelope["survey"]>;

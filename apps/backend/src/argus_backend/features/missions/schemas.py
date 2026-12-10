@@ -18,6 +18,7 @@ from argus_contracts import (
     InterruptionPolicy,
     MissionEnvelope,
     OperatingLimits,
+    SurveyRequest,
     TaskClass,
     UavId,
     ZoneId,
@@ -38,6 +39,9 @@ class MissionSpec(_Model):
     task_classes: Annotated[tuple[TaskClass, ...], Field(min_length=1)]
     limits: OperatingLimits
     interruption_policy: InterruptionPolicy = InterruptionPolicy.COMPLETE_APPROVED_ROUTE
+    survey: SurveyRequest | None = None
+    """The survey pattern to fly; null (or ``lawnmower``) flies the zone's lawnmower. The
+    backend resolves its references and applies the zone catalog's defaults and bounds."""
 
 
 class ManualMissionRequest(MissionSpec):

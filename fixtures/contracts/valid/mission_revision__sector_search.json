@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "mission_id": "5f0c6c1e-8a43-4b7e-9d0a-2f6a1c3e9b01",
+  "revision_id": "7d6c5b4a-3e2f-4a1b-8c9d-0e1f2a3b4c02",
+  "revision": 2,
+  "envelope": {
+    "objective": "Sector search around the north-east of demo zone A",
+    "zone": {
+      "zone_id": "demo-zone-a",
+      "frame_id": "mission_enu",
+      "polygon_m": [
+        [
+          0,
+          0
+        ],
+        [
+          20,
+          0
+        ],
+        [
+          20,
+          20
+        ],
+        [
+          0,
+          20
+        ]
+      ]
+    },
+    "uav_ids": [
+      "uav-1"
+    ],
+    "task_classes": [
+      "zone_survey"
+    ],
+    "limits": {
+      "min_altitude_m": 3,
+      "max_altitude_m": 10,
+      "max_speed_m_s": 3,
+      "max_duration_sim_s": 600
+    },
+    "interruption_policy": "return_to_launch",
+    "survey": {
+      "pattern": "sector_search",
+      "landmark": {
+        "landmark_id": "school-side",
+        "label": "North part of the zone, facing the school",
+        "position_m": [
+          10,
+          14
+        ]
+      },
+      "radius_m": 4
+    }
+  },
+  "authorization_hash": "sha256:8af99e6d0d6a78c58d086e1e7baf528b6add262751afb025156516177b347fac"
+}

@@ -14,17 +14,40 @@ from uuid import UUID, uuid4
 from argus_backend.features.fleet.queries import fleet_view
 from argus_backend.features.missions.proposals import propose
 from argus_backend.features.missions.queries import mission_summaries
-from argus_backend.features.missions.zones import ZoneCatalog
+from argus_backend.features.missions.zones import CatalogZone, ZoneCatalog
 from argus_backend.features.reports.queries import report_views
+from argus_backend.features.runs.recording import record_event
 from argus_backend.infrastructure.database import Database, lock_for_write
 from argus_backend.infrastructure.rejections import RejectionError
 from argus_backend.infrastructure.settings import Settings
-from argus_contracts import MissionProposal, Principal, Scope
+from argus_contracts import MissionProposal, Principal, RoutePattern, Scope
 from pydantic import ValidationError
 
 OPEN_MISSION_STATUSES = frozenset({"pending_review", "deferred", "approved", "dispatched"})
 
 _EMPTY = {"type": "object", "properties": {}, "additionalProperties": False}
+SURVEY_PARAMETER: dict[str, Any] = {
+    "type": "object",
+    "description": (
+        "Optional. The survey pattern and its settings, only from the zone's survey_patterns: "
+        "expanding_square (landmark_id, track_spacing_m, max_legs), perimeter_sweep "
+        "(inset_m), sector_search (landmark_id, radius_m) or corridor_scan (corridor_id, "
+        "width_m). Omitted settings take the zone's defaults; given ones must lie within its "
+        "min..max. Omit survey, or use lawnmower with no settings, to sweep the whole zone."
+    ),
+    "properties": {
+        "pattern": {"type": "string", "enum": [p.value for p in RoutePattern]},
+        "landmark_id": {"type": "string", "description": "A landmark_id of the zone"},
+        "corridor_id": {"type": "string", "description": "A corridor_id of the zone"},
+        "track_spacing_m": {"type": "number"},
+        "max_legs": {"type": "integer"},
+        "inset_m": {"type": "number"},
+        "radius_m": {"type": "number"},
+        "width_m": {"type": "number"},
+    },
+    "required": ["pattern"],
+    "additionalProperties": False,
+}
 TOOLS: list[dict[str, Any]] = [
     {
         "type": "function",
@@ -46,7 +69,10 @@ TOOLS: list[dict[str, Any]] = [
     {
         "type": "function",
         "name": "list_zones",
-        "description": "The known search zones: IDs, allowed UAVs, limit caps and route settings.",
+        "description": (
+            "The known search zones: IDs, allowed UAVs, limit caps, route settings and the "
+            "survey patterns each permits, with its landmarks, corridors, defaults and bounds."
+        ),
         "parameters": _EMPTY,
     },
     {
@@ -66,8 +92,9 @@ TOOLS: list[dict[str, Any]] = [
         "name": "submit_proposal",
         "description": (
             "Propose one zone survey for operator review. It never flies by itself. Cite the "
-            "report_ids that justify it. Refused proposals return the reason; you may correct "
-            "once."
+            "report_ids that justify it. Choose a survey pattern from the zone's "
+            "survey_patterns, or omit survey for the zone's lawnmower. ARGUS compiles the "
+            "route. Refused proposals return the reason; you may correct once."
         ),
         "parameters": {
             "type": "object",
@@ -97,6 +124,7 @@ TOOLS: list[dict[str, Any]] = [
                     "minItems": 1,
                 },
                 "rationale": {"type": "string", "maxLength": 2000},
+                "survey": SURVEY_PARAMETER,
             },
             "required": [
                 "objective",
@@ -138,6 +166,30 @@ class Outcome:
     reason: str | None = None
 
 
+def survey_patterns_summary(entry: CatalogZone) -> dict[str, Any]:
+    """What the model may choose for a zone: patterns, references (no coordinates) and bounds."""
+
+    patterns = entry.survey_patterns
+    summary: dict[str, Any] = {
+        "permitted": [RoutePattern.LAWNMOWER.value],
+        "lawnmower": "sweeps the whole zone with its reviewed route; takes no settings",
+    }
+    if patterns is None:
+        return summary
+    summary["permitted"] = [p.value for p in patterns.permitted()]
+    summary["landmarks"] = [
+        {"landmark_id": m.landmark_id, "label": m.label} for m in patterns.landmarks
+    ]
+    summary["corridors"] = [
+        {"corridor_id": c.corridor_id, "label": c.label} for c in patterns.corridors
+    ]
+    for name in ("expanding_square", "perimeter_sweep", "sector_search", "corridor_scan"):
+        block = getattr(patterns, name)
+        if block is not None:
+            summary[name] = block.model_dump()
+    return summary
+
+
 def _json(value: Any) -> str:
     return json.dumps(value, default=str, sort_keys=True)
 
@@ -175,6 +227,7 @@ class Toolbox:
                     "altitude_m": entry.route.altitude_m,
                     "cruise_speed_m_s": entry.route.cruise_speed_m_s,
                 },
+                "survey_patterns": survey_patterns_summary(entry),
                 "note": entry.note,
             }
             for zone_id, entry in sorted(self.zones.zones.items())
@@ -253,12 +306,14 @@ class Toolbox:
                     "source_report_ids": arguments.get("source_report_ids"),
                     "rationale": arguments.get("rationale"),
                     "proposed_at": self.now.isoformat(),
+                    "survey": arguments.get("survey"),
                 }
             )
         except ValidationError as error:
             problems = "; ".join(
                 f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in error.errors()[:5]
             )
+            self._record_refusal(arguments, "malformed", problems)
             return Outcome(_error("malformed", problems), decision="refused", reason=problems)
         try:
             with self.database.unit_of_work() as session:
@@ -267,6 +322,7 @@ class Toolbox:
                 mission_id = mission.mission_id
         except RejectionError as error:
             detail = f"{error.result.reason.value}: {error.result.detail}"
+            self._record_refusal(arguments, error.result.reason.value, error.result.detail)
             return Outcome(
                 _error(error.result.reason.value, error.result.detail),
                 decision="refused",
@@ -278,3 +334,25 @@ class Toolbox:
             mission_id=mission_id,
             proposal_id=proposal.proposal_id,
         )
+
+    def _record_refusal(self, arguments: dict[str, Any], reason: str, detail: str) -> None:
+        """Record a refused proposal in the run, with the zone and survey choice it named.
+
+        The refusal is also returned to the model and counted on the analysis; nothing is
+        created. ``AgentProposalRefused`` keeps every refusal, including a first one the
+        model then corrected.
+        """
+
+        with self.database.unit_of_work() as session:
+            record_event(
+                session,
+                "AgentProposalRefused",
+                run_id=self.run_id,
+                principal_id=self.agent.principal_id,
+                payload={
+                    "reason": reason,
+                    "detail": detail,
+                    "zone_id": arguments.get("zone_id"),
+                    "survey": arguments.get("survey"),
+                },
+            )
