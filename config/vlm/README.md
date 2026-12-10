@@ -27,10 +27,10 @@ All three checkpoints failed screening in every v1 form. The owner then decided 
 
 Shared settings:
 - **Checkpoints (rounds 1–2):** `HuggingFaceTB/SmolVLM-256M-Instruct` at `d039ab0d4b9311b617e8ffec1d06c8464364aeb3`, `HuggingFaceTB/SmolVLM2-500M-Video-Instruct` at `4cde9d208e19519c36917aa170fffc7e381aa0ad` and `openbmb/MiniCPM-V-4.6` at `97328f3c2d70c4645b6a35594807eb6932068635`, all Apache-2.0. SmolVLM pins 12 files, MiniCPM-V its 7. Round 3: `Qwen/Qwen3.5-2B` at `15852e8c16360a2fea060d615a32b45270f8a8fc` and `google/gemma-4-E2B-it` at `4adf15748de9e1a0097b6274cee9c15836c41c37`, both Apache-2.0, with `model.quantization` pinned.
-- **Runtime:** CUDA, bfloat16, SDPA attention, batch size 1, greedy decoding.
+- **Runtime:** CUDA, bfloat16, SDPA attention, batch size 1, greedy decoding. Round 3 loads its weights quantized with bitsandbytes (`model.quantization`: Qwen3.5-2B `bnb-int8`, Gemma 4 E2B `bnb-nf4`) and computes in bfloat16.
 - **Crop:** a square window centred on the candidate box, 3 × its longer side and at least 64 px, kept inside the frame, resized to 512 × 512 (bicubic).
 - **Context:** the whole 640 × 480 left frame with the crop window outlined in yellow (2 px), padded top and bottom to a square, resized to 512 × 512. The source frame is not changed.
-- **Bounds:** 2 images × 64 tokens (SmolVLM: one 512 px tile; MiniCPM-V: its fixed 448 px tile, no slices, "16x" downsampling); at most 160 new tokens per reply (A, B), 40 per question (C) or 160 per turn (v2).
+- **Bounds:** 2 images × 64 tokens (SmolVLM: one 512 px tile; MiniCPM-V: its fixed 448 px tile, no slices, "16x" downsampling); at most 160 new tokens per reply (A, B), 40 per question (C), 160 per turn (v2) or 40 for the generated description (v3). Qwen3.5 and Gemma 4 use one 512 px image with 64 tokens, no splitting.
 - **Live queue:** the top candidate of each newly finished detector frame, at most 1 pending, the oldest dropped.
 
 `screening-criteria-v1.json` holds the pilot rule, the screening gates and the live gate. **The owner confirmed its values as proposed on 2026-12-06, before any screening run; they are frozen.** Its pilot section names the two SmolVLM checkpoints; the third checkpoint was screened later under the same file (see [the M2-VLM01 evidence](../../docs/evidence/m2-vlm01.md)).
