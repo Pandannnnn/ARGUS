@@ -66,6 +66,10 @@ inventory = load("machine_inventory")
             "person-detector",
         ),
         (
+            "/home/u/ARGUS/.venv/bin/python3 /home/u/ARGUS/.venv/bin/argus-vlm live --out x",
+            "vlm-worker",
+        ),
+        (
             "/home/u/ARGUS/.venv/bin/python3 /home/u/ARGUS/.venv/bin/argus-depth live --out x",
             "stereo-depth",
         ),

@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "config_id": "minicpm-v4.6-twostep-v2",
+  "status": "screening candidate (#93), v2 two-step form (owner decision 2026-12-06: fix the reply form, re-screen all three): same task settings as the other v2 candidates; not admitted",
+  "model": {
+    "repo_id": "openbmb/MiniCPM-V-4.6",
+    "revision": "97328f3c2d70c4645b6a35594807eb6932068635",
+    "license": "apache-2.0",
+    "source": "https://huggingface.co/openbmb/MiniCPM-V-4.6",
+    "architecture": "MiniCPMV4_6ForConditionalGeneration",
+    "files": {
+      "chat_template.jinja": "sha256:dfe1fa43a3444f065406d3a2b9aa315602f5c146b80cf22e0426a6c1466d85aa",
+      "config.json": "sha256:72d83ac9089bebddf28131b9953908acaf0a5740b868263c8aaac7c40b97991c",
+      "generation_config.json": "sha256:355e944b910ce784e4c561d67b8e7fee9c6c89385cc790e5a6affb7747b1f118",
+      "model.safetensors": "sha256:aa67da5820411176d0f9593a00265bc25a73c45f62dc5a605a93b1b5516a0d34",
+      "preprocessor_config.json": "sha256:eb7cd430865c06eeaad22fcd28c6c606ce26b6fd54d3d6d0e99370779b3197a5",
+      "tokenizer.json": "sha256:33861e37bb955af1e3f3061182b820f347eba2b9c2c1011c82794bf0d6e77b54",
+      "tokenizer_config.json": "sha256:f08d15030f1157ca8826aa92f64408dba6ecf50292f5dd74a6287d6aec0c4660"
+    }
+  },
+  "runtime": {
+    "device": "cuda",
+    "dtype": "bfloat16",
+    "attention": "sdpa"
+  },
+  "processor": {
+    "processor": "MiniCPMV4_6Processor",
+    "image_processor": "MiniCPMV4_6ImageProcessorPil",
+    "do_image_splitting": false,
+    "longest_edge_px": 512,
+    "image_seq_len": 64
+  },
+  "images": {
+    "source_camera": "left",
+    "source_width_px": 640,
+    "source_height_px": 480,
+    "crop": {
+      "shape": "square",
+      "scale": 3.0,
+      "min_side_px": 64,
+      "out_px": 512,
+      "resample": "bicubic"
+    },
+    "context": {
+      "view": "full_frame",
+      "marker": "crop_window_outline",
+      "marker_rgb": [
+        255,
+        255,
+        0
+      ],
+      "marker_width_px": 2,
+      "letterbox_rgb": [
+        0,
+        0,
+        0
+      ],
+      "out_px": 512,
+      "resample": "bicubic"
+    },
+    "order": [
+      "crop",
+      "context"
+    ]
+  },
+  "prompt": {
+    "file": "prompts/crop-context-twostep-v2.txt",
+    "sha256": "sha256:6dc368978bca7230d18bd729ef8e06f23727b2d568ce6102646287fa6a4a1931"
+  },
+  "output": {
+    "schema_id": "argus.vlm-description/v1",
+    "strategy": "two_step",
+    "reply_prefix": "",
+    "stop_strings": [],
+    "max_new_tokens": 160,
+    "decoding": "greedy",
+    "parse": "person-line-then-json"
+  },
+  "queue": {
+    "selection": "top-candidate-newest-frame",
+    "max_pending": 1,
+    "overflow": "drop_oldest",
+    "batch_size": 1
+  }
+}
