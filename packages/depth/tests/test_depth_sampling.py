@@ -175,3 +175,28 @@ def test_rooftops_are_not_flattened(calibration, config):
     low = select_sample(disparity, box(400, 200, 16, 40), calibration, config.sampling)
     assert roof.depth_m == pytest.approx(10.0) and low.depth_m == pytest.approx(16.0)
     assert roof.point_camera.y_m != pytest.approx(low.point_camera.y_m)
+
+
+@pytest.mark.parametrize(
+    ("d", "reason"),
+    [(47.0, DepthUnresolved.TOO_NEAR), (47.5, DepthUnresolved.TOO_NEAR), (46.5, None)],
+)
+def test_v2_refuses_a_sample_at_the_search_ceiling(calibration, config_v2, d, reason):
+    """A surface nearer than the search reaches is reported at the ceiling (1.70 m for 47 px)
+    by the matcher; v2 calls it too near instead of giving that depth."""
+
+    disparity = scene(30.0)
+    disparity[200:240, 300:316] = d
+    sample = select_sample(disparity, box(300, 200, 16, 40), calibration, config_v2.sampling)
+    assert sample.reason is reason
+    assert sample.candidate.disparity_px == d
+    if reason is not None:
+        assert sample.depth_m is None and sample.point_camera is None
+
+
+def test_v1_keeps_its_frozen_behaviour_at_the_search_ceiling(calibration, config):
+    disparity = scene(30.0)
+    disparity[200:240, 300:316] = 47.0
+    sample = select_sample(disparity, box(300, 200, 16, 40), calibration, config.sampling)
+    assert sample.status == "resolved"
+    assert sample.depth_m == pytest.approx(calibration.fx_baseline / 47.0)
