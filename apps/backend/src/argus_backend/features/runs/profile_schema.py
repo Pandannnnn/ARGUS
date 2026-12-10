@@ -22,6 +22,8 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_vali
 
 DOCUMENT_FORMAT = "argus-run-profile"
 SCHEMA_VERSION = 1
+MAX_UAV_IDS = 3
+"""The largest fleet a profile document can name (M4's three UAVs); a milestone may allow fewer."""
 ProfileName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 
 
@@ -45,7 +47,7 @@ class ProfileSettings(_Model):
     """The supported system choices of one profile (no mission limits, no approval)."""
 
     mode: RunMode = RunMode.INTERACTIVE
-    uav_ids: Annotated[tuple[UavId, ...], Field(min_length=1, max_length=3)]
+    uav_ids: Annotated[tuple[UavId, ...], Field(min_length=1, max_length=MAX_UAV_IDS)]
     """Participating UAV identities; the count follows from them (M2: exactly one)."""
     scenario: ScenarioSelection
     reports: ReportSelection

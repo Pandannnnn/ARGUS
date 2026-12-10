@@ -23,6 +23,18 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationErr
 ConfigurationId = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9._-]{0,63}$")]
 SUPPORTED_PIPELINES = ("orbslam3_stereo_inertial",)
 """Pipelines a run may select in this slice (M2: ORB-SLAM3 only)."""
+PIPELINE_LABELS = {
+    "orbslam3_stereo_inertial": "ORB-SLAM3 stereo-inertial",
+    "vins_fusion_stereo_inertial": "VINS-Fusion stereo-inertial",
+    "kimera_vio": "Kimera-VIO",
+}
+UNOFFERED_PIPELINES = {
+    "vins_fusion_stereo_inertial": "not admitted: its loop fusion closed no loop in this "
+    "scene, so it cannot provide the primary history (#99, docs/evidence/m2-vin01.md); "
+    "selecting admitted pipelines is #111 (M3)",
+    "kimera_vio": "not admitted: Kimera-VIO is conditional and has no admission (#112, M3)",
+}
+"""Known pipelines with no selectable catalog entry, and why (shown, never selectable)."""
 RUNTIME_ROLES = ("pins", "calibration")
 """Pinned files the running adapter reports by hash (#97), so every entry must pin them."""
 
