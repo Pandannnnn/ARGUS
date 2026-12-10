@@ -156,6 +156,9 @@ class UnresolvedReason(StrEnum):
     ANCHOR_CULLED = "anchor_culled"
     ALIGNMENT_MISSING = "alignment_missing"
     DEPTH_UNAVAILABLE = "depth_unavailable"
+    DEPTH_PENDING = "depth_pending"
+    """Live synchronization (#95): the sighting arrived before its stereo depth, which joins
+    later as an update and a new estimate version."""
     TRACKING_LOST = "tracking_lost"
 
 

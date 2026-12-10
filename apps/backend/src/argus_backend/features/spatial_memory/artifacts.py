@@ -60,6 +60,31 @@ def store_copy(source: Path, expected_sha256: str, data_dir: Path, run_id: UUID)
     return target
 
 
+def store_bytes(data: bytes, sha256_hex: str, suffix: str, data_dir: Path, run_id: UUID) -> Path:
+    """Write received bytes into the store (#95), at the same managed path a copy would take.
+
+    The caller has checked ``data`` against ``sha256_hex``. Written to a temporary name,
+    fsynced, then renamed, so a reference is never to a partly written file.
+    """
+
+    target = managed_path(data_dir, run_id, sha256_hex, suffix)
+    if target.is_file() and _sha256(target) == sha256_hex:
+        return target
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = target.with_name(f".{target.name}.tmp")
+    with temporary.open("wb") as handle:
+        handle.write(data)
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(temporary, target)
+    directory = os.open(target.parent, os.O_RDONLY)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
+    return target
+
+
 def reference(
     session: Session, path: Path, *, data_dir: Path, run_id: UUID, media_type: str
 ) -> Artifact:

@@ -12,12 +12,14 @@ when Spatial Memory ingests the sightings (#92's ingest), the same command binds
 Binding is idempotent and append-only: states already recorded are checked, not rewritten,
 and a later bind appends only the states written since (a pending request that finished).
 A request whose candidate has no sighting in this run is reported as unbound
-(``no_sighting``), e.g. a candidate on the pad that #92's airborne gate did not record. Live binding
-during the flight is #95.
+(``no_sighting``), e.g. a candidate on the pad that #92's airborne gate did not record. Live
+synchronization (#95) binds each state as it arrives through the same functions, so a state
+bound live is a repeat here and the reverse.
 """
 
 import json
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from uuid import UUID
@@ -155,9 +157,9 @@ def bind_annotations(
             code = (latest.reason or "").split(":", 1)[0]
             result.latest[f"{latest.status.value}: {code}" if code else latest.status.value] += 1
             if chain.request["kind"] in SIGHTING_KINDS:
-                bound = _bind_sighting(session, data_dir, folder, run.run_id, chain, result)
+                bound = bind_sighting(session, data_dir, folder, run.run_id, chain, result)
             else:
-                bound = _bind_frame(session, data_dir, folder, run.run_id, chain, result)
+                bound = bind_frame(session, data_dir, folder, run.run_id, chain, result)
             if bound:
                 if chain.request["kind"] == "periodic":
                     result.frames += 1
@@ -180,9 +182,18 @@ def _append(session: Session, chain: Chain, recorded: list, append, result: Bind
         result.states_appended += 1
 
 
-def _bind_sighting(
-    session: Session, data_dir: Path, folder: Path, run_id: UUID, chain: Chain, result: BindResult
+def bind_sighting(
+    session: Session,
+    data_dir: Path,
+    folder: Path,
+    run_id: UUID,
+    chain: Chain,
+    result: BindResult,
+    resolve: Callable[[Path, dict], Path] = _file,
 ) -> bool:
+    """Bind one request's states to its sighting. ``resolve`` finds a request's file: in the
+    worker's folder after the flight, among the received files live (#95)."""
+
     request = chain.request
     observation = session.scalars(
         select(ObservationRecord).where(
@@ -206,8 +217,8 @@ def _bind_sighting(
             data_dir,
             observation.observation_id,
             selection=request["kind"],
-            crop_file=_file(folder, request["crop"]),
-            context_file=_file(folder, request["context"]),
+            crop_file=resolve(folder, request["crop"]),
+            context_file=resolve(folder, request["context"]),
             capture_id=capture_id,
             crop_box=PixelBox.model_validate(request["crop_box"]),
         )
@@ -224,15 +235,21 @@ def _bind_sighting(
     return True
 
 
-def _bind_frame(
-    session: Session, data_dir: Path, folder: Path, run_id: UUID, chain: Chain, result: BindResult
+def bind_frame(
+    session: Session,
+    data_dir: Path,
+    folder: Path,
+    run_id: UUID,
+    chain: Chain,
+    result: BindResult,
+    resolve: Callable[[Path, dict], Path] = _file,
 ) -> bool:
     request = chain.request
     capture_id = UUID(request["capture_id"])
     capture = session.get(FrameCaptureRecord, capture_id)
     if capture is None:
         frame = Path(request["source_run"]) / request["source_image"]["path"]
-        if not frame.is_file():
+        if resolve is _file and not frame.is_file():
             result.unbound["frame_missing"] += 1
             return False
         add_frame_capture(
@@ -240,9 +257,9 @@ def _bind_frame(
             data_dir,
             run_id,
             request,
-            frame_file=_file(Path(request["source_run"]), request["source_image"]),
-            crop_file=_file(folder, request["crop"]),
-            context_file=_file(folder, request["context"]),
+            frame_file=resolve(Path(request["source_run"]), request["source_image"]),
+            crop_file=resolve(folder, request["crop"]),
+            context_file=resolve(folder, request["context"]),
         )
     elif capture.run_id != run_id:
         raise SourceError(f"frame capture {capture_id} belongs to another run")
