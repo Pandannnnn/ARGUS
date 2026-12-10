@@ -1,4 +1,8 @@
-"""Read sightings back and check that every record still matches its stored files (#92)."""
+"""Read sightings and annotations back, and check every record against its stored files.
+
+Sightings and their trace are #92's; the annotation views (every request's states, the
+sightings list with their latest description and the picture) are #94's.
+"""
 
 import json
 from pathlib import Path
@@ -6,15 +10,18 @@ from uuid import UUID
 
 from argus_backend.features.runs.models import Artifact
 from argus_backend.features.spatial_memory import artifacts as store
-from argus_backend.features.spatial_memory.annotations import annotation_states
+from argus_backend.features.spatial_memory.annotations import annotation_states, model_label
 from argus_backend.features.spatial_memory.models import (
     CropCaptureRecord,
+    FrameAnnotationRecord,
+    FrameCaptureRecord,
     MemoryAlignment,
     MemoryCapturePose,
     MemoryFrameLink,
     MemoryRevision,
     ObservationEstimateRecord,
     ObservationRecord,
+    SemanticAnnotationRecord,
 )
 from argus_contracts.observations import Observation, ObservationEstimate
 from sqlalchemy import select
@@ -140,7 +147,7 @@ def verify(session: Session, data_dir: Path, run_id: UUID) -> dict:
 
     problems: list[str] = []
     referenced: set[str] = set()
-    counts = {"observations": 0, "estimates": 0, "artifacts_checked": 0}
+    counts = {"observations": 0, "estimates": 0, "frame_captures": 0, "artifacts_checked": 0}
     seen_artifacts: set[UUID] = set()
     for row in session.scalars(select(ObservationRecord).where(ObservationRecord.run_id == run_id)):
         counts["observations"] += 1
@@ -185,6 +192,9 @@ def verify(session: Session, data_dir: Path, run_id: UUID) -> dict:
         select(CropCaptureRecord).join(ObservationRecord).where(ObservationRecord.run_id == run_id)
     ):
         seen_artifacts.update((c.crop_artifact_id, c.context_artifact_id))
+    for f in session.scalars(select(FrameCaptureRecord).where(FrameCaptureRecord.run_id == run_id)):
+        counts["frame_captures"] += 1
+        seen_artifacts.update((f.frame_artifact_id, f.crop_artifact_id, f.context_artifact_id))
     for artifact_id in sorted(seen_artifacts, key=str):
         a = session.get(Artifact, artifact_id)
         referenced.add(a.path)
@@ -210,3 +220,135 @@ def verify(session: Session, data_dir: Path, run_id: UUID) -> dict:
         "orphan_files": store.orphans(data_dir, run_id, all_paths | referenced),
         "consistent": not problems,
     }
+
+
+def _chains(rows) -> dict[UUID, list]:
+    """Annotation states grouped by annotation, each in state order."""
+
+    chains: dict[UUID, list] = {}
+    for row in sorted(rows, key=lambda r: (r.annotation_id, r.state_index)):
+        chains.setdefault(row.annotation_id, []).append(row)
+    return chains
+
+
+def _annotation_view(chain: list, kind: str) -> dict:
+    states = [json.loads(r.annotation_json) for r in chain]
+    latest = states[-1]
+    return {
+        "annotation_id": latest["annotation_id"],
+        "capture_id": latest["capture_id"],
+        "kind": kind,
+        "status": latest["status"],
+        "reason": latest.get("reason"),
+        "answer": latest.get("structured"),
+        "raw_output": latest.get("raw_output"),
+        "model": latest["model"],
+        "model_revision": latest["model_revision"],
+        "admitted": latest.get("admitted", False),
+        "model_label": model_label(latest),
+        "requested_at": latest["requested_at"],
+        "finished_at": latest.get("finished_at"),
+        "states": [
+            {"status": s["status"], "recorded_at": r.recorded_at.isoformat()}
+            for s, r in zip(states, chain, strict=True)
+        ],
+    }
+
+
+def annotation_views(
+    session: Session, run_id: UUID, *, kind: str | None = None, status: str | None = None
+) -> list[dict]:
+    """Every annotation of the run (sightings and periodic frames) with its latest state and
+    the states before it, by capture time."""
+
+    out = []
+    sighting_rows = session.scalars(
+        select(SemanticAnnotationRecord)
+        .join(ObservationRecord)
+        .where(ObservationRecord.run_id == run_id)
+    )
+    for chain in _chains(sighting_rows).values():
+        capture = session.get(CropCaptureRecord, chain[0].capture_id)
+        observation = session.get(ObservationRecord, chain[0].observation_id)
+        view = _annotation_view(chain, json.loads(capture.crop_capture_json)["selection"])
+        view |= {
+            "uav_id": observation.uav_id,
+            "capture_time_ns": observation.capture_time_ns,
+            "observation_id": str(observation.observation_id),
+            "image_id": json.loads(observation.evidence_json).get("image_id"),
+        }
+        out.append(view)
+    for chain in _chains(
+        session.scalars(select(FrameAnnotationRecord).where(FrameAnnotationRecord.run_id == run_id))
+    ).values():
+        frame = session.get(FrameCaptureRecord, chain[0].capture_id)
+        view = _annotation_view(chain, "periodic")
+        view |= {
+            "uav_id": frame.uav_id,
+            "capture_time_ns": frame.capture_time_ns,
+            "observation_id": None,
+            "image_id": frame.image_id,
+        }
+        out.append(view)
+    out = [
+        v
+        for v in out
+        if (kind is None or v["kind"] == kind) and (status is None or v["status"] == status)
+    ]
+    return sorted(out, key=lambda v: (v["capture_time_ns"], v["kind"], v["annotation_id"]))
+
+
+def sighting_views(session: Session, run_id: UUID) -> list[dict]:
+    """The run's sightings, newest capture first: where they are (or why that is unresolved),
+    their picture and their latest description."""
+
+    estimates = {e["observation_id"]: e for e in list_observations(session, run_id)}
+    annotations: dict[str, list[dict]] = {}
+    for view in annotation_views(session, run_id):
+        if view["observation_id"]:
+            annotations.setdefault(view["observation_id"], []).append(view)
+    out = []
+    for row in session.scalars(
+        select(ObservationRecord)
+        .where(ObservationRecord.run_id == run_id)
+        .order_by(ObservationRecord.capture_time_ns.desc(), ObservationRecord.observation_id)
+    ):
+        observation = Observation.model_validate_json(row.observation_json)
+        estimate = estimates[str(row.observation_id)]
+        mine = sorted(annotations.get(str(row.observation_id), []), key=lambda v: v["requested_at"])
+        position = estimate["position_enu"]
+        out.append(
+            {
+                "observation_id": str(row.observation_id),
+                "uav_id": row.uav_id,
+                "capture_time_ns": row.capture_time_ns,
+                "confidence": observation.detection.confidence,
+                "estimate_status": estimate["status"],
+                "position_enu_m": dict(zip(("east_m", "north_m", "up_m"), position, strict=True))
+                if position
+                else None,
+                "unresolved_reason": estimate["unresolved_reason"],
+                "memory_revision": estimate["memory_revision"],
+                "picture": "crop" if picture_artifact(session, row.observation_id)[1] else "frame",
+                "annotation": mine[-1] if mine else None,
+                "annotation_requests": len(mine),
+            }
+        )
+    return out
+
+
+def picture_artifact(session: Session, observation_id: UUID) -> tuple[Artifact, bool]:
+    """The sighting's picture: the worker's crop when one was bound, else its left image.
+    The flag says whether it is a crop."""
+
+    row = session.get(ObservationRecord, observation_id)
+    if row is None:
+        raise KeyError(f"no observation {observation_id}")
+    for capture in session.scalars(
+        select(CropCaptureRecord)
+        .where(CropCaptureRecord.observation_id == observation_id)
+        .order_by(CropCaptureRecord.recorded_at)
+    ):
+        if capture.crop_artifact_id != row.left_artifact_id:
+            return session.get(Artifact, capture.crop_artifact_id), True
+    return session.get(Artifact, row.left_artifact_id), False

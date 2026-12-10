@@ -34,8 +34,10 @@ IMMUTABLE_TABLES = (
     "memory_alignments",
     "crop_captures",
     "semantic_annotations",
+    "frame_captures",
+    "frame_annotations",
 )
-"""Rows of these tables are written once (the migration's triggers refuse UPDATE/DELETE)."""
+"""Rows of these tables are written once (the migrations' triggers refuse UPDATE/DELETE)."""
 
 
 class MemoryRevision(Base):
@@ -211,6 +213,42 @@ class SemanticAnnotationRecord(Base):
     state_index: Mapped[int] = mapped_column(Integer)
     capture_id: Mapped[UUID] = mapped_column(ForeignKey("crop_captures.capture_id"))
     observation_id: Mapped[UUID] = mapped_column(ForeignKey("observations.observation_id"))
+    status: Mapped[str] = mapped_column(String(16))
+    annotation_json: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
+class FrameCaptureRecord(Base):
+    """**Provisional** (#94): a periodic frame's crop and whole view, described against the
+    frame only. It is never a sighting, whatever the model says."""
+
+    __tablename__ = "frame_captures"
+    __table_args__ = (Index("ix_frame_captures_run_capture", "run_id", "capture_time_ns"),)
+
+    capture_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    run_id: Mapped[UUID] = mapped_column(ForeignKey("runs.run_id"))
+    uav_id: Mapped[str] = mapped_column(String(16))
+    capture_time_ns: Mapped[int] = mapped_column(BigInteger)
+    image_id: Mapped[str] = mapped_column(String(200))
+    frame_artifact_id: Mapped[UUID] = mapped_column(ForeignKey("artifacts.artifact_id"))
+    crop_artifact_id: Mapped[UUID] = mapped_column(ForeignKey("artifacts.artifact_id"))
+    context_artifact_id: Mapped[UUID] = mapped_column(ForeignKey("artifacts.artifact_id"))
+    capture_json: Mapped[str] = mapped_column(Text)
+    """The request as the annotation worker recorded it: source frame, crop window, images."""
+    recorded_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
+class FrameAnnotationRecord(Base):
+    """One state of a periodic frame's annotation, appended: pending first, then one final."""
+
+    __tablename__ = "frame_annotations"
+    __table_args__ = (UniqueConstraint("annotation_id", "state_index"),)
+
+    row_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    annotation_id: Mapped[UUID] = mapped_column(Uuid)
+    state_index: Mapped[int] = mapped_column(Integer)
+    capture_id: Mapped[UUID] = mapped_column(ForeignKey("frame_captures.capture_id"))
+    run_id: Mapped[UUID] = mapped_column(ForeignKey("runs.run_id"))
     status: Mapped[str] = mapped_column(String(16))
     annotation_json: Mapped[str] = mapped_column(Text)
     recorded_at: Mapped[datetime] = mapped_column(UtcDateTime)

@@ -369,3 +369,96 @@ def aligned(yaw: float, t, frozen_at_ns: int, frame: str = MAP, session: str = S
         "frozen_at_ns": frozen_at_ns,
         "position_residual_rms_m": 0.1,
     }
+
+
+class AnnotationRun:
+    """An ``argus-vlm annotate`` run folder (#94) in the worker's line format, with opaque
+    crop/context bytes. ``test_annotation_binding`` checks the format against the worker's own
+    record model when the VLM package is installed."""
+
+    def __init__(self, folder: Path, runs: StageRuns) -> None:
+        self.folder = folder
+        self.runs = runs
+        (folder / "images").mkdir(parents=True)
+        (folder / "run.json").write_text(
+            json.dumps({"kind": "argus.vlm-annotation-run", "run_id": str(uuid.uuid4())})
+        )
+        self.run_id = str(uuid.uuid4())
+        self.lines: list[dict] = []
+
+    def request(self, kind: str, t_ns: int, rank: int = 0, candidate: str | None = None) -> dict:
+        frame = next(f for f in self.runs.frames if f["capture_time_ns"] == t_ns)
+        capture = str(uuid.uuid4())
+        files = {}
+        for name in ("crop", "context"):
+            relative = f"images/{capture}-{name}.png"
+            content = f"{name} {capture}".encode()
+            (self.folder / relative).write_bytes(content)
+            files[name] = {"path": relative, "sha256": sha(content), "media_type": "image/png"}
+        region = frame["regions"][rank] if kind != "periodic" else None
+        return {
+            "annotation_id": str(uuid.uuid4()),
+            "kind": kind,
+            "uav_id": UAV,
+            "capture_id": capture,
+            "capture_time_ns": t_ns,
+            "image_id": frame["image_id"],
+            "camera_frame": CAMERA,
+            "source_run": str(self.runs.det),
+            "source_image": frame["image"],
+            "candidate_id": candidate or (region["candidate_id"] if region else None),
+            "detection": region["detection"] if region else None,
+            "crop_box": {"x_px": 200.0, "y_px": 120.0, "width_px": 240.0, "height_px": 240.0},
+            **files,
+            "images_sha256": sha(b"images section"),
+        }
+
+    def state(self, request: dict, status: str, *, seconds: float = 4.0, **fields) -> dict:
+        requested = datetime(2026, 12, 10, 6, 0, tzinfo=UTC)
+        annotation = {
+            "annotation_id": request["annotation_id"],
+            "capture_id": request["capture_id"],
+            "capture_time_ns": request["capture_time_ns"],
+            "status": status,
+            "model": "google/gemma-4-E2B-it",
+            "model_revision": "4adf15748de9e1a0097b6274cee9c15836c41c37",
+            "precision": "bnb-nf4+bfloat16",
+            "prompt_sha256": sha(b"prompt"),
+            "requested_at": requested.isoformat(),
+            "admitted": False,
+        } | fields
+        timing = None
+        if status != "pending":
+            finished = requested.timestamp() + seconds
+            annotation["finished_at"] = datetime.fromtimestamp(finished, UTC).isoformat()
+            stamp = int(finished * 1e9)
+            timing = {"enqueued_wall_ns": stamp - 10**9, "finished_wall_ns": stamp}
+        line = {
+            "schema_version": 1,
+            "kind": "argus.vlm-annotation-state",
+            "run_id": self.run_id,
+            "settings_id": "annotation-dev-v1",
+            "settings_sha256": sha(b"settings"),
+            "config_id": "gemma-4-e2b-forced-v3",
+            "config_sha256": sha(b"config"),
+            "model_label": "development model, not admitted",
+            "request": request,
+            "annotation": annotation,
+            "schema_error": None,
+            "tokens": None,
+            "timing": timing,
+        }
+        self.lines.append(line)
+        with open(self.folder / "annotations.jsonl", "a") as handle:
+            handle.write(json.dumps(line) + "\n")
+        return line
+
+
+ANSWER = {
+    "person": "yes",
+    "support": "roof",
+    "landmarks": ["building"],
+    "conditions": ["flooding"],
+    "uncertain": [],
+    "description": "A person on a roof.",
+}

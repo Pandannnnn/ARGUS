@@ -49,7 +49,7 @@ def test_new_database_upgrades_to_the_single_head(database_url):
     try:
         assert current_revision(database.engine) is None
         upgrade_to_head(database_url)
-        assert current_revision(database.engine) == head_revision() == "0012_spatial_memory"
+        assert current_revision(database.engine) == head_revision() == "0013_frame_annotations"
         require_head(database.engine)
         with database.engine.connect() as connection:
             tables = connection.execute(text("SELECT name FROM sqlite_master WHERE type='table'"))
@@ -85,6 +85,8 @@ def test_new_database_upgrades_to_the_single_head(database_url):
                 "observation_estimates",
                 "crop_captures",
                 "semantic_annotations",
+                "frame_captures",
+                "frame_annotations",
             }
     finally:
         database.dispose()

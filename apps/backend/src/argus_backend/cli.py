@@ -14,10 +14,13 @@
     argus-admin openclaw probe --output data/openclaw/probe.json
     argus-admin openclaw check-tools
     argus-admin observations ingest --detections D --depth D --slam D [--calibration F]
+                                    [--annotations A]
     argus-admin observations list|verify [--run-id ID]
     argus-admin observations show <observation-id>
     argus-admin observations crop <observation-id>
     argus-admin observations annotate --file state.json
+    argus-admin observations bind-annotations --annotations A [--run-id ID]
+    argus-admin observations annotations [--run-id ID] [--kind K] [--status S]
 
 The credential file is ``ARGUS_PRINCIPALS_FILE`` (default ``data/principals.json``). A new
 token is printed exactly once; only its SHA-256 is stored. UAVs are registered in the
@@ -45,9 +48,11 @@ from argus_backend.features.reports.emit import append_item
 from argus_backend.features.reports.monitor import Monitor
 from argus_backend.features.runs.models import Run
 from argus_backend.features.runs.recording import active_run
+from argus_backend.features.spatial_memory.annotation_runs import bind_annotations
 from argus_backend.features.spatial_memory.annotations import add_crop_capture, append_annotation
 from argus_backend.features.spatial_memory.ingest import IngestInputs, ingest
 from argus_backend.features.spatial_memory.queries import (
+    annotation_views,
     list_observations,
     show_observation,
     verify,
@@ -147,6 +152,11 @@ def _parser() -> argparse.ArgumentParser:
     ingest_cmd.add_argument(
         "--calibration", type=Path, help="rig calibration (default: the depth run's)"
     )
+    ingest_cmd.add_argument(
+        "--annotations",
+        type=Path,
+        help="an argus-vlm annotate run folder: bind its results after the sightings (#94)",
+    )
     for name, text in (
         ("list", "list a run's sightings with their latest estimates"),
         ("verify", "check a run's records against their stored files"),
@@ -167,6 +177,18 @@ def _parser() -> argparse.ArgumentParser:
         "annotate", help="append one SemanticAnnotation state (contract JSON) to its capture"
     )
     annotate.add_argument("--file", type=Path, required=True)
+    bind = obs_commands.add_parser(
+        "bind-annotations",
+        help="bind an argus-vlm annotate run's results to this run's sightings and frames (#94)",
+    )
+    bind.add_argument("--annotations", type=Path, required=True)
+    bind.add_argument("--run-id", type=UUID, help="default: the active run")
+    states = obs_commands.add_parser(
+        "annotations", help="every annotation with its pending, completed, failed or skipped state"
+    )
+    states.add_argument("--run-id", type=UUID, help="default: the active run, else the latest")
+    states.add_argument("--kind", choices=("first_sighting", "reinspection", "periodic"))
+    states.add_argument("--status", choices=("pending", "completed", "failed", "skipped"))
     return parser
 
 
@@ -342,7 +364,18 @@ def _run_observations(args: argparse.Namespace, settings: Settings) -> int:
                 IngestInputs(args.detections, args.depth, args.slam, args.calibration),
                 run_id=args.run_id,
             )
-            print(json.dumps(result.summary(), indent=1))
+            summary = result.summary()
+            if args.annotations is not None:
+                summary["annotations"] = bind_annotations(
+                    database, settings.data_dir, args.annotations, run_id=result.run_id
+                ).summary()
+            print(json.dumps(summary, indent=1))
+            return 0
+        if args.command == "bind-annotations":
+            bound = bind_annotations(
+                database, settings.data_dir, args.annotations, run_id=args.run_id
+            )
+            print(json.dumps(bound.summary(), indent=1))
             return 0
         if args.command == "annotate":
             annotation = SemanticAnnotation.model_validate_json(args.file.read_text())
@@ -363,6 +396,10 @@ def _run_observations(args: argparse.Namespace, settings: Settings) -> int:
                 print(json.dumps(show_observation(session, args.observation_id), indent=1))
                 return 0
             run_id = _observation_run(session, args.run_id)
+            if args.command == "annotations":
+                views = annotation_views(session, run_id, kind=args.kind, status=args.status)
+                print(json.dumps(views, indent=1))
+                return 0
             if args.command == "list":
                 print(json.dumps(list_observations(session, run_id), indent=1))
                 return 0

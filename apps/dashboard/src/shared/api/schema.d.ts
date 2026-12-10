@@ -704,6 +704,57 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/sightings": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List a run's sightings with their position and latest description */
+    get: operations["list_sightings_api_v1_sightings_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/annotations": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List every annotation of a run with its pending, completed, failed or skipped state */
+    get: operations["list_annotations_api_v1_annotations_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/sightings/{observation_id}/picture": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** A sighting's picture: its annotation crop, else its left image */
+    get: operations["sighting_picture_api_v1_sightings__observation_id__picture_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -809,6 +860,78 @@ export interface components {
       accepted: boolean;
       /** Report Ids */
       report_ids: string[];
+    };
+    /** AnnotationStateView */
+    AnnotationStateView: {
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: "pending" | "completed" | "failed" | "skipped";
+      /**
+       * Recorded At
+       * Format: date-time
+       */
+      recorded_at: string;
+    };
+    /**
+     * AnnotationView
+     * @description One request's annotation: its latest state and the states before it.
+     */
+    AnnotationView: {
+      /**
+       * Annotation Id
+       * Format: uuid
+       */
+      annotation_id: string;
+      /**
+       * Capture Id
+       * Format: uuid
+       */
+      capture_id: string;
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "first_sighting" | "reinspection" | "periodic";
+      /** Uav Id */
+      uav_id: string;
+      /** Capture Time Ns */
+      capture_time_ns: number;
+      /** Observation Id */
+      observation_id: string | null;
+      /** Image Id */
+      image_id: string | null;
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: "pending" | "completed" | "failed" | "skipped";
+      /** Reason */
+      reason: string | null;
+      /** Answer */
+      answer: {
+        [key: string]: unknown;
+      } | null;
+      /** Raw Output */
+      raw_output: string | null;
+      /** Model */
+      model: string;
+      /** Model Revision */
+      model_revision: string;
+      /** Admitted */
+      admitted: boolean;
+      /** Model Label */
+      model_label: string;
+      /**
+       * Requested At
+       * Format: date-time
+       */
+      requested_at: string;
+      /** Finished At */
+      finished_at: string | null;
+      /** States */
+      states: components["schemas"]["AnnotationStateView"][];
     };
     /** ApprovalView */
     ApprovalView: {
@@ -1546,6 +1669,25 @@ export interface components {
       /** Inset M */
       inset_m: number;
     };
+    /** PictureView */
+    PictureView: {
+      /**
+       * Observation Id
+       * Format: uuid
+       */
+      observation_id: string;
+      /**
+       * View
+       * @enum {string}
+       */
+      view: "crop" | "frame";
+      /** Media Type */
+      media_type: string;
+      /** Sha256 */
+      sha256: string;
+      /** Data Base64 */
+      data_base64: string;
+    };
     /** Position */
     Position: {
       /**
@@ -1553,6 +1695,15 @@ export interface components {
        * @constant
        */
       frame_id: "mission_enu";
+      /** East M */
+      east_m: number;
+      /** North M */
+      north_m: number;
+      /** Up M */
+      up_m: number;
+    };
+    /** PositionView */
+    PositionView: {
       /** East M */
       east_m: number;
       /** North M */
@@ -2038,6 +2189,35 @@ export interface components {
       landmark: components["schemas"]["Landmark"];
       /** Radius M */
       radius_m: number;
+    };
+    /** SightingView */
+    SightingView: {
+      /**
+       * Observation Id
+       * Format: uuid
+       */
+      observation_id: string;
+      /** Uav Id */
+      uav_id: string;
+      /** Capture Time Ns */
+      capture_time_ns: number;
+      /** Confidence */
+      confidence: number;
+      /** Estimate Status */
+      estimate_status: ("resolved" | "unresolved") | null;
+      position_enu_m: components["schemas"]["PositionView"] | null;
+      /** Unresolved Reason */
+      unresolved_reason: string | null;
+      /** Memory Revision */
+      memory_revision: number | null;
+      /**
+       * Picture
+       * @enum {string}
+       */
+      picture: "crop" | "frame";
+      annotation: components["schemas"]["AnnotationView"] | null;
+      /** Annotation Requests */
+      annotation_requests: number;
     };
     /** SlamSelection */
     SlamSelection: {
@@ -4711,6 +4891,184 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+    };
+  };
+  list_sightings_api_v1_sightings_get: {
+    parameters: {
+      query?: {
+        /** @description A past run; default: the active run */
+        run_id?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SightingView"][];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_annotations_api_v1_annotations_get: {
+    parameters: {
+      query?: {
+        /** @description A past run; default: the active run */
+        run_id?: string | null;
+        kind?: ("first_sighting" | "reinspection" | "periodic") | null;
+        status?: ("pending" | "completed" | "failed" | "skipped") | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AnnotationView"][];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  sighting_picture_api_v1_sightings__observation_id__picture_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        observation_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PictureView"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
         };
       };
     };

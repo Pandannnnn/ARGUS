@@ -3180,6 +3180,309 @@
           }
         ]
       }
+    },
+    "/api/v1/sightings": {
+      "get": {
+        "tags": [
+          "spatial-memory"
+        ],
+        "summary": "List a run's sightings with their position and latest description",
+        "operationId": "list_sightings_api_v1_sightings_get",
+        "security": [
+          {
+            "ArgusBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A past run; default: the active run",
+              "title": "Run Id"
+            },
+            "description": "A past run; default: the active run"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SightingView"
+                  },
+                  "title": "Response List Sightings Api V1 Sightings Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/annotations": {
+      "get": {
+        "tags": [
+          "spatial-memory"
+        ],
+        "summary": "List every annotation of a run with its pending, completed, failed or skipped state",
+        "operationId": "list_annotations_api_v1_annotations_get",
+        "security": [
+          {
+            "ArgusBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A past run; default: the active run",
+              "title": "Run Id"
+            },
+            "description": "A past run; default: the active run"
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "first_sighting",
+                    "reinspection",
+                    "periodic"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "pending",
+                    "completed",
+                    "failed",
+                    "skipped"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AnnotationView"
+                  },
+                  "title": "Response List Annotations Api V1 Annotations Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sightings/{observation_id}/picture": {
+      "get": {
+        "tags": [
+          "spatial-memory"
+        ],
+        "summary": "A sighting's picture: its annotation crop, else its left image",
+        "operationId": "sighting_picture_api_v1_sightings__observation_id__picture_get",
+        "security": [
+          {
+            "ArgusBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "observation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Observation Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PictureView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3468,6 +3771,194 @@
           "report_ids"
         ],
         "title": "AnalyzeAccepted"
+      },
+      "AnnotationStateView": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "completed",
+              "failed",
+              "skipped"
+            ],
+            "title": "Status"
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Recorded At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status",
+          "recorded_at"
+        ],
+        "title": "AnnotationStateView"
+      },
+      "AnnotationView": {
+        "properties": {
+          "annotation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Annotation Id"
+          },
+          "capture_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Capture Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "first_sighting",
+              "reinspection",
+              "periodic"
+            ],
+            "title": "Kind"
+          },
+          "uav_id": {
+            "type": "string",
+            "title": "Uav Id"
+          },
+          "capture_time_ns": {
+            "type": "integer",
+            "title": "Capture Time Ns"
+          },
+          "observation_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observation Id"
+          },
+          "image_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "completed",
+              "failed",
+              "skipped"
+            ],
+            "title": "Status"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "answer": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer"
+          },
+          "raw_output": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Output"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "model_revision": {
+            "type": "string",
+            "title": "Model Revision"
+          },
+          "admitted": {
+            "type": "boolean",
+            "title": "Admitted"
+          },
+          "model_label": {
+            "type": "string",
+            "title": "Model Label"
+          },
+          "requested_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Requested At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "states": {
+            "items": {
+              "$ref": "#/components/schemas/AnnotationStateView"
+            },
+            "type": "array",
+            "title": "States"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "annotation_id",
+          "capture_id",
+          "kind",
+          "uav_id",
+          "capture_time_ns",
+          "observation_id",
+          "image_id",
+          "status",
+          "reason",
+          "answer",
+          "raw_output",
+          "model",
+          "model_revision",
+          "admitted",
+          "model_label",
+          "requested_at",
+          "finished_at",
+          "states"
+        ],
+        "title": "AnnotationView",
+        "description": "One request's annotation: its latest state and the states before it."
       },
       "ApprovalView": {
         "properties": {
@@ -5401,6 +5892,45 @@
         ],
         "title": "PerimeterSweep"
       },
+      "PictureView": {
+        "properties": {
+          "observation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Observation Id"
+          },
+          "view": {
+            "type": "string",
+            "enum": [
+              "crop",
+              "frame"
+            ],
+            "title": "View"
+          },
+          "media_type": {
+            "type": "string",
+            "title": "Media Type"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          },
+          "data_base64": {
+            "type": "string",
+            "title": "Data Base64"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "observation_id",
+          "view",
+          "media_type",
+          "sha256",
+          "data_base64"
+        ],
+        "title": "PictureView"
+      },
       "Position": {
         "properties": {
           "frame_id": {
@@ -5430,6 +5960,30 @@
           "up_m"
         ],
         "title": "Position"
+      },
+      "PositionView": {
+        "properties": {
+          "east_m": {
+            "type": "number",
+            "title": "East M"
+          },
+          "north_m": {
+            "type": "number",
+            "title": "North M"
+          },
+          "up_m": {
+            "type": "number",
+            "title": "Up M"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "east_m",
+          "north_m",
+          "up_m"
+        ],
+        "title": "PositionView"
       },
       "Principal": {
         "properties": {
@@ -6531,6 +7085,112 @@
           "radius_m"
         ],
         "title": "SectorSearch"
+      },
+      "SightingView": {
+        "properties": {
+          "observation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Observation Id"
+          },
+          "uav_id": {
+            "type": "string",
+            "title": "Uav Id"
+          },
+          "capture_time_ns": {
+            "type": "integer",
+            "title": "Capture Time Ns"
+          },
+          "confidence": {
+            "type": "number",
+            "title": "Confidence"
+          },
+          "estimate_status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "resolved",
+                  "unresolved"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimate Status"
+          },
+          "position_enu_m": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PositionView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unresolved_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unresolved Reason"
+          },
+          "memory_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memory Revision"
+          },
+          "picture": {
+            "type": "string",
+            "enum": [
+              "crop",
+              "frame"
+            ],
+            "title": "Picture"
+          },
+          "annotation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnnotationView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "annotation_requests": {
+            "type": "integer",
+            "title": "Annotation Requests"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "observation_id",
+          "uav_id",
+          "capture_time_ns",
+          "confidence",
+          "estimate_status",
+          "position_enu_m",
+          "unresolved_reason",
+          "memory_revision",
+          "picture",
+          "annotation",
+          "annotation_requests"
+        ],
+        "title": "SightingView"
       },
       "SlamSelection": {
         "properties": {
