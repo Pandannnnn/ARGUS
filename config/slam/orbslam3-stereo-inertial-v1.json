@@ -38,9 +38,9 @@
     "vehicle": "x500_stereo"
   },
   "admission": {
-    "status": "pending",
+    "status": "admitted",
     "issue": 91,
-    "evidence": null
+    "evidence": "docs/evidence/m2-slm01.md"
   },
-  "note": "ORB-SLAM3 stereo-inertial on the stereo-v1 rig: upstream pins and patches, the settings generator with its tuning values, the rig and the vehicle calibration the settings are generated from. `runtime` is what the running adapter must report (#97). Pending until the #91 adapter and its admission evidence are merged."
+  "note": "ORB-SLAM3 stereo-inertial on the stereo-v1 rig: upstream pins and patches, the settings generator with its tuning values, the rig and the vehicle calibration the settings are generated from. `runtime` is what the running adapter must report (#97). Admitted by #91 (M2-SLM01): the adapter's history admission and its evidence record."
 }

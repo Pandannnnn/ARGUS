@@ -1,7 +1,7 @@
 """Latest runtime identity reported by each UAV's executor (M2-CFG02).
 
-Revision ID: 0012_runtime_reports
-Revises: 0011_run_profiles
+Revision ID: 0013_runtime_reports
+Revises: 0012_spatial_memory
 Create Date: 2026-12-10
 """
 
@@ -10,8 +10,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0012_runtime_reports"
-down_revision: str | None = "0011_run_profiles"
+revision: str = "0013_runtime_reports"
+down_revision: str | None = "0012_spatial_memory"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

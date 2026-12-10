@@ -178,6 +178,7 @@ class OrbNormalizer:
         self.tracking: str | None = None
         self.native: dict[int, dict] = {}  # ledger seq → native event (pruned when used)
         self.declared = False
+        self.ended = False  # the node's own end line arrived
         self.now_ns = 0
         self._next_n: int | None = None
         self._resources: dict = {}
@@ -255,6 +256,7 @@ class OrbNormalizer:
             "pose": self._pose,
             "batch": self._batch,
             "resources": self._resource,
+            "probe_end": self._end,
         }.get(kind)
         if handler is not None:
             out += handler(line)
@@ -537,6 +539,21 @@ class OrbNormalizer:
                 ),
             )
         ]
+
+    def _end(self, _: dict) -> Out:
+        self.ended = True
+        return []
+
+    def stream_lost(self, reason: str) -> Out:
+        """The native stream stopped without the node's end line (it crashed or was killed).
+
+        Reported explicitly as ``unavailable``: no later pose exists, and nothing is guessed.
+        """
+
+        if self.ended or self.current is None:
+            return []
+        self.tracking = "unavailable"
+        return [self._status_record(self.current, reason)]
 
     def _resource(self, r: dict) -> Out:
         self._resources = r

@@ -41,7 +41,7 @@ def test_config_and_wrapper_hash_commands(tmp_path, capsys):
     digest = capsys.readouterr().out.strip()
     assert re.fullmatch(r"sha256:[0-9a-f]{64}", digest)
     names = [p.name for p in vin01.wrapper_files()]
-    assert sum(n.endswith(".patch") for n in names) == 3 and "normalizer.py" in names
+    assert sum(n.endswith(".patch") for n in names) == 5 and "normalizer.py" in names
 
 
 def test_pins_match_the_patches_and_exclude_gps_fusion():

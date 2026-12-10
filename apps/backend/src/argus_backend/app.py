@@ -31,6 +31,7 @@ from argus_backend.features.reports.poller import run_poller
 from argus_backend.features.runs import api as runs_api
 from argus_backend.features.runs import launch as run_launch
 from argus_backend.features.runs import profiles as run_profiles
+from argus_backend.features.spatial_memory import models as _memory_models  # noqa: F401  (tables; no routes yet)
 from argus_backend.infrastructure.auth import Authenticator, PrincipalStore
 from argus_backend.infrastructure.database import Database
 from argus_backend.infrastructure.migrations import require_head

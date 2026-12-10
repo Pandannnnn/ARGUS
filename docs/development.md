@@ -98,7 +98,7 @@ curl -X POST -H "Authorization: Bearer $OPERATOR" -H "Content-Type: application/
 
 Since #97 (launch configuration) the last call also needs `launch_sha256`. The flow is: prepare (`POST /api/v1/run-profiles/<id>/launch-configuration`), launch the runtime by hand from its `instructions`, verify (`.../launch-verification`), then start with `launch_sha256`. The start checks again and refuses missing, stale, unavailable or mismatched runtime evidence with the component and reason. The executor reports its runtime identity every 2 s; the ORB-SLAM3 adapter publishes its own on `/<uav>/slam/runtime`. `sitl_executor.sh external` with `ARGUS_EXTERNAL_BACKEND`, `ARGUS_EXECUTOR_KEY` and `ARGUS_EXECUTOR_DIR` runs PX4, Gazebo and the executor against a backend you started yourself. The record is [M2-CFG02](evidence/m2-cfg02.md).
 
-The shipped ORB-SLAM3 configuration stays `pending` until #91 (ORB-SLAM3 SLAM integration) merges, so this example is refused with `slam.configuration_id: not_admitted` until then. `ARGUS_MONITORS_DIR`, `ARGUS_SCENES_DIR` and `ARGUS_SLAM_CONFIGS_DIR` select other catalogs. The endpoints and refusals are listed in [interfaces](interfaces.md#run-profiles-and-configured-runs-m2-cfg01); the controlled tests are `apps/backend/tests/test_run_profiles.py` and the record is [M2-CFG01](evidence/m2-cfg01.md).
+The shipped ORB-SLAM3 configuration is `admitted` by #91 (ORB-SLAM3 SLAM integration, [M2-SLM01](evidence/m2-slm01.md)), so this example resolves once `uav-1` is registered. `ARGUS_MONITORS_DIR`, `ARGUS_SCENES_DIR` and `ARGUS_SLAM_CONFIGS_DIR` select other catalogs. The endpoints and refusals are listed in [interfaces](interfaces.md#run-profiles-and-configured-runs-m2-cfg01); the controlled tests are `apps/backend/tests/test_run_profiles.py` and the record is [M2-CFG01](evidence/m2-cfg01.md).
 
 ## Reports (controlled feed)
 
@@ -286,7 +286,7 @@ The generator and the answer-key isolation rule are tested in `simulation/tests/
 - a 200 Hz IMU on the same mount;
 - vision cones in the 3D view only.
 
-It bridges `/uav_1/stereo/{left,right}/image_raw`, `…/camera_info` and `/uav_1/stereo/imu` to ROS 2 with simulation-time stamps, and copies `calibration.json` into the run folder. `ARGUS_RECORD_STEREO=1` also bags those topics, at about 37 MB/s. The stack uses shared-memory DDS, so ROS tools outside it need `FASTDDS_BUILTIN_TRANSPORTS=SHM`.
+It bridges `/uav_1/stereo/{left,right}/image_raw`, `…/camera_info` and `/uav_1/stereo/imu` to ROS 2 with simulation-time stamps, and copies `calibration.json` into the run folder. `ARGUS_RECORD_STEREO=1` also bags those topics, with lossless `zstd_fast` chunk compression (about 37 MB/s before compression; #92 uses it for post-flight depth). The stack uses shared-memory DDS, so ROS tools outside it need `FASTDDS_BUILTIN_TRANSPORTS=SHM`.
 
 The rig comes from `simulation/rigs/stereo-v1.json`. `python3 simulation/scripts/generate_stereo_rig.py` regenerates the model, calibration and bridge config; a test fails if they drift. Two checks use the system Python with OpenCV, NumPy 1.x and Gazebo/ROS bindings, run with `PYTHONNOUSERSITE=1` so a user-site NumPy 2 cannot shadow them:
 
@@ -332,6 +332,55 @@ uv run --frozen python experiments/evaluation/depth_score.py --out data/depth/sc
 The scorer is evaluator-only: it reads the rendered world, the fixed poses and the answer key; the procedure never does. Use development scenes only. It scores `bag` runs of the fixed-pose frame sets only; a `live` run has no frame set and is refused.
 
 The owner froze `sgbm-pilot-v1` (`sha256:475e6734…`) and `supported-core-mode/v1` on 2026-12-06, before any held-out evaluation: a change needs a new config id and an owner decision. See [the M2-DPT01 evidence](evidence/m2-dpt01.md).
+
+## VLM screening (M2-VLM01, manual)
+
+`argus-vlm` (`packages/vlm/`) describes one candidate crop and its context image from the same capture with a pinned pretrained VLM, as a short structured record. Five checkpoints were screened: `HuggingFaceTB/SmolVLM-256M-Instruct`, `HuggingFaceTB/SmolVLM2-500M-Video-Instruct` and, by the owner's 2026-12-06 amendment, `openbmb/MiniCPM-V-4.6`; round 3 (2026-12-10) added `Qwen/Qwen3.5-2B` and `google/gemma-4-E2B-it`, quantized with bitsandbytes (also in the `model` extra) and passed with `--weights` because their weights live on the D: drive. All five use Transformers' own classes (no remote code), and none was admitted (see the evidence). torch, torchvision and Transformers come with the same optional `model` extra as the detector; the weights stay outside Git:
+
+```bash
+uv sync --frozen --all-packages --extra model
+uv run --frozen argus-vlm verify --config config/vlm/<config>.json --frame <frame.png> --box x,y,w,h
+uv run --frozen argus-vlm pairs --kind review --labels data/detection/reference/labels.jsonl --out data/vlm/pairs/<set> data/runs/det01v2-*/
+uv run --frozen argus-vlm screen --config config/vlm/<config>.json --pairs data/vlm/pairs/<set> --out data/runs/vlm01-<name>
+uv run --frozen argus-vlm live --config config/vlm/<config>.json --detector-run data/runs/<detector run> --out data/runs/<name>-vlm
+```
+
+Configurations are versioned in `config/vlm/`. The configs of a reply format differ only in the checkpoint. `screen` refuses a review set until the owner has checked every pair on the page that `experiments/evaluation/vlm_reference_review.py` builds. `experiments/evaluation/vlm_score.py` scores the checkpoints with the same criteria and decides which goes to the live test. `vlm_live_gate.py` checks the live run. Development scenes only. See [the M2-VLM01 evidence](evidence/m2-vlm01.md).
+
+## Person observations (M2-OBS02)
+
+Spatial Memory records each detector candidate as an immutable sighting (`apps/backend/src/argus_backend/features/spatial_memory/`). Until synchronization exists (#95), sightings come from the run folders of three stages:
+- `argus-detect`;
+- `argus-depth` (its `regions` pass);
+- a SLAM adapter (`records.jsonl`; `alignments.jsonl`, whose alignment versions it reads, or a legacy single `alignment.json` as version 1).
+
+One ingest writes, in one transaction and as one memory revision:
+- the sightings' images, disparity and calibration as checksummed artifacts under `ARGUS_DATA_DIR/observations/<run>/`;
+- the capture-time pose samples, rebase links and alignment versions it used;
+- each `Observation`, with its first `ObservationEstimate`.
+
+Only airborne candidates become sightings. The window comes from PX4's local position, as the SLAM adapter logged it (`init-references.jsonl`). Candidates on the pad before takeoff or after landing are excluded, and counted with their reason in the memory revision. A run without those references is refused unless `--no-airborne-gate` is given.
+
+An estimate is either a mission-frame XYZ or an unresolved reason: `depth_unavailable`, `tracking_lost`, `session_reset`, `pose_not_yet_available` or `alignment_missing`. It needs the active run, or `--run-id`. The tables refuse UPDATE and DELETE.
+
+For a live flight, depth is computed afterwards from the stack's own recording:
+1. Fly with `ARGUS_RECORD_STEREO=1`.
+2. After the flight, run `argus-depth bag --bag <run>/bag --detections <live detector run>`.
+3. Delete the bag.
+
+Live Python subscribers lose most stereo pairs beside ORB-SLAM3.
+
+```bash
+uv run --frozen argus-admin observations ingest --detections data/runs/<det> --depth data/runs/<dpt> \
+  --slam data/slam/slm01/<run>             # again later: adds only new candidates
+uv run --frozen argus-admin observations list      # each sighting's latest estimate
+uv run --frozen argus-admin observations show <observation-id>   # image → depth → pose → alignment
+uv run --frozen argus-admin observations verify    # contracts parse, files match their SHA-256
+uv run --frozen python experiments/memory/obs02.py replay-check --detections … --depth … --slam … \
+  --out data/runs/obs02-replay-<name>      # scratch database: ingest, late annotation, read-back
+```
+
+`crop` and `annotate --file` append provisional semantic annotations (`pending`, then one final state) without touching the evidence. Real inference is #94. The controlled tests are `apps/backend/tests/test_memory_projection.py` (analytical transforms) and `test_spatial_memory.py` (store, restart, failures, annotations). See [the M2-OBS02 evidence](evidence/m2-obs02.md).
 
 ## Raw stereo/IMU record and replay (M5-REP01, manual)
 
@@ -463,18 +512,27 @@ A recording made with `--with-init-refs` gives the startup alignment its PX4 ref
 
 [M2-VIN01](evidence/m2-vin01.md) runs the pinned VINS-Fusion stereo-inertial + `loop_fusion` port and the ARGUS adapter on a #89 recording. Nothing starts a simulator or PX4, and the estimator reads only the replayed stereo/IMU/clock topics in ROS domain 89. Only one heavy job at a time on the 8 GB reference machine: check that no simulator, estimator or build is running first.
 
+Take the shared heavy-job lock for builds and replays (`flock ~/.local/share/argus-watch/heavy.lock <command>`).
+
 ```bash
 experiments/slam/vins_fusion/scripts/build.sh            # once: Ceres 2.1.0 + port + patches + adapter, under ~/argus-deps/vins-fusion
+export ARGUS_VIN01_OUT=$PWD/data/slam/vin01              # default: data/slam/vin01 of this checkout
 A=data/replay/rep05-dev-1
 experiments/slam/vins_fusion/scripts/run_replay.sh $A nominal-1                  # → data/slam/vin01/nominal-1/
 experiments/slam/vins_fusion/scripts/run_replay.sh $A odom-only-1 --odometry-only
 python3 experiments/replay/raw_replay.py derive-fault $A data/replay/rep05-blackout-40s4 --fault camera-blackout:40:4
 experiments/slam/vins_fusion/scripts/run_replay.sh data/replay/rep05-blackout-40s4 blackout-1 --diagnostic
 uv run --frozen python experiments/slam/vins_fusion/vin01.py analyze data/slam/vin01/nominal-1 --archive $A \
-  --ulog data/runs/rep05-dev-1/ulog/<flight>.ulg --route-altitude-m 5   # the ulog part is an OFFLINE comparison only
+  --ulog data/runs/rep05-dev-1/ulog/<flight>.ulg   # the ulog part is an OFFLINE comparison only
+# A recording made with --with-init-refs: the run's own alignment (needs ROS and px4_msgs sourced)
+P=data/replay/slm01-perim-1
+experiments/slam/vins_fusion/scripts/run_replay.sh $P perim-1
+python3 experiments/slam/vins_fusion/vin01.py init-refs $P --out data/slam/vin01/perim-refs.jsonl
+uv run --frozen python experiments/slam/vins_fusion/vin01.py analyze data/slam/vin01/perim-1 --archive $P \
+  --init-refs data/slam/vin01/perim-refs.jsonl
 ```
 
-Each run folder holds `records.jsonl` (the normalized records; the same records go out on `/uav_1/slam/records` as `argus_slam_msgs/SlamRecord`), `native-history.jsonl` and `native-vio.jsonl` (VINS's raw exports, for audit), the generated `config/`, `logs/`, `resources.jsonl`, `run.json` and the replay attempt. The `argus_slam` package's tests run in `bash scripts/check` without ROS; CI only builds and imports the two ROS packages.
+Each run folder holds `records.jsonl` (the normalized records; the same records go out on `/uav_1/slam/records` as `argus_slam_msgs/SlamRecord`), `native-history.jsonl`, `native-vio.jsonl` and `native-status.jsonl` (VINS's raw exports, for audit), the generated `config/`, `logs/`, `resources.jsonl`, `run.json` and the replay attempt. The `argus_slam` package's tests run in `bash scripts/check` without ROS; CI only builds and imports the two ROS packages.
 
 ## Simulation smoke test (manual, not CI)
 

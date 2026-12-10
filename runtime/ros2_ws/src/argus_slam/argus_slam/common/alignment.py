@@ -14,8 +14,9 @@ kept as they were.
 
 The map is gravity-aligned (stereo-inertial), so only yaw and translation are estimated, never
 scale. Yaw comes from the body heading (estimator body vs the reference attitude) and
-translation from body positions. The residuals are kept as the measured initialization error. The result is frozen:
-nothing later refits it, and a genuine historical correction must move mission coordinates.
+translation from body positions. The residuals are kept as the measured initialization error. Each
+version is frozen: only a correction of a capture inside the window produces a new version (above),
+and a genuine historical correction outside the window must move mission coordinates.
 
 References must be PX4's sensor-derived navigation outputs. Simulator poses, spawn metadata,
 ground-truth topics and evaluator fitting are refused by name.

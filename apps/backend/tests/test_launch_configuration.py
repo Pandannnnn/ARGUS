@@ -1,10 +1,9 @@
 """Launch configuration and runtime matching before a configured run (M2-CFG02, #97).
 
-Controlled checks: temporary databases and catalogs, the report monitor set on the app, and
-telemetry and runtime reports posted as an executor would post them. The SLAM catalog is an
-admitted fixture copy of the shipped entry (which stays pending until #91 merges). Nothing
-here launches a process, and no check here shows that a real runtime matches; that evidence
-is recorded separately (docs/evidence/m2-cfg02.md).
+Controlled checks: temporary databases, the report monitor set on the app, and telemetry
+and runtime reports posted as an executor would post them. The SLAM catalog is the shipped
+one (admitted by #91). Nothing here launches a process, and no check here shows that a real
+runtime matches; that evidence is recorded separately (docs/evidence/m2-cfg02.md).
 """
 
 import hashlib
@@ -61,14 +60,7 @@ def catalogs(tmp_path):
     zone = json.loads((REPOSITORY_ROOT / "config/zones/demo-zone-a.json").read_text())
     zone["uav_ids"] = ["uav-1", "uav-2"]
     (zones / "demo-zone-a.json").write_text(json.dumps(zone))
-    slam = tmp_path / "slam"
-    slam.mkdir()
-    # Admitted fixture of the shipped entry: the same pinned files and runtime expectations.
-    entry = SHIPPED | {
-        "admission": {"status": "admitted", "issue": 91, "evidence": "docs/evidence/m2-slm01.md"}
-    }
-    (slam / f"{CONFIG_ID}.json").write_text(json.dumps(entry))
-    return {"zones": zones, "slam": slam}
+    return {"zones": zones}
 
 
 @pytest.fixture
@@ -93,7 +85,6 @@ def client(settings: Settings, catalogs, tmp_path):
             principals_file=settings.principals_file,
             data_dir=settings.data_dir,
             zones_dir=catalogs["zones"],
-            slam_configs_dir=catalogs["slam"],
         )
     )
     with TestClient(app) as client:
@@ -213,6 +204,7 @@ def test_the_shipped_catalog_runtime_matches_its_pinned_files():
     from argus_orb01 import settings as generator
     from argus_slam.orbslam3.normalizer import PIPELINE
 
+    assert SHIPPED["admission"]["status"] == "admitted"  # #91; the tests use this very entry
     files = {pinned["role"]: REPOSITORY_ROOT / pinned["path"] for pinned in SHIPPED["files"]}
     runtime = SHIPPED["runtime"]
     pins = json.loads(files["pins"].read_text())["orbslam3"]

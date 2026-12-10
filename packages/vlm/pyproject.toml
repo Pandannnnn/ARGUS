@@ -1,0 +1,34 @@
+[project]
+name = "argus-vlm"
+version = "0.1.0"
+description = "Pretrained crop/context VLM screening and admission (M2-VLM01)"
+requires-python = ">=3.12,<3.13"
+# numpy stays below 2 for the same reason as argus-detection: ROS 2 Jazzy's Python modules.
+dependencies = ["argus-contracts", "argus-detection", "numpy>=1.26,<2", "pillow>=10,<13"]
+
+[project.optional-dependencies]
+# The real models. Kept out of the default install so CI and the backend never pull torch.
+# SmolVLMProcessor (the 500M checkpoint) refuses to load without num2words, and without
+# torchvision for its video processor, although ARGUS sends still images only. bitsandbytes
+# (MIT) quantizes the round-3 checkpoints to 8 or 4 bits so they fit the 4 GB GPU;
+# Transformers' bitsandbytes loader requires accelerate (Apache-2.0).
+model = [
+  "torch>=2.5,<3",
+  "torchvision>=0.20,<1",
+  "transformers>=5,<6",
+  "safetensors>=0.4,<1",
+  "num2words>=0.5,<1",
+  "bitsandbytes>=0.49,<1",
+  "accelerate>=1.0,<2",
+]
+
+[project.scripts]
+argus-vlm = "argus_vlm.cli:main"
+
+[tool.uv.sources]
+argus-contracts = { workspace = true }
+argus-detection = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

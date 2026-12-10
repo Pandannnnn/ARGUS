@@ -9,6 +9,9 @@ Issue: [#91](https://github.com/Pandannnnn/ARGUS/issues/91). The contract is the
   - the live SITL flight with ORB-SLAM3 online (`live-1`) ran.
   - Both runs aligned online in the 10 s window and resolved every pose. The live flight meets all four pass marks, and `pass-marks` reports all four PASS. The checker now reads a console run's execution state from its backend (*Live results*).
   - No loop closure occurred in either run (a finding).
+- **2026-12-10** (*Loop-closure recording: result*, *Alignment re-fit after history corrections*):
+  - the two-lap loop recording `slm01-loop-1` was ACCEPTED and replayed (`loop-2`): 4,137 records, 0 invalid, admitted on ORB-SLAM3's inertial optimizations, and **no loop closure** (the agreed finding);
+  - the startup alignment is re-fitted after corrections inside its window (owner decision of 2026-12-10): 43 versions on `loop-2`, and the recomputed versions bring `perim-1`'s median height from 7.10 m to 4.64 m and `live-1`'s from 4.59 m to 5.08 m (PX4: 5.0 m).
 
 Machine: the owner's reference laptop (8 GB WSL2, 8 logical CPUs), shared with other agents. Every heavy job ran alone under the shared lock. No simulator ran for the replays.
 
@@ -48,7 +51,7 @@ Machine: the owner's reference laptop (8 GB WSL2, 8 logical CPUs), shared with o
 | Node IDs, timestamps, culled/missing references and map resets are handled explicitly | **Met** | ARGUS capture sequences with native frame and keyframe IDs kept in the native export. 774 culled keyframes were resolved through retained ancestry (1,180 captures), with 0 lost anchors. A new map is a `reset` linked to its predecessor. A capture that loses its anchor forces a complete batch (controlled test). Clocks are kept separate. |
 | No latest-map-to-odom-only shortcut stands in for optimized history | **Met** | Every batch is a coherent read of the whole session under ORB-SLAM3's map lock (328 reads, 0 with a concurrent pose write), and each capture's own corrected pose is used. Admission passes on native optimizations that moved earlier captures (3 batches, all nonuniform). |
 | Actual online historical corrections, validated capture-pose reconstruction, stable removed-anchor handling and explicit tracking/reset/rebase cases pass the common contract | **Met** on recorded inputs | Every record of all four runs validates against `argus_contracts` (0 invalid, 0 order errors). Rebases: exact `rebase` events per session. Resets: three in `reset-1`, one natural reset per run; see *Tracking loss and reset*. |
-| Freeze external alignment after the fixed startup window; a disconnected new session remains unresolved until native recovery reconnects it | **Unresolved new sessions: met** (`reset-1`). **Alignment: implemented and controlled-tested; missing in the rep05 runs, which have no references** | The window is the owner's amended rule of 2026-12-06 (*Startup alignment*). `rep05-dev-1` was recorded without `--with-init-refs`, so every run reports `alignment_missing`; nothing was fitted from the ulog. In `reset-1` the two new sessions (854 pose samples) are `session_reset`, and no earlier capture leaks into them. The OFFLINE ulog comparison applies the same rule: session 0 aligns and resolves, and the new sessions stay unresolved. On real references the online aligner froze `aligned` in both live-step runs: 201 pairs each, position residual RMS 0.55 m (`perim-1`) and 0.27 m (`live-1`). Every pose sample of the first session resolved (*Live results*). |
+| Freeze external alignment after the fixed startup window; a disconnected new session remains unresolved until native recovery reconnects it | **Met** | **Unresolved new sessions:** `reset-1` (three resets, 854 pose samples left unresolved, nothing leaks across sessions) and the natural post-landing resets. **Alignment:** computed online from PX4 local-position run inputs in the owner's window (10 s from the later of IMU initialization and takeoff, 30 s deadline) and frozen per version; a correction of a window capture produces a new linked version (owner decision of 2026-12-10). Aligned online on `perim-1`, `live-1` and `loop-2`. `loop-2` wrote 43 versions online (median height 5.10 m); `perim-1` and `live-1` predate the re-fit, and their versions recomputed from their own inputs give 15 (4.64 m after BA 2) and 16 (5.08 m), against PX4's 5.0 m (*Alignment re-fit after history corrections*, *Loop-closure recording: result*). Explicitly `alignment_missing` on the `rep05-dev-1` runs, which have no references; nothing is fitted from the ulog. |
 
 **Verification:** contract fixtures for the history/revision semantics are the controlled tests below. The real correction example is the VIBA 2 batch. Old observation poses changed online: capture 190 is traced under *Online corrections*.
 
@@ -282,7 +285,7 @@ uv run --frozen python experiments/slam/orbslam3/slm01.py analyze /home/pandan/A
 
 Latencies are recorded with no fixed limit (#100/#104 set limits later).
 
-## Loop-closure recording (prepared, not flown)
+## Loop-closure recording: plan (flown 2026-12-10; result below)
 
 Owner decision of 2026-12-10 ([comment](https://github.com/Pandannnnn/ARGUS/issues/91#issuecomment-7577919839)): one loop-friendly recording. It flies **two full laps** of the perimeter sweep at the same 5 m height, slower, recorded with `--with-init-refs`. Both estimators replay it. If neither closes a loop on it, that is recorded as a finding.
 
@@ -386,6 +389,57 @@ uv run --frozen python experiments/slam/orbslam3/slm01.py analyze $D/slam/slm01/
 Read `native.loop_merge_global_events` and `revisions.native_optimizations` for a `loop_closure` batch: which captures moved, by how much, and when. Read `alignment` and `resolution` as before. If neither estimator closes a loop, record that as the finding.
 
 **Disk afterwards:** delete the recording's bag once both estimators have replayed it and their numbers are written (`rr prune` needs two compared replays; otherwise delete it as the earlier recordings were). Also delete the run folder's bag and ulog, and `$D/zones-slm01-loop`.
+
+## Loop-closure recording: result (2026-12-10)
+
+The machine tab flew the two-lap recording `slm01-loop-1`, which was ACCEPTED:
+- capture window 208.1 s, 307.9 MB, with initialization references;
+- SITL run `data/runs/slm01-loop-rec-1`;
+- 3,864 stereo pairs, from 26.0 s to 219.2 s.
+
+The PX4 references place the passes over the start corner (−8, −8) at **65.6 s, 129.6 s and 193.6 s**. Takeoff was at 49.8 s.
+
+**`loop-1`: an invalid replay (kept as a diagnostic).**
+- The 1× replay **failed** with `pacing_lag`: a clock message was released 0.405 s late at about 159 s of source time, and the replay stopped after 97,132 of 141,048 messages.
+- At the same moment the ORB-SLAM3 node died with **SIGSEGV** (exit 139) in upstream `Tracking::PredictStateIMU()` (`libORB_SLAM3.so` + 0x184a9d, a null read). It had already processed 2,644 pairs. The likely trigger is a last pair whose IMU stopped with the replay ("Empty IMU measurements vector").
+- My free-machine check was missing for this run (it ran only under the shared lock), so another process's load may have caused the lag.
+- Everything up to the crash was streamed and validated: 2,686 records, 0 invalid. But the run is not used as evidence.
+- **Fix that came out of it:** the adapter now reports the estimator explicitly when its native stream stops without the node's end record. It emits a status `SessionEvent` with tracking `unavailable` (with a controlled test). Before, the records simply stopped.
+
+**`loop-2`: the evidence run** (same archive, run alone under the lock with the free-machine check, at `e46e359`):
+
+| Item | Value |
+|---|---|
+| Replay | completed, achieved rate 1.0, max lateness 9.8 ms, 141,048 messages delivered |
+| ORB-SLAM3 / adapter | exit 0 / 0. All 3,864 received images accounted for: 3,860 processed, 4 dropped pairs (reported). |
+| Records | 4,137 (3,220 pose samples, 716 batches: 4 complete and 712 incremental); 0 invalid, 0 order errors; admitted |
+| **Loop closure** | **none.** No `loop_*`, `essential_graph`, `global_ba` or merge event over the three passes of the start corner (`loop_events` 0, `merges` 0) |
+| Native optimizations | IMU initialization at 56.73 s (54 captures moved, up to 1.07 m); inertial BA 2 at 69.58 s (311 captures, up to 0.30 m) |
+| Sessions | tracking from 54.0 s, `degraded` at 210.1 s (landing), and a new-map `reset` at 215.2 s, which stays unresolved |
+| Reconstruction | the final history matches ORB-SLAM3's own export for all 3,220 captures (2,883 through culled ancestry), max 5.3 µm / 2.6e-5° |
+| Memory against native history | within 1.0 mm / 0.042°, 0 missing |
+| Latency | capture → pose median 20 ms, p95 28 ms; growth over the run +7.3 ms |
+| Node | CPU mean 94 % / p95 154 % of one core; RSS max 1,052 MB; 724 history reads, 0 rejected |
+
+**Alignment versions (`alignments.jsonl`, 43 lines):**
+- Window: 56.7–66.7 s, `start_reason` `initialization` (6.9 s after takeoff). v1 had 0.17 m RMS.
+- BA 2 gave v17 (revision 74 at 69.58 s, all 201 window captures, 0.14 m RMS).
+- The latest is v43 (revision 101 at 75.0 s).
+- The recomputation from the run's own inputs gives the same 43 versions.
+
+**Heights in the mission frame** (the final history's 3,018 captures at route altitude, against PX4's local position at the same times, a run input):
+
+| Version | Body height median / p95 | PX4 height | Distance to PX4, median / p95 |
+|---|---|---|---|
+| v1 | 4.97 / 5.50 m | 5.0 m | 0.50 / 0.81 m |
+| v43 (latest) | 5.10 / 5.63 m | 5.0 m | 0.57 / 0.98 m |
+
+**ORB-SLAM3's error at each pass of the start corner** (final history under the latest version, against PX4): **0.18 m, 0.28 m and 0.30 m**. On this slow, low-texture loop ORB-SLAM3's inertial tracking drifted only about 0.1 m between laps. Its place recognition (DBoW2 with a covisibility consistency check) never proposed a loop, so there was no correction to make. **No loop closure is the agreed finding** (owner decision of 2026-12-10). The `loop_closure` mapping and the `CorrectLoop` lock fix therefore remain checked only by controlled tests.
+
+**Disk:**
+- deleted `loop-1`'s native batches (66.8 MB) and both replays' `deliveries.jsonl` (21.8 MB and 31.7 MB);
+- gzipped `loop-2`'s native batches;
+- **kept the recording `data/replay/slm01-loop-1` for #99** (VINS-Fusion).
 
 ## Live results (2026-12-06)
 
@@ -545,7 +599,7 @@ Still open: **Licence.** ORB-SLAM3, the patches and the node are GPLv3 (unchange
 ## Limits
 
 - **Not demonstrated live:**
-  - loop closure, map merge and native reconnection of a new session (none occurred);
+  - loop closure, map merge and native reconnection of a new session (none occurred, including on the two-lap loop recording `loop-2`);
   - the online aligner on real references (no references in `rep05-dev-1`);
   - the live pass marks.
 - **Covariance** is `unavailable` (ORB-SLAM3 exposes none).

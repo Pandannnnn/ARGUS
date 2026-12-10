@@ -43,14 +43,14 @@ The flow is choose a profile → prepare → launch by hand → verify → start
   - `historical_corrections: native`;
   - the initialization reference `/<ns>/fmu/out/vehicle_local_position_v1`;
   - native output within 5 s.
-- **Fleet** (`features/fleet/runtime.py`, migration **`0012_runtime_reports`**):
+- **Fleet** (`features/fleet/runtime.py`, migration **`0013_runtime_reports`**):
   - `POST /api/v1/executors/{uav_id}/runtime` (the executor bound to that UAV) stores the latest report per UAV.
   - `GET /api/v1/fleet/{uav_id}/runtime` reads it back.
 - **SLAM catalog** (`config/slam/orbslam3-stereo-inertial-v1.json`):
   - It now also pins the vehicle calibration (`simulation/models/x500_stereo/calibration.json`).
   - It has a `runtime` block: the declared pipeline, native tree, expected settings hash, history capability, initialization reference and vehicle.
   - A test recomputes the block from the pinned files: the patched tree from `pins.json`, the settings hash from the pinned generator and calibration, the rig hash, the pipeline name and the topic in `run_adapter.sh`.
-  - The entry stays `pending` (see *Owner decisions*).
+  - #91 admitted the entry (`docs/evidence/m2-slm01.md`); the launch tests use the shipped entry itself.
 - **ORB-SLAM3 adapter** (`argus_slam.orbslam3.node`): every second it publishes its runtime identity (`std_msgs/String`, JSON, latched) on `/uav_1/slam/runtime`.
   - It hashes the files it was given: `pins`, `settings` (the file the native node loads) and `calibration`.
   - It also reports the native tree, the declared capabilities (now one constant shared with its declaration), the initialization reference and native liveness.
@@ -89,7 +89,7 @@ No flight is flown; the UAV stays on the pad.
 
 **Why a generated flood scene, not `argus_flood`.** A run profile can only select a development scene from `simulation/scenes` (#96). `argus_flood` is the visual demo world and has no scene config, so no profile can name it. The stack is otherwise the ORB-SLAM3 stack of the M2-SLM01 live flight: `x500_stereo`, single UAV, ORB-SLAM3 live beside SITL. It runs in `flood-dev-a`/`baseline` (world `flood_dev_a_baseline`).
 
-**Admission.** The shipped catalog entry is `pending` until #91 merges. The session uses an admitted copy of the same entry, with the same pinned files, from `ARGUS_SLAM_CONFIGS_DIR`. Skip that step once `main` carries it admitted.
+**Admission.** The session ran before #91 merged, while the shipped entry was still `pending`, so it used an admitted copy of the same entry (the same pinned files) from `ARGUS_SLAM_CONFIGS_DIR`. `main` now carries the entry admitted by #91: a rerun skips that step and leaves `ARGUS_SLAM_CONFIGS_DIR` unset.
 
 ### 1. Builds, once (outside the namespace, holding the heavy lock)
 
@@ -137,7 +137,7 @@ J() { python3 -c "import json,sys;d=json.load(open(sys.argv[1]));print(eval(sys.
 export ARGUS_DATABASE_URL=sqlite:///$E/backend/argus.db ARGUS_PRINCIPALS_FILE=$E/backend/principals.json
 export ARGUS_DATA_DIR=$E/backend/data ARGUS_REPORT_MONITOR=$W/config/monitors/demo.json
 mkdir -p data/feeds && touch data/feeds/demo.jsonl
-# Admitted copy of the pending entry (same pinned files); skip once main has it admitted.
+# Admitted copy of the then-pending entry (same pinned files). Skip on main, where #91 admitted it.
 python3 - <<'PY'
 import json
 e = json.load(open("config/slam/orbslam3-stereo-inertial-v1.json"))
@@ -294,9 +294,9 @@ Machine tab, at `5222915` (clean tree), on the reference laptop. It ran under th
 ## Owner decisions
 
 - **The evidence runs in a generated scene.** It uses `flood-dev-a`/`baseline`, not `argus_flood`, because only generated development scenes are profile choices (#96). Recommended; it needs no new scene config.
-- **The catalog entry stays `pending` on this branch.** #96's rule is that whichever of #91 and #96 merges last flips it. #96 has merged, so #91 flips it. The tests use an admitted fixture of the same entry; the real session uses an admitted copy from `ARGUS_SLAM_CONFIGS_DIR`. When #91 merges first, merging `main` here brings the flip, and this branch's `runtime` and `calibration` additions merge beside it.
+- **The catalog entry's admission came from #91.** Under #96's rule, #91 (merged last) flipped it to `admitted`. This branch adds only the `calibration` pin and the `runtime` block beside that flip. The real session ran before the flip and used an admitted copy of the same entry; the launch tests now use the shipped entry.
 - **The adapter and executor change.** The adapter publishes a runtime identity, and the executor forwards it with the Gazebo world. Without them the backend has no actual reading of the running SLAM configuration, calibration or scenario. These are additive and leave flight logic and the estimator declaration contract unchanged, but they change #91's adapter files. That changes the wrapper hash, which nothing pins.
-- **Migration `0012_runtime_reports`.** #92 (person observations) also adds a migration on its branch. Whichever merges second renumbers its own migration after the other.
+- **Migration `0013_runtime_reports`.** #92 (person observations) merged first with `0012_spatial_memory`, so this migration was renumbered to `0013`, after it.
 
 ## Checks
 

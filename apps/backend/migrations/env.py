@@ -9,6 +9,7 @@ from argus_backend.features.fleet import models as _fleet  # noqa: F401  (regist
 from argus_backend.features.missions import models as _missions  # noqa: F401  (registers tables)
 from argus_backend.features.reports import models as _reports  # noqa: F401  (registers tables)
 from argus_backend.features.runs import models as _runs  # noqa: F401  (registers tables)
+from argus_backend.features.spatial_memory import models as _memory  # noqa: F401  (registers tables)
 from argus_backend.infrastructure.database import Base, make_engine
 from argus_backend.infrastructure.settings import Settings
 

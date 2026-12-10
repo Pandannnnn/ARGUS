@@ -16,4 +16,4 @@ A profile resolves a configuration only when every pinned file exists with its p
 
 | Configuration | Admission |
 |---|---|
-| `orbslam3-stereo-inertial-v1` | `pending`: the adapter and its admission evidence are on #91 (ORB-SLAM3 SLAM integration), not yet merged. Mark it `admitted` with `"evidence": "docs/evidence/m2-slm01.md"` when #91 merges. |
+| `orbslam3-stereo-inertial-v1` | `admitted` by #91 (ORB-SLAM3 SLAM integration): `"evidence": "docs/evidence/m2-slm01.md"`. |

@@ -1,6 +1,6 @@
 # Spatial memory — planned contract
 
-Status: unimplemented M2–M3 capability. Follow [the approved revision](decisions/slam-plan-revision.md), [SLAM interface](slam-interface.md), ADRs 0010–0012/0020 and [ADR 0026](adr/0026-causal-pose-history-and-initialization.md). One common worker handles both primary pipelines without method-name branches in projection or association.
+Status: M2-OBS02 (#92) implements the evidence store and first estimates ([evidence](evidence/m2-obs02.md)); revision, association and synchronization (#102, #95) are still planned. Follow [the approved revision](decisions/slam-plan-revision.md), [SLAM interface](slam-interface.md), ADRs 0010–0012/0020 and [ADR 0026](adr/0026-causal-pose-history-and-initialization.md). One common worker handles both primary pipelines without method-name branches in projection or association.
 
 ## Evidence and successive estimates
 
