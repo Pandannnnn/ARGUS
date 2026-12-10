@@ -300,6 +300,9 @@ Machine tab, at `5222915` (clean tree), on the reference laptop. It ran under th
 
 ## Checks
 
+After merging `main` (#91 and #92) at `5bd7717`, `bash scripts/check` passed (exit 0) on 2026-12-10: ruff, **1123 Python tests passed**, plan and decision validation, API drift, and the dashboard's 19 tests and build. The executor tests with ROS sourced: **44 passed**.
+
+Before the merge:
 `bash scripts/check` passed (exit 0) on 2026-12-10 at `4a53873` (the code is unchanged in this record's commit):
 - Ruff format and lint;
 - the Python suite: **992 passed**, including the 33 launch-configuration tests (16 functions, 18 parametrized cases), the updated #96 tests and the 4 adapter-identity tests;
