@@ -176,7 +176,7 @@ def _append(session: Session, chain: Chain, recorded: list, append, result: Bind
                 )
             result.states_already_recorded += 1
             continue
-        append(session, state)
+        append(session, state, chain.model_label)
         result.states_appended += 1
 
 

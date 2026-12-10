@@ -1,5 +1,9 @@
 """Periodic frame annotations: captures and states described against the frame only (#94).
 
+Also adds ``model_label`` to ``semantic_annotations``: how the producing run labelled its model
+("development model, not admitted", "development stand-in, not admitted"). A nullable column
+added in place (SQLite ``ADD COLUMN``), so 0012's immutability triggers stay.
+
 Rows are written once: triggers abort any UPDATE or DELETE on these tables. #97 (launch
 configuration) also has a pending migration numbered 0012/0013; whichever merges second
 renumbers onto the other.
@@ -69,6 +73,7 @@ def upgrade() -> None:
         sa.Column("status", sa.String(length=16), nullable=False),
         sa.Column("annotation_json", sa.Text(), nullable=False),
         sa.Column("recorded_at", sa.DateTime(), nullable=False),
+        sa.Column("model_label", sa.String(length=100), nullable=True),
         sa.ForeignKeyConstraint(
             ["capture_id"],
             ["frame_captures.capture_id"],
@@ -82,18 +87,28 @@ def upgrade() -> None:
             "annotation_id", "state_index", name=op.f("uq_frame_annotations_annotation_id")
         ),
     )
+    op.add_column(
+        "semantic_annotations", sa.Column("model_label", sa.String(length=100), nullable=True)
+    )
     for table in IMMUTABLE_TABLES:
-        for action in ("UPDATE", "DELETE"):
-            op.execute(
-                f"CREATE TRIGGER {table}_no_{action.lower()} BEFORE {action} ON {table} "
-                f"BEGIN SELECT RAISE(ABORT, '{table} rows are immutable'); END"
-            )
+        _immutable(table)
+
+
+def _immutable(table: str) -> None:
+    for action in ("UPDATE", "DELETE"):
+        op.execute(
+            f"CREATE TRIGGER {table}_no_{action.lower()} BEFORE {action} ON {table} "
+            f"BEGIN SELECT RAISE(ABORT, '{table} rows are immutable'); END"
+        )
 
 
 def downgrade() -> None:
-    for table in IMMUTABLE_TABLES:
+    for table in (*IMMUTABLE_TABLES, "semantic_annotations"):
         for action in ("update", "delete"):
             op.execute(f"DROP TRIGGER IF EXISTS {table}_no_{action}")
+    with op.batch_alter_table("semantic_annotations", schema=None) as batch_op:
+        batch_op.drop_column("model_label")
+    _immutable("semantic_annotations")
     op.drop_table("frame_annotations")
     with op.batch_alter_table("frame_captures", schema=None) as batch_op:
         batch_op.drop_index("ix_frame_captures_run_capture")

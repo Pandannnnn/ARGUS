@@ -50,7 +50,11 @@ class AnnotationRefused(ValueError):
     pass
 
 
-def model_label(annotation: dict) -> str:
+def model_label(annotation: dict, recorded: str | None = None) -> str:
+    """The label the producing run gave its model, else one derived from ``admitted``."""
+
+    if recorded:
+        return recorded
     return "admitted model" if annotation.get("admitted") else DEVELOPMENT_LABEL
 
 
@@ -167,7 +171,9 @@ def _next_index(states: list, annotation: SemanticAnnotation) -> int:
     return states[-1].state_index + 1 if states else 0
 
 
-def append_annotation(session: Session, annotation: SemanticAnnotation) -> int:
+def append_annotation(
+    session: Session, annotation: SemanticAnnotation, model_label: str | None = None
+) -> int:
     """Append one state of a sighting's annotation; returns its state index (0 for the first)."""
 
     capture_row = session.get(CropCaptureRecord, annotation.capture_id)
@@ -194,6 +200,7 @@ def append_annotation(session: Session, annotation: SemanticAnnotation) -> int:
             status=annotation.status.value,
             annotation_json=annotation.model_dump_json(),
             recorded_at=datetime.now(UTC),
+            model_label=model_label,
         )
     )
     session.flush()
@@ -215,7 +222,9 @@ def append_annotation(session: Session, annotation: SemanticAnnotation) -> int:
     return index
 
 
-def append_frame_annotation(session: Session, annotation: SemanticAnnotation) -> int:
+def append_frame_annotation(
+    session: Session, annotation: SemanticAnnotation, model_label: str | None = None
+) -> int:
     """Append one state of a periodic frame's annotation; returns its state index."""
 
     capture_row = session.get(FrameCaptureRecord, annotation.capture_id)
@@ -241,6 +250,7 @@ def append_frame_annotation(session: Session, annotation: SemanticAnnotation) ->
             status=annotation.status.value,
             annotation_json=annotation.model_dump_json(),
             recorded_at=datetime.now(UTC),
+            model_label=model_label,
         )
     )
     session.flush()

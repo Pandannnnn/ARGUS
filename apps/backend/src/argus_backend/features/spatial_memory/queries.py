@@ -245,7 +245,7 @@ def _annotation_view(chain: list, kind: str) -> dict:
         "model": latest["model"],
         "model_revision": latest["model_revision"],
         "admitted": latest.get("admitted", False),
-        "model_label": model_label(latest),
+        "model_label": model_label(latest, chain[-1].model_label),
         "requested_at": latest["requested_at"],
         "finished_at": latest.get("finished_at"),
         "states": [

@@ -300,3 +300,23 @@ def test_no_annotation_code_names_evaluation_truth():
     for name in ("annotation_runs.py", "annotations.py", "api.py"):
         source = (folder / name).read_text().lower()
         assert "ground_truth" not in source and "answer_key" not in source
+
+
+def test_a_stand_in_runs_own_label_is_kept_through_binding(
+    tmp_path,
+    database,  # noqa: F811
+    data_dir,  # noqa: F811
+):
+    runs = flight(tmp_path)
+    ingest(database, data_dir, inputs(runs))
+    folder = AnnotationRun(tmp_path / "ann", runs, label="development stand-in, not admitted")
+    for kind, t in (("first_sighting", 10 * S), ("periodic", 14 * S)):
+        request = folder.request(kind, t)
+        folder.state(request, "pending")
+        folder.state(request, "completed", raw_output=json.dumps(ANSWER), structured=ANSWER)
+    bind_annotations(database, data_dir, folder.folder)
+    with database.unit_of_work() as session:
+        run_id = observation_at(database, 10 * S).run_id
+        views = annotation_views(session, run_id)
+    assert {v["model_label"] for v in views} == {"development stand-in, not admitted"}
+    assert {v["admitted"] for v in views} == {False}

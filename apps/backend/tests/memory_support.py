@@ -393,9 +393,12 @@ class AnnotationRun:
     crop/context bytes. ``test_annotation_binding`` checks the format against the worker's own
     record model when the VLM package is installed."""
 
-    def __init__(self, folder: Path, runs: StageRuns) -> None:
+    def __init__(
+        self, folder: Path, runs: StageRuns, label: str = "development model, not admitted"
+    ) -> None:
         self.folder = folder
         self.runs = runs
+        self.label = label
         (folder / "images").mkdir(parents=True)
         (folder / "run.json").write_text(
             json.dumps({"kind": "argus.vlm-annotation-run", "run_id": str(uuid.uuid4())})
@@ -458,7 +461,7 @@ class AnnotationRun:
             "settings_sha256": sha(b"settings"),
             "config_id": "gemma-4-e2b-forced-v3",
             "config_sha256": sha(b"config"),
-            "model_label": "development model, not admitted",
+            "model_label": self.label,
             "request": request,
             "annotation": annotation,
             "schema_error": None,

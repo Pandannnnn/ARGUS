@@ -20,13 +20,17 @@ from pydantic import ValidationError
 CONFIG_DIR = Path(__file__).resolve().parents[3] / "config" / "vlm"
 
 CONFIGS = sorted(CONFIG_DIR.glob("*.json"))
-NOT_MODEL_CONFIGS = ("screening-criteria-v1.json", "annotation-dev-v1.json")
+NOT_MODEL_CONFIGS = (
+    "screening-criteria-v1.json",
+    "annotation-dev-v1.json",
+    "annotation-live-standin-v1.json",
+)
 """The screening criteria (#93) and the annotation settings (#94, which pin a model config)."""
 CANDIDATES = [p for p in CONFIGS if p.name not in NOT_MODEL_CONFIGS]
 
 
 def test_every_candidate_config_loads_with_its_pinned_prompt():
-    assert len(CANDIDATES) == 15
+    assert len(CANDIDATES) == 16
     for path in CANDIDATES:
         config = load_config(path)
         assert path.stem == config.config_id
@@ -310,6 +314,11 @@ def test_the_v3_forced_form_is_one_task_for_the_round_3_checkpoints():
         for m in ("qwen3.5-2b", "gemma-4-e2b", "minicpm-v4.6")
     )
     assert qwen.task_sha256 == gemma.task_sha256 == minicpm.task_sha256
+    # #94's live stand-in (owner decision 2026-12-10): SmolVLM-256M in the same v3 task.
+    standin = load_config(CONFIG_DIR / "smolvlm-256m-forced-v3.json")
+    assert standin.task_sha256 == gemma.task_sha256
+    assert standin.model.repo_id == "HuggingFaceTB/SmolVLM-256M-Instruct"
+    assert standin.model.quantization is None
     assert set(qwen.model.files) == set(QWEN3_5_FILES)
     assert set(gemma.model.files) == set(GEMMA4_FILES)
     assert qwen.model.license == gemma.model.license == "apache-2.0"

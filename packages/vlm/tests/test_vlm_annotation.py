@@ -147,6 +147,18 @@ def test_the_committed_settings_pin_the_development_sample(loaded, tmp_path):
         AnnotationSettings.model_validate(json.loads(SETTINGS.read_text()) | {"admitted": True})
 
 
+def test_the_live_stand_in_settings_differ_only_in_the_model_and_its_label(loaded):
+    dev, gemma, _ = loaded
+    standin, smol, path = load_settings(CONFIG_DIR / "annotation-live-standin-v1.json")
+    assert path.name == "smolvlm-256m-forced-v3.json"
+    assert smol.model.repo_id == "HuggingFaceTB/SmolVLM-256M-Instruct"
+    assert smol.output.strategy == "forced" and smol.task_sha256 == gemma.task_sha256
+    assert standin.admitted is False
+    assert standin.model_label == "development stand-in, not admitted"
+    same = ("first_sighting", "periodic", "queue", "stale_after_s", "timeout_s", "abandon_grace_s")
+    assert all(getattr(standin, k) == getattr(dev, k) for k in same)
+
+
 def request(kind: str, seq: int, priority: int) -> Request:
     r = Request(record=None, crop=None, context=None, requested_at=None, enqueued_at=0.0, timing={})
     r.seq, r.priority = seq, priority
