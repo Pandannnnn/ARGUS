@@ -2,7 +2,13 @@
 
 **Status (2026-12-10):**
 - Done: the worker, the queues, the binding at ingest, the API, CLI and dashboard list, and their controlled tests; a **real-inference replay** with Gemma 4 E2B on the GPU over a recorded detector run, with real completed, skipped and failed states bound to their sightings at ingest (*Real-inference replay*).
-- **Prepared, not run:** the one live flight (*Live steps*), for the machine tab.
+- **Live flight run, 2026-12-10, gate verdict FAILED** (*Live results*). The flight completed without a PX4 failsafe, and every airborne candidate was recorded (56 of 56). But the machine did not keep up:
+  - whole-machine stalls brought the real-time factor down to 0.02;
+  - ORB-SLAM3 crashed mid-flight (exit 139);
+  - the detector fell below its selection rate;
+  - the GPU reached 3,914 MB.
+  
+  More than the GPU limit failed, so this is not the accepted dev-sample limit. What next is the owner's decision.
 - **Expected for the live flight:** the GPU limit. Alone, the worker holds 3,256 MB of the whole GPU while it describes; the detector held about 560 MB in `obs02-live-1`. Together that is about 3.8 GB, above #93's 3,686 MB limit. By the owner's amendment, if that is the only failing check the verdict is "accepted dev-sample limit" (*Owner decisions*, 2).
 
 Issue: [#94](https://github.com/Pandannnnn/ARGUS/issues/94). Contract: [the owner-approved grill outcome](https://github.com/Pandannnnn/ARGUS/issues/94#issuecomment-7581377936) (2026-12-10). The branch starts from #92 (person observations, `c6b3b9d`, not merged; `3b4fd61` merged in later), which contains `main` with #96 (run profiles) and #93 (VLM screening).
@@ -33,7 +39,7 @@ Issue: [#94](https://github.com/Pandannnnn/ARGUS/issues/94). Contract: [the owne
 | 1. First sightings and periodic frames; re-inspection type, no trigger | `Scheduler` | **Done**; re-inspection controlled only |
 | 2. Per-UAV queue of 4, priorities, `skipped: queue_full` | `UavQueue`, `Annotator.submit` | **Done** (controlled; real: 31 of 41) |
 | 3. `skipped: stale` after 30 s; `failed: timeout` after 60 s, worker moves on | `Annotator.sweep`, `_serve`; adapter deadline | **Done** (controlled; real stale: 1; real timeout with a 5 s probe limit: 7) |
-| 4. One live flight; #93's live limits as the "never blocks" checks (amended: swap growth; GPU-only excess an accepted dev-sample limit); VLM latency recorded, not gated; controlled fault tests | `vlm02.py gate`; *Live steps* (8 m) | Controlled tests **done**; live flight **prepared, not run** |
+| 4. One live flight; #93's live limits as the "never blocks" checks (amended: swap growth; GPU-only excess an accepted dev-sample limit); VLM latency recorded, not gated; controlled fault tests | `vlm02.py gate`; *Live steps* (8 m) | Controlled tests **done**; live flight **run: gate failed** (*Live results*) |
 | 5. Best-per-frame first sightings; every skip visible | `Scheduler.frames` | **Done** |
 | 6. Periodic every 30 s, newest frame, centre crop and whole view, lowest priority, stored against the frame only | `Scheduler`, frame captures | **Done** (real: 2 periodic requests, 0 sightings from them) |
 | 7. Results written to the run folder, bound at #92's post-flight ingest | `AnnotationLog`; `ingest --annotations` | **Done** (real replay) |
@@ -43,7 +49,7 @@ Issue: [#94](https://github.com/Pandannnnn/ARGUS/issues/94). Contract: [the owne
 | Acceptance criterion | Status | Evidence |
 |---|---|---|
 | Pending, completed, failed and skipped states remain inspectable | **Met (controlled and real replay)** | Every request is `pending`, then one final state, in the run folder, the store, the API and the CLI. Real: 123 annotations in one store, all four states (pending as each one's state 0). |
-| Inference waits never block SLAM, control or initial observation recording | **Controlled only; live pending** | The worker is its own process and reads only files the detector already wrote; sightings are ingested whether or not they were described (77 of 77 in the replay). The live checks are prepared (*Live steps*). |
+| Inference waits never block SLAM, control or initial observation recording | **Initial recording: met live** (56 of 56 airborne candidates). **SLAM and simulator: not met live** (stalls, ORB-SLAM3 crash) | The worker is its own process and reads only files the detector already wrote; sightings are ingested whether or not they were described (77 of 77 in the replay). The live checks are prepared (*Live steps*). |
 | Late responses bind to the original image/capture time; malformed output and queue overload are tested | **Met (controlled and real)** | Real: a completed answer 39.9 s after its request, bound to its sighting at 102.0 s with the worker's crop. Malformed output, overload, crash, hang and load failure: controlled tests. |
 
 ## Controlled tests
@@ -115,7 +121,7 @@ uv run --frozen python experiments/memory/vlm02.py replay-bind --detections $D/r
 
 ## Live steps
 
-**Status: prepared, not run.** For the machine tab on the reference laptop, holding the shared heavy lock (`~/.local/share/argus-watch/heavy.lock`) for the whole session as the machine tab does, with nothing else heavy running, in one loopback-only namespace shell (M5-REP01). The steps follow #92's revised live steps (at `3b4fd61`) with the annotation worker added.
+**Status: run on 2026-12-10 at `da2b7aa`** (*Live results*). For the machine tab on the reference laptop, holding the shared heavy lock (`~/.local/share/argus-watch/heavy.lock`) for the whole session as the machine tab does, with nothing else heavy running, in one loopback-only namespace shell (M5-REP01). The steps follow #92's revised live steps (at `3b4fd61`) with the annotation worker added.
 
 It is one flight: #126's perimeter sweep of `demo-zone-a` in `argus_flood`, **at 8 m** (owner decision for person-search flights; a flight-only copy of the zone catalog sets the route altitude, as M2-SLM01 did for its speed). Online beside the stack:
 - ORB-SLAM3 and its adapter (with the startup alignment from PX4's live local position);
@@ -258,6 +264,74 @@ If CUDA is unavailable inside the namespace, stop: the worker would run on the C
 
 Afterwards, keep the small results: `$V/run.json`, `summary.json` and `annotations.jsonl`; the ingest summary, read-backs and gate; the SLAM records and pass marks. The stereo bag is already deleted (step 6). Once the numbers are recorded, delete the other bulky files: the detector frames, the depth run's right images and disparities, the worker's `images/` (the bound crops stay as managed copies under `$R/backend/data/observations/`), the flight ulog and `$Z`.
 
+## Live results (2026-12-10)
+
+`vlm02-live-1`, machine tab, at `da2b7aa` (clean tree), on the reference laptop (8 GB WSL2, RTX 3050 4 GB). It ran under the shared heavy lock, in a loopback-only namespace, following *Live steps* with the approval prompt replaced by a check that every waypoint is at 8 m.
+- The shared ORB-SLAM3 adapter install was rebuilt cleanly from this commit inside the lock.
+- Two attempts stopped before any flight and are not used. The first rebuild failed on a stale CMake cache that pointed at the removed #91 worktree. The second found a leftover executor from the machine tab's #97 session.
+
+**Order:**
+- the stack and ORB-SLAM3 started;
+- the worker said `model ready in 304.17 s` (development model, not admitted), mostly the 10 GB weight hash from D:;
+- the detector subscribed and the worker followed it;
+- the 8 m perimeter sweep was dispatched at 19:06:10, armed 19:06:16, and landed and disarmed at 19:08:38;
+- then the stop, depth from the 358 MB stereo bag (deleted afterwards), ingest, read-backs and gate.
+
+**Gate (`vlm02-gate/gate.md`): FAILED.**
+
+| Check | Value | Limit | Result |
+|---|---|---|---|
+| Flight passed (#91 pass marks) | False | True | FAIL |
+| Real-time factor mean / minimum | 0.901 / 0.0 | ≥ 0.95 / ≥ 0.8 | FAIL |
+| GPU memory, whole GPU | 3,914 MB | ≤ 3,686 MB | FAIL |
+| Memory available (minimum) | 1,866 MB | ≥ 768 MB | pass |
+| Swap growth during the flight | 114 MB | ≤ 256 MB | pass |
+| PX4 `battery_status` stale samples | 0 | 0 | pass |
+| Detector selections per simulated second; skipped; failed | 1.83; 6; 0 | ≥ 1.9; 0; 0 | FAIL |
+| ORB-SLAM3 tracking p95 ratio to `obs02-live-1` | 1.462 | ≤ 1.1 | FAIL |
+| ORB-SLAM3 extra lost-tracking events; extra dropped frames | 0; 192 | 0; 0 | FAIL (frames) |
+| Every airborne candidate recorded as a sighting | 56 | = 56 | pass |
+
+**The #91 pass marks** (`slm01.py pass-marks`):
+- no PX4 failsafe: **pass**. The execution completed and landed disarmed, and the ulog has no failsafe or termination.
+- mean RTF over the armed span 0.727: **fail**.
+- ORB-SLAM3 keeps up: **fail**. It processed 6,472 frames and dropped 196, and the node exited **139 (segfault)**.
+- memory: **fail**, on the node's exit. Swap grew 632 MB over the run (under 1 GB), and MemAvailable stayed ≥ 1,866 MB.
+
+**What happened.**
+- **Whole-machine stalls.** The resource sampler shows two stalls: about 19:06:50–19:07:20 and about 19:08:10–19:08:20.
+  - Gazebo, the detector and the worker all fell to near 0 % CPU, and the sampler itself missed rows.
+  - The real-time factor dropped to 0.02–0.05.
+  - Throughout, the whole GPU was at 3.8 GB of its 4 GB: Gemma reserved 3,150 MB, beside the detector and Gazebo's camera rendering.
+  - The stalls began while the worker was describing (about 110 % CPU). GPU memory paging under WSL is the likely cause. It is not proven from these samples.
+- **ORB-SLAM3 crashed during the first stall.** Its last output was at 19:06:43, 33 s after dispatch, during the climb. The adapter kept running and exited 0; the node exited 139.
+- **The alignment froze `alignment_missing` before the flight.** PX4's local position jumped to 1.36 m up at 172 s simulated time while the vehicle sat disarmed on the pad, and fell back to about 0 m. The shared window rule (#91/#99, `alignment.py`) takes the first reference 0.5 m above the first as takeoff. It took that glitch as takeoff at 169.9 s, the 30 s initialization deadline passed at 199.9 s, and it froze `alignment_missing`. The real takeoff was at about 350 s. The 5-minute model load kept the vehicle on the pad long enough for the glitch to land inside the window. A takeoff from armed state or land detection, not an altitude threshold, would avoid this.
+
+**Never-blocks evidence that held:**
+- every airborne detector candidate became a sighting (56 of 56, none excluded);
+- PX4 flew the mission without a failsafe;
+- the sightings were stored whether or not the VLM answered.
+
+**Sightings and annotations** (`vlm02-ingest.json`, `vlm02-readback-*`):
+- **56 sightings, 0 resolved:** `depth_unavailable` 44, `alignment_missing` 9, `pose_not_yet_available` 3.
+- **Worker:** 31 requests (26 first sightings, 5 periodic frames).
+  - 11 completed, all with `person: unclear` from the development model;
+  - 20 skipped: 14 `queue_full`, 6 `stale`; 0 failed, 0 left pending;
+  - request p50 / p95 14.2 / 38.3 s; queue wait p50 / p95 7.7 / 34.1 s; evidence age p50 / p95 28.7 / 59.8 s;
+  - process: 52 % of one core, RSS 3.07 GB, GPU allocated / reserved 2,394 / 3,150 MB.
+- **Binding:** 26 bound to sightings, 5 to frames, 62 states appended. Periodic frames bound to a sighting: 0. Every state is inspectable in `annotations.json` and `report.md`.
+- **Consistent after restart:** `verify.json` `consistent` (56 observations, 56 estimates, 145 artifacts, 5 frame captures, 0 problems, 0 orphans). `list.json` and `annotations.json` are identical across both read-backs.
+
+**Raw data deleted** after these numbers were taken (owner rule):
+- the stereo bag (step 6);
+- the detector's frames;
+- the depth run's right images and disparities;
+- the worker's `images/`;
+- the flight ulog;
+- the 8 m zone copy.
+
+The bound crops stay as managed copies under `vlm02-live-1/backend/data/observations/`.
+
 ## Owner decisions
 
 The owner decided on 2026-12-10 ([amendment on #94](https://github.com/Pandannnnn/ARGUS/issues/94)):
@@ -272,7 +346,7 @@ Other notes:
 
 ## Limits
 
-- Controlled checks are not model or flight evidence. The replay shows real inference and real states, but on a finished recording without the simulator, SLAM or detector running; "never blocks" is shown only by the live flight, which is prepared, not run.
+- Controlled checks are not model or flight evidence. The replay shows real inference and real states, but on a finished recording without the simulator, SLAM or detector running; "never blocks" is shown only by the live flight, which failed its gate (*Live results*).
 - The development sample's answers are not evaluated and are never evidence of VLM quality.
 - Binding is post-flight (#92's ingest). Live attaching during the flight is #95.
 - At about 11 s per request, the queue of 4 skips most first sightings when candidates arrive every second or two (31 of 39 in the replay), and periodic frames rarely run. That is the contract's bounded behaviour, recorded, not hidden.
