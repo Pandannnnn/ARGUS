@@ -425,8 +425,11 @@ rr() { PYTHONNOUSERSITE=1 python3 experiments/replay/raw_replay.py "$@"; }
 
 [M2-VIN01](evidence/m2-vin01.md) runs the pinned VINS-Fusion stereo-inertial + `loop_fusion` port and the ARGUS adapter on a #89 recording. Nothing starts a simulator or PX4, and the estimator reads only the replayed stereo/IMU/clock topics in ROS domain 89. Only one heavy job at a time on the 8 GB reference machine: check that no simulator, estimator or build is running first.
 
+Take the shared heavy-job lock for builds and replays (`flock ~/.local/share/argus-watch/heavy.lock <command>`).
+
 ```bash
 experiments/slam/vins_fusion/scripts/build.sh            # once: Ceres 2.1.0 + port + patches + adapter, under ~/argus-deps/vins-fusion
+export ARGUS_VIN01_OUT=$PWD/data/slam/vin01              # default: data/slam/vin01 of this checkout
 A=data/replay/rep05-dev-1
 experiments/slam/vins_fusion/scripts/run_replay.sh $A nominal-1                  # → data/slam/vin01/nominal-1/
 experiments/slam/vins_fusion/scripts/run_replay.sh $A odom-only-1 --odometry-only
@@ -434,9 +437,15 @@ python3 experiments/replay/raw_replay.py derive-fault $A data/replay/rep05-black
 experiments/slam/vins_fusion/scripts/run_replay.sh data/replay/rep05-blackout-40s4 blackout-1 --diagnostic
 uv run --frozen python experiments/slam/vins_fusion/vin01.py analyze data/slam/vin01/nominal-1 --archive $A \
   --ulog data/runs/rep05-dev-1/ulog/<flight>.ulg   # the ulog part is an OFFLINE comparison only
+# A recording made with --with-init-refs: the run's own alignment (needs ROS and px4_msgs sourced)
+P=data/replay/slm01-perim-1
+experiments/slam/vins_fusion/scripts/run_replay.sh $P perim-1
+python3 experiments/slam/vins_fusion/vin01.py init-refs $P --out data/slam/vin01/perim-refs.jsonl
+uv run --frozen python experiments/slam/vins_fusion/vin01.py analyze data/slam/vin01/perim-1 --archive $P \
+  --init-refs data/slam/vin01/perim-refs.jsonl
 ```
 
-Each run folder holds `records.jsonl` (the normalized records; the same records go out on `/uav_1/slam/records` as `argus_slam_msgs/SlamRecord`), `native-history.jsonl` and `native-vio.jsonl` (VINS's raw exports, for audit), the generated `config/`, `logs/`, `resources.jsonl`, `run.json` and the replay attempt. The `argus_slam` package's tests run in `bash scripts/check` without ROS; CI only builds and imports the two ROS packages.
+Each run folder holds `records.jsonl` (the normalized records; the same records go out on `/uav_1/slam/records` as `argus_slam_msgs/SlamRecord`), `native-history.jsonl`, `native-vio.jsonl` and `native-status.jsonl` (VINS's raw exports, for audit), the generated `config/`, `logs/`, `resources.jsonl`, `run.json` and the replay attempt. The `argus_slam` package's tests run in `bash scripts/check` without ROS; CI only builds and imports the two ROS packages.
 
 ## Simulation smoke test (manual, not CI)
 
