@@ -12,6 +12,12 @@
   - The on-pad altitude glitch did not recur: the alignment froze `aligned`.
   - **Finding:** even a 0.7 GB model, while it infers, stalls the simulator on this laptop.
 - **Stall diagnosis (offline, no flight):** the stalls are real (PX4 logger dropouts and failsafe), only while the worker infers, and not CPU starvation. Thread caps and `nice` change nothing; the GPU shared with Gazebo's camera rendering is the likely contention. A GPU duty cycle (`--gpu-duty 0.5`) recovers most of the rendering rate offline. ORB-SLAM3 segfaults during the first stall (#91/#99). A further re-fly waits for the owner (*Stall diagnosis after `vlm02-live-2`*).
+- **Final re-fly `vlm02-live-3`, the stand-in with `--gpu-duty 0.5` (owner decision, the last #94 flight): gate FAILED on two checks, a large improvement** (*Live results: `vlm02-live-3`*).
+  - All four #91 pass marks pass, with no PX4 failsafe.
+  - ORB-SLAM3 ran the whole flight (exit 0, 2,917 of 2,917 frames).
+  - Mean RTF 0.994, and 0.985 over the armed span.
+  - 33 of 62 sightings resolved.
+  - The two failing checks: the run's minimum RTF, 0.082, came **32 s before takeoff**, while the worker was busy on the pad; the in-flight minimum was 0.576. ORB-SLAM3's tracking p95 was 1.9× `obs02-live-1`'s, and that baseline flew at 5 m, not 8 m.
 
 Issue: [#94](https://github.com/Pandannnnn/ARGUS/issues/94). Contract: [the owner-approved grill outcome](https://github.com/Pandannnnn/ARGUS/issues/94#issuecomment-7581377936) (2026-12-10). The branch starts from #92 (person observations, `c6b3b9d`, not merged; `3b4fd61` merged in later), which contains `main` with #96 (run profiles) and #93 (VLM screening).
 
@@ -296,6 +302,71 @@ If CUDA is unavailable inside the namespace, stop: the worker would run on the C
 **Caveat on the baseline.** `obs02-live-1` flew at 5 m (SLAM evidence stays at 5 m); this flight flies at 8 m. The ORB-SLAM3 timing comparison therefore also includes the height change; a ratio above 1.1 with the worker idle (`$V/summary.json`) would point to the height, not the worker, and is reported as found.
 
 Afterwards, keep the small results: `$V/run.json`, `summary.json` and `annotations.jsonl`; the ingest summary, read-backs and gate; the SLAM records and pass marks. The stereo bag is already deleted (step 6). Once the numbers are recorded, delete the other bulky files: the detector frames, the depth run's right images and disparities, the worker's `images/` (the bound crops stay as managed copies under `$R/backend/data/observations/`), the flight ulog and `$Z`.
+
+## Live results: `vlm02-live-3`, the stand-in with a GPU duty cycle (2026-12-10)
+
+Machine tab, at `b5f3ed7` (clean tree), on the reference laptop. It ran under the shared heavy lock, in a loopback-only namespace.
+- The steps were the same as `vlm02-live-2`, with `N=vlm02-live-3` and **`--gpu-duty 0.5`** added to `argus-vlm annotate`. `--cpu-threads` and `--nice` were not used: the stall diagnosis found them without effect.
+- The shared ORB-SLAM3 adapter install was rebuilt cleanly from this commit inside the lock.
+
+**Order:**
+- `model ready in 59.46 s` (development stand-in, not admitted);
+- the detector subscribed and the worker followed it;
+- dispatched 22:15:41, armed 22:15:45, landed and disarmed 22:16:55 (70 s armed, against 89 s for `vlm02-live-2`);
+- then the stop, bag depth (459 MB, deleted), ingest, read-backs and gate.
+
+**Gate (`vlm02-gate/gate.md`): FAILED on two checks.**
+
+| Check | `vlm02-live-3` | Limit | Result | `vlm02-live-2` | `vlm02-live-1` |
+|---|---|---|---|---|---|
+| Flight passed (#91 pass marks) | **True** | True | pass | False | False |
+| Real-time factor mean / minimum | 0.994 / 0.082 | ≥ 0.95 / ≥ 0.8 | FAIL (minimum) | 0.973 / 0.004 | 0.901 / 0.0 |
+| GPU memory, whole GPU | 1,341 MB | ≤ 3,686 MB | pass | 1,341 MB | 3,914 MB |
+| Memory available (minimum) | 2,379 MB | ≥ 768 MB | pass | 2,538 MB | 1,866 MB |
+| Swap growth during the flight | 9 MB | ≤ 256 MB | pass | 6 MB | 114 MB |
+| PX4 `battery_status` stale samples | 0 | 0 | pass | 0 | 0 |
+| Detector selections per simulated second; skipped; failed | 1.946; 0; 0 | ≥ 1.9; 0; 0 | pass | 1.979; 0; 0 | 1.83; 6; 0 |
+| ORB-SLAM3 tracking p95 ratio to `obs02-live-1` | 1.905 (21.1 / 11.1 ms) | ≤ 1.1 | FAIL | 1.681 | 1.462 |
+| ORB-SLAM3 extra lost-tracking events; extra dropped frames | 0; −1 | 0; 0 | pass | 0; −1 | 0; 192 |
+| Every airborne candidate recorded as a sighting | 79 | = 79 | pass | 82 | 56 |
+
+**The #91 pass marks: all four PASS.**
+- **No PX4 failsafe.** The execution completed, landed and disarmed. `offboard_control_signal_lost` was still raised once while armed, with a brief `AUTO_LAND` nav state, but no failsafe became active.
+- **Mean RTF over the armed span 0.985.**
+- **ORB-SLAM3 keeps up:** 2,917 received = 2,917 processed + 0 + 0 + 0; capture → pose growth −5.9 ms.
+- **Memory:** swap growth 283 MB over the run, MemAvailable ≥ 2,379 MB, and **ORB-SLAM3 and the adapter exited 0: no crash** (#151).
+
+**Where the two failing checks come from:**
+- **The minimum RTF of 0.082 was outside the flight:** at 22:15:13, 32 s before arming, while the worker was inferring on the pad. In flight, only 2 of 67 one-second samples were below 0.8, both at about 0.58 (22:16:03 and 22:16:49). Two more low samples (0.576 at 22:15:22, 0.551 at 22:21:23) were also outside the flight. The duty cycle shortened and reduced the stalls but did not remove them.
+- **ORB-SLAM3's tracking p95 was 21.1 ms, against 11.1 ms in `obs02-live-1`.** That baseline flew at 5 m without the worker, so the ratio mixes the worker's effect with the height change (*Caveat on the baseline*, above). No flight separates the two.
+
+**Alignment:**
+- **aligned**, version 15 after re-fits, residual RMS 0.41 m;
+- ORB-SLAM3 initialized 6.2 s after takeoff;
+- the on-pad altitude glitch did not recur.
+
+**Sightings and annotations:**
+- **79 airborne candidates; 62 recorded as sightings.** 17 were excluded by the airborne gate (3 before takeoff, 14 after landing).
+- **33 resolved;** 29 `depth_unavailable`.
+- **Worker:** 49 requests, from first sightings and periodic frames.
+  - 14 completed: 13 `person: yes`, 1 `no`, from the stand-in;
+  - 35 skipped: 34 `queue_full`, 1 `stale`; 0 failed, 0 pending;
+  - request p50 / p95 10.2 / 12.8 s (the duty cycle lengthens requests, as the diagnosis expected);
+  - queue wait p50 / p95 4.3 / 19.1 s; evidence age p50 / p95 15.4 / 29.4 s;
+  - process: 36 % of one core, RSS 1.79 GB, GPU allocated / reserved 575 / 674 MB.
+- **Binding:**
+  - 37 bound to sightings and 7 to frames, 88 states appended;
+  - 5 `unbound: no_sighting`: first sightings the airborne gate excluded;
+  - periodic frames bound to a sighting: 0.
+- **Consistent after restart:** `verify.json` `consistent` (62 observations, 62 estimates, 206 artifacts, 7 frame captures, 0 problems, 0 orphans). `list.json` and `annotations.json` are identical across both read-backs.
+
+**Raw data deleted** after these numbers were taken (owner rule):
+- the stereo bag (step 6);
+- the detector's frames;
+- the depth run's right images and disparities;
+- the worker's `images/`;
+- the flight ulogs;
+- the 8 m zone copy.
 
 ## Live results: `vlm02-live-2`, the stand-in re-fly (2026-12-10)
 
