@@ -53,6 +53,7 @@ EXPECTED_REJECTIONS = {
     "observation_estimate__unresolved_with_position": "has an unresolved_reason and no position",
     "observation__box_outside_image": "must lie inside the image",
     "observation__depth_half_missing": "both present or both unavailable",
+    "observation__depth_without_right_image": "depth needs the right image",
     "observation__non_optical_camera": "must be an optical frame",
     "observation__pose_from_other_capture": "for this observation's capture time",
     "pose_revision_batch__anchor_culled_in_same_batch": "anchor culled in the same batch",
