@@ -38,9 +38,11 @@ from argus_backend.features.spatial_memory.projection import (
     project,
 )
 from argus_backend.features.spatial_memory.sources import (
+    REFERENCES_LOG,
     SlamRun,
     SourceError,
     SourceFile,
+    read_airborne_window,
     read_calibration,
     read_sightings,
     read_slam_run,
@@ -67,6 +69,9 @@ class IngestInputs:
     slam_run: Path
     calibration: Path | None = None
     """Default: the calibration file the depth run names (its hash must match the records)."""
+    airborne_gate: bool = True
+    """Record only candidates captured airborne (owner, #92). Off only on request, and then
+    recorded as not applied."""
 
 
 @dataclass
@@ -75,6 +80,8 @@ class IngestResult:
     memory_revision: int | None
     observations_added: int = 0
     already_recorded: int = 0
+    excluded: Counter = field(default_factory=Counter)
+    """Candidates not recorded as sightings, by reason (before takeoff, after landing)."""
     resolved: int = 0
     unresolved: Counter = field(default_factory=Counter)
     observation_ids: list[UUID] = field(default_factory=list)
@@ -85,6 +92,7 @@ class IngestResult:
             "memory_revision": self.memory_revision,
             "observations_added": self.observations_added,
             "already_recorded": self.already_recorded,
+            "excluded_not_airborne": dict(self.excluded),
             "resolved": self.resolved,
             "unresolved": dict(self.unresolved),
         }
@@ -119,6 +127,37 @@ def ingest(
                 f"sighting UAV {sighting.uav_id} is not the estimator's {slam.uav_id}"
             )
 
+    window = read_airborne_window(inputs.slam_run) if inputs.airborne_gate else None
+    if window is not None and window.status == "no_references":
+        raise SourceError(
+            f"{inputs.slam_run} has no PX4 local-position references ({REFERENCES_LOG}) to decide "
+            "the airborne window; pass --no-airborne-gate to record every candidate"
+        )
+    excluded_candidates = []
+    if window is not None:
+        airborne = []
+        for sighting in sightings:
+            why = window.exclusion(sighting.capture_time_ns)
+            if why is None:
+                airborne.append(sighting)
+            else:
+                excluded_candidates.append(
+                    {
+                        "candidate_id": str(sighting.candidate_id),
+                        "capture_time_ns": sighting.capture_time_ns,
+                        "reason": why,
+                    }
+                )
+        sightings = airborne
+    gate = (
+        window.describe()
+        if window is not None
+        else {"status": "not_applied", "detail": "--no-airborne-gate"}
+    ) | {
+        "excluded": dict(Counter(e["reason"] for e in excluded_candidates)),
+        "excluded_candidates": excluded_candidates,
+    }
+
     with database.unit_of_work() as session:
         run = _run(session, run_id)
         known = set(
@@ -129,6 +168,7 @@ def ingest(
             )
         )
     result = IngestResult(run_id=run.run_id, memory_revision=None)
+    result.excluded.update(e["reason"] for e in excluded_candidates)
     drafts = []
     for sighting in sightings:
         if sighting.candidate_id in known:
@@ -183,6 +223,7 @@ def ingest(
         },
         "calibration": {"path": str(calibration_file.path), "sha256": calibration.sha256},
         "projection_rule": RULE,
+        "airborne_window": gate,
     }
     with database.unit_of_work() as session:
         lock_for_write(session)
