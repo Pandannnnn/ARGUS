@@ -1,0 +1,187 @@
+From 4bfd28e4cfd8c631fce6bdc19cb78f48e39a5b56 Mon Sep 17 00:00:00 2001
+From: argus <argus@localhost>
+Date: Sun, 6 Dec 2026 19:25:35 +0800
+Subject: [PATCH 2/3] ARGUS #99: export loop_fusion keyframe history
+
+Publishes std_msgs/String JSON on <ns>/argus_history: each keyframe added (native index,
+sequence, stamp, corrected and VIO pose, loop link), each verified loop detection, sequence
+starts (with the native reason) and merges, and after every 4-DoF pose-graph optimization one
+complete snapshot of all keyframes taken under the keyframe-list lock, with a revision
+counter. Pose-graph behaviour is unchanged.
+---
+ loop_fusion/src/pose_graph.cpp      | 73 +++++++++++++++++++++++++++++
+ loop_fusion/src/pose_graph.h        | 10 ++++
+ loop_fusion/src/pose_graph_node.cpp |  6 ++-
+ 3 files changed, 87 insertions(+), 2 deletions(-)
+
+diff --git a/loop_fusion/src/pose_graph.cpp b/loop_fusion/src/pose_graph.cpp
+index f1ce1a4..989c133 100755
+--- a/loop_fusion/src/pose_graph.cpp
++++ b/loop_fusion/src/pose_graph.cpp
+@@ -39,6 +39,7 @@ void PoseGraph::registerPub(rclcpp::Node::SharedPtr n)
+     pub_pg_path = n->create_publisher<nav_msgs::msg::Path>("pose_graph_path", 1000);
+     pub_base_path = n->create_publisher<nav_msgs::msg::Path>("base_path", 1000);
+     pub_pose_graph = n->create_publisher<visualization_msgs::msg::MarkerArray>("pose_graph", 1000);
++    pub_argus_history = n->create_publisher<std_msgs::msg::String>("argus_history", rclcpp::QoS(rclcpp::KeepLast(1000)).reliable());
+     for (int i = 1; i < 10; i++)
+         pub_path[i] = n->create_publisher<nav_msgs::msg::Path>("path_" + to_string(i), 1000);
+ }
+@@ -107,6 +108,17 @@ void PoseGraph::addKeyFrame(KeyFrame* cur_kf, bool flag_detect_loop)
+         {
+             if (earliest_loop_index > loop_index || earliest_loop_index == -1)
+                 earliest_loop_index = loop_index;
++            {   // ARGUS (#99)
++                std::ostringstream s;
++                s << "{\"event\":\"loop_detected\",\"cur_index\":" << cur_kf->index
++                  << ",\"old_index\":" << old_kf->index
++                  << ",\"cur_t_ns\":" << llround(cur_kf->time_stamp * 1e9)
++                  << ",\"old_t_ns\":" << llround(old_kf->time_stamp * 1e9)
++                  << ",\"cur_sequence\":" << cur_kf->sequence
++                  << ",\"old_sequence\":" << old_kf->sequence
++                  << ",\"earliest_loop_index\":" << earliest_loop_index << "}";
++                argusPublish(s.str());
++            }
+ 
+             Vector3d w_P_old, w_P_cur, vio_P_cur;
+             Matrix3d w_R_old, w_R_cur, vio_R_cur;
+@@ -152,6 +164,14 @@ void PoseGraph::addKeyFrame(KeyFrame* cur_kf, bool flag_detect_loop)
+                     }
+                 }
+                 sequence_loop[cur_kf->sequence] = 1;
++                {   // ARGUS (#99): the new sequence is now expressed in the old one's frame
++                    std::ostringstream s;
++                    s << "{\"event\":\"sequence_merged\",\"sequence\":" << cur_kf->sequence
++                      << ",\"into\":" << old_kf->sequence
++                      << ",\"cur_index\":" << cur_kf->index
++                      << ",\"old_index\":" << old_kf->index << "}";
++                    argusPublish(s.str());
++                }
+             }
+             m_optimize_buf.lock();
+             optimize_buf.push(cur_kf->index);
+@@ -241,6 +261,7 @@ void PoseGraph::addKeyFrame(KeyFrame* cur_kf, bool flag_detect_loop)
+     //posegraph_visualization->add_pose(P + Vector3d(VISUALIZATION_SHIFT_X, VISUALIZATION_SHIFT_Y, 0), Q);
+ 
+ 	keyframelist.push_back(cur_kf);
++    argusPublish("{\"event\":\"keyframe\",\"keyframe\":" + argusKeyframeJson(cur_kf) + "}");  // ARGUS (#99)
+     publish();
+ 	m_keyframelist.unlock();
+ }
+@@ -610,6 +631,25 @@ void PoseGraph::optimize4DoF()
+                 R = r_drift * R;
+                 (*it)->updatePose(P, R);
+             }
++            {   // ARGUS (#99): one coherent snapshot of every keyframe, taken under the lock
++                std::ostringstream s;
++                s << "{\"event\":\"optimized\",\"revision\":" << ++argus_revision
++                  << ",\"cur_index\":" << cur_index
++                  << ",\"cur_t_ns\":" << llround(cur_kf->time_stamp * 1e9)
++                  << ",\"first_looped_index\":" << first_looped_index
++                  << ",\"solve_ms\":" << tmp_t.toc()
++                  << ",\"iterations\":" << summary.iterations.size()
++                  << ",\"yaw_drift_deg\":" << yaw_drift
++                  << ",\"keyframes\":[";
++                bool first = true;
++                for (KeyFrame* kf : keyframelist)
++                {
++                    s << (first ? "" : ",") << argusKeyframeJson(kf);
++                    first = false;
++                }
++                s << "]}";
++                argusPublish(s.str());
++            }
+             m_keyframelist.unlock();
+             updatePath();
+         }
+@@ -1100,3 +1140,36 @@ void PoseGraph::publish()
+     pub_base_path->publish(base_path);
+     //posegraph_visualization->publish_by(pub_pose_graph, path[sequence_cnt].header);
+ }
++
++// ARGUS (#99) -----------------------------------------------------------------------------
++std::string PoseGraph::argusKeyframeJson(KeyFrame* kf)
++{
++    Vector3d P, vio_P;
++    Matrix3d R, vio_R;
++    kf->getPose(P, R);
++    kf->getVioPose(vio_P, vio_R);
++    Quaterniond Q(R), vio_Q(vio_R);
++    std::ostringstream s;
++    s.precision(17);
++    s << "{\"index\":" << kf->index << ",\"sequence\":" << kf->sequence
++      << ",\"t_ns\":" << llround(kf->time_stamp * 1e9)
++      << ",\"p\":[" << P.x() << "," << P.y() << "," << P.z() << "]"
++      << ",\"q\":[" << Q.x() << "," << Q.y() << "," << Q.z() << "," << Q.w() << "]"
++      << ",\"vio_p\":[" << vio_P.x() << "," << vio_P.y() << "," << vio_P.z() << "]"
++      << ",\"vio_q\":[" << vio_Q.x() << "," << vio_Q.y() << "," << vio_Q.z() << "," << vio_Q.w() << "]"
++      << ",\"has_loop\":" << (kf->has_loop ? "true" : "false")
++      << ",\"loop_index\":" << kf->loop_index << "}";
++    return s.str();
++}
++
++void PoseGraph::argusPublish(const std::string &json)
++{
++    if (!pub_argus_history)
++        return;
++    long long wall_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
++        std::chrono::system_clock::now().time_since_epoch()).count();
++    std_msgs::msg::String msg;
++    // The producer's wall time, appended as the object's last field.
++    msg.data = json.substr(0, json.size() - 1) + ",\"wall_ns\":" + std::to_string(wall_ns) + "}";
++    pub_argus_history->publish(msg);
++}
+diff --git a/loop_fusion/src/pose_graph.h b/loop_fusion/src/pose_graph.h
+index 93b2137..8a0fb37 100755
+--- a/loop_fusion/src/pose_graph.h
++++ b/loop_fusion/src/pose_graph.h
+@@ -25,6 +25,9 @@
+ #include <nav_msgs/msg/odometry.h>
+ #include <stdio.h>
+ #include <rclcpp/rclcpp.hpp>
++#include <std_msgs/msg/string.hpp>
++#include <sstream>
++#include <chrono>
+ #include "keyframe.h"
+ #include "utility/tic_toc.h"
+ #include "utility/utility.h"
+@@ -70,6 +73,13 @@ public:
+ 	// world frame( base sequence or first sequence)<----> cur sequence frame  
+ 	Vector3d w_t_vio;
+ 	Matrix3d w_r_vio;
++	// ARGUS (#99): history export for the ARGUS adapter (std_msgs/String JSON on
++	// <ns>/argus_history). Keyframe additions, loop detections, sequence starts/merges and a
++	// complete, coherent keyframe snapshot after every pose-graph optimization.
++	void argusPublish(const std::string &json);
++	static std::string argusKeyframeJson(KeyFrame* kf);
++	int argus_revision = 0;
++	rclcpp::Publisher<std_msgs::msg::String>::SharedPtr pub_argus_history;
+ 
+ 
+ private:
+diff --git a/loop_fusion/src/pose_graph_node.cpp b/loop_fusion/src/pose_graph_node.cpp
+index 8bc5832..74c1131 100755
+--- a/loop_fusion/src/pose_graph_node.cpp
++++ b/loop_fusion/src/pose_graph_node.cpp
+@@ -81,10 +81,12 @@ double last_image_time = -1;
+ 
+ rclcpp::Publisher<sensor_msgs::msg::PointCloud>::SharedPtr pub_point_cloud, pub_margin_cloud;
+ 
+-void new_sequence()
++void new_sequence(const char *reason = "keyboard")
+ {
+     printf("new sequence\n");
+     sequence++;
++    posegraph.argusPublish(std::string("{\"event\":\"new_sequence\",\"sequence\":") +
++                           std::to_string(sequence) + ",\"reason\":\"" + reason + "\"}");  // ARGUS (#99)
+     printf("sequence cnt %d \n", sequence);
+     if (sequence > 5)
+     {
+@@ -120,7 +122,7 @@ void image_callback(const sensor_msgs::msg::Image::SharedPtr image_msg)
+                     || image_msg->header.stamp.sec + image_msg->header.stamp.nanosec * (1e-9) < last_image_time)
+     {
+         ROS_WARN("image discontinue! detect a new sequence!");
+-        new_sequence();
++        new_sequence("image_discontinuity");
+     }
+     last_image_time = image_msg->header.stamp.sec + image_msg->header.stamp.nanosec * (1e-9);
+ }

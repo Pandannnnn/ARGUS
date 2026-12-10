@@ -1,0 +1,89 @@
+From 3f84bd5512b78fd41240c264f8f8965f4baea108 Mon Sep 17 00:00:00 2001
+From: argus <argus@localhost>
+Date: Sun, 6 Dec 2026 19:31:48 +0800
+Subject: [PATCH 3/3] ARGUS #99: build camera_models without the Calibrations
+ tool; skip global_fusion
+
+The camera_models library needs only header-only Boost; the intrinsic-calibration executable
+needs Boost filesystem/program_options, which the reference machine does not have, and ARGUS
+does not use it. global_fusion (GPS) is outside the approved pipeline and is not built.
+---
+ camera_models/CMakeLists.txt | 36 +++++-------------------------------
+ global_fusion/COLCON_IGNORE  |  0
+ 2 files changed, 5 insertions(+), 31 deletions(-)
+ create mode 100644 global_fusion/COLCON_IGNORE
+
+diff --git a/camera_models/CMakeLists.txt b/camera_models/CMakeLists.txt
+index 723ff03..4dcd089 100755
+--- a/camera_models/CMakeLists.txt
++++ b/camera_models/CMakeLists.txt
+@@ -11,7 +11,9 @@ find_package(ament_cmake REQUIRED)
+ find_package(rclcpp REQUIRED)
+ find_package(std_msgs REQUIRED)
+ 
+-find_package(Boost REQUIRED COMPONENTS filesystem program_options system)
++# ARGUS (#99): the library needs only header-only Boost; the Calibrations tool (Boost
++# filesystem/program_options) is not built.
++find_package(Boost REQUIRED)
+ include_directories(${Boost_INCLUDE_DIRS})
+ 
+ find_package(OpenCV REQUIRED)
+@@ -29,26 +31,6 @@ ament_export_dependencies(std_msgs)
+ 
+ include_directories("include")
+ 
+-add_executable(Calibrations 
+-    src/intrinsic_calib.cc
+-    src/chessboard/Chessboard.cc
+-    src/calib/CameraCalibration.cc
+-    src/camera_models/Camera.cc
+-    src/camera_models/CameraFactory.cc
+-    src/camera_models/CostFunctionFactory.cc
+-    src/camera_models/PinholeCamera.cc
+-    src/camera_models/PinholeFullCamera.cc
+-    src/camera_models/CataCamera.cc
+-    src/camera_models/EquidistantCamera.cc
+-    src/camera_models/ScaramuzzaCamera.cc
+-    src/sparse_graph/Transform.cc
+-    src/gpl/gpl.cc
+-    src/gpl/EigenQuaternionParameterization.cc)
+-
+-
+-# added from DEBUG
+-ament_target_dependencies(Calibrations rclcpp std_msgs OpenCV)
+-
+ add_library(camera_models
+     src/chessboard/Chessboard.cc
+     src/calib/CameraCalibration.cc
+@@ -64,26 +46,18 @@ add_library(camera_models
+     src/gpl/gpl.cc
+     src/gpl/EigenQuaternionParameterization.cc)
+ 
+-target_link_libraries(Calibrations ${Boost_LIBRARIES} ${OpenCV_LIBS} ${CERES_LIBRARIES})
+-target_link_libraries(camera_models ${Boost_LIBRARIES} ${OpenCV_LIBS} ${CERES_LIBRARIES})
++target_link_libraries(camera_models ${OpenCV_LIBS} ${CERES_LIBRARIES})
+ 
+ 
+ # Install
+-install(TARGETS
+-    Calibrations
+-    DESTINATION lib/${PROJECT_NAME}
+-    )
+ 
+ 
+-install(TARGETS Calibrations camera_models
++install(TARGETS camera_models
+     ARCHIVE DESTINATION lib
+     LIBRARY DESTINATION lib
+     RUNTIME DESTINATION bin
+ )
+ 
+-install(TARGETS Calibrations
+-    RUNTIME DESTINATION lib/${PROJECT_NAME}
+-)
+   
+ install(DIRECTORY include/
+     DESTINATION include/
+diff --git a/global_fusion/COLCON_IGNORE b/global_fusion/COLCON_IGNORE
+new file mode 100644
+index 0000000..e69de29

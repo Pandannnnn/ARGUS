@@ -455,6 +455,32 @@ rr() { PYTHONNOUSERSITE=1 python3 experiments/replay/raw_replay.py "$@"; }
 
 `experiments/slam/orbslam3/scripts/build.sh` fetches the pinned ORB-SLAM3 into `~/argus-deps/orbslam3`, applies the ARGUS patches and builds it headless with the ROS 2 history probe (about 8 minutes at `JOBS=3`; one compile job needs up to 3.5 GB). `scripts/run_replay.sh <archive> <run>` replays a #89 recording into the probe in domain 89, and `orb01.py analyze` checks the run against the common pose contract. See [its README](../experiments/slam/orbslam3/README.md) and [the M3-ORB01 evidence](evidence/m3-orb01.md). Its controlled tests are part of `pytest`.
 
+## VINS-Fusion on recorded inputs (M2-VIN01, manual)
+
+[M2-VIN01](evidence/m2-vin01.md) runs the pinned VINS-Fusion stereo-inertial + `loop_fusion` port and the ARGUS adapter on a #89 recording. Nothing starts a simulator or PX4, and the estimator reads only the replayed stereo/IMU/clock topics in ROS domain 89. Only one heavy job at a time on the 8 GB reference machine: check that no simulator, estimator or build is running first.
+
+Take the shared heavy-job lock for builds and replays (`flock ~/.local/share/argus-watch/heavy.lock <command>`).
+
+```bash
+experiments/slam/vins_fusion/scripts/build.sh            # once: Ceres 2.1.0 + port + patches + adapter, under ~/argus-deps/vins-fusion
+export ARGUS_VIN01_OUT=$PWD/data/slam/vin01              # default: data/slam/vin01 of this checkout
+A=data/replay/rep05-dev-1
+experiments/slam/vins_fusion/scripts/run_replay.sh $A nominal-1                  # → data/slam/vin01/nominal-1/
+experiments/slam/vins_fusion/scripts/run_replay.sh $A odom-only-1 --odometry-only
+python3 experiments/replay/raw_replay.py derive-fault $A data/replay/rep05-blackout-40s4 --fault camera-blackout:40:4
+experiments/slam/vins_fusion/scripts/run_replay.sh data/replay/rep05-blackout-40s4 blackout-1 --diagnostic
+uv run --frozen python experiments/slam/vins_fusion/vin01.py analyze data/slam/vin01/nominal-1 --archive $A \
+  --ulog data/runs/rep05-dev-1/ulog/<flight>.ulg   # the ulog part is an OFFLINE comparison only
+# A recording made with --with-init-refs: the run's own alignment (needs ROS and px4_msgs sourced)
+P=data/replay/slm01-perim-1
+experiments/slam/vins_fusion/scripts/run_replay.sh $P perim-1
+python3 experiments/slam/vins_fusion/vin01.py init-refs $P --out data/slam/vin01/perim-refs.jsonl
+uv run --frozen python experiments/slam/vins_fusion/vin01.py analyze data/slam/vin01/perim-1 --archive $P \
+  --init-refs data/slam/vin01/perim-refs.jsonl
+```
+
+Each run folder holds `records.jsonl` (the normalized records; the same records go out on `/uav_1/slam/records` as `argus_slam_msgs/SlamRecord`), `native-history.jsonl`, `native-vio.jsonl` and `native-status.jsonl` (VINS's raw exports, for audit), the generated `config/`, `logs/`, `resources.jsonl`, `run.json` and the replay attempt. The `argus_slam` package's tests run in `bash scripts/check` without ROS; CI only builds and imports the two ROS packages.
+
 ## Simulation smoke test (manual, not CI)
 
 The one-UAV PX4/Gazebo/ROS 2 SITL stack and its exact pins are recorded in [the M1-SIM01 evidence](evidence/m1-sim01.md). After the one-time host setup and builds described there, `bash simulation/scripts/sitl_smoke.sh` runs a clean-state takeoff/box/landing and retains its artifacts under the ignored `data/runs/`. It exits 0 only when the route summary passes. It refuses to start while another PX4/Gazebo/agent stack is running or when PX4, the XRCE Agent or `px4_msgs` differ from the pinned commits, and only stops the processes it started. `ARGUS_SMOKE_TIMEOUT_S` (default 600) bounds the flight in wall-clock seconds, and `ARGUS_SMOKE_ROUTE` selects another route file (copied into the run directory). The smoke node has no ARGUS mission authority. CI builds `px4_msgs`, `argus_bringup` and `argus_executor` and runs their tests, but never runs the simulator.

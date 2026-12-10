@@ -1,0 +1,48 @@
+{
+  "schema": "argus-vin01-pins/v1",
+  "vins_fusion_ros2": {
+    "url": "https://github.com/zinuok/VINS-Fusion-ROS2.git",
+    "commit": "72023bc5d2abb14faa4c02a5c040d84f996b587a",
+    "commit_date": "2026-04-15T11:23:09+09:00",
+    "why": "most used community ROS 2 port (388 stars); its main branch carries the ROS 2 Jazzy fixes (PR #24) and builds vins, camera_models and loop_fusion",
+    "license": "GPL-3.0 (LICENCE in the repository); upstream HKUST-Aerial-Robotics/VINS-Fusion, GPL-3.0",
+    "packages_built": [
+      "camera_models",
+      "vins",
+      "loop_fusion"
+    ],
+    "packages_excluded": {
+      "global_fusion": "GPS fusion, outside the approved pipeline (COLCON_IGNORE in patch 0003)"
+    },
+    "argus_patches": [
+      "patches/0001-ARGUS-99-export-per-frame-estimator-status-and-stere.patch",
+      "patches/0002-ARGUS-99-export-loop_fusion-keyframe-history.patch",
+      "patches/0003-ARGUS-99-build-camera_models-without-the-Calibration.patch",
+      "patches/0004-ARGUS-99-include-cv_bridge.hpp-ROS-2-Jazzy-ships-no-.patch",
+      "patches/0005-ARGUS-99-subscribe-to-stereo-images-and-IMU-reliably.patch"
+    ],
+    "loop_fusion_vocabulary": {
+      "file": "support_files/brief_k10L6.bin",
+      "sha256": "sha256:753e7e126c588906ad16197892bdcd914f3a0971037c8f8aeb3c63418458b035"
+    },
+    "brief_pattern": {
+      "file": "support_files/brief_pattern.yml",
+      "sha256": "sha256:cb9e20bf47d7557cd22f7820524c3cb13b3a315c451d5665955336100177cafd"
+    }
+  },
+  "ceres": {
+    "url": "https://github.com/ceres-solver/ceres-solver.git",
+    "tag": "2.1.0",
+    "commit": "f68321e7de8929fbcdb95dd42877531e64f72f66",
+    "license": "BSD-3-Clause",
+    "why": "the port uses ceres::Manifold (>= 2.1) and Ubuntu 24.04 ships no Ceres for this user (no sudo); 2.1.0 is the release the port's README names",
+    "cmake_options": "-DMINIGLOG=ON -DGFLAGS=OFF -DSUITESPARSE=OFF -DCXSPARSE=OFF -DEIGENSPARSE=ON -DLAPACK=ON -DBUILD_SHARED_LIBS=ON, Release, no tests/examples"
+  },
+  "system": {
+    "ros": "ROS 2 Jazzy (/opt/ros/jazzy)",
+    "opencv": "4.6.0 (Ubuntu libopencv-dev)",
+    "eigen": "3.4.0 (Ubuntu libeigen3-dev)",
+    "boost": "1.83 headers only (Ubuntu)",
+    "compiler": "gcc 13.3.0, cmake 3.28.3"
+  }
+}

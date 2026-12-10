@@ -1,0 +1,37 @@
+From 028419466fca137a6664eb3cf2f1056228d73a0d Mon Sep 17 00:00:00 2001
+From: argus <argus@localhost>
+Date: Sun, 6 Dec 2026 21:34:51 +0800
+Subject: [PATCH] ARGUS #99: subscribe to stereo images and IMU reliably, as
+ ROS 1 VINS-Fusion did
+
+The port subscribes best-effort with a depth of 5 (SensorDataQoS). Replaying 640x480 rgb8
+stereo at 20 Hz on the reference machine, the stereo sync then threw away 720 unpaired images
+(about 45 %) before tracking. Upstream ROS 1 VINS-Fusion subscribes over TCP with a queue of
+100 (images) and 2000 (IMU); this restores that transport. The estimator is unchanged.
+---
+ vins/src/rosNodeTest.cpp | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/vins/src/rosNodeTest.cpp b/vins/src/rosNodeTest.cpp
+index 5a4d7e0..824508c 100755
+--- a/vins/src/rosNodeTest.cpp
++++ b/vins/src/rosNodeTest.cpp
+@@ -279,15 +279,15 @@ int main(int argc, char **argv)
+     rclcpp::Subscription<sensor_msgs::msg::Imu>::SharedPtr sub_imu = NULL;
+     if(USE_IMU)
+     {
+-        sub_imu = n->create_subscription<sensor_msgs::msg::Imu>(IMU_TOPIC, rclcpp::SensorDataQoS().keep_last(2000), imu_callback);
++        sub_imu = n->create_subscription<sensor_msgs::msg::Imu>(IMU_TOPIC, rclcpp::QoS(rclcpp::KeepLast(2000)).reliable() /* ARGUS #99: reliable, as ROS 1 VINS (TCP) */, imu_callback);
+     }
+     auto sub_feature = n->create_subscription<sensor_msgs::msg::PointCloud>("/feature_tracker/feature", rclcpp::QoS(rclcpp::KeepLast(2000)), feature_callback);
+-    auto sub_img0 = n->create_subscription<sensor_msgs::msg::Image>(IMAGE0_TOPIC, rclcpp::SensorDataQoS(), img0_callback);
++    auto sub_img0 = n->create_subscription<sensor_msgs::msg::Image>(IMAGE0_TOPIC, rclcpp::QoS(rclcpp::KeepLast(100)).reliable() /* ARGUS #99: reliable, queue 100 as ROS 1 VINS */, img0_callback);
+ 
+     rclcpp::Subscription<sensor_msgs::msg::Image>::SharedPtr sub_img1 = NULL;
+     if(STEREO)
+     {
+-        sub_img1 = n->create_subscription<sensor_msgs::msg::Image>(IMAGE1_TOPIC, rclcpp::SensorDataQoS(), img1_callback);
++        sub_img1 = n->create_subscription<sensor_msgs::msg::Image>(IMAGE1_TOPIC, rclcpp::QoS(rclcpp::KeepLast(100)).reliable() /* ARGUS #99 */, img1_callback);
+     }
+ 
+     auto sub_restart = n->create_subscription<std_msgs::msg::Bool>("/vins_restart", rclcpp::QoS(rclcpp::KeepLast(100)), restart_callback);

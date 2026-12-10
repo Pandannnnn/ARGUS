@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>argus_slam</name>
+  <version>0.1.0</version>
+  <description>ARGUS SLAM adapters: estimator-neutral record building, run log, ROS transport, reconstruction, alignment and admission (shared), plus the VINS-Fusion adapter (M2-VIN01 #99).</description>
+  <maintainer email="noreply@example.invalid">ARGUS maintainers</maintainer>
+  <license>Proprietary</license>
+
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>nav_msgs</exec_depend>
+  <exec_depend>argus_slam_msgs</exec_depend>
+
+  <test_depend>python3-pytest</test_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>
