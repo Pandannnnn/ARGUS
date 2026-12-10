@@ -2,13 +2,13 @@
 
 Issue: [#99](https://github.com/Pandannnnn/ARGUS/issues/99). The contract is the issue plus the owner-approved grill comment of 2026-12-06, which shares #91's rules (same #89 recordings, startup alignment window, transport and camera-blackout fault replay), the owner's alignment amendment of 2026-12-06 ([comment](https://github.com/Pandannnnn/ARGUS/issues/99#issuecomment-7458697433)), and the owner's decisions of 2026-12-10 ([comment](https://github.com/Pandannnnn/ARGUS/issues/99#issuecomment-7577919249)). Under those decisions, the alignment window is 10 s from the later of initialization and takeoff, a loop-friendly recording will be flown, and the odometry-only pacing is investigated within a 30-minute limit. The runs use recordings only; nothing was flown. Run folders stay in the git-ignored `data/slam/vin01/`.
 
-**Status (2026-12-10):**
-- **Done:** the port is built. Replays are done on `rep05-dev-1` (nominal, camera blackout and camera dropout) and on #91's perimeter recording `slm01-perim-1`.
-- **Not demonstrated:**
-  - VINS-Fusion made **no loop closure** on either recording, so no native optimization has corrected history on real data yet. Primary history admission is therefore **not demonstrated**.
-  - A complete odometry-only replay failed twice on replay pacing.
-- **Alignment:** with the window decided on 2026-12-10, VINS aligns on the perimeter recording at 0.40 m RMS.
-- **Pending:** a loop-friendly recording (two slow perimeter laps, with references) is to be flown and replayed.
+**Status (2026-12-10): complete, with unmet criteria kept explicit.**
+- **Done:** the port is built. Replays are done on three recordings: `rep05-dev-1` (nominal, camera blackout, camera dropout), #91's perimeter recording `slm01-perim-1`, and the loop-friendly two-lap recording `slm01-loop-1`.
+- **Alignment:** under the rules of 2026-12-10 (window start, re-fit after corrections), VINS aligns on both recordings that carry references: 0.40 m RMS (perimeter) and 0.18 m RMS (two laps).
+- **The agreed finding:**
+  - VINS-Fusion's `loop_fusion` closed **no loop** on any recording, including the two laps over the same perimeter.
+  - So no native optimization corrected history on real data, and **VINS is not admitted as primary history in this scene**.
+- **Limit:** a complete odometry-only replay failed twice on replay pacing.
 
 ## Pins and build
 
@@ -129,10 +129,32 @@ See [the SLAM interface](../slam-interface.md#transport-m2-vin01-99-shared-with-
   - For comparison, ORB-SLAM3 aligned at about 0.55 m RMS on this recording (#91).
   - **Re-fit after corrections** (owner decision of 2026-12-10, [comment](https://github.com/Pandannnnn/ARGUS/issues/99#issuecomment-7578227279)): version 1 is fitted from the poses available when the window closes, 100 pairs at 0.401 m RMS. Two later keyframe revisions (301 and 302, available at 56.99 and 57.09 s) corrected one window capture each, which produced versions 2 and 3. They moved the fit by less than 0.1 mm and 0.0003°, because VINS made no loop optimization. Against PX4's estimate under the latest version: mean 0.91 m, p95 1.53 m.
 
+### Two-lap loop recording (`loop-1`)
+
+`slm01-loop-1` is two perimeter laps of demo-zone-a at 1 m/s, at one height, recorded with `--with-init-refs` for #91 and #99. It is 193.2 s long and has 3,864 stereo pairs, plus 9,661 PX4 local-position references.
+- **Replay:** completed at 1× (209 s wall), max lateness 5 ms.
+- **Records:** 3,484, all valid against the contracts: 1,656 pose samples, 1,619 incremental keyframe revisions, 21 session events, 187 measurements.
+- **Frames:** all 1,932 estimated frames are accounted for: 1,656 tracking or degraded, 266 lost (on the ground before takeoff and after landing), 10 initializing.
+- **Tracked features in flight:** median 47 (p10 23, p90 63).
+- **No loop closure:** loop_fusion verified **no loop**, so there was no 4-DoF optimization, merge or complete revision. That is the agreed finding: VINS is not admitted as primary history in this scene.
+  - The loop path is wired and tested: verified loops, optimizations and their complete revisions map to records in the controlled tests. It simply never fired natively here.
+  - loop_fusion's own diagnostics went to stdout, which the forced stop cut off, so the reason is not measured.
+  - A plausible reason, unverified: loop_fusion's geometric check needs at least 25 PnP inliers from a keyframe's tracked 3D points. In flight, VINS tracks a median of 47 features and 23 at p10, with the camera pitched 45° down over repetitive flood texture.
+- **Alignment from run inputs:**
+  - The window is 49.83–59.83 s, started by takeoff; VINS initialized 22.7 s earlier, on the ground.
+  - Version 1: 100 pairs, 0.181 m RMS (max 0.45 m), yaw residual 1.6°, no scale.
+  - Version 2: keyframe revision 294 corrected one window capture and re-fitted with no visible change, because there was no loop optimization to re-fit after.
+  - Online positions against PX4's own estimate over both laps, under the latest version: mean 1.20 m, p95 1.64 m, max 3.78 m. The drift is uncorrected, because no loop closed.
+- **Latency and cost:**
+  - capture to pose median 28 ms, p95 36 ms; `processImage` 9.2 ms;
+  - CPU about 65 % in total; peak summed RSS 1.30 GB, as loop_fusion grows with keyframes; MemAvailable never below 4.9 GB.
+- **Reconstruction:** leave-one-out over 1,618 keyframe pairs: translation p95 7.0 mm, rotation p95 0.12°, induced location error at 20 m p95 2.1 cm.
+- **Covariance:** unavailable (0 populated messages).
+
 ## Owner decisions (2026-12-10) and their outcome
 
 1. **Alignment start (decided):** 10 s from the later of IMU initialization and takeoff, with the 30 s deadline unchanged. Implemented in the shared `argus_slam.common.alignment`, which #91 takes verbatim. VINS now aligns on the perimeter recording (above). The offline comparison on `rep05-dev-1` with the same rule: the window is 24.95–34.95 s (takeoff), 98 pairs, 0.29 m RMS; online positions are mean 0.69 m, p95 1.31 m from PX4's estimate.
-2. **Loop closure (pending):** the machine tab will fly one loop-friendly recording: two full perimeter laps at one height, slower, with `--with-init-refs`. VINS will be replayed on it. If no loop closes there either, that is recorded as the agreed finding.
+2. **Loop closure:** the loop-friendly recording was flown and replayed (`loop-1` above). No loop closed, so the agreed finding is recorded: **VINS is not admitted as primary history in this scene.**
 3. **Odometry-only pacing (time-boxed, not fixed):** this is a limit.
    - **Ruled out:** a subscriber that only loop_fusion would provide. The replay waits for subscribers only before pacing starts, capped at 10 s, and every run waits the full 10 s anyway, because nobody subscribes to `camera_info`.
    - **What all failing attempts share:** the ROS sink fell behind the pacer. It had 209 and 110 messages queued when the pacer slipped 0.78 s and 0.30 s, 5–8 s into the replay. A completed loop run (`perim-2`) also queued up to 376 messages, but stayed within 18 ms.
@@ -143,23 +165,27 @@ See [the SLAM interface](../slam-interface.md#transport-m2-vin01-99-shared-with-
 
 | Criterion | Status |
 |---|---|
-| Actual recorded input and a native optimization expose corrected historical capture references with availability times | **Partly.** Real keyframe refinements of earlier captures are delivered with availability times (774 and 807 batches). **No native loop optimization occurred** on either recording, so a global correction is not demonstrated. The loop-friendly recording is pending (decision 2). |
+| Actual recorded input and a native optimization expose corrected historical capture references with availability times | **Partly.** Real keyframe refinements of earlier captures are delivered with availability times (774 and 807 batches). **Not met for global correction.** No native loop optimization occurred on any of the three recordings, including the two-lap loop recording, so VINS is not admitted as primary history here (agreed finding, decision 2). |
 | VIO and loop_fusion versions, configuration and build pinned; an odometry-only path fails primary history admission | Pins **met**. The refusal is **met** on the controlled fixtures and on the real declarations of `odom-only-1/2` (`odometry_only: historical corrections are declared unavailable`). A *complete* odometry-only replay is **not met**, a documented limit (decision 3). |
-| Keyframe ancestry, reconstruction accuracy, initialization-only alignment, loss/reset/rebase and unavailable covariance are explicit | **Met on real runs:** ancestry (native keyframe index → capture), reconstruction accuracy (leave-one-out on two recordings), loss, reset (dropout) and unavailable covariance. Alignment is computed from run inputs with the shared rule. It is **met** on the perimeter recording (0.40 m RMS) and explicitly **missing** on `rep05-dev-1`, which has no references. Rebase: VINS declares none (no native change of basis), so this rests on the controlled contract only. |
+| Keyframe ancestry, reconstruction accuracy, initialization-only alignment, loss/reset/rebase and unavailable covariance are explicit | **Met on real runs:** ancestry (native keyframe index → capture), reconstruction accuracy (leave-one-out on two recordings), loss, reset (dropout) and unavailable covariance. Alignment is computed from run inputs with the shared rule. It is **met** on the perimeter (0.40 m RMS) and two-lap (0.18 m RMS) recordings, with versioned re-fits after window corrections, and explicitly **missing** on `rep05-dev-1`, which has no references. Rebase: VINS declares none (no native change of basis), so this rests on the controlled contract only. |
 | Changing ARGUS projection/association, or using truth, to make the pipeline pass is refused | **Met** (controlled). The adapter, scripts and config read no truth or flight topics, which a static test checks. Alignment refuses truth sources. The ulog comparison is offline and labelled as such. |
 
 ## Limits
 
-- Recordings only, one UAV. No loop closure and no session merge were seen on real data.
+- Recordings only, one UAV. No loop closure and no session merge were seen on real data. The cause of the missing loops is not measured.
 - No complete odometry-only replay.
 - Every second frame has no estimator pose (upstream `multiple_thread` default). Those frames are counted as dropped inputs.
 - The PX4 ulog timestamp is taken as simulation time (lockstep), unverified.
 
 ## Checks
 
-At the merge of `origin/main` (`94a5345`, plus this evidence):
-- `npm --prefix apps/dashboard ci`, then `bash scripts/check`. Ruff format and check are clean. pytest gave **884 passed, 11 failed**.
-- The 11 failures are all in `experiments/replay/tests/test_raw_replay_record.py`. Each is #89's recorder refusing on `insufficient_space`: those tests read the real free space of `/mnt/c`, which was 5.6 GB at the time, against the 5 GB host reserve. They are environmental and do not touch #99's code. They passed earlier the same day with 7.6 GB free, and after the merge (147 passed).
-- The remaining steps, run by hand after pytest, all pass: plan validation, decision sync, dashboard API types, lint, svelte-check, 19 Vitest tests and the build.
-- The controlled tests are in `runtime/ros2_ws/src/argus_slam/test/` and `experiments/slam/vins_fusion/tests/` (with the replay camera-fault tests). They are controlled checks; the replays above are the real evidence.
+The final check ran on this branch with `origin/main` (`facacf2`) merged in:
+- `npm --prefix apps/dashboard ci`, then `bash scripts/check`, **all passed**;
+- ruff format and check are clean;
+- **926 pytest tests passed**;
+- plan validation and decision sync are OK;
+- the dashboard API types match, and lint, svelte-check, 19 Vitest tests and the build pass.
 
+An earlier run on 2026-12-10, with 5.6 GB free on C:, had 11 of #89's recorder tests refuse on `insufficient_space`, because they read the real `/mnt/c`. With space back, they pass.
+
+The controlled tests are in `runtime/ros2_ws/src/argus_slam/test/` and `experiments/slam/vins_fusion/tests/`, plus the replay camera-fault tests. They are controlled checks; the replays above are the real evidence.
