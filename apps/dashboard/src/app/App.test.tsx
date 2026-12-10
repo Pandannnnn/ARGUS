@@ -568,7 +568,9 @@ describe("operator tools", () => {
       await screen.findByText(/No active run — nothing is recorded/),
     ).toBeInTheDocument();
     await user.type(screen.getByLabelText("Run label"), "night watch");
-    await user.click(screen.getByRole("button", { name: "Start run" }));
+    await user.click(
+      screen.getByRole("button", { name: "Quick run (unconfigured)" }),
+    );
     await waitFor(() =>
       expect(posts(state, "/runs")[0]?.body).toEqual({ label: "night watch" }),
     );

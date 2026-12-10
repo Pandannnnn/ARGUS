@@ -176,6 +176,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/run-profiles/catalog": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Catalog
+     * @description Every choice a run profile may name here, and why each unavailable one is unavailable.
+     */
+    get: operations["read_catalog_api_v1_run_profiles_catalog_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/run-profiles": {
     parameters: {
       query?: never;
@@ -1154,6 +1174,21 @@ export interface components {
       /** Estimated Duration Sim S */
       estimated_duration_sim_s: number;
     };
+    /** ComponentStatusView */
+    ComponentStatusView: {
+      /** Component */
+      component: string;
+      /**
+       * Status
+       * @enum {string}
+       */
+      status:
+        "ok" | "missing" | "stale" | "unavailable" | "mismatch" | "not_checked";
+      /** Problems */
+      problems: components["schemas"]["RuntimeProblemView"][];
+      /** Waiting For */
+      waiting_for?: string | null;
+    };
     /**
      * Corridor
      * @description A named centre line of a zone's catalog (a street, a channel) that a scan follows.
@@ -1455,6 +1490,15 @@ export interface components {
        */
       exported_at: string;
     };
+    /** FleetSizeChoice */
+    FleetSizeChoice: {
+      /** Available */
+      available: boolean;
+      /** Reason */
+      reason?: string | null;
+      /** Count */
+      count: number;
+    };
     /** FleetView */
     FleetView: {
       /** Run Id */
@@ -1527,6 +1571,8 @@ export interface components {
       verified: boolean;
       /** Problems */
       problems: components["schemas"]["RuntimeProblemView"][];
+      /** Components */
+      components: components["schemas"]["ComponentStatusView"][];
       /** Observed */
       observed: {
         [key: string]: unknown;
@@ -1749,6 +1795,15 @@ export interface components {
       /** Executions */
       executions: components["schemas"]["ExecutionView"][];
     };
+    /** ModeChoice */
+    ModeChoice: {
+      /** Available */
+      available: boolean;
+      /** Reason */
+      reason?: string | null;
+      /** Mode */
+      mode: string;
+    };
     /** ModelExchangeView */
     ModelExchangeView: {
       /**
@@ -1773,6 +1828,23 @@ export interface components {
       started_at: string;
       /** Duration Wall Ms */
       duration_wall_ms: number | null;
+    };
+    /** MonitorChoice */
+    MonitorChoice: {
+      /** Available */
+      available: boolean;
+      /** Reason */
+      reason?: string | null;
+      /** Monitor Id */
+      monitor_id: string;
+      /** Sources */
+      sources: string[];
+      /** Zone Ids */
+      zone_ids: string[];
+      /** Max Age S */
+      max_age_s: number | null;
+      /** Window Options S */
+      window_options_s: number[];
     };
     /** OperatingLimits */
     OperatingLimits: {
@@ -2285,6 +2357,23 @@ export interface components {
      * @enum {string}
      */
     RunMode: "interactive" | "replay";
+    /** RunProfileCatalog */
+    RunProfileCatalog: {
+      /** Max Participants */
+      max_participants: number;
+      /** Modes */
+      modes: components["schemas"]["ModeChoice"][];
+      /** Fleet Sizes */
+      fleet_sizes: components["schemas"]["FleetSizeChoice"][];
+      /** Uavs */
+      uavs: components["schemas"]["UavChoice"][];
+      /** Scenes */
+      scenes: components["schemas"]["SceneChoice"][];
+      /** Monitors */
+      monitors: components["schemas"]["MonitorChoice"][];
+      /** Slam */
+      slam: components["schemas"]["SlamChoice"][];
+    };
     /** RunRuntimeView */
     RunRuntimeView: {
       /**
@@ -2391,6 +2480,19 @@ export interface components {
        */
       variant: string;
     };
+    /** SceneChoice */
+    SceneChoice: {
+      /** Available */
+      available: boolean;
+      /** Reason */
+      reason?: string | null;
+      /** Scene Id */
+      scene_id: string;
+      /** Split */
+      split: string | null;
+      /** Variants */
+      variants: components["schemas"]["VariantChoice"][];
+    };
     /**
      * Scope
      * @enum {string}
@@ -2445,6 +2547,21 @@ export interface components {
       annotation: components["schemas"]["AnnotationView"] | null;
       /** Annotation Requests */
       annotation_requests: number;
+    };
+    /** SlamChoice */
+    SlamChoice: {
+      /** Available */
+      available: boolean;
+      /** Reason */
+      reason?: string | null;
+      /** Configuration Id */
+      configuration_id: string | null;
+      /** Pipeline */
+      pipeline: string;
+      /** Label */
+      label: string;
+      /** Admission */
+      admission: string | null;
     };
     /**
      * SlamRuntimeReading
@@ -2676,6 +2793,19 @@ export interface components {
       /** Detail */
       detail: string;
     };
+    /** UavChoice */
+    UavChoice: {
+      /** Available */
+      available: boolean;
+      /** Reason */
+      reason?: string | null;
+      /** Uav Id */
+      uav_id: string;
+      /** Model */
+      model: string;
+      /** Namespace */
+      namespace: string;
+    };
     /** UavStatusView */
     UavStatusView: {
       /** Uav Id */
@@ -2731,6 +2861,15 @@ export interface components {
       input?: unknown;
       /** Context */
       ctx?: Record<string, never>;
+    };
+    /** VariantChoice */
+    VariantChoice: {
+      /** Available */
+      available: boolean;
+      /** Reason */
+      reason?: string | null;
+      /** Variant */
+      variant: string;
     };
     /** VerifyRequest */
     VerifyRequest: {
@@ -3369,6 +3508,44 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  read_catalog_api_v1_run_profiles_catalog_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RunProfileCatalog"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
         };
       };
     };
