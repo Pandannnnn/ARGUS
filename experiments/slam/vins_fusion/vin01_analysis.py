@@ -175,33 +175,168 @@ def _ulog_references(ulog: Path) -> list[al.Reference]:
     return refs
 
 
-def offline_px4_comparison(
-    lines: list[dict], ulog: Path, calibration: dict, route_altitude_m: float
+def _body_samples(lines: list[dict], calibration: dict) -> tuple[int | None, list]:
+    """IMU-initialization time and first-session pose samples as base_link poses."""
+
+    imu_to_base = vins_config.imu_to_base(calibration)
+    init = next(
+        (
+            ln["record"]["metadata"]["simulation_time_ns"]
+            for ln in lines
+            # IMU initialization: the first state after "initializing"
+            if ln["record_type"] == rec.SESSION_EVENT and ln["record"]["tracking"] != "initializing"
+        ),
+        None,
+    )
+    samples = [ln["record"] for ln in lines if ln["record_type"] == rec.POSE_SAMPLE]
+    first = samples[0]["capture_pose"]["map_session_id"] if samples else None
+    est = [
+        al.EstimatorBodyPose(
+            s["capture_pose"]["capture_time_ns"], rec.pose_of(s["pose"]).compose(imu_to_base)
+        )
+        for s in samples
+        if s["capture_pose"]["map_session_id"] == first
+    ]
+    return init, est
+
+
+def operational_alignment(
+    lines: list[dict], archive: Path, calibration: dict, init_refs: Path | None
 ) -> dict:
+    """The alignment from run inputs only: the recording's own PX4 references.
+
+    Uses only pose samples available when the window closes (capture within the window,
+    availability before its end) and freezes the result.
+    """
+
+    path = archive / "manifest.json"
+    streams = json.loads(path.read_text()).get("streams", {}) if path.exists() else {}
+    if "init_local_position" not in streams:
+        return {
+            "status": "alignment_missing",
+            "reason": "the recording holds no PX4 initialization references "
+            "(recorded without --with-init-refs); positions stay unresolved in mission ENU",
+        }
+    if init_refs is None:
+        return {"status": "not_evaluated", "reason": "pass --init-refs (vin01.py init-refs)"}
+    refs = [
+        al.Reference(r["time_ns"], tuple(r["position_enu"]), r["yaw_enu"])
+        for r in _jsonl(init_refs)
+    ]
+    init, est = _body_samples(lines, calibration)
+    window = al.startup_window(init, refs)
+    session = _first_session(lines)
+    imu_to_base = vins_config.imu_to_base(calibration)
+    window_refs = [r for r in refs if r.time_ns <= window.get("end_ns", 0)]
+    versions = al.AlignmentVersions(window, window_refs)
+    if window.get("status") != "window":
+        result = al.fit(window, est, window_refs)
+    else:
+        # Version 1: the latest poses available when the window closes (samples and any
+        # corrections delivered by then). Later corrections of window captures re-fit.
+        end_ns = window["end_ns"]
+        latest = {
+            ln["record"]["capture_pose"]["capture_time_ns"]: rec.pose_of(ln["record"]["pose"])
+            for ln in lines
+            if ln["record_type"] == rec.POSE_SAMPLE
+            and ln["record"]["capture_pose"]["map_session_id"] == session
+            and ln["record"]["availability_time_ns"] <= end_ns
+        }
+        batches = sorted(
+            (
+                ln["record"]
+                for ln in lines
+                if ln["record_type"] == rec.POSE_REVISION_BATCH
+                and ln["record"]["session"]["map_session_id"] == session
+            ),
+            key=lambda b: (b["correction_available_time_ns"], b["revision"]),
+        )
+        for b in batches:
+            if b["correction_available_time_ns"] <= end_ns:
+                latest |= {c["capture_time_ns"]: rec.pose_of(c["pose"]) for c in b["corrected"]}
+        versions.initial(
+            [al.EstimatorBodyPose(t, p.compose(imu_to_base)) for t, p in latest.items()]
+        )
+        for b in batches:
+            if b["correction_available_time_ns"] > end_ns:
+                versions.on_correction(
+                    {
+                        c["capture_time_ns"]: rec.pose_of(c["pose"]).compose(imu_to_base)
+                        for c in b["corrected"]
+                    },
+                    revision=b["revision"],
+                    batch_id=b["batch_id"],
+                    available_ns=b["correction_available_time_ns"],
+                )
+        result = dict(versions.latest)
+        result["versions"] = [
+            {
+                k: v.get(k)
+                for k in (
+                    "alignment_version",
+                    "cause",
+                    "revision",
+                    "available_ns",
+                    "corrected_in_window",
+                    "status",
+                    "pairs",
+                    "yaw_rad",
+                    "translation_m",
+                    "position_residual_rms_m",
+                )
+            }
+            for v in versions.versions
+        ]
+    result["source"] = "recorded px4/vehicle_local_position (run input), " + str(init_refs.name)
+    result["references"] = len(refs)
+    if result.get("status") != "aligned":
+        return result
+    # How far online positions are from PX4's own estimate over the whole flight under the
+    # latest alignment version (PX4's EKF, not ground truth).
+    result["online_pose_samples_vs_px4_m"] = _compare(
+        result, _body_samples(lines, calibration)[1], refs
+    )
+    return result
+
+
+def _first_session(lines: list[dict]) -> str | None:
+    return next(
+        (
+            ln["record"]["capture_pose"]["map_session_id"]
+            for ln in lines
+            if ln["record_type"] == rec.POSE_SAMPLE
+        ),
+        None,
+    )
+
+
+def _compare(fit: dict, est: list, refs: list) -> dict:
+    import bisect
+
+    ref_t = [r.time_ns for r in refs]
+    errs = []
+    for e in est:
+        i = bisect.bisect_left(ref_t, e.time_ns)
+        near = [refs[j] for j in (i - 1, i) if 0 <= j < len(refs)]
+        if not near:
+            continue
+        r = min(near, key=lambda r: abs(r.time_ns - e.time_ns))
+        if abs(r.time_ns - e.time_ns) <= al.PAIRING_TOLERANCE_NS:
+            errs.append(math.dist(al.mission_pose(fit, e.pose).t, r.position_enu))
+    return _stats(errs)
+
+
+def offline_px4_comparison(lines: list[dict], ulog: Path, calibration: dict) -> dict:
     """OFFLINE only: align with the startup-window rule using PX4's ulog estimate, then compare."""
 
     for name in ("px4/vehicle_local_position",):
         al.check_source(name)
     refs = _ulog_references(ulog)
     imu_to_base = vins_config.imu_to_base(calibration)
-    init = next(
-        (
-            ln["record"]["metadata"]["simulation_time_ns"]
-            for ln in lines
-            if ln["record_type"] == rec.SESSION_EVENT and ln["record"]["tracking"] == "tracking"
-        ),
-        None,
-    )
+    init, est = _body_samples(lines, calibration)
     samples = [ln["record"] for ln in lines if ln["record_type"] == rec.POSE_SAMPLE]
     first_session = samples[0]["capture_pose"]["map_session_id"] if samples else None
-    est = [
-        al.EstimatorBodyPose(
-            s["capture_pose"]["capture_time_ns"], rec.pose_of(s["pose"]).compose(imu_to_base)
-        )
-        for s in samples
-        if s["capture_pose"]["map_session_id"] == first_session
-    ]
-    window = al.startup_window(init, refs)  # the shared rule; route_altitude_m is unused now
+    window = al.startup_window(init, refs)
     fit = al.fit(window, est, refs)
     out = {
         "label": "OFFLINE comparison against PX4's EKF estimate from the ulog (not ground truth, "
@@ -244,7 +379,7 @@ def offline_px4_comparison(
 
 
 def analyze(
-    run: Path, archive: Path, ulog: Path | None = None, route_altitude_m: float | None = None
+    run: Path, archive: Path, ulog: Path | None = None, init_refs: Path | None = None
 ) -> dict:
     lines = list(runlog.read(run / runlog.LOG_NAME))
     calibration = json.loads((archive / "calibration.json").read_text())
@@ -348,7 +483,7 @@ def analyze(
     adm.pop("batch_summary", None)
     report["admission"] = adm
     report["admission_moves"] = [
-        b for b in admission(lines)["batch_summary"] if b["kind"] == "complete"
+        b for b in admission(lines).get("batch_summary", []) if b["kind"] == "complete"
     ]
     report["reconstruction"] = reconstruction_check(run, calibration, lines)
     measures = [ln["record"] for ln in lines if ln["record_type"] == rec.ESTIMATOR_MEASUREMENT]
@@ -370,10 +505,9 @@ def analyze(
             "covariance_populated"
         ),
     }
-    if ulog is not None and route_altitude_m is not None:
-        report["offline_px4_comparison"] = offline_px4_comparison(
-            lines, ulog, calibration, route_altitude_m
-        )
+    report["alignment"] = operational_alignment(lines, archive, calibration, init_refs)
+    if ulog is not None:
+        report["offline_px4_comparison"] = offline_px4_comparison(lines, ulog, calibration)
     return report
 
 

@@ -126,6 +126,9 @@ ONLINE = [
     # The common stereo-depth procedure (#88) and its config: depth never reads it either.
     "packages/depth/src",
     "config/depth",
+    # The VLM screening/live worker (#93) and its configs and prompts.
+    "packages/vlm/src",
+    "config/vlm",
     "config/openclaw",
     # The ros_gz_bridge configs are the only path from Gazebo state into ROS, and the Docker
     # launchers start the online stack: neither may bridge or read ground truth.

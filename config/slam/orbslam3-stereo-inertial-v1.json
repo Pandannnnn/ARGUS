@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "configuration_id": "orbslam3-stereo-inertial-v1",
+  "pipeline": "orbslam3_stereo_inertial",
+  "version": 1,
+  "upstream": {
+    "orbslam3_commit": "4452a3c4ab75b1cde34e5505a36ec3f9edcdc4c4",
+    "patched_tree": "f83934d12f3c9c269540a53e0779b22f8e66b723"
+  },
+  "files": [
+    {
+      "role": "pins",
+      "path": "experiments/slam/orbslam3/pins.json",
+      "sha256": "sha256:a9e885b4f5279a083d222c04737ffcb6ab275485855652f16cf6d55f579e8af4"
+    },
+    {
+      "role": "settings_generator",
+      "path": "experiments/slam/orbslam3/argus_orb01/settings.py",
+      "sha256": "sha256:82621ee8239e8c435550aa2f0745e8756cb9d9884d52cda13cf55fc68e0ef1d1"
+    },
+    {
+      "role": "rig",
+      "path": "simulation/rigs/stereo-v1.json",
+      "sha256": "sha256:778d7a827e0637926265850ba3ca99e550e99d7bf924d11abd3f8b0aab9b890c"
+    }
+  ],
+  "admission": {
+    "status": "pending",
+    "issue": 91,
+    "evidence": null
+  },
+  "note": "ORB-SLAM3 stereo-inertial on the stereo-v1 rig: upstream pins and patches, the settings generator with its tuning values, and the rig the calibration comes from. Pending until the #91 adapter and its admission evidence are merged."
+}

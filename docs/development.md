@@ -78,6 +78,26 @@ curl -X POST -H "Authorization: Bearer $OPERATOR" http://127.0.0.1:8000/api/v1/r
 
 Starting a run snapshots the git commit, package versions, schema revision, non-secret settings and simulation pins. The export contains that manifest, every event in order (simulation time, wall-clock receipt time and measured wall duration are separate fields), model requests/responses/errors, artifact references (path under `ARGUS_DATA_DIR`, SHA-256, size) and a per-mission index of proposal, revision, approval, execution and plan IDs. Credentials are redacted before anything is stored.
 
+### Run profiles and configured runs (M2-CFG01)
+
+A run profile saves the run's system choices: one registered UAV, a development flood scene and variant, a report monitor with optional narrower filters, and an admitted SLAM configuration from [`config/slam`](../config/slam/README.md). Profiles persist in the backend database and export to a credential-free JSON document that another installation can import, where every reference must resolve again. Starting a run with `profile_id` stores the resolved snapshot with the run; Missions then refuses any UAV outside its participant set. Saving, importing or starting from a profile launches nothing and approves nothing.
+
+```bash
+curl -X POST -H "Authorization: Bearer $OPERATOR" -H "Content-Type: application/json" \
+  -d '{"name": "Dev A", "settings": {"uav_ids": ["uav-1"],
+       "scenario": {"scene_id": "flood-dev-a", "variant": "baseline"},
+       "reports": {"monitor_id": "demo"},
+       "slam": {"configuration_id": "orbslam3-stereo-inertial-v1"}}}' \
+  http://127.0.0.1:8000/api/v1/run-profiles                         # → profile_id
+curl -H "Authorization: Bearer $OPERATOR" http://127.0.0.1:8000/api/v1/run-profiles/<id>/export > dev-a.json
+curl -X POST -H "Authorization: Bearer $OPERATOR" -H "Content-Type: application/json" \
+  --data @dev-a.json http://127.0.0.1:8000/api/v1/run-profiles/import   # a separate profile
+curl -X POST -H "Authorization: Bearer $OPERATOR" -H "Content-Type: application/json" \
+  -d '{"label": "configured", "profile_id": "<id>"}' http://127.0.0.1:8000/api/v1/runs
+```
+
+The shipped ORB-SLAM3 configuration stays `pending` until #91 (ORB-SLAM3 SLAM integration) merges, so this example is refused with `slam.configuration_id: not_admitted` until then. `ARGUS_MONITORS_DIR`, `ARGUS_SCENES_DIR` and `ARGUS_SLAM_CONFIGS_DIR` select other catalogs. The endpoints and refusals are listed in [interfaces](interfaces.md#run-profiles-and-configured-runs-m2-cfg01); the controlled tests are `apps/backend/tests/test_run_profiles.py` and the record is [M2-CFG01](evidence/m2-cfg01.md).
+
 ## Reports (controlled feed)
 
 The backend polls the controlled report feed when `ARGUS_REPORT_MONITOR` names a [monitor config](../config/monitors/README.md); unset, polling is off. The demo monitor watches `demo-zone-a` and reads `data/feeds/demo.jsonl` (git-ignored):
@@ -311,6 +331,20 @@ The scorer is evaluator-only: it reads the rendered world, the fixed poses and t
 
 The owner froze `sgbm-pilot-v1` (`sha256:475e6734…`) and `supported-core-mode/v1` on 2026-12-06, before any held-out evaluation: a change needs a new config id and an owner decision. See [the M2-DPT01 evidence](evidence/m2-dpt01.md).
 
+## VLM screening (M2-VLM01, manual)
+
+`argus-vlm` (`packages/vlm/`) describes one candidate crop and its context image from the same capture with a pinned pretrained VLM, as a short structured record. Five checkpoints were screened: `HuggingFaceTB/SmolVLM-256M-Instruct`, `HuggingFaceTB/SmolVLM2-500M-Video-Instruct` and, by the owner's 2026-12-06 amendment, `openbmb/MiniCPM-V-4.6`; round 3 (2026-12-10) added `Qwen/Qwen3.5-2B` and `google/gemma-4-E2B-it`, quantized with bitsandbytes (also in the `model` extra) and passed with `--weights` because their weights live on the D: drive. All five use Transformers' own classes (no remote code), and none was admitted (see the evidence). torch, torchvision and Transformers come with the same optional `model` extra as the detector; the weights stay outside Git:
+
+```bash
+uv sync --frozen --all-packages --extra model
+uv run --frozen argus-vlm verify --config config/vlm/<config>.json --frame <frame.png> --box x,y,w,h
+uv run --frozen argus-vlm pairs --kind review --labels data/detection/reference/labels.jsonl --out data/vlm/pairs/<set> data/runs/det01v2-*/
+uv run --frozen argus-vlm screen --config config/vlm/<config>.json --pairs data/vlm/pairs/<set> --out data/runs/vlm01-<name>
+uv run --frozen argus-vlm live --config config/vlm/<config>.json --detector-run data/runs/<detector run> --out data/runs/<name>-vlm
+```
+
+Configurations are versioned in `config/vlm/`. The configs of a reply format differ only in the checkpoint. `screen` refuses a review set until the owner has checked every pair on the page that `experiments/evaluation/vlm_reference_review.py` builds. `experiments/evaluation/vlm_score.py` scores the checkpoints with the same criteria and decides which goes to the live test. `vlm_live_gate.py` checks the live run. Development scenes only. See [the M2-VLM01 evidence](evidence/m2-vlm01.md).
+
 ## Raw stereo/IMU record and replay (M5-REP01, manual)
 
 `experiments/replay/raw_replay.py` records the rig's allowlisted raw inputs from a running `x500_stereo` stack, seals and checks them, and replays them at 1×. Commands and archive layout are in [its README](../experiments/replay/README.md); results are in [the M5-REP01 evidence](evidence/m5-rep01.md). Its controlled tests are part of `pytest`.
@@ -441,18 +475,27 @@ A recording made with `--with-init-refs` gives the startup alignment its PX4 ref
 
 [M2-VIN01](evidence/m2-vin01.md) runs the pinned VINS-Fusion stereo-inertial + `loop_fusion` port and the ARGUS adapter on a #89 recording. Nothing starts a simulator or PX4, and the estimator reads only the replayed stereo/IMU/clock topics in ROS domain 89. Only one heavy job at a time on the 8 GB reference machine: check that no simulator, estimator or build is running first.
 
+Take the shared heavy-job lock for builds and replays (`flock ~/.local/share/argus-watch/heavy.lock <command>`).
+
 ```bash
 experiments/slam/vins_fusion/scripts/build.sh            # once: Ceres 2.1.0 + port + patches + adapter, under ~/argus-deps/vins-fusion
+export ARGUS_VIN01_OUT=$PWD/data/slam/vin01              # default: data/slam/vin01 of this checkout
 A=data/replay/rep05-dev-1
 experiments/slam/vins_fusion/scripts/run_replay.sh $A nominal-1                  # → data/slam/vin01/nominal-1/
 experiments/slam/vins_fusion/scripts/run_replay.sh $A odom-only-1 --odometry-only
 python3 experiments/replay/raw_replay.py derive-fault $A data/replay/rep05-blackout-40s4 --fault camera-blackout:40:4
 experiments/slam/vins_fusion/scripts/run_replay.sh data/replay/rep05-blackout-40s4 blackout-1 --diagnostic
 uv run --frozen python experiments/slam/vins_fusion/vin01.py analyze data/slam/vin01/nominal-1 --archive $A \
-  --ulog data/runs/rep05-dev-1/ulog/<flight>.ulg --route-altitude-m 5   # the ulog part is an OFFLINE comparison only
+  --ulog data/runs/rep05-dev-1/ulog/<flight>.ulg   # the ulog part is an OFFLINE comparison only
+# A recording made with --with-init-refs: the run's own alignment (needs ROS and px4_msgs sourced)
+P=data/replay/slm01-perim-1
+experiments/slam/vins_fusion/scripts/run_replay.sh $P perim-1
+python3 experiments/slam/vins_fusion/vin01.py init-refs $P --out data/slam/vin01/perim-refs.jsonl
+uv run --frozen python experiments/slam/vins_fusion/vin01.py analyze data/slam/vin01/perim-1 --archive $P \
+  --init-refs data/slam/vin01/perim-refs.jsonl
 ```
 
-Each run folder holds `records.jsonl` (the normalized records; the same records go out on `/uav_1/slam/records` as `argus_slam_msgs/SlamRecord`), `native-history.jsonl` and `native-vio.jsonl` (VINS's raw exports, for audit), the generated `config/`, `logs/`, `resources.jsonl`, `run.json` and the replay attempt. The `argus_slam` package's tests run in `bash scripts/check` without ROS; CI only builds and imports the two ROS packages.
+Each run folder holds `records.jsonl` (the normalized records; the same records go out on `/uav_1/slam/records` as `argus_slam_msgs/SlamRecord`), `native-history.jsonl`, `native-vio.jsonl` and `native-status.jsonl` (VINS's raw exports, for audit), the generated `config/`, `logs/`, `resources.jsonl`, `run.json` and the replay attempt. The `argus_slam` package's tests run in `bash scripts/check` without ROS; CI only builds and imports the two ROS packages.
 
 ## Simulation smoke test (manual, not CI)
 

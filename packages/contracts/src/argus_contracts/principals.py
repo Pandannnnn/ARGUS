@@ -92,6 +92,10 @@ class RejectionReason(StrEnum):
     NO_ACTIVE_RUN = "no_active_run"
     NOT_FOUND = "not_found"
     UNKNOWN_REPORT = "unknown_report"
+    UNRESOLVED_REFERENCE = "unresolved_reference"
+    """A run profile names a resource that is missing, invalid, unsupported or not admitted."""
+    NOT_RUN_PARTICIPANT = "not_run_participant"
+    """A UAV outside the configured run's immutable participant set (ADR 0023)."""
 
 
 class RejectionResult(ContractModel):
