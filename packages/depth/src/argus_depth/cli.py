@@ -24,7 +24,8 @@ from argus_depth.calibration import load_calibration
 from argus_depth.config import load_config
 
 ROOT = Path(__file__).resolve().parents[4]
-DEFAULT_CONFIG = ROOT / "config" / "depth" / "sgbm-pilot-v1.json"
+DEFAULT_CONFIG = ROOT / "config" / "depth" / "sgbm-pilot-v2.json"
+"""The default for new runs (#147). ``sgbm-pilot-v1`` (#88) stays selectable with ``--config``."""
 DEFAULT_CALIBRATION = ROOT / "simulation" / "models" / "x500_stereo" / "calibration.json"
 
 
