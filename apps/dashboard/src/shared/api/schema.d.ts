@@ -90,9 +90,10 @@ export interface paths {
      * @description Start the single active run and snapshot configuration and versions.
      *
      *     With ``profile_id`` the run is configured: the profile is resolved now, and the resolved
-     *     snapshot and participant set are stored with the run and never change. Starting a
-     *     configured run launches nothing and approves nothing; live readiness of the selected
-     *     resources is the launch-configuration slice (#97).
+     *     snapshot and participant set are stored with the run and never change. It starts only
+     *     when the profile still resolves to the prepared ``launch_sha256`` and the running
+     *     components match it (#97); what they reported is recorded as ``RuntimeVerified``.
+     *     Starting a configured run launches nothing and approves nothing.
      */
     post: operations["start_run_api_v1_runs_post"];
     delete?: never;
@@ -322,6 +323,69 @@ export interface paths {
      * @description The portable JSON document: supported settings only, never credentials or IDs to reuse.
      */
     get: operations["export_profile_api_v1_run_profiles__profile_id__export_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/run-profiles/{profile_id}/launch-configuration": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Prepare Launch
+     * @description Resolve the profile and return its launch configuration and manual instructions.
+     *
+     *     Stores nothing and starts nothing; the same profile revision and pinned files always give
+     *     the same ``launch_sha256``.
+     */
+    post: operations["prepare_launch_api_v1_run_profiles__profile_id__launch_configuration_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/run-profiles/{profile_id}/launch-verification": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Verify Launch
+     * @description Check the running components against the prepared configuration (writes nothing).
+     */
+    post: operations["verify_launch_api_v1_run_profiles__profile_id__launch_verification_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/runs/{run_id}/runtime": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Run Runtime
+     * @description The running components now against a configured run's fixed configuration (drift view).
+     */
+    get: operations["read_run_runtime_api_v1_runs__run_id__runtime_get"];
     put?: never;
     post?: never;
     delete?: never;
@@ -596,6 +660,43 @@ export interface paths {
     };
     /** Read Uav */
     get: operations["read_uav_api_v1_fleet__uav_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/executors/{uav_id}/runtime": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Report what this executor's UAV runtime loaded (launch verification) */
+    post: operations["ingest_runtime_api_v1_executors__uav_id__runtime_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/fleet/{uav_id}/runtime": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Runtime
+     * @description The latest runtime identity reported for this UAV, as received.
+     */
+    get: operations["read_runtime_api_v1_fleet__uav_id__runtime_get"];
     put?: never;
     post?: never;
     delete?: never;
@@ -1283,6 +1384,31 @@ export interface components {
       /** Position M */
       position_m: [number, number];
     };
+    /** LaunchVerificationView */
+    LaunchVerificationView: {
+      /**
+       * Profile Id
+       * Format: uuid
+       */
+      profile_id: string;
+      /** Profile Revision */
+      profile_revision: number;
+      /** Launch Sha256 */
+      launch_sha256: string;
+      /**
+       * Checked At
+       * Format: date-time
+       */
+      checked_at: string;
+      /** Verified */
+      verified: boolean;
+      /** Problems */
+      problems: components["schemas"]["RuntimeProblemView"][];
+      /** Observed */
+      observed: {
+        [key: string]: unknown;
+      };
+    };
     /** LoginRequest */
     LoginRequest: {
       /** Username */
@@ -1559,6 +1685,40 @@ export interface components {
       north_m: number;
       /** Up M */
       up_m: number;
+    };
+    /** PrepareRequest */
+    PrepareRequest: {
+      /** Expected Revision */
+      expected_revision?: number | null;
+    };
+    /** PreparedLaunchView */
+    PreparedLaunchView: {
+      /**
+       * Profile Id
+       * Format: uuid
+       */
+      profile_id: string;
+      /** Profile Revision */
+      profile_revision: number;
+      /** Launch Sha256 */
+      launch_sha256: string;
+      /**
+       * Prepared At
+       * Format: date-time
+       */
+      prepared_at: string;
+      /** Configuration */
+      configuration: {
+        [key: string]: unknown;
+      };
+      /** Expected Runtime */
+      expected_runtime: {
+        [key: string]: unknown;
+      };
+      /** Instructions */
+      instructions: {
+        [key: string]: unknown;
+      }[];
     };
     /** Principal */
     Principal: {
@@ -1974,6 +2134,27 @@ export interface components {
      * @enum {string}
      */
     RunMode: "interactive" | "replay";
+    /** RunRuntimeView */
+    RunRuntimeView: {
+      /**
+       * Run Id
+       * Format: uuid
+       */
+      run_id: string;
+      /**
+       * Checked At
+       * Format: date-time
+       */
+      checked_at: string;
+      /** Matches */
+      matches: boolean;
+      /** Problems */
+      problems: components["schemas"]["RuntimeProblemView"][];
+      /** Observed */
+      observed: {
+        [key: string]: unknown;
+      };
+    };
     /** RunView */
     RunView: {
       /**
@@ -2002,6 +2183,52 @@ export interface components {
       profile_id?: string | null;
       /** Participant Uav Ids */
       participant_uav_ids?: string[] | null;
+    };
+    /** RuntimeAck */
+    RuntimeAck: {
+      /** Accepted */
+      accepted: boolean;
+      /** Detail */
+      detail: string;
+    };
+    /** RuntimeProblemView */
+    RuntimeProblemView: {
+      /** Component */
+      component: string;
+      /** Code */
+      code: string;
+      /** Detail */
+      detail: string;
+    };
+    /**
+     * RuntimeReport
+     * @description What the running per-UAV components loaded, reported by the UAV's executor.
+     */
+    RuntimeReport: {
+      /**
+       * Executor Instance Id
+       * Format: uuid
+       */
+      executor_instance_id: string;
+      /** Sequence */
+      sequence: number;
+      /** Px4 Namespace */
+      px4_namespace: string;
+      world: components["schemas"]["WorldReading"];
+      slam?: components["schemas"]["SlamRuntimeReading"] | null;
+    };
+    /** RuntimeReportView */
+    RuntimeReportView: {
+      /** Uav Id */
+      uav_id: string;
+      /**
+       * Received At
+       * Format: date-time
+       */
+      received_at: string;
+      /** Age S */
+      age_s: number;
+      report: components["schemas"]["RuntimeReport"];
     };
     /** ScenarioSelection */
     ScenarioSelection: {
@@ -2039,6 +2266,107 @@ export interface components {
       /** Radius M */
       radius_m: number;
     };
+    /**
+     * SlamRuntimeReading
+     * @description The SLAM adapter's runtime identity (``/<uav>/slam/runtime``), as its executor got it.
+     *
+     *     The adapter hashes the files it actually loaded: the native settings and the calibration.
+     *     Unknown fields from a newer adapter are ignored; a missing one reads as empty, so it is
+     *     reported as a mismatch rather than refusing the whole report.
+     */
+    SlamRuntimeReading: {
+      /**
+       * Instance Id
+       * @default
+       */
+      instance_id: string;
+      /**
+       * Uav Id
+       * @default
+       */
+      uav_id: string;
+      /**
+       * Estimator Instance Id
+       * @default
+       */
+      estimator_instance_id: string;
+      /**
+       * Pipeline
+       * @default
+       */
+      pipeline: string;
+      /**
+       * Upstream Ref
+       * @default
+       */
+      upstream_ref: string;
+      /**
+       * Native Tree
+       * @default
+       */
+      native_tree: string;
+      /**
+       * Pins Sha256
+       * @default
+       */
+      pins_sha256: string;
+      /**
+       * Settings Sha256
+       * @default
+       */
+      settings_sha256: string;
+      /**
+       * Config Sha256
+       * @default
+       */
+      config_sha256: string;
+      /**
+       * Calibration Sha256
+       * @default
+       */
+      calibration_sha256: string;
+      /**
+       * Rig Id
+       * @default
+       */
+      rig_id: string;
+      /**
+       * Rig Sha256
+       * @default
+       */
+      rig_sha256: string;
+      /**
+       * Wrapper Sha256
+       * @default
+       */
+      wrapper_sha256: string;
+      /**
+       * Capabilities
+       * @default {}
+       */
+      capabilities: {
+        [key: string]: string;
+      };
+      /**
+       * Correction Batches
+       * @default
+       */
+      correction_batches: string;
+      /**
+       * Init Reference Topic
+       * @default
+       */
+      init_reference_topic: string;
+      /**
+       * Native Lines
+       * @default 0
+       */
+      native_lines: number;
+      /** Native Age S */
+      native_age_s?: number | null;
+      /** Received Age S */
+      received_age_s: number;
+    };
     /** SlamSelection */
     SlamSelection: {
       /** Configuration Id */
@@ -2054,6 +2382,8 @@ export interface components {
       profile_id?: string | null;
       /** Profile Revision */
       profile_revision?: number | null;
+      /** Launch Sha256 */
+      launch_sha256?: string | null;
     };
     /**
      * SurveyRequest
@@ -2222,6 +2552,13 @@ export interface components {
       /** Context */
       ctx?: Record<string, never>;
     };
+    /** VerifyRequest */
+    VerifyRequest: {
+      /** Expected Revision */
+      expected_revision?: number | null;
+      /** Launch Sha256 */
+      launch_sha256: string;
+    };
     /** Waypoint */
     Waypoint: {
       position: components["schemas"]["Position"];
@@ -2230,6 +2567,18 @@ export interface components {
        * @default 0
        */
       hold_sim_s: number;
+    };
+    /**
+     * WorldReading
+     * @description The Gazebo worlds the executor's host currently serves (read from Gazebo transport).
+     */
+    WorldReading: {
+      /** Names */
+      names: string[];
+      /** Age S */
+      age_s: number | null;
+      /** Error */
+      error?: string | null;
     };
     /** Zone */
     Zone: {
@@ -3464,6 +3813,215 @@ export interface operations {
       };
     };
   };
+  prepare_launch_api_v1_run_profiles__profile_id__launch_configuration_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        profile_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PrepareRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PreparedLaunchView"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+    };
+  };
+  verify_launch_api_v1_run_profiles__profile_id__launch_verification_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        profile_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["VerifyRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LaunchVerificationView"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+    };
+  };
+  read_run_runtime_api_v1_runs__run_id__runtime_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        run_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RunRuntimeView"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+    };
+  };
   submit_proposal_api_v1_missions_proposals_post: {
     parameters: {
       query?: never;
@@ -4413,6 +4971,144 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["UavStatusView"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  ingest_runtime_api_v1_executors__uav_id__runtime_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        uav_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RuntimeReport"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RuntimeAck"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  read_runtime_api_v1_fleet__uav_id__runtime_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        uav_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RuntimeReportView"];
         };
       };
       /** @description Unauthorized */
