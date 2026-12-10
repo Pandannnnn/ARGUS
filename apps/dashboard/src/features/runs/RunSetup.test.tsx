@@ -98,6 +98,13 @@ describe("Run setup page", () => {
       "5. Start run",
     ]);
     expect(startButton()).toBeDisabled();
+    // The run bar's unconfigured start is named apart from the configured Start run.
+    expect(screen.getAllByRole("button", { name: "Start run" })).toEqual([
+      startButton(),
+    ]);
+    expect(
+      screen.getByRole("button", { name: "Quick run (unconfigured)" }),
+    ).toBeInTheDocument();
     // No approval shortcut and no takeoff anywhere on the page.
     expect(
       screen.queryByRole("button", { name: /approve|dispatch|take ?off/i }),

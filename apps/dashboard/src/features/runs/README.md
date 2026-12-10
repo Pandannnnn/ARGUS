@@ -1,6 +1,6 @@
 # runs
 
-`RunBar`: the active or selected run, the run picker, Start/End run and the run export download (M1-UI01). A selected past run changes the lists only; flights, Abort and notifications follow the active run.
+`RunBar`: the active or selected run, the run picker, **Quick run (unconfigured)** (an M1-style run without a profile; named so by the owner on 2026-12-10, #98), End run and the run export download (M1-UI01). A selected past run changes the lists only; flights, Abort and notifications follow the active run.
 
 Run setup (M2-UI01, #98), `#/setup`:
 
