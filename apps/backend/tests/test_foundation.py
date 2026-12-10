@@ -61,6 +61,9 @@ EXPECTED_PATHS = {
     "/api/v1/agent/analyses": {"get"},
     "/api/v1/reports": {"get"},
     "/api/v1/reports/rejections": {"get"},
+    "/api/v1/sightings": {"get"},
+    "/api/v1/sightings/{observation_id}/picture": {"get"},
+    "/api/v1/annotations": {"get"},
 }
 
 

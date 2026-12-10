@@ -16,6 +16,7 @@ import { StatusStrip } from "../features/fleet/StatusStrip";
 import { FlightCard, openExecution } from "../features/missions/ActiveFlight";
 import { ReportsPanel } from "../features/reports/ReportsPanel";
 import { RunConfigurationPanel } from "../features/runs/RunConfigurationPanel";
+import { SightingsPanel } from "../features/spatial-memory/SightingsPanel";
 import { useAttention, useNotifyOnChange } from "./attention";
 import { href } from "./route";
 
@@ -95,6 +96,7 @@ export function Home({
 
       <AnalysesPanel runId={run?.run_id} activeRun={activeRun} agent={agent} />
       <ReportsPanel runId={run?.run_id} />
+      <SightingsPanel runId={run?.run_id} />
 
       <Panel
         id="missions"
