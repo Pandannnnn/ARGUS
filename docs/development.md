@@ -497,6 +497,24 @@ uv run --frozen python experiments/slam/vins_fusion/vin01.py analyze data/slam/v
 
 Each run folder holds `records.jsonl` (the normalized records; the same records go out on `/uav_1/slam/records` as `argus_slam_msgs/SlamRecord`), `native-history.jsonl`, `native-vio.jsonl` and `native-status.jsonl` (VINS's raw exports, for audit), the generated `config/`, `logs/`, `resources.jsonl`, `run.json` and the replay attempt. The `argus_slam` package's tests run in `bash scripts/check` without ROS; CI only builds and imports the two ROS packages.
 
+## Paired localization pilots (M2-EVL01, manual)
+
+[M2-EVL01](evidence/m2-evl01.md) scores ORB-SLAM3 and VINS-Fusion on identical #89 recordings against each recording's sealed, evaluator-only true path (`raw_replay.py record --with-truth`). Every step is a heavy job: run it alone, after the `ps` check, under `flock ~/.local/share/argus-watch/heavy.lock`.
+
+```bash
+# A recording flight (one stack, loopback-only namespace; lawn5 | perim5 | loop5 | perim8):
+flock ~/.local/share/argus-watch/heavy.lock \
+  ~/.local/share/argus-watch/isolated.sh experiments/evaluation/scripts/evl01_flight.sh perim5
+# The adapters from this checkout, once (into ~/argus-deps/evl01/argus_install):
+flock ~/.local/share/argus-watch/heavy.lock experiments/evaluation/scripts/evl01_build_adapters.sh
+# Three replays per estimator, the common resource sampler, then the scores:
+experiments/evaluation/scripts/evl01_replays.sh /home/pandan/ARGUS/data/replay/evl01-perim5-1
+uv run --frozen python experiments/evaluation/slam_score.py summarize \
+  /home/pandan/ARGUS/data/evaluation/evl01/evl01-* --out /home/pandan/ARGUS/data/evaluation/evl01/summary
+```
+
+The scorer, its known-error fixtures and the truth-isolation guards run in `bash scripts/check` without ROS.
+
 ## Simulation smoke test (manual, not CI)
 
 The one-UAV PX4/Gazebo/ROS 2 SITL stack and its exact pins are recorded in [the M1-SIM01 evidence](evidence/m1-sim01.md). After the one-time host setup and builds described there, `bash simulation/scripts/sitl_smoke.sh` runs a clean-state takeoff/box/landing and retains its artifacts under the ignored `data/runs/`. It exits 0 only when the route summary passes. It refuses to start while another PX4/Gazebo/agent stack is running or when PX4, the XRCE Agent or `px4_msgs` differ from the pinned commits, and only stops the processes it started. `ARGUS_SMOKE_TIMEOUT_S` (default 600) bounds the flight in wall-clock seconds, and `ARGUS_SMOKE_ROUTE` selects another route file (copied into the run directory). The smoke node has no ARGUS mission authority. CI builds `px4_msgs`, `argus_bringup` and `argus_executor` and runs their tests, but never runs the simulator.

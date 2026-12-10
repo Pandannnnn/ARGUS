@@ -36,6 +36,8 @@ while [ $# -gt 0 ]; do
   esac
 done
 DEPS="${ARGUS_DEPS:-$HOME/argus-deps}/orbslam3"
+# The ARGUS adapter install (colcon of argus_slam_msgs + argus_slam); #100 builds its own.
+ADAPTER_INSTALL="${ARGUS_ADAPTER_INSTALL:-$DEPS/argus_install}"
 NODE="$DEPS/node_ws/install/argus_orbslam3_probe/lib/argus_orbslam3_probe/history_probe"
 VOC="$DEPS/ORB_SLAM3/Vocabulary/ORBvoc.txt"
 OUT="${ARGUS_SLM01_OUT:-$ROOT/data/slam/slm01}/$RUN"
@@ -69,14 +71,14 @@ source /opt/ros/jazzy/setup.bash
 # shellcheck disable=SC1091
 source "$HOME/argus-deps/ws_px4/install/setup.bash"   # px4_msgs: the alignment reference type
 # shellcheck disable=SC1091
-source "$DEPS/argus_install/setup.bash"
+source "$ADAPTER_INSTALL/setup.bash"
 set -u
 {
   echo "{\"run\": \"$RUN\", \"mode\": \"$MODE\", \"archive\": \"$ARCHIVE\", \"px4_run\": \"$PX4_RUN\","
   echo " \"argus_commit\": \"$(git -C "$ROOT" rev-parse HEAD)\", \"argus_dirty\": $([ -z "$(git -C "$ROOT" status --porcelain)" ] && echo false || echo true),"
   echo " \"orbslam3_tree\": \"$(git -C "$DEPS/ORB_SLAM3" rev-parse 'HEAD^{tree}')\", \"upstream_ref\": \"$UPSTREAM\","
   echo " \"config_sha256\": \"$CONFIG_SHA\", \"wrapper_sha256\": \"$WRAPPER_SHA\", \"init_reference_topic\": \"$INIT_TOPIC\","
-  echo " \"diagnostic\": $([ ${#DIAG[@]} -gt 0 ] && echo true || echo false), \"node_args\": \"${ORB_NODE_ARGS:-}\","
+  echo " \"diagnostic\": $([ ${#DIAG[@]} -gt 0 ] && echo true || echo false), \"node_args\": \"${ORB_NODE_ARGS:-}\", \"adapter_install\": \"$ADAPTER_INSTALL\","
   echo " \"started_utc\": \"$(date -u +%FT%TZ)\", \"ros_domain_id\": $ROS_DOMAIN_ID, \"host\": \"$(uname -r) cpus=$(nproc)\"}"
 } > "$OUT/run.json"
 
@@ -89,7 +91,7 @@ ADAPTER_ARGS=(-p use_sim_time:=true -p output_dir:="$OUT" -p upstream_ref:="$UPS
 if [ -n "$INIT_TOPIC" ]; then
   ADAPTER_ARGS+=(-p init_reference_topic:="$INIT_TOPIC")
 fi
-"$DEPS/argus_install/argus_slam/lib/argus_slam/orbslam3_adapter" --ros-args "${ADAPTER_ARGS[@]}" \
+"$ADAPTER_INSTALL/argus_slam/lib/argus_slam/orbslam3_adapter" --ros-args "${ADAPTER_ARGS[@]}" \
   < /dev/null > "$OUT/logs/adapter.log" 2>&1 &
 ADAPTER=$!; PIDS+=("$ADAPTER")
 until grep -q "ARGUS ORB-SLAM3 adapter ready" "$OUT/logs/adapter.log"; do
