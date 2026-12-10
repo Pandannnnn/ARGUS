@@ -163,6 +163,11 @@ def main() -> None:
         # Drain what is still queued (the node's final history reads), briefly.
         for _ in range(50):
             rclpy.spin_once(node, timeout_sec=0.05)
+        for record_type, record in norm.stream_lost(
+            "ORB-SLAM3 node stopped without its end record (crashed or killed); "
+            "no later pose exists"
+        ):
+            sink.emit(record_type, record)
         if aligner is not None:
             if not aligner.frozen:
                 write_alignment(aligner.finish(norm.now_ns))

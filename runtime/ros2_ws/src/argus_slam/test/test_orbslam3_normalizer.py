@@ -354,3 +354,18 @@ def test_memory_stays_within_the_bound_of_the_native_history():
     validate(out)
     assert max(pose_error(state[i], native[i])[0] for i in range(5)) <= 0.001
     json.dumps(n.stats)
+
+
+def test_a_stream_that_stops_without_the_node_end_is_reported_unavailable():
+    n, s = make(), Stream()
+    out = start(n, s)
+    out += n.on_line(s.status(0, S0, "UNKNOWN", "OK"))
+    out += n.on_line(s.pose(0, S0, 0, walk(0)))
+    lost = n.stream_lost("node stopped")
+    validate(out + lost)
+    assert [e["tracking"] for e in of(lost, rec.SESSION_EVENT)] == ["unavailable"]
+    ended = make()
+    t = Stream()
+    start(ended, t)
+    ended.on_line(t.line(type="probe_end"))
+    assert ended.stream_lost("node stopped") == []
