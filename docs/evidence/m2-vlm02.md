@@ -4,7 +4,13 @@
 - Done: the worker, the queues, the binding at ingest, the API, CLI and dashboard list, and their controlled tests; a **real-inference replay** with Gemma 4 E2B on the GPU over a recorded detector run, with real completed, skipped and failed states bound to their sightings at ingest (*Real-inference replay*).
 - **First live flight `vlm02-live-1` with Gemma: gate FAILED** (*Live results: `vlm02-live-1`, the Gemma finding*). The flight completed without a PX4 failsafe and every airborne candidate was recorded (56 of 56), but the machine did not keep up: the GPU reached 3,914 MB, whole-machine stalls brought the real-time factor down to 0.02, ORB-SLAM3 crashed mid-flight (exit 139) and the detector fell below its selection rate. **Finding: Gemma 4 E2B cannot run live beside the simulator on this laptop.**
 - **Owner decision (2026-12-10): re-fly the live check once with a tiny stand-in** that fits the GPU budget: SmolVLM-256M in the same forced-valid v3 form (`config/vlm/annotation-live-standin-v1.json`, "development stand-in, not admitted"). #94's acceptance concerns the queue, timing and binding machinery, not answer quality. Gemma stays the development sample for offline and replay use.
-- **Stand-in smoke run done** (*Stand-in smoke run*); **the re-fly `vlm02-live-2` is prepared, not run** (*Live steps*).
+- **Stand-in smoke run done** (*Stand-in smoke run*).
+- **Re-fly `vlm02-live-2` with the stand-in: gate FAILED again** (*Live results: `vlm02-live-2`*).
+  - GPU memory, swap, the detector rate and sighting recording now pass.
+  - The simulator still stalled while the worker was inferring: the minimum real-time factor was 0.004, and a 0.45 s PX4 offboard-loss failsafe followed.
+  - ORB-SLAM3 crashed mid-flight again (exit 139).
+  - The on-pad altitude glitch did not recur: the alignment froze `aligned`.
+  - **Finding:** even a 0.7 GB model, while it infers, stalls the simulator on this laptop.
 
 Issue: [#94](https://github.com/Pandannnnn/ARGUS/issues/94). Contract: [the owner-approved grill outcome](https://github.com/Pandannnnn/ARGUS/issues/94#issuecomment-7581377936) (2026-12-10). The branch starts from #92 (person observations, `c6b3b9d`, not merged; `3b4fd61` merged in later), which contains `main` with #96 (run profiles) and #93 (VLM screening).
 
@@ -146,7 +152,7 @@ All 18 replies were schema-valid, as the forced form guarantees: 16 `person: yes
 
 ## Live steps
 
-**Status: prepared for the re-fly `vlm02-live-2`, not run.** `vlm02-live-1` ran these steps at `da2b7aa` with Gemma (`annotation-dev-v1`) and failed (*Live results*); by the owner's decision the re-fly uses the SmolVLM-256M stand-in, and nothing else changes. For the machine tab on the reference laptop, holding the shared heavy lock (`~/.local/share/argus-watch/heavy.lock`) for the whole session as the machine tab does, with nothing else heavy running, in one loopback-only namespace shell (M5-REP01). The steps follow #92's revised live steps (at `3b4fd61`) with the annotation worker added.
+**Status: the re-fly `vlm02-live-2` ran on 2026-12-10 at `b639618`** (*Live results: `vlm02-live-2`*). `vlm02-live-1` ran these steps at `da2b7aa` with Gemma (`annotation-dev-v1`) and failed (*Live results*); by the owner's decision the re-fly uses the SmolVLM-256M stand-in, and nothing else changes. For the machine tab on the reference laptop, holding the shared heavy lock (`~/.local/share/argus-watch/heavy.lock`) for the whole session as the machine tab does, with nothing else heavy running, in one loopback-only namespace shell (M5-REP01). The steps follow #92's revised live steps (at `3b4fd61`) with the annotation worker added.
 
 It is one flight: #126's perimeter sweep of `demo-zone-a` in `argus_flood`, **at 8 m** (owner decision for person-search flights; a flight-only copy of the zone catalog sets the route altitude, as M2-SLM01 did for its speed). Online beside the stack:
 - ORB-SLAM3 and its adapter (with the startup alignment from PX4's live local position);
@@ -289,6 +295,77 @@ If CUDA is unavailable inside the namespace, stop: the worker would run on the C
 **Caveat on the baseline.** `obs02-live-1` flew at 5 m (SLAM evidence stays at 5 m); this flight flies at 8 m. The ORB-SLAM3 timing comparison therefore also includes the height change; a ratio above 1.1 with the worker idle (`$V/summary.json`) would point to the height, not the worker, and is reported as found.
 
 Afterwards, keep the small results: `$V/run.json`, `summary.json` and `annotations.jsonl`; the ingest summary, read-backs and gate; the SLAM records and pass marks. The stereo bag is already deleted (step 6). Once the numbers are recorded, delete the other bulky files: the detector frames, the depth run's right images and disparities, the worker's `images/` (the bound crops stay as managed copies under `$R/backend/data/observations/`), the flight ulog and `$Z`.
+
+## Live results: `vlm02-live-2`, the stand-in re-fly (2026-12-10)
+
+Machine tab, at `b639618` (clean tree), on the reference laptop. It ran under the shared heavy lock, in a loopback-only namespace.
+- The steps were *Live steps* with `N=vlm02-live-2`, the SmolVLM-256M weights, and `--settings config/vlm/annotation-live-standin-v1.json`. The approval prompt was replaced by a check that every waypoint is at 8 m.
+- The shared ORB-SLAM3 adapter install was rebuilt cleanly from this commit inside the lock.
+- Depth from the bag ran as written: this `.venv` has the locked PyYAML through the model extra.
+
+**Order:**
+- `model ready in 37.03 s` (development stand-in, not admitted), against 304 s for Gemma;
+- the detector subscribed and the worker followed it;
+- dispatched 20:59:50, armed 20:59:54, landed and disarmed 21:01:23;
+- then the stop, bag depth (378 MB, deleted), ingest, read-backs and gate.
+
+**Gate (`vlm02-gate/gate.md`): FAILED.**
+
+| Check | Value | Limit | Result | `vlm02-live-1` (Gemma) |
+|---|---|---|---|---|
+| Flight passed (#91 pass marks) | False | True | FAIL | FAIL |
+| Real-time factor mean / minimum | 0.973 / **0.004** | ≥ 0.95 / ≥ 0.8 | FAIL (minimum) | 0.901 / 0.0 |
+| GPU memory, whole GPU | **1,341 MB** | ≤ 3,686 MB | pass | 3,914 MB |
+| Memory available (minimum) | 2,538 MB | ≥ 768 MB | pass | 1,866 MB |
+| Swap growth during the flight | 6 MB | ≤ 256 MB | pass | 114 MB |
+| PX4 `battery_status` stale samples | 0 | 0 | pass | 0 |
+| Detector selections per simulated second; skipped; failed | 1.979; 0; 0 | ≥ 1.9; 0; 0 | pass | 1.83; 6; 0 |
+| ORB-SLAM3 tracking p95 ratio to `obs02-live-1` | 1.681 | ≤ 1.1 | FAIL | 1.462 |
+| ORB-SLAM3 extra lost-tracking events; extra dropped frames | 0; −1 | 0; 0 | pass | 0; 192 |
+| Every airborne candidate recorded as a sighting | 82 | = 82 | pass | 56 |
+
+**The #91 pass marks:**
+- **failsafe: FAIL.** The execution completed and landed disarmed. The flight ulog shows a **0.45 s PX4 failsafe** with `offboard_control_signal_lost`: the executor's offboard stream starved during a simulator stall.
+- **mean RTF over the armed span 0.897: FAIL.**
+- **ORB-SLAM3 keeps up: FAIL.** It processed 1,685 frames, and the node exited **139** again.
+- **memory: FAIL**, on the node's exit. Swap grew 141 MB, and MemAvailable stayed ≥ 2,538 MB.
+
+**What happened.**
+- **The GPU budget is no longer the problem:** 1,341 MB for the whole GPU (the stand-in reserved 674 MB).
+- **The simulator stalled only while the worker was inferring.** From 21:00:11 to 21:01:48 the 1 s real-time factor kept dropping to 0.004–0.05.
+  - Unlike `vlm02-live-1`, Gazebo kept using CPU (60–107 % of a core). The machine did not freeze; the simulation stopped advancing.
+  - The worker was at about 100 % of a core and inferring on the GPU throughout.
+  - Once the worker went idle (from 21:02:17) the real-time factor held at 1.0 for the rest of the run.
+  - The likely cause is GPU contention between the worker's inference and Gazebo's camera rendering, which the simulation steps wait on. That is not proven from these samples.
+- **ORB-SLAM3 crashed again during those stalls.** Its last output was at 21:00:25, 32 s after arming, as the stalls began. Both worker flights crashed the node mid-flight under stalls; `obs02-live-1`, the same stack without the worker, did not. The crash itself is #91's to diagnose.
+- **The on-pad PX4 altitude glitch did not recur.**
+  - The model was ready in 37 s, so takeoff came at 90.4 s of simulated time.
+  - ORB-SLAM3 initialized 6.3 s later, and the alignment froze **`aligned`**: 201 pairs, version 14 after re-fits, residual RMS 0.46 m.
+  - The window rule itself is unchanged: a long wait on the pad could still meet the glitch.
+
+**Sightings and annotations:**
+- **82 detector candidates:**
+  - 64 recorded as sightings;
+  - 18 excluded by the airborne gate (16 before takeoff, 2 after landing);
+  - **10 resolved**; unresolved: `depth_unavailable` 38, `pose_not_yet_available` 16 (after the ORB-SLAM3 crash).
+- **Worker:** 55 requests, 48 first sightings and 7 periodic.
+  - 19 completed: 18 `person: yes`, 1 `no`, from the stand-in;
+  - 36 skipped `queue_full`; 0 failed, 0 pending;
+  - request p50 / p95 6.7 / 12.9 s; queue wait p50 / p95 3.4 / 22.8 s; evidence age p50 / p95 15.4 / 33.3 s;
+  - process: 57 % of one core, RSS 1.83 GB, GPU allocated / reserved 575 / 674 MB.
+- **Binding:**
+  - 44 bound to sightings and 7 to frames, 102 states appended;
+  - 4 `unbound: no_sighting`: first sightings the airborne gate excluded, as designed;
+  - periodic frames bound to a sighting: 0.
+- **Consistent after restart:** `verify.json` `consistent` (64 observations, 64 estimates, 241 artifacts, 7 frame captures, 0 problems, 0 orphans). `list.json` and `annotations.json` are identical across both read-backs.
+
+**Raw data deleted** after these numbers were taken (owner rule):
+- the stereo bag (step 6);
+- the detector's frames;
+- the depth run's right images and disparities;
+- the worker's `images/`;
+- the flight ulogs;
+- the 8 m zone copy.
 
 ## Live results: `vlm02-live-1`, the Gemma finding (2026-12-10)
 
