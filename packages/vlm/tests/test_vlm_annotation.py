@@ -458,3 +458,31 @@ def test_the_real_adapter_stops_at_its_deadline():
         adapter._check_deadline()
     adapter._deadline = None
     adapter._check_deadline()
+
+
+def test_the_real_adapter_keeps_its_gpu_duty_cycle():
+    adapter = object.__new__(TransformersVlmModel)
+    adapter._deadline = None
+    adapter.gpu_duty = 1.0
+    adapter._pass_started = time.perf_counter() - 0.1
+    start = time.perf_counter()
+    adapter._yield_gpu()
+    assert time.perf_counter() - start < 0.02  # full duty: no pause
+    adapter.gpu_duty = 0.5
+    adapter._pass_started = time.perf_counter() - 0.1  # the previous pass took 100 ms
+    start = time.perf_counter()
+    adapter._yield_gpu()
+    assert 0.09 < time.perf_counter() - start < 0.3  # as long again: half the time on the GPU
+    adapter._deadline = time.monotonic() + 0.01
+    adapter._pass_started = time.perf_counter() - 1.0
+    start = time.perf_counter()
+    adapter._yield_gpu()
+    assert time.perf_counter() - start < 0.1  # never pauses past the request's deadline
+
+
+def test_the_worker_refuses_an_impossible_gpu_duty(tmp_path):
+    with pytest.raises(SystemExit, match="gpu-duty"):
+        cli.main(
+            ["annotate", "--detector-run", str(tmp_path), "--out", str(tmp_path / "o")]
+            + ["--gpu-duty", "0"]
+        )

@@ -332,6 +332,10 @@ class TransformersVlmModel:
         self.prompts = self._prompts(prompt)
         self.warmup_ms = None
         self._deadline: float | None = None
+        self.gpu_duty = 1.0
+        """At most this fraction of the time in forward passes; below 1, the adapter pauses
+        before each pass for (1 / duty - 1) times the previous pass (#94)."""
+        self._pass_started: float | None = None
 
     @staticmethod
     def _attention(config: VlmConfig, family: dict):
@@ -481,8 +485,22 @@ class TransformersVlmModel:
         if self._deadline is not None and time.monotonic() > self._deadline:
             raise InferenceTimeout("the request passed its deadline")
 
+    def _yield_gpu(self) -> None:
+        """Pause so the passes take at most ``gpu_duty`` of the time (other GPU clients, such as
+        the simulator's camera rendering, get the rest)."""
+
+        now = time.perf_counter()
+        if self.gpu_duty < 1 and self._pass_started is not None:
+            pause = (now - self._pass_started) * (1 / self.gpu_duty - 1)
+            if self._deadline is not None:
+                pause = min(pause, max(0.0, self._deadline - time.monotonic()))
+            time.sleep(pause)
+            now = time.perf_counter()
+        self._pass_started = now
+
     def _inputs(self, text: str, crop: Image.Image, context: Image.Image):
         self._check_deadline()
+        self._yield_gpu()
         inputs = self.processor(text=text, images=[[crop, context]], return_tensors="pt").to(
             self.device
         )
@@ -588,10 +606,12 @@ class TransformersVlmModel:
         deadline: float | None = None,
     ) -> Generation:
         self._deadline = deadline
+        self._pass_started = None
         try:
             return self._generate(crop, context, max_new_tokens)
         finally:
             self._deadline = None
+            self._pass_started = None
 
     def _generate(
         self, crop: Image.Image, context: Image.Image, max_new_tokens: int | None

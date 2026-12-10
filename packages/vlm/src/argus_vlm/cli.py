@@ -213,9 +213,37 @@ def cmd_live(args) -> int:
     return 0
 
 
+def limit_worker(cpu_threads: int | None, niceness: int, gpu_duty: float) -> dict:
+    """Keep the annotation worker from starving the live stack (#94, vlm02-live-2 diagnosis).
+
+    ``cpu_threads`` caps torch's CPU thread pools (and OpenMP/MKL); ``niceness`` lowers the
+    worker's CPU priority; ``gpu_duty`` is passed to the model adapter, which pauses between
+    forward passes so the worker uses the GPU at most that fraction of the time. Returns what
+    was applied, for the run manifest."""
+
+    applied: dict = {"niceness": os.nice(niceness) if niceness else os.nice(0)}
+    if cpu_threads:
+        for name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
+            os.environ[name] = str(cpu_threads)
+        import torch
+
+        torch.set_num_threads(cpu_threads)
+        try:
+            torch.set_num_interop_threads(cpu_threads)
+        except RuntimeError:  # already set once in this process
+            pass
+        applied["torch_threads"] = torch.get_num_threads()
+        applied["torch_interop_threads"] = torch.get_num_interop_threads()
+    applied["gpu_duty"] = gpu_duty
+    return applied
+
+
 def cmd_annotate(args) -> int:
     from argus_vlm.annotation import AnnotationLog, load_settings, run_annotation
 
+    if not 0 < args.gpu_duty <= 1:
+        raise SystemExit("--gpu-duty must be in (0, 1]")
+    limits = limit_worker(args.cpu_threads, args.nice, args.gpu_duty)
     settings, config, config_path = load_settings(args.settings)
     _refuse_sealed(args.out, *args.detector_run)
     if Path(args.out).exists() and any(Path(args.out).iterdir()):
@@ -232,12 +260,14 @@ def cmd_annotate(args) -> int:
             "mode": "replay" if args.replay_speed else "live",
             "detector_runs": [str(d) for d in args.detector_run],
             "weights": str(weights),
+            "worker_limits": limits,
         },
     )
     holder: dict = {}
 
     def load():
         holder["model"] = load_model(config, args)
+        holder["model"].gpu_duty = args.gpu_duty
         return holder["model"]
 
     stats, annotator = run_annotation(
@@ -358,6 +388,16 @@ def build_parser() -> argparse.ArgumentParser:
         "then stop once nothing is left to do",
     )
     p.add_argument("--wait-for-run-s", type=float, default=600.0)
+    p.add_argument(
+        "--cpu-threads", type=int, help="cap torch/OpenMP/MKL CPU threads (default: torch's own)"
+    )
+    p.add_argument("--nice", type=int, default=0, help="lower the worker's CPU priority by this")
+    p.add_argument(
+        "--gpu-duty",
+        type=float,
+        default=1.0,
+        help="fraction of the time the worker may use the GPU; it pauses between forward passes",
+    )
     p.set_defaults(func=cmd_annotate)
 
     p = sub.add_parser("annotations", help="the states an annotation run folder holds so far")
