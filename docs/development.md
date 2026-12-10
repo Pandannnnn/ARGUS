@@ -284,7 +284,7 @@ The generator and the answer-key isolation rule are tested in `simulation/tests/
 - a 200 Hz IMU on the same mount;
 - vision cones in the 3D view only.
 
-It bridges `/uav_1/stereo/{left,right}/image_raw`, `…/camera_info` and `/uav_1/stereo/imu` to ROS 2 with simulation-time stamps, and copies `calibration.json` into the run folder. `ARGUS_RECORD_STEREO=1` also bags those topics, at about 37 MB/s. The stack uses shared-memory DDS, so ROS tools outside it need `FASTDDS_BUILTIN_TRANSPORTS=SHM`.
+It bridges `/uav_1/stereo/{left,right}/image_raw`, `…/camera_info` and `/uav_1/stereo/imu` to ROS 2 with simulation-time stamps, and copies `calibration.json` into the run folder. `ARGUS_RECORD_STEREO=1` also bags those topics, with lossless `zstd_fast` chunk compression (about 37 MB/s before compression; #92 uses it for post-flight depth). The stack uses shared-memory DDS, so ROS tools outside it need `FASTDDS_BUILTIN_TRANSPORTS=SHM`.
 
 The rig comes from `simulation/rigs/stereo-v1.json`. `python3 simulation/scripts/generate_stereo_rig.py` regenerates the model, calibration and bridge config; a test fails if they drift. Two checks use the system Python with OpenCV, NumPy 1.x and Gazebo/ROS bindings, run with `PYTHONNOUSERSITE=1` so a user-site NumPy 2 cannot shadow them:
 
