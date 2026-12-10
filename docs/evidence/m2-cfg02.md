@@ -265,7 +265,14 @@ Keep the JSON files in `data/cfg02/`, `stack.out`, `stack/env.txt`, `stack/execu
 
 ## Checks
 
-To be filled in with the final commit: `bash scripts/check`, and the executor tests with ROS sourced (`colcon test` in CI).
+`bash scripts/check` passed (exit 0) on 2026-12-10 at `4a53873` (the code is unchanged in this record's commit):
+- Ruff format and lint;
+- the Python suite: **992 passed**, including the 33 launch-configuration tests (16 functions, 18 parametrized cases), the updated #96 tests and the 4 adapter-identity tests;
+- plan and decision validation;
+- API drift (`openapi.json` and `schema.d.ts` regenerated);
+- dashboard lint, type check, tests (19) and build.
+
+The executor tests are outside that suite (CI runs them with `colcon test`). With ROS Jazzy and `px4_msgs` sourced, `python3 -m pytest test` in `runtime/ros2_ws/src/argus_executor` gives **44 passed**, including the 3 new `test_runtime.py` and 2 new `test_sync.py` cases.
 
 ## Limits
 
