@@ -323,6 +323,23 @@ class StageRuns:
             SESSION,
         )
 
+    def references(self, samples: list[tuple[int, float]]) -> None:
+        """PX4 ``VehicleLocalPosition`` samples as the SLAM adapter logs them: (time, up m)."""
+
+        with (self.slam / "init-references.jsonl").open("w") as f:
+            for t_ns, up in samples:
+                row = {
+                    "timestamp_us": t_ns // 1000,
+                    "clock_ns": t_ns,
+                    "x": 0.0,
+                    "y": 0.0,
+                    "z": -up,
+                    "heading": 0.0,
+                    "xy_valid": True,
+                    "z_valid": True,
+                }
+                f.write(json.dumps(row) + "\n")
+
     # -- write ---------------------------------------------------------------------------
 
     def write(self, alignment: dict | None) -> None:

@@ -217,6 +217,7 @@ def replay_check(args) -> int:
         str(args.depth),
         "--slam",
         str(args.slam),
+        *(["--no-airborne-gate"] if args.no_airborne_gate else []),
     ]
     code, text = _admin(*ingest, env=env)
     if code:
@@ -240,6 +241,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--depth", type=Path, required=True)
     p.add_argument("--slam", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--no-airborne-gate", action="store_true", help="runs without PX4 references")
     p = sub.add_parser("annotate-late")
     p.add_argument("--observation")
     p = sub.add_parser("readback")

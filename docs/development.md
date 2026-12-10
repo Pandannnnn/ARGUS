@@ -284,7 +284,7 @@ The generator and the answer-key isolation rule are tested in `simulation/tests/
 - a 200 Hz IMU on the same mount;
 - vision cones in the 3D view only.
 
-It bridges `/uav_1/stereo/{left,right}/image_raw`, `…/camera_info` and `/uav_1/stereo/imu` to ROS 2 with simulation-time stamps, and copies `calibration.json` into the run folder. `ARGUS_RECORD_STEREO=1` also bags those topics, at about 37 MB/s. The stack uses shared-memory DDS, so ROS tools outside it need `FASTDDS_BUILTIN_TRANSPORTS=SHM`.
+It bridges `/uav_1/stereo/{left,right}/image_raw`, `…/camera_info` and `/uav_1/stereo/imu` to ROS 2 with simulation-time stamps, and copies `calibration.json` into the run folder. `ARGUS_RECORD_STEREO=1` also bags those topics, with lossless `zstd_fast` chunk compression (about 37 MB/s before compression; #92 uses it for post-flight depth). The stack uses shared-memory DDS, so ROS tools outside it need `FASTDDS_BUILTIN_TRANSPORTS=SHM`.
 
 The rig comes from `simulation/rigs/stereo-v1.json`. `python3 simulation/scripts/generate_stereo_rig.py` regenerates the model, calibration and bridge config; a test fails if they drift. Two checks use the system Python with OpenCV, NumPy 1.x and Gazebo/ROS bindings, run with `PYTHONNOUSERSITE=1` so a user-site NumPy 2 cannot shadow them:
 
@@ -357,7 +357,16 @@ One ingest writes, in one transaction and as one memory revision:
 - the capture-time pose samples, rebase links and alignment versions it used;
 - each `Observation`, with its first `ObservationEstimate`.
 
+Only airborne candidates become sightings. The window comes from PX4's local position, as the SLAM adapter logged it (`init-references.jsonl`). Candidates on the pad before takeoff or after landing are excluded, and counted with their reason in the memory revision. A run without those references is refused unless `--no-airborne-gate` is given.
+
 An estimate is either a mission-frame XYZ or an unresolved reason: `depth_unavailable`, `tracking_lost`, `session_reset`, `pose_not_yet_available` or `alignment_missing`. It needs the active run, or `--run-id`. The tables refuse UPDATE and DELETE.
+
+For a live flight, depth is computed afterwards from the stack's own recording:
+1. Fly with `ARGUS_RECORD_STEREO=1`.
+2. After the flight, run `argus-depth bag --bag <run>/bag --detections <live detector run>`.
+3. Delete the bag.
+
+Live Python subscribers lose most stereo pairs beside ORB-SLAM3.
 
 ```bash
 uv run --frozen argus-admin observations ingest --detections data/runs/<det> --depth data/runs/<dpt> \

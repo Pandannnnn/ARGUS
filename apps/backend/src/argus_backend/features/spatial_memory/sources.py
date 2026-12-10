@@ -527,6 +527,72 @@ def _alignment(raw: dict) -> Alignment:
     )
 
 
+TAKEOFF_CLIMB_M = 0.5
+"""Airborne: at least this far above the first reference (#91's takeoff rule)."""
+REFERENCES_LOG = "init-references.jsonl"
+
+
+@dataclass(frozen=True)
+class AirborneWindow:
+    """The survey's airborne span, from PX4's sensor-derived local position (owner, #92).
+
+    Candidates captured on the pad before takeoff or after landing (for example the UAV's own
+    shadow) are not sightings. The window is decided from run inputs only: the PX4
+    ``VehicleLocalPosition`` samples the SLAM adapter logged (``init-references.jsonl``), never
+    simulator truth. Takeoff is the first sample at least ``TAKEOFF_CLIMB_M`` above the first
+    sample; landing is the last such sample.
+    """
+
+    status: str
+    """``window``, ``never_airborne`` or ``no_references``."""
+    start_ns: int | None = None
+    end_ns: int | None = None
+    samples: int = 0
+    ground_up_m: float | None = None
+
+    def exclusion(self, capture_time_ns: int) -> str | None:
+        """Why a capture is not a sighting, or None if it was taken airborne."""
+
+        if self.status == "never_airborne":
+            return "never_airborne"
+        if self.status != "window":
+            return None
+        if capture_time_ns < self.start_ns:
+            return "before_takeoff"
+        if capture_time_ns > self.end_ns:
+            return "after_landing"
+        return None
+
+    def describe(self) -> dict:
+        return {
+            "status": self.status,
+            "start_ns": self.start_ns,
+            "end_ns": self.end_ns,
+            "rule": f"PX4 local position at least {TAKEOFF_CLIMB_M} m above its first sample",
+            "source": f"px4/vehicle_local_position via {REFERENCES_LOG}",
+            "samples": self.samples,
+            "ground_up_m": self.ground_up_m,
+        }
+
+
+def read_airborne_window(slam_run: Path) -> AirborneWindow:
+    path = refuse_truth(slam_run) / REFERENCES_LOG
+    if not path.is_file():
+        return AirborneWindow("no_references")
+    samples = sorted(
+        (int(r["timestamp_us"]) * 1000, -float(r["z"]))  # NED down → up
+        for r in _lines(path)
+        if r.get("xy_valid") and r.get("z_valid")
+    )
+    if not samples:
+        return AirborneWindow("no_references")
+    ground = samples[0][1]
+    airborne = [t for t, up in samples if up - ground >= TAKEOFF_CLIMB_M]
+    if not airborne:
+        return AirborneWindow("never_airborne", samples=len(samples), ground_up_m=ground)
+    return AirborneWindow("window", airborne[0], airborne[-1], len(samples), ground)
+
+
 def read_calibration(path: Path) -> tuple[Calibration, SourceFile]:
     path = refuse_truth(path)
     raw = path.read_bytes()

@@ -81,6 +81,8 @@ def flight(tmp_path: Path, alignment=True) -> StageRuns:
     """
 
     runs = StageRuns(tmp_path / "stages")
+    # PX4 local position: on the pad until 5 s, airborne (5 m) from 6 s to 30 s, landed from 31 s.
+    runs.references([(t * S, 0.0 if t <= 5 or t >= 31 else 5.0) for t in range(1, 36)])
     b1 = "uav_1/est_a/map_s0_b1"
     runs.event(9 * S, "status", "tracking")
     runs.pose(10 * S, 100, (1.0, 2.0, 10.0), DOWN)
@@ -185,6 +187,55 @@ def test_every_candidate_is_recorded_with_its_estimate(tmp_path, database, data_
     assert rows[14][0]["unresolved_reason"] == "session_reset"
     assert rows[15][0]["unresolved_reason"] == "pose_not_yet_available"
     assert {r["unresolved_reason"] for r in rows[12]} == {"depth_unavailable"}
+
+
+def test_only_airborne_candidates_become_sightings(tmp_path, database, data_dir):
+    # The UAV's shadow on the pad before takeoff (3 s) and after landing (33 s) is detected,
+    # but the owner's rule records only airborne captures, decided from PX4's local position.
+    runs = flight(tmp_path)
+    pad = {
+        "box": (300.0, 220.0, 40.0, 40.0),
+        "confidence": 0.4,
+        "depth": ("unresolved", "no_valid_disparity"),
+    }
+    runs.capture(3 * S, [pad])
+    runs.capture(33 * S, [pad, pad])
+    runs.write(aligned(math.pi / 2, (5.0, 0.0, 1.0), 9 * S + S // 2))
+    result = ingest(database, data_dir, inputs(runs))
+    assert result.observations_added == 8  # the flight's airborne candidates only
+    assert result.excluded == {"before_takeoff": 1, "after_landing": 2}
+    with database.unit_of_work() as session:
+        times = set(session.scalars(select(ObservationRecord.capture_time_ns)))
+        gate = json.loads(session.scalar(select(MemoryRevision.inputs_json)))["airborne_window"]
+    assert not times & {3 * S, 33 * S}
+    assert (gate["status"], gate["start_ns"], gate["end_ns"]) == ("window", 6 * S, 30 * S)
+    assert gate["excluded"] == {"before_takeoff": 1, "after_landing": 2}
+    assert {e["capture_time_ns"] for e in gate["excluded_candidates"]} == {3 * S, 33 * S}
+    assert gate["source"].startswith("px4/vehicle_local_position")
+    again = ingest(database, data_dir, inputs(runs))  # still excluded, never recorded
+    assert (again.observations_added, again.already_recorded) == (0, 8)
+    assert again.excluded == {"before_takeoff": 1, "after_landing": 2}
+
+
+def test_without_px4_references_the_gate_refuses_unless_turned_off(tmp_path, database, data_dir):
+    runs = flight(tmp_path)
+    (runs.slam / "init-references.jsonl").unlink()
+    with pytest.raises(SourceError, match="no-airborne-gate"):
+        ingest(database, data_dir, inputs(runs))
+    result = ingest(
+        database, data_dir, IngestInputs(runs.det, runs.dpt, runs.slam, airborne_gate=False)
+    )
+    assert result.observations_added == 8 and not result.excluded
+    with database.unit_of_work() as session:
+        gate = json.loads(session.scalar(select(MemoryRevision.inputs_json)))["airborne_window"]
+    assert gate["status"] == "not_applied"
+
+
+def test_a_flight_that_never_left_the_pad_records_no_sightings(tmp_path, database, data_dir):
+    runs = flight(tmp_path)
+    runs.references([(t * S, 0.1) for t in range(1, 36)])
+    result = ingest(database, data_dir, inputs(runs))
+    assert result.observations_added == 0 and result.excluded == {"never_airborne": 8}
 
 
 def test_each_estimate_traces_to_image_depth_calibration_pose_and_alignment(

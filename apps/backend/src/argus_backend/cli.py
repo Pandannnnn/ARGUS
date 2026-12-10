@@ -157,6 +157,11 @@ def _parser() -> argparse.ArgumentParser:
         type=Path,
         help="an argus-vlm annotate run folder: bind its results after the sightings (#94)",
     )
+    ingest_cmd.add_argument(
+        "--no-airborne-gate",
+        action="store_true",
+        help="also record candidates on the pad (default: airborne only, from PX4 local position)",
+    )
     for name, text in (
         ("list", "list a run's sightings with their latest estimates"),
         ("verify", "check a run's records against their stored files"),
@@ -361,7 +366,13 @@ def _run_observations(args: argparse.Namespace, settings: Settings) -> int:
             result = ingest(
                 database,
                 settings.data_dir,
-                IngestInputs(args.detections, args.depth, args.slam, args.calibration),
+                IngestInputs(
+                    args.detections,
+                    args.depth,
+                    args.slam,
+                    args.calibration,
+                    airborne_gate=not args.no_airborne_gate,
+                ),
                 run_id=args.run_id,
             )
             summary = result.summary()
