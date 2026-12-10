@@ -277,6 +277,8 @@ Afterwards, keep the small results: `$V/run.json`, `summary.json` and `annotatio
 - the 8 m perimeter sweep was dispatched at 19:06:10, armed 19:06:16, and landed and disarmed at 19:08:38;
 - then the stop, depth from the 358 MB stereo bag (deleted afterwards), ingest, read-backs and gate.
 
+**Depth from the bag ran without the PyYAML workaround.** `rosbag2_py` needs `yaml`, and #147 adds PyYAML for venvs that lack it. This worktree's `.venv` is synced with `--extra model`, which already installs the locked PyYAML 6.0.4 (required by transformers, accelerate and huggingface-hub). So `argus-depth bag` ran as written: 299 of 299 captures processed, 0 skipped, 1 left image missing from the bag. A venv synced without the model extra needs #147's fix, or the system `yaml` on `PYTHONPATH`.
+
 **Gate (`vlm02-gate/gate.md`): FAILED.**
 
 | Check | Value | Limit | Result |
