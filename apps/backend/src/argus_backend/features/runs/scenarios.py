@@ -70,7 +70,7 @@ def resolve_scenario(
             ReferenceProblem(
                 f"{prefix}.scene_id",
                 "unsupported",
-                f"{selection.scene_id} is a {config.get('split')} scene; run profiles offer "
+                f"{selection.scene_id} is in the {config.get('split')} split; run profiles offer "
                 "development scenes only (sealed evaluation scenes are for M5 locked profiles)",
             )
         )

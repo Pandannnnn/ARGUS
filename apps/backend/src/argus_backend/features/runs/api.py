@@ -10,6 +10,7 @@ from argus_backend.features.missions.executions import open_run_executions
 from argus_backend.features.runs.configuration import (
     resolve_for_run,
     run_configuration,
+    run_participants,
     store_configuration,
 )
 from argus_backend.features.runs.manifest import build_manifest
@@ -20,7 +21,6 @@ from argus_backend.features.runs.models import (
     Run,
     RunConfiguration,
     RunEvent,
-    RunParticipant,
 )
 from argus_backend.features.runs.recording import active_run, record_event
 from argus_backend.features.runs.repository import add_run, get_run
@@ -146,15 +146,7 @@ class RunExport(_Model):
 
 def _view(session: Session, run: Run) -> RunView:
     configuration = run_configuration(session, run.run_id)
-    participants = (
-        sorted(
-            session.scalars(
-                select(RunParticipant.uav_id).where(RunParticipant.run_id == run.run_id)
-            )
-        )
-        if configuration is not None
-        else None
-    )
+    participants = run_participants(session, run.run_id) if configuration is not None else None
     return RunView(
         run_id=run.run_id,
         label=run.label,
@@ -164,7 +156,7 @@ def _view(session: Session, run: Run) -> RunView:
         ended_at=run.ended_at,
         started_by=run.started_by,
         profile_id=configuration.profile_id if configuration is not None else None,
-        participant_uav_ids=participants,
+        participant_uav_ids=sorted(participants) if participants is not None else None,
     )
 
 
