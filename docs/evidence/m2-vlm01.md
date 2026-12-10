@@ -2,15 +2,15 @@
 
 Issue: [#93](https://github.com/Pandannnnn/ARGUS/issues/93). The contract is the owner-confirmed grilling record of 2026-12-05 in the issue body. The owner's start instruction (2026-12-05, repeated 2026-12-06) covers implementation and the downloads of both checkpoints.
 
-**Status (2026-12-06): the screening ran for three checkpoints; none passed.** No checkpoint is admitted, and the live coexistence test has no candidate (see *Screening* and *Third checkpoint*). Done so far:
+**Status (2026-12-10): three checkpoints screened in the v1 forms and in the v2 form; none passed.** No checkpoint is admitted, and the live coexistence test has no candidate (see *Screening* and *Third checkpoint*). Done so far:
 1. the owner checked the 40 review pairs (30 person yes, 9 no, 1 unclear);
 2. the owner confirmed the criteria as proposed, frozen in `screening-criteria-v1.json`;
 3. the reply-format pilot chose `fields`;
 4. the screening of both SmolVLM checkpoints and its score: neither passed;
-5. by [the owner's amendment](https://github.com/Pandannnnn/ARGUS/issues/93#issuecomment-7458738511), a third checkpoint, MiniCPM-V 4.6 (1.3B), with the same pairs, criteria, pilot and scorer: it also failed, with no schema-valid reply in any format.
+5. by [the owner's amendment](https://github.com/Pandannnnn/ARGUS/issues/93#issuecomment-7458738511), a third checkpoint, MiniCPM-V 4.6 (1.3B), with the same pairs, criteria, pilot and scorer: it also failed, with no schema-valid reply in any format;
+6. by [the owner's decision to fix the reply form](https://github.com/Pandannnnn/ARGUS/issues/93#issuecomment-7459367709), a pilot-only ablation, a v2 two-step form and its screening of all three checkpoints (2026-12-06 and 2026-12-10): MiniCPM-V 4.6 improves a lot but fails four gates; neither SmolVLM checkpoint gives a valid v2 reply. No live order (see *Reply-form ablation and v2*).
 
-6. **In progress (2026-12-06, stopped for the day):** by [the owner's decision to fix the reply form](https://github.com/Pandannnnn/ARGUS/issues/93#issuecomment-7459367709), a pilot-only ablation, a v2 two-step form, and its screening. MiniCPM-V 4.6 in v2 improves a lot but still fails four gates; the two SmolVLM v2 screenings and the three-way score are **not run yet** (see *Reply-form ablation and v2*).
-
+The next step is again the owner's decision.
 Acceptance is not weakened. The live coexistence test also needs #91 (ORB-SLAM3 SLAM integration)'s runtime.
 
 Pair sets, runs and weights stay outside Git (`data/`, `~/argus-deps/`).
@@ -257,7 +257,7 @@ MiniCPM-V in `fields` (pilot) costs 7.6 s per pair and up to 3,060 MB reserved. 
 
 Runs: `data/runs/vlm01-pilot-minicpm-v4.6-*`, `data/runs/vlm01-screen-*-json`; score: `data/vlm/score-dev-review-v1-json/score.{md,json}`.
 
-## Reply-form ablation and v2 (in progress, 2026-12-06)
+## Reply-form ablation and v2 (2026-12-06 and 2026-12-10)
 
 The owner decided to fix the reply form and re-screen all three checkpoints ([decision](https://github.com/Pandannnnn/ARGUS/issues/93#issuecomment-7459367709)). The coordinator's diagnostic that prompted it: MiniCPM-V 4.6, asked a plain question about the crop alone, found the person in 6 of 8 pairs. **Those 8 pairs were the first 8 of the 40 screening pairs** (`references.jsonl`); nothing below was tuned on them.
 
@@ -297,7 +297,7 @@ What it shows:
 
 The v2 pilot through `argus-vlm screen` reproduced the ablation: MiniCPM-V 15/16 valid (4.09 s p50); 256M 0/16 and 500M 0/16 (all not JSON).
 
-**v2 screening on the 40 pairs, so far (MiniCPM-V 4.6 only, at `d6c3933`, clean tree):**
+**v2 screening of MiniCPM-V 4.6 on the 40 pairs** (at `d6c3933`, clean tree, 2026-12-06):
 
 | Gate (pass mark) | MiniCPM-V 4.6 v2 | MiniCPM-V 4.6 v1 `json` |
 |---|---|---|
@@ -313,9 +313,27 @@ The v2 pilot through `argus-vlm screen` reproduced the ablation: MiniCPM-V 15/16
 - Failures: 3 replies whose first word is not yes, no or unclear; 1 not JSON; 1 without `description`. `person: no` on 3 person pairs and on the 1 pair the owner found unclear; `yes` on 5 of the 9 no-person pairs; `ground` instead of the owner's `roof` on 12 person pairs (often the large flat red or grey roofs).
 - Cost: request 4.49 s p50 / 5.33 s p95 (8.8 s max); GPU 2,844 MB allocated / **3,788 MB reserved** at peak (the second turn re-reads both images); process RSS 3,531 MB.
 
-**Not done yet:** the v2 screenings of SmolVLM-256M and SmolVLM2-500M on the 40 pairs, and the three-way `vlm_score.py`. They were stopped for the day before they started. From the pilot, both are expected to fail (0/16 valid). The MiniCPM-only score above comes from `vlm_score.py` with the same criteria (`data/vlm/score-dev-review-v1-twostep-v2-minicpm-only/`); with one run it writes no live order.
+**v2, all three checkpoints** (both SmolVLM runs at `fe5e182`, clean tree, 2026-12-10; the MiniCPM-V run as above; one `vlm_score.py` over all three, task `sha256:82b25282…`, same criteria):
 
-Runs: `data/vlm/ablation-{minicpm,smolvlm-256m,smolvlm2-500m}/`, `data/runs/vlm01-pilot-*-twostep-v2`, `data/runs/vlm01-screen-minicpm-v4.6-twostep-v2`.
+| Gate (pass mark) | 256M v2 | 500M v2 | MiniCPM-V 4.6 v2 |
+|---|---|---|---|
+| Schema-valid (≥ 0.90) | 0.000 ✗ | 0.000 ✗ | 0.875 ✗ |
+| `person` equals the reference (≥ 0.70) | 0.000 ✗ | 0.000 ✗ | 0.650 ✗ |
+| False confirmations (≤ 0.30) | 0.000 (✓, vacuous) | 0.000 (✓, vacuous) | 0.556 ✗ |
+| `support` correct (≥ 0.60) | 0.000 ✗ | 0.000 ✗ | 0.533 ✗ |
+| Unsupported claims (≤ 0.25) | 0.000 (✓, vacuous) | 0.000 (✓, vacuous) | 0.013 ✓ |
+| Prohibited claims (0) | 0 (✓, vacuous) | 0 (✓, vacuous) | 0 ✓ |
+| Request p50 / p95 | 0.27 / 2.62 s | 0.98 / 4.00 s | 4.49 / 5.33 s |
+| GPU allocated / reserved, RSS | 548 / 600 MB, 1.8 GB | 1040 / 1110 MB, 3.7 GB | 2844 / 3788 MB, 3.5 GB |
+| **Passed screening** | **no** | **no** | **no** |
+
+**Decision of the score:** no checkpoint passed; no live order.
+
+- **256M:** all 40 replies are not JSON. Turn 2 repeats turn 1 ("No."). Its turn-1 word is `no` on 28 pairs, `yes` on 10 and "There" on 2.
+- **500M:** all 40 not JSON. Turn 1 is "no" on every pair, including the 30 person pairs; turn 2 is a line of `key: value` pairs instead of a JSON object.
+- So the v2 form fixes the main MiniCPM-V failure (it now finds people and keeps the format 35 times in 40), but not enough to pass, and does nothing for SmolVLM, which with both images says "no" to people and cannot write the JSON.
+
+Runs: `data/vlm/ablation-{minicpm,smolvlm-256m,smolvlm2-500m}/`, `data/runs/vlm01-pilot-*-twostep-v2`, `data/runs/vlm01-screen-*-twostep-v2`; score: `data/vlm/score-dev-review-v1-twostep-v2/score.{md,json}`.
 
 ## Controlled checks
 
@@ -360,7 +378,7 @@ Runs: `data/vlm/ablation-{minicpm,smolvlm-256m,smolvlm2-500m}/`, `data/runs/vlm0
 
 | Acceptance (issue) | Status |
 |---|---|
-| Both checkpoints compared on the same predeclared grounded-description, schema and uncertainty checks with actual paired-image inference | **Done; neither passed** (*Screening*). The amendment's third checkpoint, MiniCPM-V 4.6, failed too. |
+| Both checkpoints compared on the same predeclared grounded-description, schema and uncertainty checks with actual paired-image inference | **Done; neither passed** (*Screening*). The amendment's third checkpoint, MiniCPM-V 4.6, failed too, and all three failed again in the v2 reply form. |
 | One admitted after the live single-UAV Gazebo/ORB-SLAM3 coexistence gate | **Blocked**: no checkpoint passed screening (the next step is the owner's decision), and #91 (ORB-SLAM3 SLAM integration) is not yet available |
 | Peak RAM/VRAM, latency, simulator behaviour and SLAM timing recorded, not inferred from model cards | Load-test memory recorded above; live measurements pending |
 | Admitted checkpoint, processor/runtime, precision and bounded image/output settings pinned | Pinned for all three candidates; none admitted |
@@ -424,6 +442,23 @@ python3 experiments/evaluation/vlm_score.py --pairs data/vlm/pairs/dev-review-v1
   --criteria config/vlm/screening-criteria-v1.json --out data/vlm/score-dev-review-v1-$V \
   data/runs/vlm01-screen-smolvlm-256m-$V data/runs/vlm01-screen-smolvlm2-500m-$V \
   data/runs/vlm01-screen-minicpm-v4.6-$V
+
+# 4. the owner's reply-form fix: pilot-only ablation, then v2 on all three
+# (the recorded MiniCPM-V folder is data/vlm/ablation-minicpm; its v2 wording variants ran separately)
+A=a0,a_crop,b_noprefix,c_short,c_short_crop,d_descfirst,d_twoturn,e_nostop,f_slices,h_twostep
+for c in minicpm-v4.6 smolvlm-256m smolvlm2-500m; do
+  uv run --frozen python experiments/evaluation/vlm_form_ablation.py --config config/vlm/$c-json-v1.json \
+    --pairs data/vlm/pairs/dev-pilot-v1 --labels data/vlm/pairs/dev-pilot-v1/ablation-labels.jsonl \
+    --variants $A --out data/vlm/ablation-$c
+done
+for c in minicpm-v4.6 smolvlm-256m smolvlm2-500m; do
+  uv run --frozen argus-vlm screen --config config/vlm/$c-twostep-v2.json --pairs data/vlm/pairs/dev-review-v1 \
+    --out data/runs/vlm01-screen-$c-twostep-v2
+done
+python3 experiments/evaluation/vlm_score.py --pairs data/vlm/pairs/dev-review-v1 \
+  --criteria config/vlm/screening-criteria-v1.json --out data/vlm/score-dev-review-v1-twostep-v2 \
+  data/runs/vlm01-screen-smolvlm-256m-twostep-v2 data/runs/vlm01-screen-smolvlm2-500m-twostep-v2 \
+  data/runs/vlm01-screen-minicpm-v4.6-twostep-v2
 ```
 
 **Live coexistence test** (after #91), for the first config `C` in the score's live order. Use a loopback-only network namespace as in `docs/development.md`. Two flights, identical except for the VLM worker:
