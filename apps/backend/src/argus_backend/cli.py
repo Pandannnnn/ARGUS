@@ -13,6 +13,11 @@
     argus-admin reports emit demo-zone-a "Water rising near the school" [--source ID]
     argus-admin openclaw probe --output data/openclaw/probe.json
     argus-admin openclaw check-tools
+    argus-admin observations ingest --detections D --depth D --slam D [--calibration F]
+    argus-admin observations list|verify [--run-id ID]
+    argus-admin observations show <observation-id>
+    argus-admin observations crop <observation-id>
+    argus-admin observations annotate --file state.json
 
 The credential file is ``ARGUS_PRINCIPALS_FILE`` (default ``data/principals.json``). A new
 token is printed exactly once; only its SHA-256 is stored. UAVs are registered in the
@@ -27,7 +32,9 @@ from pathlib import Path
 from uuid import UUID
 
 from argus_contracts import PrincipalKind, UavId
+from argus_contracts.observations import SemanticAnnotation
 from pydantic import TypeAdapter
+from sqlalchemy import select
 
 from argus_backend.features.agent.analysis import load_instructions
 from argus_backend.features.agent.toolcheck import check_tools
@@ -36,6 +43,15 @@ from argus_backend.features.missions.smoke_export import smoke_route_yaml
 from argus_backend.features.missions.zones import ZoneCatalog
 from argus_backend.features.reports.emit import append_item
 from argus_backend.features.reports.monitor import Monitor
+from argus_backend.features.runs.models import Run
+from argus_backend.features.runs.recording import active_run
+from argus_backend.features.spatial_memory.annotations import add_crop_capture, append_annotation
+from argus_backend.features.spatial_memory.ingest import IngestInputs, ingest
+from argus_backend.features.spatial_memory.queries import (
+    list_observations,
+    show_observation,
+    verify,
+)
 from argus_backend.infrastructure.auth import PrincipalStore
 from argus_backend.infrastructure.database import Database
 from argus_backend.infrastructure.migrations import SchemaVersionError, require_head
@@ -114,6 +130,43 @@ def _parser() -> argparse.ArgumentParser:
     emit.add_argument("--source", help="source ID (default: the monitor's first allowed source)")
     emit.add_argument("--item-id", help="the source's item ID (default: generated)")
     emit.add_argument("--monitor", type=Path, help="monitor config (default: ARGUS_REPORT_MONITOR)")
+
+    observations = groups.add_parser(
+        "observations", help="record and read back person sightings (Spatial Memory, #92)"
+    )
+    obs_commands = observations.add_subparsers(dest="command", required=True)
+    ingest_cmd = obs_commands.add_parser(
+        "ingest",
+        help="record a detector run's candidates with their depth and capture-time poses",
+    )
+    ingest_cmd.add_argument("--detections", type=Path, required=True, help="argus-detect run")
+    ingest_cmd.add_argument("--depth", type=Path, required=True, help="argus-depth run")
+    ingest_cmd.add_argument(
+        "--slam", type=Path, required=True, help="SLAM adapter run (records.jsonl, alignment.json)"
+    )
+    ingest_cmd.add_argument(
+        "--calibration", type=Path, help="rig calibration (default: the depth run's)"
+    )
+    for name, text in (
+        ("list", "list a run's sightings with their latest estimates"),
+        ("verify", "check a run's records against their stored files"),
+    ):
+        cmd = obs_commands.add_parser(name, help=text)
+        cmd.add_argument("--run-id", type=UUID, help="default: the active run, else the latest")
+    ingest_cmd.add_argument("--run-id", type=UUID, help="default: the active run")
+    show = obs_commands.add_parser("show", help="one sighting's full evidence and estimates")
+    show.add_argument("observation_id", type=UUID)
+    crop = obs_commands.add_parser("crop", help="add a crop capture for an annotation (#94 stub)")
+    crop.add_argument("observation_id", type=UUID)
+    crop.add_argument(
+        "--selection",
+        default="first_sighting",
+        choices=("first_sighting", "reinspection", "periodic"),
+    )
+    annotate = obs_commands.add_parser(
+        "annotate", help="append one SemanticAnnotation state (contract JSON) to its capture"
+    )
+    annotate.add_argument("--file", type=Path, required=True)
     return parser
 
 
@@ -129,6 +182,8 @@ def main(argv: list[str] | None = None) -> int:
             return _run_openclaw(args, settings)
         if args.group == "reports":
             return _run_reports(args, settings)
+        if args.group == "observations":
+            return _run_observations(args, settings)
         return _run(args, PrincipalStore(settings.principals_file))
     except KeyError as error:
         print(f"error: {error.args[0]}", file=sys.stderr)
@@ -263,6 +318,59 @@ def _run_reports(args: argparse.Namespace, settings: Settings) -> int:
     )
     print(f"appended {item['source_id']}/{item['item_id']} at {item['published_at']} to {feed}")
     return 0
+
+
+def _observation_run(session, run_id: UUID | None) -> UUID:
+    if run_id is not None:
+        return run_id
+    run = (
+        active_run(session) or session.scalars(select(Run).order_by(Run.created_at.desc())).first()
+    )
+    if run is None:
+        raise ValueError("no run in this database")
+    return run.run_id
+
+
+def _run_observations(args: argparse.Namespace, settings: Settings) -> int:
+    database = Database(settings.database_url)
+    try:
+        require_head(database.engine)
+        if args.command == "ingest":
+            result = ingest(
+                database,
+                settings.data_dir,
+                IngestInputs(args.detections, args.depth, args.slam, args.calibration),
+                run_id=args.run_id,
+            )
+            print(json.dumps(result.summary(), indent=1))
+            return 0
+        if args.command == "annotate":
+            annotation = SemanticAnnotation.model_validate_json(args.file.read_text())
+            with database.unit_of_work() as session:
+                index = append_annotation(session, annotation)
+            print(
+                f"appended {annotation.status.value} as state {index} of {annotation.annotation_id}"
+            )
+            return 0
+        with database.unit_of_work() as session:
+            if args.command == "crop":
+                capture = add_crop_capture(
+                    session, settings.data_dir, args.observation_id, selection=args.selection
+                )
+                print(capture.model_dump_json(indent=1))
+                return 0
+            if args.command == "show":
+                print(json.dumps(show_observation(session, args.observation_id), indent=1))
+                return 0
+            run_id = _observation_run(session, args.run_id)
+            if args.command == "list":
+                print(json.dumps(list_observations(session, run_id), indent=1))
+                return 0
+            report = verify(session, settings.data_dir, run_id)
+        print(json.dumps(report, indent=1))
+        return 0 if report["consistent"] else 1
+    finally:
+        database.dispose()
 
 
 if __name__ == "__main__":
