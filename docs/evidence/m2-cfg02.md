@@ -2,7 +2,7 @@
 
 Issue: [#97](https://github.com/Pandannnnn/ARGUS/issues/97). The contract is the owner-confirmed grilling record in the issue body (2026-12-05). The owner approved implementation on 2026-12-10 ([comment on #97](https://github.com/Pandannnnn/ARGUS/issues/97)). It follows [ADR 0023](../adr/0023-run-configuration-and-mission-authority.md), the [run setup plan revision](../decisions/run-setup-plan-revision.md) and #96's decision 2 (the profile's report filters are enforced against the running monitor at run start; [M2-CFG01](m2-cfg01.md)).
 
-**Status: controlled checks pass. The real launch evidence is prepared, not yet run** (*Real evidence*, below). No simulator, PX4, ORB-SLAM3 or model ran for this record so far. The dashboard is #98 (run-setup dashboard).
+**Status: controlled checks pass, and the real launch session passed** (2026-12-10, *Real results*). The matching manual launch verified and started (201, `RuntimeVerified`). Drift during that run was recorded (`RuntimeChanged`). A deliberately mismatched ORB-SLAM3 configuration blocked the next start (409 `not_ready`, `uav-1.slam: mismatch: settings_sha256`). No flight was flown. The dashboard is #98 (run-setup dashboard).
 
 ## What was built
 
@@ -66,11 +66,11 @@ The flow is choose a profile → prepare → launch by hand → verify → start
 
 | Criterion | As built | Controlled check (`apps/backend/tests/test_launch_configuration.py`) | Real evidence |
 |---|---|---|---|
-| Flow: choose/load profile, prepare, launch by hand, verify, start; nothing launched or supervised | Prepare/verify/start endpoints. The instructions are text; ARGUS spawns no process | `test_prepare_resolves_and_instructs_but_starts_nothing` (no `Popen`), `test_prepare_launch_verify_start` | *Matching launch*, prepared |
-| Missing, stale, unavailable or mismatched UAV/scenario/SLAM/configuration evidence prevents the start, with an actionable reason | Each problem names the component, code and correction; the start refuses with them | 18 parametrized cases in `test_each_missing_stale_unavailable_or_mismatched_input_blocks_the_start`, plus `test_stale_telemetry_and_runtime_block_the_start`, `test_the_running_report_monitor_must_have_the_profile_filters`, `test_a_configured_run_needs_the_prepared_configuration` | *Mismatched configuration*, prepared |
-| Actual ORB-SLAM3 and advanced-file versions/hashes match the snapshot; simulated responses alone do not establish this | The adapter hashes the files it loaded; the backend compares them with the catalog pins | `test_the_adapter_identity_from_the_real_files_matches`: the adapter's own identity code on the real pinned files verifies, and one tuning override does not. Still controlled | Required: the matching launch's `RuntimeVerified` |
-| Settings stay fixed; drift stays visible and never rewrites evidence; dispatch keeps its validation and PX4 failsafes | The snapshot is immutable (#96). `RuntimeChanged` and the run runtime view; dispatch and executor flight logic unchanged | `test_drift_during_a_run_is_recorded_and_never_rewrites_the_snapshot`, `test_unconfigured_runs_ignore_runtime_reports` | Drift during the matching run, prepared |
-| Verify the actual pinned runtime, history capability, calibration, initialization provenance and configuration; selection alone is insufficient | `<uav>.slam` checks the tree, pins, calibration, settings, `historical_corrections`, initialization reference and liveness | `odometry only`, `no init reference`, `calibration`, `native tree`, `pins`, `settings`, `no native output` cases | Required |
+| Flow: choose/load profile, prepare, launch by hand, verify, start; nothing launched or supervised | Prepare/verify/start endpoints. The instructions are text; ARGUS spawns no process | `test_prepare_resolves_and_instructs_but_starts_nothing` (no `Popen`), `test_prepare_launch_verify_start` | **Met**: *Real results*, matching launch (201) |
+| Missing, stale, unavailable or mismatched UAV/scenario/SLAM/configuration evidence prevents the start, with an actionable reason | Each problem names the component, code and correction; the start refuses with them | 18 parametrized cases in `test_each_missing_stale_unavailable_or_mismatched_input_blocks_the_start`, plus `test_stale_telemetry_and_runtime_block_the_start`, `test_the_running_report_monitor_must_have_the_profile_filters`, `test_a_configured_run_needs_the_prepared_configuration` | **Met**: *Real results*, mismatched configuration (409 `not_ready`) |
+| Actual ORB-SLAM3 and advanced-file versions/hashes match the snapshot; simulated responses alone do not establish this | The adapter hashes the files it loaded; the backend compares them with the catalog pins | `test_the_adapter_identity_from_the_real_files_matches`: the adapter's own identity code on the real pinned files verifies, and one tuning override does not. Still controlled | **Met**: `RuntimeVerified` on the real pinned node, settings `b68bc06f…` equal the catalog's |
+| Settings stay fixed; drift stays visible and never rewrites evidence; dispatch keeps its validation and PX4 failsafes | The snapshot is immutable (#96). `RuntimeChanged` and the run runtime view; dispatch and executor flight logic unchanged | `test_drift_during_a_run_is_recorded_and_never_rewrites_the_snapshot`, `test_unconfigured_runs_ignore_runtime_reports` | **Met**: three `RuntimeChanged` (stale, then mismatch) in the run; one `RunConfigured`, never rewritten |
+| Verify the actual pinned runtime, history capability, calibration, initialization provenance and configuration; selection alone is insufficient | `<uav>.slam` checks the tree, pins, calibration, settings, `historical_corrections`, initialization reference and liveness | `odometry only`, `no init reference`, `calibration`, `native tree`, `pins`, `settings`, `no native output` cases | **Met**: the real read-back carries tree, pins, calibration, settings, `historical_corrections: native`, the PX4 reference topic and liveness. The `settings` mismatch and `no native output` were seen live. |
 | Verification-to-start race | The start rechecks under the write lock that runtime reports also take | `test_a_restart_with_other_settings_after_verification_blocks_the_start`, `test_telemetry_going_stale_after_verification_blocks_the_start`, `test_a_report_landing_before_the_check_is_checked`, `test_a_report_racing_the_start_is_either_checked_or_recorded` (a report sent during the check waits for the lock, then lands in the run as `RuntimeChanged`) | — |
 
 Other controlled checks:
@@ -78,7 +78,7 @@ Other controlled checks:
 - the adapter identity: `runtime/ros2_ws/src/argus_slam/test/test_orbslam3_runtime.py`;
 - the updated #96 tests, whose configured runs now prepare and launch in a controlled way (`apps/backend/tests/launch_support.py`).
 
-## Real evidence (prepared, not run)
+## Real evidence
 
 One stack session in the machine herdr tab, from this worktree. It records three things:
 1. a **matching manual launch** that verifies and starts a configured run;
@@ -109,8 +109,11 @@ flock /home/pandan/.local/share/argus-watch/heavy.lock bash -c '
     --base-paths '"$W"'/runtime/ros2_ws/src/argus_slam_msgs '"$W"'/runtime/ros2_ws/src/argus_slam \
     --build-base argus_build_cfg02 --install-base argus_install_cfg02'
 # The flood scene (from the profile's prepared instructions) and its people models, while
-# the network is still available:
-python3 simulation/scripts/generate_flood_scene.py simulation/scenes/flood-dev-a.json
+# the network is still available. The generator writes ARGUS_GZ_RENDER_PLUGIN into the world's
+# Sensors plugin; without the Harmonic plugin it writes `ogre2`, which resolves to Gazebo Jetty's
+# plugin and crashes the camera sensors (seen on 2026-12-10). Source the render setup first:
+(source simulation/scripts/gz_harmonic_env.sh && source simulation/scripts/gpu_render_env.sh \
+  && python3 simulation/scripts/generate_flood_scene.py simulation/scenes/flood-dev-a.json)
 python3 docker/cache-scene-assets.py --assets simulation/scenes/assets.json --cache-dir $W/data/fuel
 df -h /mnt/c | tail -1      # keep more than 5 GB free
 ```
@@ -256,6 +259,38 @@ du -sh $W/data/cfg02; rm -rf $W/data/cfg02/stack/bag  # the PX4 bag is not neede
 
 Keep the JSON files in `data/cfg02/`, `stack.out`, `stack/env.txt`, `stack/executor/` and the two `slam-runs/*/run.json`. Record the results here, then delete the rest (`data/cfg02/slam-runs/*/native`, the ulogs).
 
+## Real results (2026-12-10)
+
+Machine tab, at `5222915` (clean tree), on the reference laptop. It ran under the shared heavy lock, in a loopback-only namespace, with the steps above run as one script.
+- The executor was built into the worktree.
+- The adapter went into its own `argus_install_cfg02`, checked equal to this commit's sources; the shared `argus_install` was untouched.
+- Scene `flood-dev-a`/`baseline`; `x500_stereo` on the pad.
+
+**First attempt not used** (`data/cfg02-attempt1-ogre2-crash`). PX4 exited at startup with return value 15: Gazebo's Sensors system segfaulted in `RenderUtil::Init`, because "Found no render engine plugins in [gz-rendering-ogre2]". The scene had been generated without the render setup, so its world named `ogre2`. That resolves to Gazebo Jetty's plugin, and the world's own setting overrides the stack's `server.config` fix. The scene was regenerated with the Harmonic plugin (step 1 now says so), and the session ran again.
+
+**Matching launch:**
+
+| Check | Result |
+|---|---|
+| Before launch | `verify-0`: False, `uav-1.fleet: missing` and `uav-1.runtime: missing` (nothing launched) |
+| Verification | `verify-1`: False on the first try (`uav-1.slam: unavailable: no output yet`), **True** 3 s later |
+| Start | **HTTP 201**, run `f43c52c6` |
+| Runtime read-back | `world.names` `["flood_dev_a_baseline"]`; `slam.native_tree` `f83934d12f3c9c269540a53e0779b22f8e66b723`; `settings_sha256` `sha256:b68bc06f…4966` (the catalog's); `calibration_sha256` `sha256:e84f402e…3aa4`; `historical_corrections` `native`; `init_reference_topic` `/uav_1/fmu/out/vehicle_local_position_v1`; `native_age_s` 0.004 |
+| Launch hash | prepared `sha256:ee8579aa…` = the one in `RuntimeVerified` |
+
+**Drift, then the mismatched configuration** (`ORB01_SET="ORBextractor.nFeatures=1500"`):
+
+| Check | Result |
+|---|---|
+| Run events | `RunStarted`, `RunConfigured` (once), `RuntimeVerified`, then three `RuntimeChanged`:<br>- the matching adapter stopping (`stale`: no output for 2 s);<br>- the mismatched adapter starting (`mismatch: settings_sha256` and `unavailable`);<br>- the mismatched adapter running (`mismatch: settings_sha256`).<br>Then `RunEnded`. |
+| Run runtime view during drift | `matches: false`, `uav-1.slam: mismatch` |
+| The run's configuration | unchanged: one `RunConfigured`, nothing rewritten |
+| `mismatch-1/run.json` | `orb01_set: ORBextractor.nFeatures=1500` |
+| `verify-2` | False: `uav-1.slam: mismatch: settings_sha256 is 'sha256:9240f283…', the prepared configuration requires 'sha256:b68bc06f…'` |
+| Second start | **HTTP 409 `not_ready`**: "the running components do not match the prepared configuration: uav-1.slam: mismatch: settings_sha256 …" |
+
+**Kept:** the JSON files in `data/cfg02/`, `stack.out`, `stack/env.txt`, `stack/executor/` and both `slam-runs/*/run.json`. **Deleted** (owner rule): the stack's bag, the ulogs, `slam-runs/*/native`, and the failed attempt's bag and ulogs.
+
 ## Owner decisions
 
 - **The evidence runs in a generated scene.** It uses `flood-dev-a`/`baseline`, not `argus_flood`, because only generated development scenes are profile choices (#96). Recommended; it needs no new scene config.
@@ -276,7 +311,7 @@ The executor tests are outside that suite (CI runs them with `colcon test`). Wit
 
 ## Limits
 
-- Controlled checks only so far; the real session above is prepared, not run.
+- One real session, no flight. The drone stayed on the pad, so the check covers the launch identity, not flight behaviour.
 - The Gazebo check reads the world name from Gazebo transport, not the world file's hash. The scene's config hash is pinned at preparation, and the generator is deterministic.
 - The executor forwards what the adapter reports about its own files. The adapter hashes the files it was given; it does not read the native node's memory.
 - The ORB-SLAM3 native node is the #91 build (`node_ws`), identified by the patched tree it was built from.
