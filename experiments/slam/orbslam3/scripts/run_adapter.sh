@@ -19,6 +19,11 @@
 # ORB01_SET="KEY=VALUE ..." overrides tuning values of the settings, as in run_replay.sh: a
 # labelled deviation (recorded in run.json) that changes the settings hash, e.g. to show a
 # mismatched loaded configuration being refused at configured run start.
+# #151: ARGUS_ORB_NODE selects another ORB-SLAM3 node binary (default the shared node_ws build);
+# ORB_IDLE_S sets how long a replay's node waits without input before it finishes (default
+# 5 s; a replay of an input-gap fault copy needs more than the gap); ORB_NODE_PREFIX runs the
+# node under a diagnostic wrapper, e.g. "gdb -batch -ex run -ex bt --args". All three are
+# recorded in run.json.
 #
 # Output: data/slam/slm01/<run-name>/ (git-ignored): records.jsonl (the normalized records,
 # also published on /uav_1/slam/records), alignment.json, adapter-stats.json, native/ (the
@@ -44,7 +49,7 @@ while [ $# -gt 0 ]; do
 done
 DEPS="${ARGUS_DEPS:-$HOME/argus-deps}/orbslam3"
 INSTALL="${ARGUS_SLAM_INSTALL:-$DEPS/argus_install}"
-NODE="$DEPS/node_ws/install/argus_orbslam3_probe/lib/argus_orbslam3_probe/history_probe"
+NODE="${ARGUS_ORB_NODE:-$DEPS/node_ws/install/argus_orbslam3_probe/lib/argus_orbslam3_probe/history_probe}"
 VOC="$DEPS/ORB_SLAM3/Vocabulary/ORBvoc.txt"
 OUT="${ARGUS_SLM01_OUT:-$ROOT/data/slam/slm01}/$RUN"
 [ -e "$OUT" ] && { echo "error: $OUT exists" >&2; exit 2; }
@@ -89,6 +94,7 @@ set -u
   echo " \"orbslam3_tree\": \"$NATIVE_TREE\", \"upstream_ref\": \"$UPSTREAM\", \"adapter_install\": \"$INSTALL\","
   echo " \"config_sha256\": \"$CONFIG_SHA\", \"wrapper_sha256\": \"$WRAPPER_SHA\", \"init_reference_topic\": \"$INIT_TOPIC\","
   echo " \"diagnostic\": $([ ${#DIAG[@]} -gt 0 ] && echo true || echo false), \"node_args\": \"${ORB_NODE_ARGS:-}\", \"orb01_set\": \"${ORB01_SET:-}\","
+  echo " \"node\": \"$NODE\", \"node_prefix\": \"${ORB_NODE_PREFIX:-}\", \"idle_stop_s\": \"${ORB_IDLE_S:-}\","
   echo " \"started_utc\": \"$(date -u +%FT%TZ)\", \"ros_domain_id\": $ROS_DOMAIN_ID, \"host\": \"$(uname -r) cpus=$(nproc)\"}"
 } > "$OUT/run.json"
 
@@ -109,12 +115,13 @@ until grep -q "ARGUS ORB-SLAM3 adapter ready" "$OUT/logs/adapter.log"; do
   kill -0 "$ADAPTER" 2>/dev/null || { echo "error: adapter exited; see $OUT/logs" >&2; exit 1; }
   sleep 0.5
 done
-# In a replay the node finishes 5 s after the input stops; live, it runs until stopped.
-IDLE=5.0; [ "$MODE" = live ] && IDLE=1000000.0
+# In a replay the node finishes 5 s (ORB_IDLE_S) after the input stops; live, it runs until
+# stopped.
+IDLE="${ORB_IDLE_S:-5.0}"; [ "$MODE" = live ] && IDLE=1000000.0
 # ORB_NODE_ARGS: extra node parameters, e.g. "-p reset_after_s:=50.0" (an induced
 # ResetActiveMap, a labelled diagnostic); recorded in run.json.
 # shellcheck disable=SC2086
-"$NODE" --ros-args -p vocabulary:="$VOC" -p settings:="$OUT/settings.yaml" \
+${ORB_NODE_PREFIX:-} "$NODE" --ros-args -p vocabulary:="$VOC" -p settings:="$OUT/settings.yaml" \
   -p output_dir:="$OUT/native" -p idle_stop_s:="$IDLE" ${ORB_NODE_ARGS:-} \
   < /dev/null > "$OUT/logs/orbslam3.log" 2>&1 &
 ORB=$!; PIDS+=("$ORB")
