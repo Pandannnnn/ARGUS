@@ -3,8 +3,9 @@
 **Status (2026-12-10):**
 - Done:
   - the store, the projection and the controlled tests;
-  - the end-to-end replays on real recorded data (*Replays on recorded data*).
-  - the live single-UAV run `obs02-live-1` (machine tab, 2026-12-10, *Live results*): every #92 check and every #91 pass mark holds.
+  - the end-to-end replays on real recorded data (*Replays on recorded data*);
+  - the live single-UAV run `obs02-live-1` (machine tab, 2026-12-10, at `4868480`; *Live results*).
+  - Its post-flight steps were re-run offline at the final code `c6b3b9d`, on the same flight's outputs (*Re-run of the post-flight steps*). Every #92 check and every #91 pass mark holds there, and the estimates are identical to the flight's.
 - **Finding:** 7 of 68 sightings resolved. With ORB-SLAM3, the detector and depth all live, the Python subscribers received about 8 of the cameras' 20 Hz, and 59 % of depth pairs had no right image.
 
 Issue: [#92](https://github.com/Pandannnnn/ARGUS/issues/92). The branch starts from #91 (ORB-SLAM3 integration, `124583d`), which contains #99's shared SLAM packages and `main` with #87 (detector) and #88 (stereo depth). Neither #91 nor #99 is merged yet.
@@ -68,7 +69,7 @@ All failing inputs are kept in the estimate's provenance. The contract's single 
 | Online projection uses no evaluator-only person/pose labels | **Met** | Inputs under `evaluation/`, or named as ground truth or an answer key, are refused. An alignment from any source other than PX4's local position is refused. The slice's code names no simulator or evaluation source (tested). |
 | VLM annotations append-only with independent status; evidence captured without waiting | **Met (controlled annotator)** | A sighting is stored with no annotation. A later `pending` then `completed` state attaches to its capture. Evidence and estimates are unchanged afterwards, also after a restart. A further state is refused once final. Real inference is #94. |
 | Evidence retains image/bbox/confidence, local depth/calibration, capture-pose/anchor/session references, availability and versioned estimates; no SLAM-selected subset | **Met** | Every detector candidate becomes a sighting, whether or not SLAM had a pose (tested; real data: 77 of 77 and 107 of 107). The estimate carries its memory revision, and the anchors are kept per capture. |
-| One live single-UAV run in the development flood scene | **Met** | `obs02-live-1` (*Live results*): the flight passed. 68 of 68 candidates became sightings, 7 resolved and traced. Consistent after restart. |
+| One live single-UAV run in the development flood scene | **Met** | `obs02-live-1` (*Live results*): the flight passed. Its post-flight steps were re-run at `c6b3b9d`: 68 of 68 candidates became sightings, 7 resolved and traced, consistent after restart, all four pass marks pass. Identical to the flight's own ingest. |
 
 ## Controlled tests
 
@@ -360,6 +361,31 @@ Afterwards, keep the small results: the ingest summary, annotation, read-backs, 
 - the flight ulogs and the stack's bag (all attempts).
 
 The ingest summary, annotation, both read-backs, `alignment.json`, `alignments.jsonl`, `records.jsonl` and the sightings' managed copies under `obs02-live-1/backend/data/observations/` stay.
+
+### Re-run of the post-flight steps at `c6b3b9d`
+
+The flight ran at `4868480`. Since then, #92's ingest code changed: the merges of #91 and `main`, the migration renumbered to `0012`, and the fix for a run without an alignment. So the post-flight steps were re-run offline at `c6b3b9d` (clean tree) on the same flight's outputs. Nothing flew again.
+
+**From the original flight** (not re-run; they don't depend on #92's code):
+- the flight itself;
+- the detector run `obs02-det-live-1` and the depth run `obs02-dpt-live-1`, including the depth `regions` pass;
+- the ORB-SLAM3 adapter run `slam/slm01/obs02-live-1`: `records.jsonl`, 16 alignment versions in `alignments.jsonl`;
+- the flight ulog assessment (`ulog-assessment.json`; the ulog has since been deleted).
+
+**Re-run at `c6b3b9d`,** in `data/runs/obs02-live-1-rerun/` (8 MB):
+1. **Inputs:** the detector frames and depth pairs had been deleted. All 65 files the sightings reference (35 candidate left images, right images and disparities) were restored from the flight database's content-addressed copies. Each was checked against the SHA-256 the detector and depth stages recorded, and the ingest checks them again. The JSON-lines records are the originals.
+2. **Ingest, annotation and first read-back:** `obs02.py replay-check` into a fresh scratch database, not the flight's.
+   - Ingest: 68 sightings, memory revision 1, **7 resolved, 61 `depth_unavailable`**. Every failing input: `depth_unavailable` 61, `pose_not_yet_available` 7.
+   - Re-ingest added 0.
+   - Annotation: `pending` → `completed`.
+   - Read-back: `verify` consistent; 66 artifacts checked; revisions [1]; 0 problems; 0 orphans.
+3. **Second read-back** in fresh processes (`readback-after-restart`): `cmp` finds `list.json` and `trace-first-resolved.json` identical.
+4. **Against the flight's own ingest** (`obs02-live-1/obs02-after-restart/list.json`), matched by capture time and confidence: the same 68 sightings, with **0 differences** in status, reasons or position.
+5. **Alignment versions used:**
+   - the 3 resolved sightings captured before 57.38 s used **v1**, available from its freeze at 57.38 s;
+   - the 4 after it used **v16**, the re-fit caused by pose revision 74;
+   - camera heights at those 7 captures were 5.0–6.8 m (route altitude 5 m).
+6. **`slm01.py pass-marks`:** all four **PASS**, the same as the flight's. The only difference is the source of the ulog verdict: the saved assessment, because the ulog is deleted. The flight's `pass-marks.json` is kept as `pass-marks-flight.json` beside the new one.
 
 ## Owner decisions
 
