@@ -47,3 +47,5 @@ Rules:
 - **Requests:** first sightings (each frame's highest-confidence candidate) and periodic frames (every 30 s of capture time, the newest frame: a 240 px centre square and the whole view). Re-inspection is a request type with no trigger in M2.
 - **Queue:** at most 4 waiting per UAV; priority first sighting, re-inspection, periodic; when full, the oldest request of the lowest priority is `skipped: queue_full`.
 - **Time limits:** `skipped: stale` after 30 s waiting; `failed: timeout` after 60 s of inference; a model that has not returned 30 s after a timeout is treated as unavailable.
+
+`annotation-live-standin-v1.json` is the same contract for the **live never-blocks check only** (owner decision of 2026-12-10, after Gemma's live flight `vlm02-live-1` overflowed the 4 GB GPU and stalled the machine). It pins `smolvlm-256m-forced-v3.json`: SmolVLM-256M (bfloat16, no quantization) in the v3 forced-valid form, with the same task settings as the other v3 configs (`task_sha256` equal). It is labelled "development stand-in, not admitted"; its answers are never evidence of quality. Only the model and the label differ from `annotation-dev-v1`.

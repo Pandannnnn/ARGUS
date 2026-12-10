@@ -2,18 +2,15 @@
 
 **Status (2026-12-10):**
 - Done: the worker, the queues, the binding at ingest, the API, CLI and dashboard list, and their controlled tests; a **real-inference replay** with Gemma 4 E2B on the GPU over a recorded detector run, with real completed, skipped and failed states bound to their sightings at ingest (*Real-inference replay*).
-- **Live flight run, 2026-12-10, gate verdict FAILED** (*Live results*). The flight completed without a PX4 failsafe, and every airborne candidate was recorded (56 of 56). But the machine did not keep up:
-  - whole-machine stalls brought the real-time factor down to 0.02;
-  - ORB-SLAM3 crashed mid-flight (exit 139);
-  - the detector fell below its selection rate;
-  - the GPU reached 3,914 MB.
-  
-  More than the GPU limit failed, so this is not the accepted dev-sample limit. What next is the owner's decision.
-- **Expected for the live flight:** the GPU limit. Alone, the worker holds 3,256 MB of the whole GPU while it describes; the detector held about 560 MB in `obs02-live-1`. Together that is about 3.8 GB, above #93's 3,686 MB limit. By the owner's amendment, if that is the only failing check the verdict is "accepted dev-sample limit" (*Owner decisions*, 2).
+- **First live flight `vlm02-live-1` with Gemma: gate FAILED** (*Live results: `vlm02-live-1`, the Gemma finding*). The flight completed without a PX4 failsafe and every airborne candidate was recorded (56 of 56), but the machine did not keep up: the GPU reached 3,914 MB, whole-machine stalls brought the real-time factor down to 0.02, ORB-SLAM3 crashed mid-flight (exit 139) and the detector fell below its selection rate. **Finding: Gemma 4 E2B cannot run live beside the simulator on this laptop.**
+- **Owner decision (2026-12-10): re-fly the live check once with a tiny stand-in** that fits the GPU budget: SmolVLM-256M in the same forced-valid v3 form (`config/vlm/annotation-live-standin-v1.json`, "development stand-in, not admitted"). #94's acceptance concerns the queue, timing and binding machinery, not answer quality. Gemma stays the development sample for offline and replay use.
+- **Stand-in smoke run done** (*Stand-in smoke run*); **the re-fly `vlm02-live-2` is prepared, not run** (*Live steps*).
 
 Issue: [#94](https://github.com/Pandannnnn/ARGUS/issues/94). Contract: [the owner-approved grill outcome](https://github.com/Pandannnnn/ARGUS/issues/94#issuecomment-7581377936) (2026-12-10). The branch starts from #92 (person observations, `c6b3b9d`, not merged; `3b4fd61` merged in later), which contains `main` with #96 (run profiles) and #93 (VLM screening).
 
-**The model is a development sample.** Gemma 4 E2B (`config/vlm/gemma-4-e2b-forced-v3.json`, 4-bit NF4, forced-valid answers) is **not admitted**. Every result carries its model, revision, precision and prompt hash, `admitted: false` and the label "development model, not admitted". Its answers are never evidence of VLM quality and are used for no decision. M3's trained model (#108–#110) replaces it.
+**The models are not admitted.** Every result carries its model, revision, precision and prompt hash, `admitted: false` and its settings' label. The answers are never evidence of VLM quality and are used for no decision. M3's trained model (#108–#110) replaces both.
+- **Development sample:** Gemma 4 E2B (`config/vlm/gemma-4-e2b-forced-v3.json`, 4-bit NF4, forced-valid answers), settings `annotation-dev-v1`, label "development model, not admitted": offline, replay and demos.
+- **Live stand-in:** SmolVLM-256M (`config/vlm/smolvlm-256m-forced-v3.json`, bfloat16, the same forced-valid v3 task settings: same images, prompt, output and parse rule), settings `annotation-live-standin-v1`, label "development stand-in, not admitted": the live never-blocks check only. The settings differ from `annotation-dev-v1` only in the model and the label (tested). Each run's label is stored with its states (migration 0013 adds `model_label`) and shown by the API, the CLI and the dashboard.
 
 ## What exists
 
@@ -35,11 +32,11 @@ Issue: [#94](https://github.com/Pandannnnn/ARGUS/issues/94). Contract: [the owne
 
 | Contract decision | Where | Status |
 |---|---|---|
-| Model: the Gemma 4 E2B development sample, labelled, not admitted | `annotation-dev-v1.json` (`admitted: false`, `model_label`); every state line, DB row, API view and the dashboard carry it | **Done** (controlled and real) |
+| Model: the Gemma 4 E2B development sample, labelled, not admitted; for the live check, the SmolVLM-256M stand-in (owner decision of 2026-12-10) | `annotation-dev-v1.json` and `annotation-live-standin-v1.json` (`admitted: false`, `model_label`); every state line, DB row, API view and the dashboard carry the run's label | **Done** (controlled and real) |
 | 1. First sightings and periodic frames; re-inspection type, no trigger | `Scheduler` | **Done**; re-inspection controlled only |
 | 2. Per-UAV queue of 4, priorities, `skipped: queue_full` | `UavQueue`, `Annotator.submit` | **Done** (controlled; real: 31 of 41) |
 | 3. `skipped: stale` after 30 s; `failed: timeout` after 60 s, worker moves on | `Annotator.sweep`, `_serve`; adapter deadline | **Done** (controlled; real stale: 1; real timeout with a 5 s probe limit: 7) |
-| 4. One live flight; #93's live limits as the "never blocks" checks (amended: swap growth; GPU-only excess an accepted dev-sample limit); VLM latency recorded, not gated; controlled fault tests | `vlm02.py gate`; *Live steps* (8 m) | Controlled tests **done**; live flight **run: gate failed** (*Live results*) |
+| 4. One live flight; #93's live limits as the "never blocks" checks (amended: swap growth; GPU-only excess an accepted dev-sample limit); VLM latency recorded, not gated; controlled fault tests | `vlm02.py gate`; *Live steps* (8 m) | Controlled tests **done**; `vlm02-live-1` (Gemma) **gate failed** (*Live results*); the re-fly `vlm02-live-2` with the stand-in **prepared, not run** |
 | 5. Best-per-frame first sightings; every skip visible | `Scheduler.frames` | **Done** |
 | 6. Periodic every 30 s, newest frame, centre crop and whole view, lowest priority, stored against the frame only | `Scheduler`, frame captures | **Done** (real: 2 periodic requests, 0 sightings from them) |
 | 7. Results written to the run folder, bound at #92's post-flight ingest | `AnnotationLog`; `ingest --annotations` | **Done** (real replay) |
@@ -115,22 +112,50 @@ uv run --frozen python experiments/memory/vlm02.py replay-bind --detections $D/r
 
 **Not shown on real data:** a crash during inference and a malformed reply (the forced-valid form cannot produce one); both are controlled tests. Re-inspection has no trigger.
 
+## Stand-in smoke run
+
+SmolVLM-256M (`annotation-live-standin-v1`, `smolvlm-256m-forced-v3`, bfloat16) on the RTX 3050 Laptop GPU, under the shared heavy lock with nothing else heavy running, at `03037b7` (the tree differed only in documentation). Same input and pace as the Gemma replay: `obs02-det-perim-1` at its capture-time pace. No simulator ran.
+
+```bash
+W=/mnt/d/argus-models/HuggingFaceTB--SmolVLM-256M-Instruct/d039ab0d4b9311b617e8ffec1d06c8464364aeb3
+flock ~/.local/share/argus-watch/heavy.lock .venv/bin/argus-vlm annotate \
+  --settings config/vlm/annotation-live-standin-v1.json --weights $W \
+  --detector-run $D/runs/obs02-det-perim-1 --out $D/runs/vlm02-standin-replay-1 --replay-speed 1
+```
+
+**Weights:** re-downloaded to `/mnt/d/argus-models/HuggingFaceTB--SmolVLM-256M-Instruct/d039ab0d…/` with #93's recipe; `argus-vlm verify --no-load` matched all 12 pinned files.
+
+| Measure | Stand-in (SmolVLM-256M) | Gemma 4 E2B (same replay) |
+|---|---|---|
+| Model ready | 23.4 s (warm-up 7.9 s) | 199 s |
+| Whole-GPU memory, maximum (nvidia-smi, 0.5 s samples) | **782 MB** | 3,948 MB at load, 3,256 MB describing |
+| torch allocated / reserved, maximum | 575 / 674 MB | 2,394 / 3,150 MB |
+| Process RSS, maximum | 1.88 GB | 3.6 GB |
+| Request time, completed, p50 / p95 / max | **4.3 / 5.6 / 6.1 s** | 10.3 / 12.4 s |
+| Queue wait p50 / p95; evidence age p50 / p95 | 4.5 / 11.8 s; 9.5 / 18.8 s | 4.5 / 19.4 s; 19.6 / 39.9 s |
+| CPU, mean | 76 % of one core | 62 % |
+| Requests (41: 39 first sightings, 2 periodic) | **18 completed, 23 `skipped: queue_full`**, 0 failed, 0 stale | 9 completed, 31 `queue_full`, 1 `stale` |
+
+**The GPU budget.** #93's whole-GPU limit is 3,686 MB and the detector held about 560 MB in `obs02-live-1`, leaving about 3,126 MB. The stand-in's 782 MB (with its own CUDA context) is about a quarter of that; with the detector, about 1.35 GB expected.
+
+All 18 replies were schema-valid, as the forced form guarantees: 16 `person: yes`, 2 `no`, all `support: ground`. These are a stand-in's answers, not evidence of quality (most of these candidates are not people, #92's finding).
+
 ## Checks
 
-`bash scripts/check` at `7a5c4eb` (after merging #92's `3b4fd61` and the amended gate): Ruff format and lint clean; pytest **1,111 passed**; plan and decision checks pass; dashboard API types match `openapi.json`; lint, type check, 20 tests and build pass. (Before the merge, at the replay's code: 1,108 passed.)
+`bash scripts/check` at `03037b7` plus this document's changes (the stand-in settings, the label column and their tests; run under the heavy lock): Ruff format and lint clean; pytest **1,113 passed**; plan and decision checks pass; dashboard API types match `openapi.json`; lint, type check, 20 tests and build pass. (Earlier: 1,111 at `7a5c4eb`; 1,108 at the Gemma replay's code.)
 
 ## Live steps
 
-**Status: run on 2026-12-10 at `da2b7aa`** (*Live results*). For the machine tab on the reference laptop, holding the shared heavy lock (`~/.local/share/argus-watch/heavy.lock`) for the whole session as the machine tab does, with nothing else heavy running, in one loopback-only namespace shell (M5-REP01). The steps follow #92's revised live steps (at `3b4fd61`) with the annotation worker added.
+**Status: prepared for the re-fly `vlm02-live-2`, not run.** `vlm02-live-1` ran these steps at `da2b7aa` with Gemma (`annotation-dev-v1`) and failed (*Live results*); by the owner's decision the re-fly uses the SmolVLM-256M stand-in, and nothing else changes. For the machine tab on the reference laptop, holding the shared heavy lock (`~/.local/share/argus-watch/heavy.lock`) for the whole session as the machine tab does, with nothing else heavy running, in one loopback-only namespace shell (M5-REP01). The steps follow #92's revised live steps (at `3b4fd61`) with the annotation worker added.
 
 It is one flight: #126's perimeter sweep of `demo-zone-a` in `argus_flood`, **at 8 m** (owner decision for person-search flights; a flight-only copy of the zone catalog sets the route altitude, as M2-SLM01 did for its speed). Online beside the stack:
 - ORB-SLAM3 and its adapter (with the startup alignment from PX4's live local position);
 - `argus-detect live` (CUDA);
-- `argus-vlm annotate` (Gemma 4 E2B on CUDA).
+- `argus-vlm annotate` with the **stand-in** settings `annotation-live-standin-v1` (SmolVLM-256M on CUDA, "development stand-in, not admitted").
 
 **Depth is not live** (#92's owner decision): the stack's bag records both stereo topics (`ARGUS_RECORD_STEREO=1`, about 0.3 GB), `argus-depth bag --detections` judges exactly the detector's captures after the flight, and the bag is then deleted.
 
-**Order** (contract decision 9): the stack and ORB-SLAM3 start; the worker loads the model, and only once it says `model ready` (or `model unavailable`) does the detector start; only then is the mission approved. The load peak (3,948 MB of the whole GPU in the replay, and the 10 GB weight hash from D:) is over before takeoff.
+**Order** (contract decision 9): the stack and ORB-SLAM3 start; the worker loads the model, and only once it says `model ready` (or `model unavailable`) does the detector start; only then is the mission approved. The load peak is over before takeoff; the stand-in's 0.5 GB of weights load in seconds (*Stand-in smoke run*), so the vehicle waits on the pad far shorter than `vlm02-live-1`'s 5 minutes, during which a PX4 altitude glitch on the pad froze the alignment as `alignment_missing` (*Live results*). That glitch is #91/#99's window rule, not this issue's code; if it recurs, it is reported as found.
 
 After landing: ORB-SLAM3, the detector and the worker stop; the stack stops (the backend exits and the bag closes); depth from the bag, then the bag is deleted; the ingest into the flight's own database with `--run-id`, airborne candidates only, binding the worker's results (`--annotations`); two read-backs in fresh processes, compared; the pass marks and the "never blocks" checks against `obs02-live-1`.
 
@@ -156,9 +181,9 @@ export PYTHONUNBUFFERED=1   # else "subscribed" and "model ready" reach the logs
 export ARGUS_VEHICLE=x500_stereo PX4_GZ_WORLD=argus_flood ARGUS_HOLD_AFTER_S=90
 export ARGUS_RECORD_STEREO=1   # the stack's bag records both stereo images and camera_info (zstd_fast)
 export ARGUS_SLM01_OUT=/home/pandan/ARGUS/data/slam/slm01
-N=vlm02-live-1      # a new name each attempt: run_adapter.sh and the worker refuse an existing folder
+N=vlm02-live-2      # a new name each attempt: run_adapter.sh and the worker refuse an existing folder
 D=/home/pandan/ARGUS/data/runs; R=$D/$N; S=$ARGUS_SLM01_OUT/$N; V=$D/$N-vlm
-G=/mnt/d/argus-models/google--gemma-4-E2B-it/4adf15748de9e1a0097b6274cee9c15836c41c37
+G=/mnt/d/argus-models/HuggingFaceTB--SmolVLM-256M-Instruct/d039ab0d4b9311b617e8ffec1d06c8464364aeb3   # the stand-in
 PY=$PWD/.venv/bin/python
 # The flight-only zone catalog: demo-zone-a's route at 8 m (person-search height). The backend
 # reads ARGUS_ZONES_DIR from the environment.
@@ -205,7 +230,8 @@ until [ -e $R/console.json ]; do sleep 2; done
 experiments/slam/orbslam3/scripts/run_adapter.sh live $N --px4-run $R > $S.log 2>&1 &
 until grep -q "waiting for" $S.log; do sleep 2; done
 # 2. The annotation worker (job 3) loads the model BEFORE approval; then it waits for the detector run.
-.venv/bin/argus-vlm annotate --weights $G --detector-run $D/$N-det --out $V --duration-s 900 \
+.venv/bin/argus-vlm annotate --settings config/vlm/annotation-live-standin-v1.json --weights $G \
+  --detector-run $D/$N-det --out $V --duration-s 900 \
   > $V.log 2>&1 &
 until grep -qE "model ready|model unavailable" $V.log; do sleep 2; done; grep -E "model (ready|unavailable)" $V.log
 # 3. Detector (job 4), 240 s of wall time; wait for it to subscribe and for the worker to follow it.
@@ -250,7 +276,7 @@ If CUDA is unavailable inside the namespace, stop: the worker would run on the C
 
 | Check | Where |
 |---|---|
-| The model loaded before approval | `$V.log`: `model ready in … s` precedes `dispatched` in the shell; `$V/run.json` `model_status`, `model_load_s` |
+| The stand-in loaded before approval | `$V.log`: `model ready in … s (development stand-in, not admitted)` precedes `dispatched` in the shell; `$V/run.json`: `settings_id` `annotation-live-standin-v1`, `model_status`, `model_load_s` |
 | The flight flew the survey at 8 m | `$R/vlm02-mission.json`: the route's waypoints have `up_m` 8 |
 | Never blocks: #93's live limits as amended (flight passed; mean RTF ≥ 0.95, min ≥ 0.8; GPU ≤ 3,686 MB; available memory ≥ 768 MB; **swap growth over the armed span ≤ 256 MB**; no stale battery; detector ≥ 1.9 selections per simulated second, none skipped or failed; ORB-SLAM3 tracking p95 ≤ 1.1 × `obs02-live-1`, no extra lost-tracking events or dropped frames) | `$R/vlm02-gate/gate.md`. Its verdict is `passed`, `failed`, or **`accepted dev-sample limit (GPU memory)`** when only the GPU limit was exceeded (owner amendment; not a plain pass) |
 | Never blocks: every airborne candidate is recorded as a sighting | the same table: sightings added + excluded outside the airborne window = the detector's candidates |
@@ -264,7 +290,7 @@ If CUDA is unavailable inside the namespace, stop: the worker would run on the C
 
 Afterwards, keep the small results: `$V/run.json`, `summary.json` and `annotations.jsonl`; the ingest summary, read-backs and gate; the SLAM records and pass marks. The stereo bag is already deleted (step 6). Once the numbers are recorded, delete the other bulky files: the detector frames, the depth run's right images and disparities, the worker's `images/` (the bound crops stay as managed copies under `$R/backend/data/observations/`), the flight ulog and `$Z`.
 
-## Live results (2026-12-10)
+## Live results: `vlm02-live-1`, the Gemma finding (2026-12-10)
 
 `vlm02-live-1`, machine tab, at `da2b7aa` (clean tree), on the reference laptop (8 GB WSL2, RTX 3050 4 GB). It ran under the shared heavy lock, in a loopback-only namespace, following *Live steps* with the approval prompt replaced by a check that every waypoint is at 8 m.
 - The shared ORB-SLAM3 adapter install was rebuilt cleanly from this commit inside the lock.
@@ -338,9 +364,10 @@ The bound crops stay as managed copies under `vlm02-live-1/backend/data/observat
 
 The owner decided on 2026-12-10 ([amendment on #94](https://github.com/Pandannnnn/ARGUS/issues/94)):
 1. **Swap:** judged as growth during the flight (the armed span), ≤ 256 MB, not absolute use. The laptop holds about 784 MB of idle swap from earlier runs. `vlm02.py gate` reads it from the sampler's `resources.jsonl` against the flight's `timeline.jsonl` (`obs02-live-1`: 5 MB).
-2. **GPU memory:** if the flight exceeds #93's 3,686 MB limit and every other check passes, the excess is an **accepted limit of the development-sample model**; the gate reports exactly that verdict, not a pass. M3's trained model must meet the limit. (Expected: about 3.26 GB for the worker alone plus about 0.56 GB for the detector.)
+2. **GPU memory:** if the flight exceeds #93's 3,686 MB limit and every other check passes, the excess is an **accepted limit of the development-sample model**; the gate reports exactly that verdict, not a pass. M3's trained model must meet the limit. (With Gemma: about 3.26 GB for the worker alone plus about 0.56 GB for the detector; `vlm02-live-1` reached 3,914 MB and failed more than this check. With the stand-in: about 0.78 GB plus 0.56 GB.)
 3. **Contract fields (provisional `SemanticAnnotation`):** accepted: a failed annotation keeps `raw_output`, and every annotation carries `admitted`.
 4. **Flight height:** the live flight flies the survey at 8 m.
+5. **Re-fly with a stand-in** (after `vlm02-live-1` failed; [decision on #94](https://github.com/Pandannnnn/ARGUS/issues/94)): the live never-blocks check is re-flown **once** with SmolVLM-256M in the same forced-valid v3 form, labelled "development stand-in, not admitted". Gemma 4 E2B stays the development sample for offline and replay use and demos; `vlm02-live-1` stays recorded as the finding that Gemma cannot run live beside the simulator on this laptop. Everything else is unchanged: 8 m, the gate limits, swap growth and the GPU-only rule.
 
 Other notes:
 - **Re-base:** #92 moved to `3b4fd61` (post-flight bag depth, airborne-only ingest); it is merged into this branch and the live steps follow it.
