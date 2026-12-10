@@ -2,15 +2,14 @@
 
 Issue: [#93](https://github.com/Pandannnnn/ARGUS/issues/93). The contract is the owner-confirmed grilling record of 2026-12-05 in the issue body. The owner's start instruction (2026-12-05, repeated 2026-12-06) covers implementation and the downloads of both checkpoints.
 
-**Status (2026-12-10): three checkpoints screened in the v1 forms and in the v2 form; none passed.** No checkpoint is admitted, and the live coexistence test has no candidate (see *Screening* and *Third checkpoint*). Done so far:
+**Status (2026-12-10): none admitted.** Five checkpoints were screened on the 40 owner-checked pairs with the frozen criteria, and none passed. Under the owner's round-3 rule, **#93 closes as "none admitted"**, and the VLM comes from the M3 fine-tuning path: #108 (VLM training data), #109 (VLM fine-tuning) and #110 (final VLM selection). The live coexistence test has no candidate. Done so far:
 1. the owner checked the 40 review pairs (30 person yes, 9 no, 1 unclear);
 2. the owner confirmed the criteria as proposed, frozen in `screening-criteria-v1.json`;
 3. the reply-format pilot chose `fields`;
 4. the screening of both SmolVLM checkpoints and its score: neither passed;
 5. by [the owner's amendment](https://github.com/Pandannnnn/ARGUS/issues/93#issuecomment-7458738511), a third checkpoint, MiniCPM-V 4.6 (1.3B), with the same pairs, criteria, pilot and scorer: it also failed, with no schema-valid reply in any format;
-6. by [the owner's decision to fix the reply form](https://github.com/Pandannnnn/ARGUS/issues/93#issuecomment-7459367709), a pilot-only ablation, a v2 two-step form and its screening of all three checkpoints (2026-12-06 and 2026-12-10): MiniCPM-V 4.6 improves a lot but fails four gates; neither SmolVLM checkpoint gives a valid v2 reply. No live order (see *Reply-form ablation and v2*).
-
-The next step is again the owner's decision.
+6. by [the owner's decision to fix the reply form](https://github.com/Pandannnnn/ARGUS/issues/93#issuecomment-7459367709), a pilot-only ablation, a v2 two-step form and its screening of all three checkpoints (2026-12-06 and 2026-12-10): MiniCPM-V 4.6 improves a lot but fails four gates; neither SmolVLM checkpoint gives a valid v2 reply. No live order (see *Reply-form ablation and v2*);
+7. by [the owner's round-3 decision](https://github.com/Pandannnnn/ARGUS/issues/93#issuecomment-7577676999), Qwen3.5-2B (8-bit) and Gemma 4 E2B (4-bit) with forced-valid answers (constrained decoding). Neither passed: Qwen says "yes" on every empty pair, and Gemma hedges and misplaces people on the ground. MiniCPM-V 4.6 ran the same form as a diagnostic; it would fail too (see *Round 3*). How every round's candidates were chosen is in *Candidate choices*.
 Acceptance is not weakened. The live coexistence test also needs #91 (ORB-SLAM3 SLAM integration)'s runtime.
 
 Pair sets, runs and weights stay outside Git (`data/`, `~/argus-deps/`).
@@ -107,6 +106,32 @@ The other small files (`chat_template.jinja`, `generation_config.json`, `tokeniz
 **How it is loaded:** in bfloat16 on the GPU, PIL image processor, `slice_mode` off (one tile per image, the equivalent of SmolVLM's no splitting), "16x" downsampling. MiniCPM-V has no size setting: it resizes each 512 px crop and context image to its own 448 px tile (14 px patches, merged 16-fold), so each image is **64 tokens, as for SmolVLM**. The tile, patch and downsampling are checked against the pinned preprocessor file and the loaded processor, and every request must carry exactly 2 × 64 image tokens. Its chat template defaults to non-thinking mode (an empty `<think></think>` block before the answer). All task settings are unchanged, so its configs share `task_sha256` with the SmolVLM configs of each format.
 
 **Load smoke test** (the same candidate as above, `fields`, `argus-vlm verify`): all 7 files match; no missing, unexpected or mismatched keys; load + warm-up 62 s (the first generation through the reference kernels takes 33 s); **peak process RSS 3,554 MB**; **GPU peak allocated / reserved 2,689 / 3,060 MB**; 1,344 prompt tokens over six questions. Reply: `person: yes`, `landmarks: building, roof, tree, water`, but `support:` was a sentence ("the person in image 1 is standing on a roof. specifically, …"), so invalid; 7.6 s.
+
+## Candidate choices
+
+How each round's checkpoints were chosen. Owner decisions: [round 2, MiniCPM-V](https://github.com/Pandannnnn/ARGUS/issues/93#issuecomment-7458738511); [fix the reply form](https://github.com/Pandannnnn/ARGUS/issues/93#issuecomment-7459367709); [round 3](https://github.com/Pandannnnn/ARGUS/issues/93#issuecomment-7577676999).
+
+1. **Round 1, the pinned plan:** SmolVLM-256M and SmolVLM2-500M (the 2026-12-05 grilling record).
+2. **Round 2, 2026-12-06:** MiniCPM-V 4.6 (1.3B, Apache-2.0), chosen over Qwen2.5-VL-3B, whose licence is the [Qwen Research License](https://huggingface.co/Qwen/Qwen2.5-VL-3B-Instruct/blob/main/LICENSE) (non-commercial).
+3. **Round 3, 2026-12-10:** Qwen3.5-2B and Gemma 4 E2B, from this shortlist. The constraints were the 4 GB GPU, about 200 MB of which the detector needs, and Apache-2.0 or a similar licence. The licence and date columns are as reported and were **verified on each model card or Hub entry on 2026-12-10**; corrections are marked.
+
+| Model | Size (Hub parameter count) | Licence | Fits 4 GB? | Why (not) chosen |
+|---|---|---|---|---|
+| Qwen3.5-2B (repo created 2026-02-28) | 2.27 B | Apache-2.0 | 8-bit (bf16 is 4.5 GB) | newest Qwen; top pick |
+| Gemma 4 E2B (`-it`, repo created 2026-03-02; listed as April 2026) | effective 2 B; **5.12 B stored**, of which 2.35 B is a per-layer embedding table | Apache-2.0 (the card's licence link is the Apache 2.0 text) | **corrected:** not in bf16 (10.2 GB). Only 8-bit, with the embedding table in CPU memory | newest edge model; second pick |
+| Qwen3.5-0.8B | 0.87 B | Apache-2.0 | bf16 | likely too weak, as SmolVLM was |
+| Qwen3-VL-2B / 4B Instruct (Oct 2025) | 2.13 B / 4.44 B | Apache-2.0 | quantized; 4B tight | older generation |
+| Gemma 4 E4B | effective 4 B; 8.0 B stored | Apache-2.0 | tight | too big alongside the detector |
+| InternVL3.5-1B / 2B (Aug 2025) | 1.06 B / 2.35 B | Apache-2.0 (Hub metadata) | 1B yes, 2B quantized | older |
+| Moondream 2 | 1.93 B | Apache-2.0 | quantized | weak at structured replies |
+| Florence-2 base / large | 0.23 B / 0.78 B | MIT | yes | not a chat model; cannot fill the form |
+| Qwen2.5-VL-3B Instruct | 3.75 B | Qwen Research License | quantized | licence |
+| A cloud or hosted VLM | – | – | – | excluded: the architecture keeps the VLM vehicle-local and working during a ground-link outage (`docs/architecture.md`) |
+
+Sources for the shortlist (the owner's research):
+- [tinyweights.dev, best local VLMs 2026](https://tinyweights.dev/posts/best-local-vision-language-models-2026/): a secondary source; the Qwen3-VL-4B against Gemma 3 4B numbers come from one blog;
+- [vdf.ai, best small language models](https://vdf.ai/blog/best-small-language-models/): the Gemma 4 and Qwen3.5 families and their licences;
+- arXiv 2609.05517 (Gemma 4, April 2026) and 2603.08930 (Qwen3.5, February 2026). The Gemma 4 E2B model card links its technical report as arXiv 2607.02770, not 2609.05517; that was not checked further.
 
 ## Review pairs
 
@@ -335,6 +360,108 @@ The v2 pilot through `argus-vlm screen` reproduced the ablation: MiniCPM-V 15/16
 
 Runs: `data/vlm/ablation-{minicpm,smolvlm-256m,smolvlm2-500m}/`, `data/runs/vlm01-pilot-*-twostep-v2`, `data/runs/vlm01-screen-*-twostep-v2`; score: `data/vlm/score-dev-review-v1-twostep-v2/score.{md,json}`.
 
+## Round 3: Qwen3.5-2B and Gemma 4 E2B with forced-valid answers (2026-12-10)
+
+The owner chose to screen two newer checkpoints. Their answers are forced into the schema, so format failures can no longer hide what the models see ([decision](https://github.com/Pandannnnn/ARGUS/issues/93#issuecomment-7577676999)). If both fail, #93 closes as "none admitted" and the VLM comes from the M3 fine-tuning path: #108 (VLM training data), #109 (VLM fine-tuning) and #110 (final VLM selection). The 40 owner-checked pairs and the frozen criteria are unchanged.
+
+### Checkpoints (verified 2026-12-10, before download)
+
+| | Qwen3.5-2B | Gemma 4 E2B (instruction-tuned) |
+|---|---|---|
+| Repository | [`Qwen/Qwen3.5-2B`](https://huggingface.co/Qwen/Qwen3.5-2B): the instruct model; `-Base` is the pretrained one. It runs without thinking by default | [`google/gemma-4-E2B-it`](https://huggingface.co/google/gemma-4-E2B-it) |
+| Revision | `15852e8c16360a2fea060d615a32b45270f8a8fc` | `4adf15748de9e1a0097b6274cee9c15836c41c37` |
+| Licence | Apache-2.0 (card metadata and the repository's `LICENSE` text) | Apache-2.0 (card metadata; the card's licence link is the Apache License 2.0 text on ai.google.dev) |
+| Architecture | `Qwen3_5ForConditionalGeneration`; 2,274,069,824 parameters stored (bfloat16; 61 M of them a multi-token-prediction head that inference does not load) | `Gemma4ForConditionalGeneration`; 5,123,178,051 parameters stored (bfloat16): 2,349 M per-layer embedding table, 1,882 M decoder, 403 M token embedding, 302 M audio encoder, 167 M vision encoder |
+| Weights | `model.safetensors-00001-of-00001.safetensors`, 4,548,221,488 bytes, `sha256:aa33250c…80b1` | `model.safetensors`, 10,246,621,918 bytes, `sha256:2db5482b…c550` |
+| Transformers | native in 5.26.0 (`qwen3_5`, `Qwen3VLProcessor`); no remote code | native in 5.26.0 (`gemma4`, `Gemma4Processor`); no remote code |
+| Pinned files | 10 (config, tokenizer, chat template, processor, video processor, weights and index) | 7 |
+
+Each weight file's SHA-256 equals the Hub's LFS object ID, and every small file's Git blob ID matches the Hub's. **The weights are on the D: drive** (`/mnt/d/argus-models/<repo>/<revision>/`), not in `~/argus-deps/models`: C: had about 5–6 GB free and the two downloads are 14.8 GB. Runs pass `--weights`. Reading them through WSL's 9p mount once failed with ENOMEM (a kernel buffer allocation), so pinned files are now hashed in 64 KiB reads, retried on ENOMEM.
+
+**Dependencies:** `bitsandbytes` 0.50.2 (MIT) for 8- and 4-bit weights, and `accelerate` 1.16.0 (Apache-2.0), which Transformers' bitsandbytes loader requires (it brings `psutil`). Both are in the optional `model` extra; `uv.lock` updated. Transformers would also fetch "Hub kernels" by default at load; ARGUS now passes `use_kernels=False`, so no kernel code is downloaded or run. The earlier runs ran offline and fell back to the PyTorch reference code anyway.
+
+### Fitting the 4 GB GPU
+
+The rule was bfloat16 if it fits under the live limit less the detector (about 3,486 MB), else 8-bit, and 4-bit only if 8-bit does not fit.
+
+- **Qwen3.5-2B:** 4.5 GB in bfloat16, so **8-bit** (`bnb-int8`, LLM.int8 linear layers; the token embedding and output head stay bfloat16). After load 2,606 MB; peak in screening **2,925 MB allocated / 3,218 MB reserved**; process RSS 2.8–3.6 GB.
+- **Gemma 4 E2B:** 10.2 GB in bfloat16. Its per-layer embedding table (2.35 B parameters, 4.7 GB) is only a lookup, so it stays in CPU memory and only the looked-up rows go to the GPU. Its audio encoder is loaded but never called, with eager attention, its only implementation.
+  - **8-bit** was tried on the pilot: 3,034 MB after load, peaking at 3,368 MB allocated and **4,134 MB reserved**, more than the 4,096 MB card. It does not fit.
+  - So **4-bit NF4** (`bnb-nf4`, bfloat16 compute): after load 2,061 MB; peak in screening **2,394 MB allocated / 3,148 MB reserved**; about 11 s per pair.
+  - Loading itself passes through more GPU memory than the model keeps (7.5 GB allocated at 8-bit), which the Windows driver spills into shared system memory. That is recorded separately as `load_gpu` in each run.
+  - Process RSS about 3.6 GB, mostly the 4.7 GB table, part of which is paged out.
+
+All three checkpoints see each 512 px image as **64 tokens**: Qwen at 256 × 256 px (a 65,536-pixel cap; 16 px patches merged 2 × 2); Gemma within its 70-token budget (384 × 384 px, 16 px patches pooled 3 × 3); MiniCPM-V as before. The processor settings are checked at load, and every request must carry exactly 2 × 64 image tokens.
+
+### The v3 forced-valid form
+
+`config/vlm/prompts/crop-context-forced-v3.txt`; configs `qwen3.5-2b-forced-v3`, `gemma-4-e2b-forced-v3` and `minicpm-v4.6-forced-v3` (diagnostic). All three share one `task_sha256`. Every question goes in its own single-turn conversation, with the same two images and the image intro, thinking off. No new dependency.
+
+- **`person` and `support`:** each allowed value is scored as the whole answer, as the sum of its tokens' log-probabilities (lowercase and capitalised forms combined); the highest wins. Questions: "Is there a person in Image 1? Answer with one word: yes, no or unclear." and the support question listing roof, ground, water, other, unclear or none.
+- **`landmarks`, `conditions`, `uncertain`:** one yes/no question per allowed value (for example "Is there a tree in Image 2?" or "Is Image 1 blurry?"). An option is kept when "yes" outscores "no" at the first answer token; kept options are ordered strongest first and cut to the schema's maximum (4, 3, 3).
+- **`description`:** generated freely, greedy, at most 40 tokens, stopping at the end of the line.
+- The reply is that JSON object, parsed with the unchanged strict rule. Every option score is kept in the result.
+
+**What forcing changes in the gates:** "valid replies" is now met by construction, except a description over 200 characters. Format can no longer fail; **the gates that matter are person, false confirmations, support and unsupported claims.**
+
+Cost: 28 to 31 forward passes per pair (3–6 per enumerated field, 19 yes/no questions, then the description). That makes it slow on this GPU.
+
+### Pilot (16 pilot pairs; the form was not changed after it)
+
+The pilot was a check that the form runs and reads sensibly; nothing was tuned. Labels are the agent's, from the images: 15 people and 1 empty pair. Qwen and MiniCPM-V pilots ran before the round-3 code was committed (dirty tree); the code they ran is the committed `da131bf`.
+
+| Pilot (agent labels: 15 people, 1 empty) | Qwen3.5-2B (8-bit) | Gemma 4 E2B (8-bit, before the switch to 4-bit) | MiniCPM-V 4.6 (diagnostic) |
+|---|---|---|---|
+| Valid replies | 16/16 | 16/16 | 16/16 |
+| People found | 15 of 15 | 14 of 15 (1 `unclear`) | 15 of 15 |
+| The empty pair | `yes` (wrong) | `unclear` | `no` (right) |
+| `support` = roof | 9 of 15 | 5 of 15 | 9 of 15 |
+| Request p50 | 21.3 s | 27.4 s | 9.9 s |
+
+Gemma's 4-bit setting went straight to the screening: the form had already been checked on it, and the change was for memory only.
+
+### Screening on the 40 owner-checked pairs
+
+Qwen3.5-2B and Gemma 4 E2B, one `vlm_score.py` with the frozen criteria (`vlm-screen-v1`, `sha256:a5fb72c1…`). Same pairs (`sha256:a03e72bd…`) and references (`sha256:4a049bb4…`); task `sha256:d7f680d6…`. Both runs record `d994083`, clean. The Qwen process had started at `402c219` and recorded the commit made while it loaded, which changed only how pinned files are read for hashing.
+
+| Gate (pass mark) | Qwen3.5-2B (8-bit) | Gemma 4 E2B (4-bit) |
+|---|---|---|
+| Schema-valid (≥ 0.90) | 1.000 ✓ (by construction) | 1.000 ✓ (by construction) |
+| **`person` equals the reference (≥ 0.70)** | **0.725 ✓** (29/40) | 0.625 ✗ (25/40) |
+| **False confirmations (≤ 0.30)** | **1.000 ✗** (`yes` on all 9 empty pairs) | 0.000 ✓ |
+| **`support` correct (≥ 0.60)** | 0.700 ✓ (21/30) | **0.133 ✗** (4/30) |
+| **Unsupported claims (≤ 0.25)** | **0.287 ✗** (62 of 216) | 0.041 ✓ (4 of 97) |
+| Prohibited claims (0) | 0 ✓ | 0 ✓ |
+| Landmark / condition recall (reported) | 0.718 / 0.457 | 0.393 / 0.358 |
+| Request p50 / p95 | 22.8 / 26.6 s | 10.9 / 13.1 s |
+| GPU peak allocated / reserved; RSS | 2,925 / 3,218 MB; 2.8 GB | 2,394 / 3,148 MB; 3.6 GB |
+| **Passed screening** | **no** | **no** |
+
+**Decision of the score:** neither passed, so there is no live order. Under the owner's rule for this round, **#93 closes as "none admitted"**; the VLM comes from #108 (VLM training data), #109 (VLM fine-tuning) and #110 (final VLM selection).
+
+Why each failed, with the answers forced so format played no part:
+- **Qwen3.5-2B finds the people (29 of 30) and mostly the roofs, but says "yes" to everything.**
+  - It answered `person: yes` on all 9 empty pairs, and not narrowly: "yes" scored −0.1 to −0.8 against "no" at −1.0 to −2.8.
+  - Its yes/no list answers lean the same way: `blur` on 33 pairs and `occlusion` on 18 that the owner did not mark, hence the unsupported claims.
+  - Its single person miss is a `no` on a person pair; the pair the owner found unclear got `no`.
+- **Gemma 4 E2B never says "no".**
+  - It hedges: `unclear` on all 9 empty pairs (which is why false confirmations pass) and on 6 person pairs.
+  - It puts people on the `ground` on 26 of 30 person pairs, where the owner saw roofs.
+  - It claims little (97 landmarks and conditions in all), so few claims are unsupported.
+- Neither failure is about the reply format, and neither model ever produced a prohibited claim.
+
+**MiniCPM-V 4.6 in the same v3 form (diagnostic only; its screening result stays as recorded):**
+- person 0.650 ✗;
+- false confirmations 0.000 ✓ (`no` on 3, `unclear` on 6 of the empty pairs);
+- support 0.500 ✗;
+- unsupported claims 0.129 ✓;
+- prohibited 0 ✓;
+- 11.0 / 14.0 s per pair; 2,847 / 3,210 MB.
+
+So forcing the format removes MiniCPM-V's false confirmations from v2 but costs person accuracy: it answers `unclear` or `no` on 7 person pairs. It would still fail two gates.
+
+Runs: `data/runs/vlm01-pilot-*-forced-v3*` (the Gemma 8-bit pilot is `…-forced-v3-int8`), `data/runs/vlm01-screen-*-forced-v3`. Scores: `data/vlm/score-dev-review-v1-forced-v3/` and `…-forced-v3-minicpm-diagnostic/`.
+
 ## Controlled checks
 
 `bash scripts/check`. Every VLM test uses a stub VLM and #87's own record writer with a stub detector; no weights, torch or ROS:
@@ -342,6 +469,8 @@ Runs: `data/vlm/ablation-{minicpm,smolvlm-256m,smolvlm2-500m}/`, `data/runs/vlm0
   - the nine committed configs and their pinned prompts;
   - the three checkpoints of each format share `task_sha256`;
   - MiniCPM-V pins its own seven files; a different tile in its preprocessor file, slicing or another downsampling is refused;
+  - the v2 two-step and v3 forced configs share one task per form; quantization is pinned with the checkpoint and absent (hash unchanged) when unused;
+  - Qwen3.5 and Gemma 4 processors must be set to 64 tokens per image;
   - one tile per image and bounded replies;
   - family, splitting and unknown fields refused;
   - unpinned or contradicting checkpoint files refused;
@@ -350,6 +479,7 @@ Runs: `data/vlm/ablation-{minicpm,smolvlm-256m,smolvlm2-500m}/`, `data/runs/vlm0
   - strict JSON and key-value parsing;
   - nothing repaired;
   - per-field answer extraction;
+  - the two-step reply and the forced choices always land in the vocabulary and within the list limits;
   - the review page and every prompt carry the exact vocabularies.
 - `test_vlm_pairs.py`:
   - crop windows;
@@ -379,14 +509,15 @@ Runs: `data/vlm/ablation-{minicpm,smolvlm-256m,smolvlm2-500m}/`, `data/runs/vlm0
 | Acceptance (issue) | Status |
 |---|---|
 | Both checkpoints compared on the same predeclared grounded-description, schema and uncertainty checks with actual paired-image inference | **Done; neither passed** (*Screening*). The amendment's third checkpoint, MiniCPM-V 4.6, failed too, and all three failed again in the v2 reply form. |
-| One admitted after the live single-UAV Gazebo/ORB-SLAM3 coexistence gate | **Blocked**: no checkpoint passed screening (the next step is the owner's decision), and #91 (ORB-SLAM3 SLAM integration) is not yet available |
+| One admitted after the live single-UAV Gazebo/ORB-SLAM3 coexistence gate | **Not met: none admitted.** No checkpoint passed screening in any round, so the live test has no candidate. By the owner's round-3 rule, #93 closes as "none admitted" and the VLM moves to #108–#110 |
 | Peak RAM/VRAM, latency, simulator behaviour and SLAM timing recorded, not inferred from model cards | Load-test memory recorded above; live measurements pending |
-| Admitted checkpoint, processor/runtime, precision and bounded image/output settings pinned | Pinned for all three candidates; none admitted |
+| Admitted checkpoint, processor/runtime, precision and bounded image/output settings pinned | Pinned for all five candidates, quantization included; none admitted |
 
 ## Limits and notes
 
 - **MiniCPM-V 4.6 needs 3.56 GB of process RSS** (the bfloat16 file is read into memory before it moves to the GPU) and up to 3 GB of GPU memory, with the reference linear-attention kernels. If it were ever taken further, `flash-linear-attention` (and `causal-conv1d`) would be a dependency decision for the owner; neither was added.
-- **Model-card memory figures** (under 1 GB, 1.8 GB) are not used. The measured load-time RSS of the 500M checkpoint (3.7 GB) matters on the 8 GB machine: in the live test, start the VLM worker before the mission is approved, so the peak passes before the flight load.
+- **Model-card memory figures** (under 1 GB, 1.8 GB) are not used.
+- **Hardware.** Screened on the current reference laptop: RTX 3050 Laptop GPU with 4 GB, 16 GB of system RAM with WSL capped at 8 GB. If the hardware is upgraded, re-screen larger candidates (for example Qwen3-VL-4B or Gemma 4 E4B) under new profiles, as `docs/architecture.md` requires for hardware changes. The measured load-time RSS of the 500M checkpoint (3.7 GB) matters on the 8 GB machine: in the live test, start the VLM worker before the mission is approved, so the peak passes before the flight load.
 - **The contract's `SemanticAnnotation` stays provisional.** Each result embeds it unchanged. An invalid reply is `completed` with its raw text and no `structured` value; the result's `schema_valid` says so. Tightening `structured` to this schema is left to #94, after the screening shows real output.
 - **CropCapture is not written:** it needs an `Observation` (depth and pose), which #93 does not produce. Pairs keep the detector's candidate ID, frame hash and crop window instead.
 - **Synthetic scenes only.** No real-world quality is claimed, and the sealed evaluation scene is untouched.
@@ -459,6 +590,21 @@ python3 experiments/evaluation/vlm_score.py --pairs data/vlm/pairs/dev-review-v1
   --criteria config/vlm/screening-criteria-v1.json --out data/vlm/score-dev-review-v1-twostep-v2 \
   data/runs/vlm01-screen-smolvlm-256m-twostep-v2 data/runs/vlm01-screen-smolvlm2-500m-twostep-v2 \
   data/runs/vlm01-screen-minicpm-v4.6-twostep-v2
+
+# 5. round 3: forced-valid answers; weights on D:, passed with --weights
+Q=/mnt/d/argus-models/Qwen--Qwen3.5-2B/15852e8c16360a2fea060d615a32b45270f8a8fc
+G=/mnt/d/argus-models/google--gemma-4-E2B-it/4adf15748de9e1a0097b6274cee9c15836c41c37
+for set in dev-pilot-v1:pilot dev-review-v1:screen; do
+  uv run --frozen argus-vlm screen --config config/vlm/qwen3.5-2b-forced-v3.json --weights $Q \
+    --pairs data/vlm/pairs/${set%:*} --out data/runs/vlm01-${set#*:}-qwen3.5-2b-forced-v3
+  uv run --frozen argus-vlm screen --config config/vlm/gemma-4-e2b-forced-v3.json --weights $G \
+    --pairs data/vlm/pairs/${set%:*} --out data/runs/vlm01-${set#*:}-gemma-4-e2b-forced-v3
+  uv run --frozen argus-vlm screen --config config/vlm/minicpm-v4.6-forced-v3.json \
+    --pairs data/vlm/pairs/${set%:*} --out data/runs/vlm01-${set#*:}-minicpm-v4.6-forced-v3
+done
+python3 experiments/evaluation/vlm_score.py --pairs data/vlm/pairs/dev-review-v1 \
+  --criteria config/vlm/screening-criteria-v1.json --out data/vlm/score-dev-review-v1-forced-v3 \
+  data/runs/vlm01-screen-qwen3.5-2b-forced-v3 data/runs/vlm01-screen-gemma-4-e2b-forced-v3
 ```
 
 **Live coexistence test** (after #91), for the first config `C` in the score's live order. Use a loopback-only network namespace as in `docs/development.md`. Two flights, identical except for the VLM worker:

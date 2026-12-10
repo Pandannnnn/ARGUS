@@ -313,7 +313,7 @@ The owner froze `sgbm-pilot-v1` (`sha256:475e6734…`) and `supported-core-mode/
 
 ## VLM screening (M2-VLM01, manual)
 
-`argus-vlm` (`packages/vlm/`) describes one candidate crop and its context image from the same capture with a pinned pretrained VLM, as a short structured record. Three checkpoints are screened: `HuggingFaceTB/SmolVLM-256M-Instruct`, `HuggingFaceTB/SmolVLM2-500M-Video-Instruct` and, by the owner's 2026-12-06 amendment, `openbmb/MiniCPM-V-4.6`. All three use Transformers' own classes (no remote code). torch, torchvision and Transformers come with the same optional `model` extra as the detector; the weights stay outside Git:
+`argus-vlm` (`packages/vlm/`) describes one candidate crop and its context image from the same capture with a pinned pretrained VLM, as a short structured record. Three checkpoints are screened: `HuggingFaceTB/SmolVLM-256M-Instruct`, `HuggingFaceTB/SmolVLM2-500M-Video-Instruct` and, by the owner's 2026-12-06 amendment, `openbmb/MiniCPM-V-4.6`; round 3 (2026-12-10) added `Qwen/Qwen3.5-2B` and `google/gemma-4-E2B-it`, quantized with bitsandbytes (also in the `model` extra) and passed with `--weights` because their weights live on the D: drive. All three use Transformers' own classes (no remote code). torch, torchvision and Transformers come with the same optional `model` extra as the detector; the weights stay outside Git:
 
 ```bash
 uv sync --frozen --all-packages --extra model
