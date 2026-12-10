@@ -357,7 +357,16 @@ One ingest writes, in one transaction and as one memory revision:
 - the capture-time pose samples, rebase links and alignment versions it used;
 - each `Observation`, with its first `ObservationEstimate`.
 
+Only airborne candidates become sightings. The window comes from PX4's local position, as the SLAM adapter logged it (`init-references.jsonl`). Candidates on the pad before takeoff or after landing are excluded, and counted with their reason in the memory revision. A run without those references is refused unless `--no-airborne-gate` is given.
+
 An estimate is either a mission-frame XYZ or an unresolved reason: `depth_unavailable`, `tracking_lost`, `session_reset`, `pose_not_yet_available` or `alignment_missing`. It needs the active run, or `--run-id`. The tables refuse UPDATE and DELETE.
+
+For a live flight, depth is computed afterwards from the stack's own recording:
+1. Fly with `ARGUS_RECORD_STEREO=1`.
+2. After the flight, run `argus-depth bag --bag <run>/bag --detections <live detector run>`.
+3. Delete the bag.
+
+Live Python subscribers lose most stereo pairs beside ORB-SLAM3.
 
 ```bash
 uv run --frozen argus-admin observations ingest --detections data/runs/<det> --depth data/runs/<dpt> \

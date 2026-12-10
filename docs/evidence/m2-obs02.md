@@ -5,8 +5,11 @@
   - the store, the projection and the controlled tests;
   - the end-to-end replays on real recorded data (*Replays on recorded data*);
   - the live single-UAV run `obs02-live-1` (machine tab, 2026-12-10, at `4868480`; *Live results*).
-  - Its post-flight steps were re-run offline at the final code `c6b3b9d`, on the same flight's outputs (*Re-run of the post-flight steps*). Every #92 check and every #91 pass mark holds there, and the estimates are identical to the flight's.
-- **Finding:** 7 of 68 sightings resolved. With ORB-SLAM3, the detector and depth all live, the Python subscribers received about 8 of the cameras' 20 Hz, and 59 % of depth pairs had no right image.
+  - its post-flight steps re-run offline on the same flight's outputs: first at `c6b3b9d`, then with the airborne gate at `f9e6a87` (*Airborne gate and the depth-gap investigation*). Every #92 check and every #91 pass mark holds.
+- **Findings (depth-gap investigation, owner decisions of 2026-12-10):**
+  - 67 of the flight's 68 detector boxes were not people; the 7 live "resolved" sightings were all false positives (detector threshold 0.10, which the owner keeps).
+  - 25 boxes were the UAV's own shadow on the pad; the airborne gate now excludes them.
+  - 31 regions lacked a right image because the live Python subscribers received about 8 of 20 Hz. Live steps now take depth from the stack's recorded bag after the flight.
 
 Issue: [#92](https://github.com/Pandannnnn/ARGUS/issues/92). The branch starts from #91 (ORB-SLAM3 integration, `124583d`), which contains #99's shared SLAM packages and `main` with #87 (detector) and #88 (stereo depth). Neither #91 nor #99 is merged yet.
 
@@ -69,7 +72,7 @@ All failing inputs are kept in the estimate's provenance. The contract's single 
 | Online projection uses no evaluator-only person/pose labels | **Met** | Inputs under `evaluation/`, or named as ground truth or an answer key, are refused. An alignment from any source other than PX4's local position is refused. The slice's code names no simulator or evaluation source (tested). |
 | VLM annotations append-only with independent status; evidence captured without waiting | **Met (controlled annotator)** | A sighting is stored with no annotation. A later `pending` then `completed` state attaches to its capture. Evidence and estimates are unchanged afterwards, also after a restart. A further state is refused once final. Real inference is #94. |
 | Evidence retains image/bbox/confidence, local depth/calibration, capture-pose/anchor/session references, availability and versioned estimates; no SLAM-selected subset | **Met** | Every detector candidate becomes a sighting, whether or not SLAM had a pose (tested; real data: 77 of 77 and 107 of 107). The estimate carries its memory revision, and the anchors are kept per capture. |
-| One live single-UAV run in the development flood scene | **Met** | `obs02-live-1` (*Live results*): the flight passed. Its post-flight steps were re-run at `c6b3b9d`: 68 of 68 candidates became sightings, 7 resolved and traced, consistent after restart, all four pass marks pass. Identical to the flight's own ingest. |
+| One live single-UAV run in the development flood scene | **Met** | `obs02-live-1` (*Live results*): the flight passed, all four pass marks pass. With the airborne gate (`f9e6a87`): 43 of 68 candidates became sightings and 25 were excluded as on the pad, with the count and reason recorded; 7 resolved and traced; consistent after restart. The 7 resolved sightings are not people (*Airborne gate and the depth-gap investigation*): the chain is demonstrated, detection quality is not. |
 
 ## Controlled tests
 
@@ -84,7 +87,7 @@ All failing inputs are kept in the estimate's provenance. The contract's single 
 - **Each unresolved reason,** including all reasons kept in order, and a reset session named even when nothing is aligned. Degraded tracking resolves, with its quality kept apart.
 - **Refusals:** a pose of another capture time; a depth point that is not its own pixel's back-projection.
 
-`apps/backend/tests/test_spatial_memory.py` (22 tests). A controlled flight drives the store:
+`apps/backend/tests/test_spatial_memory.py` (25 tests). A controlled flight drives the store:
 - start, tracking, a rebase, a loss, a reset and a merge;
 - eight candidates plus one below the threshold;
 - a missing stereo pair, a region with no depth record, and a skipped frame.
@@ -102,6 +105,7 @@ It checks:
 - a source file changed since its stage hashed it, refused;
 - truth inputs and non-PX4 alignment, refused; and no truth names in the code;
 - a calibration other than the depth stage's, refused;
+- the airborne gate: pad candidates excluded and listed, missing references refused unless the gate is off, a flight that never leaves the pad;
 - the late annotation and the annotation refusals;
 - alignment versions: a re-fit (version 2) used only by a later capture, earlier estimates unchanged, a recorded version never replaced, versions ordered and `alignment.json` agreeing with the latest, a legacy single file as version 1.
 
@@ -196,20 +200,22 @@ On real data, nothing resolves without an alignment.
 
 ## Live steps
 
-**Status:** run on 2026-12-10 at `4868480` (*Live results*). It runs in the machine tab on the reference laptop, with nothing else heavy running, in one loopback-only namespace shell (M5-REP01).
+**Status:** first run on 2026-12-10 at `4868480` (*Live results*), with depth computed live. These steps were revised after the depth-gap investigation (owner decision of 2026-12-10, below); a future flight uses them. They run in the machine tab on the reference laptop, with nothing else heavy running, in one loopback-only namespace shell (M5-REP01).
 
 It is one flight: #126's perimeter sweep of `demo-zone-a` in `argus_flood`, as #91's `live-1`. Running online beside the stack:
 - ORB-SLAM3 and its adapter (with the startup alignment from PX4's live local position);
-- `argus-detect live` (CUDA);
-- `argus-depth live`.
+- `argus-detect live` (CUDA).
 
-After landing, while the console run is still active:
-1. the depth `regions` pass;
-2. the ingest into the console backend's own database and data folder;
-3. the controlled late annotation;
-4. a read-back.
+**Depth is not live.** The stack records both stereo image topics and their `camera_info` in its bag (`ARGUS_RECORD_STEREO=1`, lossless `zstd_fast`, about 0.3 GB per flight). After the flight, `argus-depth bag --detections <live detector run>` judges exactly the detector's captures from that recording. Live Python subscribers lost about 12 of 20 Hz per camera beside ORB-SLAM3, so 59 % of pairs lacked a right image. #88's contract is unchanged.
 
-Then the stack stops (backend exit), and a fresh read-back is compared with the first.
+After landing:
+1. the stack stops, which closes the bag (the backend exits);
+2. depth from the bag; the bag is then deleted;
+3. the ingest into the flight's own database and data folder (`--run-id`);
+4. the controlled late annotation;
+5. two read-backs in fresh processes, compared.
+
+Only airborne candidates become sightings. The window comes from PX4's local position as the adapter logged it; candidates on the pad before takeoff or after landing are counted and listed as excluded.
 
 **Setup (once, before entering the namespace).** The worktree's `.venv` needs the model extra; a plain `uv sync` removes it again:
 
@@ -217,7 +223,7 @@ Then the stack stops (backend exit), and a fresh read-back is compared with the 
 cd /home/pandan/ARGUS-worktrees/92-person-observations
 uv sync --frozen --all-packages --extra model
 ps -eo pid,args | grep -E "bin/px4 |gz sim|colcon|cmake|cc1plus|vins|orbslam|argus-detect|argus-depth|argus-vlm" | grep -v grep   # must be empty
-df -h /mnt/c | tail -1                        # at least 5.6 GB free (the run writes about 0.5 GB)
+df -h /mnt/c | tail -1                        # at least 5.8 GB free (the bag adds about 0.3 GB until deleted)
 ```
 
 **In the namespace shell.** The stack, the adapter scripts and the backend all come from this branch, so the console database is migrated to `0012_spatial_memory`:
@@ -230,6 +236,7 @@ source ~/argus-deps/ws_px4/install/setup.bash
 export FASTDDS_BUILTIN_TRANSPORTS=SHM ROS_DOMAIN_ID=0 PYTHONNOUSERSITE=1
 export PYTHONUNBUFFERED=1   # else the detector's "subscribed" line reaches its log only at exit
 export ARGUS_VEHICLE=x500_stereo PX4_GZ_WORLD=argus_flood ARGUS_HOLD_AFTER_S=90
+export ARGUS_RECORD_STEREO=1   # the stack's bag records both stereo images and camera_info (zstd_fast)
 export ARGUS_SLM01_OUT=/home/pandan/ARGUS/data/slam/slm01
 N=obs02-live-2      # a new name each attempt: run_adapter.sh refuses an existing folder
 D=/home/pandan/ARGUS/data/runs; R=$D/$N; S=$ARGUS_SLM01_OUT/$N
@@ -266,31 +273,33 @@ ARGUS_RUN_DIR=$R bash simulation/scripts/sitl_executor.sh console > $R.out 2>&1 
 until [ -e $R/console.json ]; do sleep 2; done
 experiments/slam/orbslam3/scripts/run_adapter.sh live $N --px4-run $R > $S.log 2>&1 &
 until grep -q "waiting for" $S.log; do sleep 2; done
-# 2. Detector and depth (jobs 3 and 4), 240 s of wall time each; wait for both to subscribe.
+# 2. Detector (job 3), 240 s of wall time; wait for it to subscribe.
 .venv/bin/argus-detect live --device cuda --duration-s 240 --out $D/$N-det \
   --condition world=argus_flood --condition route=perimeter_sweep > $D/$N-det.log 2>&1 &
-.venv/bin/argus-depth live --duration-s 240 --out $D/$N-dpt > $D/$N-dpt.log 2>&1 &
-until grep -q "subscribed" $D/$N-det.log && grep -q "subscribed" $D/$N-dpt.log; do sleep 2; done
+until grep -q "subscribed" $D/$N-det.log; do sleep 2; done
 # 3. Review, approve and dispatch the perimeter sweep; then wait for takeoff and for landed and disarmed.
 perimeter $R
 last() { tail -1 $R/timeline.jsonl | python3 -c "import json,sys;r=json.loads(sys.stdin.read());sys.exit(0 if $1 else 1)"; }
 until last 'r["armed"]'; do sleep 2; done; echo armed
 until last 'r["landed"] and r["armed"] is False'; do sleep 2; done; echo "landed and disarmed"
 touch $S/stop; wait %2                        # ORB-SLAM3: final histories; alignments.jsonl and alignment.json
-wait %3 %4                                    # detector and depth stop after their 240 s
-# 4. Depth regions; ingest into the live console run; controlled late annotation; read-back.
-.venv/bin/argus-depth regions --run $D/$N-dpt --detections $D/$N-det
+wait %3                                       # the detector stops after its 240 s
+# 4. Stop the stack: the backend exits and the bag is closed.
+touch $R/control/stop; wait %1
+# 5. Depth from the recorded stereo pairs, for exactly the detector's captures; then delete the bag.
+.venv/bin/argus-depth bag --bag $R/bag --detections $D/$N-det --out $D/$N-dpt > $D/$N-dpt.log 2>&1
+$PY experiments/slam/orbslam3/slm01.py pass-marks $S --px4-run $R   # flight and ORB-SLAM3 pass marks (#91)
+du -sh $R/bag; rm -rf $R/bag                   # about 0.3 GB; bag-info.txt stays
+# 6. Ingest into the flight's database (airborne candidates only), late annotation, two read-backs.
 export ARGUS_DATABASE_URL=sqlite:///$R/backend/argus.db ARGUS_DATA_DIR=$R/backend/data
-.venv/bin/argus-admin observations ingest --detections $D/$N-det --depth $D/$N-dpt \
+RID=$($PY -c "import sqlite3;print(sqlite3.connect('$R/backend/argus.db').execute('select run_id from runs order by created_at desc limit 1').fetchone()[0])")
+.venv/bin/argus-admin observations ingest --run-id $RID --detections $D/$N-det --depth $D/$N-dpt \
   --slam $S | tee $R/obs02-ingest.json
 $PY experiments/memory/obs02.py annotate-late | tee $R/obs02-annotation.json
-$PY experiments/memory/obs02.py readback --out $R/obs02-before-restart
-# 5. Stop the stack (the backend exits), then read back in fresh processes and compare.
-touch $R/control/stop; wait %1
-$PY experiments/memory/obs02.py readback --out $R/obs02-after-restart
-cmp $R/obs02-before-restart/list.json $R/obs02-after-restart/list.json && echo "list identical"
-cmp $R/obs02-before-restart/trace-first-resolved.json $R/obs02-after-restart/trace-first-resolved.json && echo "trace identical"
-$PY experiments/slam/orbslam3/slm01.py pass-marks $S --px4-run $R   # flight and ORB-SLAM3 pass marks (#91)
+$PY experiments/memory/obs02.py readback --run-id $RID --out $R/obs02-readback-1
+$PY experiments/memory/obs02.py readback --run-id $RID --out $R/obs02-readback-2
+cmp $R/obs02-readback-1/list.json $R/obs02-readback-2/list.json && echo "list identical"
+cmp $R/obs02-readback-1/trace-first-resolved.json $R/obs02-readback-2/trace-first-resolved.json && echo "trace identical"
 ```
 
 If CUDA is unavailable inside the namespace, use `--device cpu` for the detector, and record the change.
@@ -301,13 +310,13 @@ If CUDA is unavailable inside the namespace, use `--device cpu` for the detector
 |---|---|
 | The flight completes without a PX4 failsafe, and ORB-SLAM3 keeps up | `slm01.py pass-marks` (the #91 marks) |
 | The alignment froze `aligned`, and its re-fits are versions | `$S/alignments.jsonl` (every version; `alignment.json` is the latest). Each estimate's `alignment_revision` names the version it used. If there is no alignment, every estimate is `alignment_missing`: a finding, not a failure to hide (the ingest stores them; fixed after `obs02-attempt2`). |
-| Every detector candidate is a sighting | `obs02-ingest.json` `observations_added` equals the candidates in `$D/$N-det/summary.json` |
+| Every airborne detector candidate is a sighting | `obs02-ingest.json`: `observations_added` plus `excluded_not_airborne` equals the candidates in `$D/$N-det/summary.json`. The memory revision's `airborne_window` lists the excluded ones and why. |
 | At least one resolved sighting traces image → box → depth pixel/disparity → calibration → the same capture's pose → alignment | `obs02-before-restart/trace-first-resolved.json` |
-| Failures are unresolved with a reason | `report.md`: the reason column (live missing pairs are expected, about 16 % in #88) |
-| The annotation was appended after the sighting | `obs02-annotation.json`; the run export orders `ObservationRecorded` before `SemanticAnnotationAppended` |
-| Consistent after restart | `obs02-after-restart/verify.json`: `consistent`, 0 orphans; `cmp` identical |
+| Failures are unresolved with a reason | `report.md`: the reason column. With depth from the bag, `missing_stereo_pair` should be rare (the bag kept the full 20 Hz). |
+| The annotation was appended after the sighting | `obs02-annotation.json`; the run's events order `ObservationRecorded` before `SemanticAnnotationAppended` |
+| Consistent after restart | `obs02-readback-2/verify.json`: `consistent`, 0 orphans; `cmp` identical. Both read-backs run in fresh processes after the backend and the ingest exited. |
 
-Afterwards, keep the small results: the ingest summary, annotation, read-backs, `alignment.json` and `records.jsonl`. Once the numbers are recorded, delete the bulky files: the detector frames, the depth run's right images and disparities, and the flight ulog. The sightings' managed copies under `$R/backend/data/observations/` stay.
+Afterwards, keep the small results: the ingest summary, annotation, read-backs, `alignments.jsonl`, `alignment.json` and `records.jsonl`. The stereo bag is already deleted (step 5). Once the numbers are recorded, delete the other bulky files: the detector frames, the depth run's right images and disparities, and the flight ulog. The sightings' managed copies under `$R/backend/data/observations/` stay.
 
 ## Live results
 
@@ -387,9 +396,49 @@ The flight ran at `4868480`. Since then, #92's ingest code changed: the merges o
    - camera heights at those 7 captures were 5.0–6.8 m (route altitude 5 m).
 6. **`slm01.py pass-marks`:** all four **PASS**, the same as the flight's. The only difference is the source of the ulog verdict: the saved assessment, because the ulog is deleted. The flight's `pass-marks.json` is kept as `pass-marks-flight.json` beside the new one.
 
+### Airborne gate and the depth-gap investigation (2026-12-10)
+
+**Investigation** (by the coordinator; findings in the git-ignored `data/investigations/depth-gap/findings.md`, owner decisions in [the comment on #92](https://github.com/Pandannnnn/ARGUS/issues/92#issuecomment-7582644342)). In `argus_flood` the only people are the 4 figures on the family-house roof.
+- **Live, 68 boxes:**
+  - 1 is the family;
+  - 25 are the UAV's own shadow on the pad, at takeoff and landing;
+  - 42 are trees, shadows, roofs or debris.
+- **The 7 live "resolved" sightings are all false positives.** The detector threshold is 0.10 (#87); the owner keeps it, and false positives are for #103 (the VLM) to filter.
+- **Replays:** 12 of 77 boxes on `slm01-perim-1` and 27 of 107 on `rep05-dev-1` are the family.
+- **Causes of unresolved depth:**
+  - live missing right images (31 of 68): the Python subscribers received about 8 of 20 Hz per camera beside ORB-SLAM3, while rosbag2 kept the full rate;
+  - the pad shadow, closer than SGBM's 1.67 m reach;
+  - SGBM's invalid left 48 px band;
+  - heads too close to the camera at 5 m over a 3 m roof.
+- **Matcher remedies** (left-border padding, a search-ceiling guard) would change #88's frozen `sgbm-pilot-v1`. They go to [#147](https://github.com/Pandannnnn/ARGUS/issues/147) (matcher v2).
+- **Person-search flights will fly at 8 m** (decision on #94 and #101). SLAM evidence stays at 5 m.
+
+**Applied in #92:**
+1. **Post-flight depth from the stack's recording** (*Live steps*):
+   - the stack bags both stereo image topics and their `camera_info` (`ARGUS_RECORD_STEREO=1`, now lossless `zstd_fast`);
+   - `argus-depth bag --detections <live run>` judges exactly the detector's captures after the flight;
+   - the bag is deleted after use;
+   - #88's contract is unchanged.
+2. **Only airborne candidates become sightings** (`f9e6a87`):
+   - The window comes from PX4's sensor-derived local position, as the SLAM adapter logged it (`init-references.jsonl`; takeoff is 0.5 m above the first sample, as #91's rule; landing is the last sample above it). No simulator truth is used.
+   - Excluded candidates are not recorded as sightings. Their count, reasons (`before_takeoff`, `after_landing`, `never_airborne`) and candidate IDs are kept in the memory revision's `airborne_window`, and the ingest summary prints them.
+   - Without references the ingest refuses, unless `--no-airborne-gate` is given; that choice is then recorded as `not_applied`.
+   - Tests: the pad captures before takeoff and after landing are excluded and listed, and stay excluded on re-ingest; missing references are refused, then accepted with the gate off; a flight that never leaves the pad records nothing.
+
+**Gated re-runs at `f9e6a87`** (offline, fresh scratch databases, no re-flight). The inputs are the same as in the `c6b3b9d` re-run.
+
+| Run | Candidates | Excluded (before takeoff / after landing) | Sightings | Resolved | Unresolved | Read-back |
+|---|---|---|---|---|---|---|
+| `obs02-live-1` (window 42.18–95.07 s, 12,794 PX4 samples) | 68 | 25 (7 / 18) | 43 | 7 (all false positives) | 36 `depth_unavailable` | consistent, 54 artifacts, 0 orphans; both read-backs identical |
+| `slm01-perim-1` replay | 77 | 27 (20 / 7) | 50 | 20 | 30 `depth_unavailable` | consistent, 103 artifacts, 0 orphans |
+
+- The 25 live exclusions match the investigation's 25 pad-shadow boxes in number. All are captures before 42.18 s or after 95.07 s.
+- Of the 21 perimeter sightings without a pose in the ungated run, 20 were pad captures before takeoff. One airborne sighting there still lacks a pose: it was captured before ORB-SLAM3 started tracking.
+- Live flight results still to come, for a future flight with the revised steps: depth from the bag, and the gate.
+
 ## Owner decisions
 
-The owner approved implementation and accepted decisions 1–4 below on 2026-12-10 ([comment on #92](https://github.com/Pandannnnn/ARGUS/issues/92#issuecomment-7578228603)). The live run waits for free space on C: and for #91's alignment re-fit.
+The owner approved implementation and accepted decisions 1–4 below on 2026-12-10 ([comment on #92](https://github.com/Pandannnnn/ARGUS/issues/92#issuecomment-7578228603)). Decisions 6–9 come from the depth-gap investigation ([comment on #92](https://github.com/Pandannnnn/ARGUS/issues/92#issuecomment-7582644342)).
 
 
 1. **Contract amendment (implemented, approved):** `Observation.right_image` is now optional.
@@ -400,10 +449,14 @@ The owner approved implementation and accepted decisions 1–4 below on 2026-12-
 3. **Ingest is post-hoc from run folders,** run while the console run is still active. Streaming transport is #95. The live run therefore shows the stored evidence and estimates, not real-time ingestion latency.
 4. **Reason precedence:** the contract keeps one reason, chosen as depth, then pose/tracking/session, then alignment. Every failing input stays in the provenance.
 5. **Initializing poses** are unresolved (`pose_not_yet_available`). **Degraded** (IMU-only) poses resolve, with `localization: degraded` kept.
+6. **Depth for live runs comes from the stack's recording after the flight** (owner, 2026-12-10). The recording (about 0.3 GB) is deleted after use. #88's contract is unchanged.
+7. **Only airborne candidates become sightings** (owner, 2026-12-10). The window comes from PX4's local position.
+8. **The detector threshold stays at 0.10** (#87). False positives are filtered later (#103).
+9. **Person-search flights fly at 8 m** (#94, #101). Left-band padding and the search-ceiling guard go to #147 (matcher v2).
 
 ## Limits
 
-- Controlled-adapter checks are not live integration. The live run is prepared, not run.
+- Controlled-adapter checks are not live integration. The live flight used live depth (59 % of pairs lost); the revised steps (bag depth, airborne gate) have been checked offline on its outputs, not yet flown.
 - **The first estimate uses the capture's online pose sample.** Revision batches are read for anchor associations only. Reprojection after corrections, merges reconnecting reset sessions, and hypotheses are #102 and later.
 - **The annotation is a controlled fixture** (`controlled-annotator`), not model output. Until #94 stores model crops, a crop capture names the sighting's own left image as both crop and context.
-- **No accuracy is claimed.** The detector candidates at threshold 0.10 include false positives, and no evaluator scoring was run.
+- **No accuracy is claimed.** At the detector's 0.10 threshold, most candidates are not people: live, 67 of 68, and all 7 resolved sightings. No evaluator scoring was run.
