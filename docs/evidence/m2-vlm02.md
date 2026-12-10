@@ -1,0 +1,254 @@
+# M2-VLM02 evidence: bounded asynchronous semantic annotations
+
+**Status (2026-12-10):**
+- Done: the worker, the queues, the binding at ingest, the API, CLI and dashboard list, and their controlled tests; a **real-inference replay** with Gemma 4 E2B on the GPU over a recorded detector run, with real completed, skipped and failed states bound to their sightings at ingest (*Real-inference replay*).
+- **Prepared, not run:** the one live flight (*Live steps*), for the machine tab.
+- **Expected risk for the live flight:** the GPU limit. Alone, the worker holds 3,256 MB of the whole GPU while it describes; the detector held about 560 MB in `obs02-live-1`. Together that is about 3.8 GB, above #93's 3,686 MB limit (*Owner decisions*, 2).
+
+Issue: [#94](https://github.com/Pandannnnn/ARGUS/issues/94). Contract: [the owner-approved grill outcome](https://github.com/Pandannnnn/ARGUS/issues/94#issuecomment-7581377936) (2026-12-10). The branch starts from #92 (person observations, `c6b3b9d`, not merged), which contains `main` with #96 (run profiles) and #93 (VLM screening).
+
+**The model is a development sample.** Gemma 4 E2B (`config/vlm/gemma-4-e2b-forced-v3.json`, 4-bit NF4, forced-valid answers) is **not admitted**. Every result carries its model, revision, precision and prompt hash, `admitted: false` and the label "development model, not admitted". Its answers are never evidence of VLM quality and are used for no decision. M3's trained model (#108–#110) replaces it.
+
+## What exists
+
+- **The worker** (`packages/vlm/src/argus_vlm/annotation.py`, `argus-vlm annotate`), with settings `config/vlm/annotation-dev-v1.json` (they pin the Gemma config by its hash):
+  - `Scheduler`: each processed frame's highest-confidence candidate is a **first sighting**; every 30 s of capture time the newest frame (a 240 px centre square and the whole view) is a **periodic** request. **Re-inspection** is a request type (`Scheduler.reinspection`) that nothing calls in M2.
+  - `UavQueue`: per UAV, at most 4 waiting; served by priority (first sighting, re-inspection, periodic), oldest first; when full, the oldest request of the lowest priority (possibly the new one) ends as `skipped: queue_full`.
+  - `Annotator`: one shared model worker over the UAV queues (UAVs take turns on a tie). It loads the model before following anything. Waiting > 30 s: `skipped: stale`. Inference > 60 s: `failed: timeout`, then the next request. The Transformers adapter checks a request's deadline before every forward pass and bounds generation with `max_time`, so it stops within one forward pass (`InferenceTimeout`). A model that has not returned 30 s after a timeout counts as unavailable. A reply the pinned parse rule refuses: `failed: malformed_output`, raw reply kept. A load failure or a crash: the request in progress and every waiting and new request end as `failed: model_unavailable`; no restart during the run. Requests still waiting at the end: `skipped: run_ended`.
+  - `AnnotationLog`: the run folder. `annotations.jsonl` holds, per request, one `pending` line and then exactly one final line. Each line has the request (capture ID, capture time, image, detector candidate or frame, crop window, crop and context images) and the `SemanticAnnotation`.
+  - `argus-vlm annotations --run <folder>`: the states so far, while the worker writes.
+- **Contract amendment (provisional `SemanticAnnotation`):** `raw_output` is also kept on a `failed` annotation (a malformed reply), and `admitted` (default false) labels the model's admission. New fixtures cover both.
+- **Binding** (`apps/backend/.../spatial_memory/annotation_runs.py`): `argus-admin observations ingest … --annotations <folder>` or `bind-annotations`.
+  - A first sighting goes to the sighting of its detector candidate, as a `CropCapture` with the worker's own capture ID, crop window and images (managed copies), so a late answer stays on the original image and capture time. A candidate with another capture time, or a changed image file, is refused.
+  - A periodic request goes to a **frame capture** only (migration `0013_frame_annotations`: `frame_captures`, `frame_annotations`, both with triggers refusing UPDATE and DELETE). It never creates or changes a sighting.
+  - Append-only and idempotent: states already recorded are checked, and a later bind appends only what finished since.
+- **Read-only views:** `GET /api/v1/sightings`, `/api/v1/sightings/{id}/picture` and `/api/v1/annotations` (operator only: the descriptions never reach OpenClaw's context); `argus-admin observations annotations [--kind] [--status]`; the dashboard's **Sightings** list per run (picture, mission-frame position or the unresolved reason, the description and its state, the model label; no actions).
+- **Evidence helper:** `experiments/memory/vlm02.py` (`replay-bind`, `readback`, `gate`).
+
+## Contract decisions and acceptance
+
+| Contract decision | Where | Status |
+|---|---|---|
+| Model: the Gemma 4 E2B development sample, labelled, not admitted | `annotation-dev-v1.json` (`admitted: false`, `model_label`); every state line, DB row, API view and the dashboard carry it | **Done** (controlled and real) |
+| 1. First sightings and periodic frames; re-inspection type, no trigger | `Scheduler` | **Done**; re-inspection controlled only |
+| 2. Per-UAV queue of 4, priorities, `skipped: queue_full` | `UavQueue`, `Annotator.submit` | **Done** (controlled; real: 31 of 41) |
+| 3. `skipped: stale` after 30 s; `failed: timeout` after 60 s, worker moves on | `Annotator.sweep`, `_serve`; adapter deadline | **Done** (controlled; real stale: 1; real timeout with a 5 s probe limit: 7) |
+| 4. One live flight; #93's live limits as the "never blocks" checks; VLM latency recorded, not gated; controlled fault tests | `vlm02.py gate`; *Live steps* | Controlled tests **done**; live flight **prepared, not run** |
+| 5. Best-per-frame first sightings; every skip visible | `Scheduler.frames` | **Done** |
+| 6. Periodic every 30 s, newest frame, centre crop and whole view, lowest priority, stored against the frame only | `Scheduler`, frame captures | **Done** (real: 2 periodic requests, 0 sightings from them) |
+| 7. Results written to the run folder, bound at #92's post-flight ingest | `AnnotationLog`; `ingest --annotations` | **Done** (real replay) |
+| 8. API, CLI and a read-only dashboard Sightings list | `api.py`, `argus-admin`, `SightingsPanel` | **Done** (API, CLI and dashboard over the real replay's store) |
+| 9. Load before approval; `failed: model_unavailable`; no restart | `run_annotation` loads first and says `model ready`; `Annotator._unavailable` | **Done** (controlled; real load failure: 41 of 41) |
+
+| Acceptance criterion | Status | Evidence |
+|---|---|---|
+| Pending, completed, failed and skipped states remain inspectable | **Met (controlled and real replay)** | Every request is `pending`, then one final state, in the run folder, the store, the API and the CLI. Real: 123 annotations in one store, all four states (pending as each one's state 0). |
+| Inference waits never block SLAM, control or initial observation recording | **Controlled only; live pending** | The worker is its own process and reads only files the detector already wrote; sightings are ingested whether or not they were described (77 of 77 in the replay). The live checks are prepared (*Live steps*). |
+| Late responses bind to the original image/capture time; malformed output and queue overload are tested | **Met (controlled and real)** | Real: a completed answer 39.9 s after its request, bound to its sighting at 102.0 s with the worker's crop. Malformed output, overload, crash, hang and load failure: controlled tests. |
+
+## Controlled tests
+
+These use a scripted fake model; they show the machinery, not a real model.
+
+`packages/vlm/tests/test_vlm_annotation.py` (14 tests):
+- the committed settings pin the Gemma development sample; a different model config hash and `admitted: true` are refused;
+- the queue: priorities, the oldest lowest-priority request skipped when full (including the new one), expiry;
+- scheduling: one request per frame for its best candidate; periodic requests at 30 s, 60 s and on a frame with no candidate (95 s), never with a candidate; distinct capture IDs;
+- overload: 10 frames at once, a slow model, at most 4 waiting, every request one pending and one final state, `queue_full` counted;
+- malformed output: `failed: malformed_output: not_json`, raw reply kept, next request completed;
+- a crash on the second request: that request and every later one `failed: model_unavailable`, the model never called again;
+- a load failure: every request `failed: model_unavailable`, the run goes on;
+- a hung request (stops at its deadline): `failed: timeout`, the next one completed; a model that ignores the deadline: `timeout`, then unavailable;
+- stale requests skipped; requests left at a live stop `skipped: run_ended`;
+- serving order first sighting, first sighting, re-inspection, periodic;
+- `argus-vlm annotations` reading a file whose last line is still being written; the real adapter's deadline check.
+
+`apps/backend/tests/test_annotation_binding.py` (9 tests): the fixture's lines validate against the worker's own record model; binding (completed late answer on its original capture, malformed kept, `queue_full`, still pending, a periodic "person: yes" that creates no sighting, an unknown candidate reported unbound); evidence and estimates unchanged; a later bind appends only the new final state; another capture time or a changed crop refused; frame tables immutable; the CLI binding at ingest and listing; the API (sightings, picture, filters; the agent refused with 403); no truth names in the code.
+
+Dashboard: one component test against the controlled API (`App.test.tsx`: the Sightings list, its states, reasons and labels, no buttons, no writes).
+
+## Real-inference replay
+
+Gemma 4 E2B on the RTX 3050 Laptop GPU (4 GB), 4-bit NF4, under the shared heavy lock, at `877e290` (the timeout probe at `f3b4418`). No simulator ran. Input: #92's recorded detector run `obs02-det-perim-1` (#91's perimeter sweep `slm01-perim-1` in `argus_flood`: 170 frames, 39 with candidates, 77 candidates), released at its capture-time pace (`--replay-speed 1`).
+
+```bash
+W=/mnt/d/argus-models/google--gemma-4-E2B-it/4adf15748de9e1a0097b6274cee9c15836c41c37; D=/home/pandan/ARGUS/data
+flock ~/.local/share/argus-watch/heavy.lock .venv/bin/argus-vlm annotate --weights $W \
+  --detector-run $D/runs/obs02-det-perim-1 --out $D/runs/vlm02-replay-perim-1 --replay-speed 1
+.venv/bin/argus-vlm annotate --weights $D/vlm/no-such-weights \
+  --detector-run $D/runs/obs02-det-perim-1 --out $D/runs/vlm02-replay-perim-unavailable --replay-speed 4
+flock ~/.local/share/argus-watch/heavy.lock .venv/bin/argus-vlm annotate --weights $W \
+  --settings $D/vlm/vlm02-timeout-probe/annotation-timeout-probe.json \
+  --detector-run $D/runs/obs02-det-perim-1 --out $D/runs/vlm02-replay-perim-timeout5 --replay-speed 4
+uv run --frozen python experiments/memory/vlm02.py replay-bind --detections $D/runs/obs02-det-perim-1 \
+  --depth $D/runs/obs02-dpt-perim-1 --slam $D/slam/slm01/perim-1 \
+  --annotations $D/runs/vlm02-replay-perim-1 --out $D/runs/vlm02-bind-perim-1
+# then bind-annotations of the other two runs into the same scratch store, and vlm02.py readback
+```
+
+**1. The contract's settings (`vlm02-replay-perim-1`).**
+- Model ready in 199 s (verifying the 10 GB of weights on D: and the warm-up); load peak 3,948 MB of the whole GPU, inference steady at 3,256 MB; torch reserved 3,150 MB; process RSS 3.6 GB; available memory never below 4,556 MB (nothing else ran).
+- 41 requests: 39 first sightings, 2 periodic frames.
+- **9 completed, 31 `skipped: queue_full`, 1 `skipped: stale` (waited 30.0 s), 0 failed.** Both periodic requests were skipped as `queue_full`: as the lowest priority, they lose to first sightings whenever the queue is full.
+- Completed request time p50 10.3 s, p95 12.4 s (mean 11.0 s); queue wait p50 4.5 s, max 30.0 s; frame-to-description age p50 19.6 s, max 39.9 s.
+- All 9 answers were `person: unclear`, `support: ground`. That is the development sample's known hedging (#93), not a finding about the machinery.
+
+**2. Model unavailable (`vlm02-replay-perim-unavailable`).** The weights folder does not exist: `[vlm] model unavailable: the model failed to load: PinMismatch: … missing`. The run went on: **41 of 41 `failed: model_unavailable`** (39 first sightings, 2 periodic).
+
+**3. A real timeout (`vlm02-replay-perim-timeout5`).** The same settings with `timeout_s: 5` (a probe file outside Git, never used in a flight), so that Gemma's 10–12 s requests exceed it. **7 `failed: timeout`** (34 `queue_full`); every timed-out request returned **within 131 ms** of its timeout (mean 88 ms): the adapter stopped at its deadline and the worker went on with the next request. The model stayed `ready`.
+
+**Binding at ingest (`vlm02-bind-perim-1`, a scratch store).**
+- Ingest: 77 sightings, memory revision 1. Binding run 1: 41 requests, **39 bound to sightings and 2 to frame captures, 0 unbound**, 82 states (41 pending + 41 final). Binding again: 0 appended.
+- **Estimates unchanged by binding:** the sightings list before and after is identical. Periodic annotations bound to a sighting: 0.
+- **A late answer on its original capture** (`late-answer.json`): requested at 09:55:04.1, completed at 09:55:44.0 (39.9 s later). Its sighting and the annotation both have capture time 102.0 s; the crop capture is the worker's (`11956daa…`, crop window 480 px at x 160).
+- With runs 2 and 3 bound too: 123 annotations in one store (9 completed; 48 failed: 41 `model_unavailable` and 7 `timeout`; 65 `queue_full`; 1 `stale`; each with its pending state first). `verify`: consistent, 0 problems, 0 orphans, 3 frame captures.
+- **The API** over that store (as the dashboard reads it): 77 sightings, 39 with a description, 39 crop pictures and 38 frame pictures, 123 annotations, one label: "development model, not admitted".
+- Disk: 11 MB (store) and 3 MB (each worker run).
+
+**The dashboard over this store.** The backend (`uvicorn`) on the scratch store and the dashboard dev server, signed in as a throwaway operator, rendered by headless Chromium: "Sightings (77)", the newest 12 with their crop or frame picture, "Position unresolved: depth unavailable", "Description failed (timeout: no reply within 5 s)" or "Not described (queue full)" and the label "development model, not admitted" on each description; "65 older sighting(s) not shown"; no buttons. (The latest request shown is the timeout probe's, bound last.) The screenshot was not kept in Git.
+
+**Not shown on real data:** a crash during inference and a malformed reply (the forced-valid form cannot produce one); both are controlled tests. Re-inspection has no trigger.
+
+## Checks
+
+`bash scripts/check` on the code of this branch (before this document's commit): Ruff format and lint clean; pytest **1,108 passed**; plan and decision checks pass; dashboard API types match `openapi.json`; lint, type check, 20 tests and build pass.
+
+## Live steps
+
+**Status: prepared, not run.** For the machine tab on the reference laptop, holding the shared heavy lock (`~/.local/share/argus-watch/heavy.lock`) for the whole session as the machine tab does, with nothing else heavy running, in one loopback-only namespace shell (M5-REP01). It is #92's flight (`obs02-live-1`, the baseline without the worker) with the annotation worker added: #126's perimeter sweep of `demo-zone-a` in `argus_flood`, with ORB-SLAM3 and its adapter, `argus-detect live` (CUDA), `argus-depth live` and `argus-vlm annotate` (Gemma 4 E2B on CUDA) all online.
+
+Order (contract decision 9): the stack and ORB-SLAM3 start; then the worker loads the model, and only once it says `model ready` (or `model unavailable`) do the detector and depth start, and only then is the mission approved. So the load peak (about 6.5 GB of GPU allocation, partly in shared memory, and the 10 GB weight hash from D:) is over before takeoff.
+
+After landing, while the console run is still active:
+1. the depth `regions` pass;
+2. the ingest into the console backend's database, binding the worker's results (`--annotations`);
+3. a read-back, including the read-only API the dashboard's Sightings list uses.
+
+Then the stack stops (backend exit), a fresh read-back is compared with the first, and the "never blocks" checks run against `obs02-live-1`.
+
+**Setup (once, before entering the namespace).** A plain `uv sync` removes the model extra:
+
+```bash
+cd /home/pandan/ARGUS-worktrees/94-vlm-annotation
+uv sync --frozen --all-packages --extra model
+ps -eo pid,args | grep -E "bin/px4 |gz sim|colcon|cmake|cc1plus|vins|orbslam|argus-detect|argus-depth|argus-vlm" | grep -v grep   # must be empty
+df -h /mnt/c | tail -1                        # at least 5.6 GB free (the run writes about 0.6 GB)
+free -m                                       # note swap "used" now: see owner decision 1
+nvidia-smi --query-gpu=memory.used --format=csv   # must be about 0 MiB
+# Owner decision 1 (only if approved): empty the swap so #93's absolute swap limit measures this flight
+# sudo swapoff -a && sudo swapon -a
+```
+
+**In the namespace shell.** The stack, the adapter scripts and the backend all come from this branch, so the console database is migrated to `0013_frame_annotations`:
+
+```bash
+cd /home/pandan/ARGUS-worktrees/94-vlm-annotation
+unshare --user --map-root-user --net bash -c 'ip link set lo up && exec bash'
+source /opt/ros/jazzy/setup.bash
+source ~/argus-deps/ws_px4/install/setup.bash
+export FASTDDS_BUILTIN_TRANSPORTS=SHM ROS_DOMAIN_ID=0 PYTHONNOUSERSITE=1
+export PYTHONUNBUFFERED=1   # else "subscribed" and "model ready" reach the logs only at exit
+export ARGUS_VEHICLE=x500_stereo PX4_GZ_WORLD=argus_flood ARGUS_HOLD_AFTER_S=90
+export ARGUS_SLM01_OUT=/home/pandan/ARGUS/data/slam/slm01
+N=vlm02-live-1      # a new name each attempt: run_adapter.sh and the worker refuse an existing folder
+D=/home/pandan/ARGUS/data/runs; R=$D/$N; S=$ARGUS_SLM01_OUT/$N; V=$D/$N-vlm
+G=/mnt/d/argus-models/google--gemma-4-E2B-it/4adf15748de9e1a0097b6274cee9c15836c41c37
+PY=$PWD/.venv/bin/python
+# The perimeter-sweep mission, approved by the operator through the API (as in M2-OBS02).
+perimeter() {
+  local R=$1 API TOK H MID HASH
+  API=$(python3 -c "import json;print(json.load(open('$R/console.json'))['api_url'])")
+  TOK=$(curl -s -X POST -H 'Content-Type: application/json' \
+    -d '{"username":"operator","password":"operator"}' "$API/api/v1/auth/login" \
+    | python3 -c 'import json,sys;print(json.load(sys.stdin)["token"])')
+  H="Authorization: Bearer $TOK"
+  curl -s -X POST -H "$H" -H 'Content-Type: application/json' -d '{"label":"m2-vlm02"}' "$API/api/v1/runs" >/dev/null
+  read -r MID HASH < <(curl -s -X POST -H "$H" -H 'Content-Type: application/json' -d '{
+      "objective": "M2-VLM02 perimeter sweep of demo zone A", "zone_id": "demo-zone-a",
+      "uav_ids": ["uav-1"], "task_classes": ["zone_survey"],
+      "limits": {"min_altitude_m": 3, "max_altitude_m": 6, "max_speed_m_s": 2, "max_duration_sim_s": 300},
+      "interruption_policy": "complete_approved_route", "survey": {"pattern": "perimeter_sweep"}}' \
+    "$API/api/v1/missions/manual" \
+    | tee "$R/obs02-mission.json" \
+    | python3 -c 'import json,sys;d=json.load(sys.stdin);r=d["revisions"][-1];print(d["mission_id"],r["authorization_hash"])')
+  python3 -c "import json;r=json.load(open('$R/obs02-mission.json'))['revisions'][-1]['route'];print('route', r['generator_version'], r['pattern'], r.get('survey'));[print(' ', w) for w in r.get('waypoints', [])]"
+  read -r -p "mission $MID: perimeter_sweep route above. Approve and dispatch? [y/N] " ok
+  [ "$ok" = y ] || return 1
+  curl -s -X POST -H "$H" -H 'Content-Type: application/json' \
+    -d "{\"expected_revision\": 1, \"authorization_hash\": \"$HASH\"}" "$API/api/v1/missions/$MID/approve" >/dev/null
+  until curl -s -H "$H" "$API/api/v1/missions/$MID" | python3 -c 'import json,sys;sys.exit(0 if json.load(sys.stdin)["readiness"]["ready"] else 1)'; do sleep 1; done
+  curl -s -X POST -H "$H" -H 'Content-Type: application/json' -d '{"expected_revision": 1}' \
+    "$API/api/v1/missions/$MID/dispatch" >/dev/null && echo "dispatched $MID"
+}
+
+# 1. Stack, then ORB-SLAM3 and its adapter (job 2).
+ARGUS_RUN_DIR=$R bash simulation/scripts/sitl_executor.sh console > $R.out 2>&1 &
+until [ -e $R/console.json ]; do sleep 2; done
+experiments/slam/orbslam3/scripts/run_adapter.sh live $N --px4-run $R > $S.log 2>&1 &
+until grep -q "waiting for" $S.log; do sleep 2; done
+# 2. The annotation worker (job 3) loads the model BEFORE approval; it then waits for the detector run.
+.venv/bin/argus-vlm annotate --weights $G --detector-run $D/$N-det --out $V --duration-s 900 \
+  > $V.log 2>&1 &
+until grep -qE "model ready|model unavailable" $V.log; do sleep 2; done; grep -E "model (ready|unavailable)" $V.log
+# 3. Detector and depth (jobs 4 and 5), 240 s of wall time each; wait for both to subscribe.
+.venv/bin/argus-detect live --device cuda --duration-s 240 --out $D/$N-det \
+  --condition world=argus_flood --condition route=perimeter_sweep > $D/$N-det.log 2>&1 &
+.venv/bin/argus-depth live --duration-s 240 --out $D/$N-dpt > $D/$N-dpt.log 2>&1 &
+until grep -q "subscribed" $D/$N-det.log && grep -q "subscribed" $D/$N-dpt.log; do sleep 2; done
+grep -q "following" $V.log && echo "worker following the detector"
+# 4. Review, approve and dispatch the perimeter sweep; wait for takeoff, then landed and disarmed.
+perimeter $R
+last() { tail -1 $R/timeline.jsonl | python3 -c "import json,sys;r=json.loads(sys.stdin.read());sys.exit(0 if $1 else 1)"; }
+until last 'r["armed"]'; do sleep 2; done; echo armed
+.venv/bin/argus-vlm annotations --run $V --limit 3   # optional, any time: states so far
+until last 'r["landed"] and r["armed"] is False'; do sleep 2; done; echo "landed and disarmed"
+touch $S/stop; wait %2                        # ORB-SLAM3: final histories and alignments
+wait %4 %5                                    # detector and depth stop after their 240 s
+touch $V/stop; wait %3                        # the worker ends its current request; the rest: run_ended
+# 5. Depth regions; ingest and bind into the live console run; read-back (CLI and API).
+.venv/bin/argus-depth regions --run $D/$N-dpt --detections $D/$N-det
+export ARGUS_DATABASE_URL=sqlite:///$R/backend/argus.db ARGUS_DATA_DIR=$R/backend/data
+.venv/bin/argus-admin observations ingest --detections $D/$N-det --depth $D/$N-dpt \
+  --slam $S --annotations $V | tee $R/vlm02-ingest.json
+$PY experiments/memory/vlm02.py readback --out $R/vlm02-before-restart
+# 6. Stop the stack (the backend exits), then read back in fresh processes and compare.
+touch $R/control/stop; wait %1
+$PY experiments/memory/vlm02.py readback --out $R/vlm02-after-restart
+for f in list.json annotations.json; do
+  cmp $R/vlm02-before-restart/$f $R/vlm02-after-restart/$f && echo "$f identical"; done
+# 7. Flight and ORB-SLAM3 pass marks (#91), then the "never blocks" checks against obs02-live-1.
+$PY experiments/slam/orbslam3/slm01.py pass-marks $S --px4-run $R
+$PY experiments/memory/vlm02.py gate --px4-run $R --slam $S --baseline-slam $ARGUS_SLM01_OUT/obs02-live-1 \
+  --detector-run $D/$N-det --annotation-run $V --ingest $R/vlm02-ingest.json --out $R/vlm02-gate
+```
+
+If CUDA is unavailable inside the namespace, stop: the worker would run on the CPU and the evidence would not be the contract's. If the worker says `model unavailable`, the flight may continue (that is the contract's behaviour), but the run is not the live evidence; record it and re-run.
+
+**What to read:**
+
+| Check | Where |
+|---|---|
+| The model loaded before approval | `$V.log`: `model ready in … s` precedes `dispatched` in the shell; `$V/run.json` `model_status`, `model_load_s` |
+| Never blocks: #93's live resource limits (mean RTF ≥ 0.95, min ≥ 0.8; GPU ≤ 3,686 MB; available memory ≥ 768 MB; swap ≤ 256 MB; no stale battery; detector ≥ 1.9 selections per simulated second, none skipped or failed; ORB-SLAM3 tracking p95 ≤ 1.1 × `obs02-live-1`, no extra lost-tracking events or dropped frames; flight passed) | `$R/vlm02-gate/gate.md` |
+| Never blocks: every detector candidate is recorded as a sighting | the same table (ingest `observations_added` = detector candidates) |
+| The VLM's own latency (recorded, not gated) | `$R/vlm02-gate/gate.json` `recorded_not_gated`; `$V/summary.json` |
+| Pending, completed, failed and skipped states are inspectable | `$R/vlm02-before-restart/annotations.json` and `report.md`; `argus-admin observations annotations`; the API counts in `report.json` `api` |
+| Late answers bind to the original image and capture time | `$R/vlm02-before-restart/late-answer.json`: sighting and annotation capture times equal; the crop capture is the worker's |
+| Periodic frames never create a sighting | `report.json` `periodic_with_sighting` = 0 |
+| Consistent after restart | `vlm02-after-restart/verify.json`: consistent, 0 orphans; `cmp` identical |
+
+Afterwards, keep the small results: `$V/run.json`, `summary.json` and `annotations.jsonl`; the ingest summary, read-backs and gate; the SLAM records and pass marks. Once the numbers are recorded, delete the bulky files: the detector frames, the depth run's pairs and disparities, the worker's `images/` (the bound crops stay as managed copies under `$R/backend/data/observations/`), and the flight ulog and bag.
+
+## Owner decisions
+
+1. **Swap.** #93's limit is swap used ≤ 256 MB (absolute). The laptop already had 784 MB of swap in use at idle today, and the baseline flight `obs02-live-1` peaked at 797 MB without the worker, so this check fails before the worker runs. Options: empty the swap before the flight (`sudo swapoff -a && sudo swapon -a`, commented in the setup), or judge swap growth instead. **Recommended:** empty the swap before the flight and keep the absolute limit.
+2. **GPU memory.** Alone, the worker uses 3,256 MB of the whole GPU while describing (3,948 MB at its load peak, before approval). With the detector (about 560 MB in `obs02-live-1`) the flight will probably exceed #93's 3,686 MB limit. The flight is still worth running: it measures whether the shared 4 GB GPU (WSL can spill into shared memory) slows the detector or SLAM. If the GPU check fails while the rest pass, the owner decides whether that is a failure of "never blocks" (and the remedy: a smaller model, the detector on the CPU, or a later GPU) or an accepted limit of the development sample.
+3. **Contract amendment:** `SemanticAnnotation` keeps `raw_output` on a failed annotation and gains `admitted` (both provisional, *What exists*). Implemented as part of the approved contract's "malformed output" and "labelled" decisions.
+4. **Migration number.** `0013_frame_annotations` follows #92's `0012_spatial_memory`. #97 (launch configuration) also has a pending 0012/0013; whichever merges second renumbers.
+
+## Limits
+
+- Controlled checks are not model or flight evidence. The replay shows real inference and real states, but on a finished recording without the simulator, SLAM or detector running; "never blocks" is shown only by the live flight, which is prepared, not run.
+- The development sample's answers are not evaluated and are never evidence of VLM quality.
+- Binding is post-flight (#92's ingest). Live attaching during the flight is #95.
+- At about 11 s per request, the queue of 4 skips most first sightings when candidates arrive every second or two (31 of 39 in the replay), and periodic frames rarely run. That is the contract's bounded behaviour, recorded, not hidden.

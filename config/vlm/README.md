@@ -1,6 +1,6 @@
 # VLM configurations
 
-Each `*.json` file except the criteria is one versioned VLM configuration for `argus-vlm` (M2-VLM01, #93). It holds:
+Each `*.json` file except the criteria and the annotation settings is one versioned VLM configuration for `argus-vlm` (M2-VLM01, #93). It holds:
 - the pinned checkpoint: repository, revision, license, architecture and the SHA-256 of every file the processor and model read;
 - the runtime device, precision and attention;
 - the processor bounds: no image splitting, one 512 px tile and 64 image tokens per image;
@@ -39,3 +39,11 @@ Rules:
 - Changing anything means a new file with a new `config_id`.
 - A prompt file is pinned by hash; editing it without a new config is refused.
 - Configs and prompts must never reference evaluator truth (CI checks).
+
+## Annotation settings (M2-VLM02, #94)
+
+`annotation-dev-v1.json` configures `argus-vlm annotate`, the owner-approved contract of 2026-12-10. It pins `gemma-4-e2b-forced-v3.json` by its canonical hash and adds what the screening configs' `queue` section does not cover (the worker ignores that section):
+- **Model:** the Gemma 4 E2B development sample, `admitted: false`, labelled "development model, not admitted". It is never evidence of VLM quality; M3's trained model (#108–#110) replaces it.
+- **Requests:** first sightings (each frame's highest-confidence candidate) and periodic frames (every 30 s of capture time, the newest frame: a 240 px centre square and the whole view). Re-inspection is a request type with no trigger in M2.
+- **Queue:** at most 4 waiting per UAV; priority first sighting, re-inspection, periodic; when full, the oldest request of the lowest priority is `skipped: queue_full`.
+- **Time limits:** `skipped: stale` after 30 s waiting; `failed: timeout` after 60 s of inference; a model that has not returned 30 s after a timeout is treated as unavailable.
