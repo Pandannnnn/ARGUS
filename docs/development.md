@@ -96,7 +96,7 @@ curl -X POST -H "Authorization: Bearer $OPERATOR" -H "Content-Type: application/
   -d '{"label": "configured", "profile_id": "<id>"}' http://127.0.0.1:8000/api/v1/runs
 ```
 
-The shipped ORB-SLAM3 configuration stays `pending` until #91 (ORB-SLAM3 SLAM integration) merges, so this example is refused with `slam.configuration_id: not_admitted` until then. `ARGUS_MONITORS_DIR`, `ARGUS_SCENES_DIR` and `ARGUS_SLAM_CONFIGS_DIR` select other catalogs. The endpoints and refusals are listed in [interfaces](interfaces.md#run-profiles-and-configured-runs-m2-cfg01); the controlled tests are `apps/backend/tests/test_run_profiles.py` and the record is [M2-CFG01](evidence/m2-cfg01.md).
+The shipped ORB-SLAM3 configuration is `admitted` by #91 (ORB-SLAM3 SLAM integration, [M2-SLM01](evidence/m2-slm01.md)), so this example resolves once `uav-1` is registered. `ARGUS_MONITORS_DIR`, `ARGUS_SCENES_DIR` and `ARGUS_SLAM_CONFIGS_DIR` select other catalogs. The endpoints and refusals are listed in [interfaces](interfaces.md#run-profiles-and-configured-runs-m2-cfg01); the controlled tests are `apps/backend/tests/test_run_profiles.py` and the record is [M2-CFG01](evidence/m2-cfg01.md).
 
 ## Reports (controlled feed)
 

@@ -9,6 +9,9 @@ Issue: [#91](https://github.com/Pandannnnn/ARGUS/issues/91). The contract is the
   - the live SITL flight with ORB-SLAM3 online (`live-1`) ran.
   - Both runs aligned online in the 10 s window and resolved every pose. The live flight meets all four pass marks, and `pass-marks` reports all four PASS. The checker now reads a console run's execution state from its backend (*Live results*).
   - No loop closure occurred in either run (a finding).
+- **2026-12-10** (*Loop-closure recording: result*, *Alignment re-fit after history corrections*):
+  - the two-lap loop recording `slm01-loop-1` was ACCEPTED and replayed (`loop-2`): 4,137 records, 0 invalid, admitted on ORB-SLAM3's inertial optimizations, and **no loop closure** (the agreed finding);
+  - the startup alignment is re-fitted after corrections inside its window (owner decision of 2026-12-10): 43 versions on `loop-2`, and the recomputed versions bring `perim-1`'s median height from 7.10 m to 4.64 m and `live-1`'s from 4.59 m to 5.08 m (PX4: 5.0 m).
 
 Machine: the owner's reference laptop (8 GB WSL2, 8 logical CPUs), shared with other agents. Every heavy job ran alone under the shared lock. No simulator ran for the replays.
 
@@ -48,7 +51,7 @@ Machine: the owner's reference laptop (8 GB WSL2, 8 logical CPUs), shared with o
 | Node IDs, timestamps, culled/missing references and map resets are handled explicitly | **Met** | ARGUS capture sequences with native frame and keyframe IDs kept in the native export. 774 culled keyframes were resolved through retained ancestry (1,180 captures), with 0 lost anchors. A new map is a `reset` linked to its predecessor. A capture that loses its anchor forces a complete batch (controlled test). Clocks are kept separate. |
 | No latest-map-to-odom-only shortcut stands in for optimized history | **Met** | Every batch is a coherent read of the whole session under ORB-SLAM3's map lock (328 reads, 0 with a concurrent pose write), and each capture's own corrected pose is used. Admission passes on native optimizations that moved earlier captures (3 batches, all nonuniform). |
 | Actual online historical corrections, validated capture-pose reconstruction, stable removed-anchor handling and explicit tracking/reset/rebase cases pass the common contract | **Met** on recorded inputs | Every record of all four runs validates against `argus_contracts` (0 invalid, 0 order errors). Rebases: exact `rebase` events per session. Resets: three in `reset-1`, one natural reset per run; see *Tracking loss and reset*. |
-| Freeze external alignment after the fixed startup window; a disconnected new session remains unresolved until native recovery reconnects it | **Unresolved new sessions: met** (`reset-1`). **Alignment: implemented and controlled-tested; missing in the rep05 runs, which have no references** | The window is the owner's amended rule of 2026-12-06 (*Startup alignment*). `rep05-dev-1` was recorded without `--with-init-refs`, so every run reports `alignment_missing`; nothing was fitted from the ulog. In `reset-1` the two new sessions (854 pose samples) are `session_reset`, and no earlier capture leaks into them. The OFFLINE ulog comparison applies the same rule: session 0 aligns and resolves, and the new sessions stay unresolved. On real references the online aligner froze `aligned` in both live-step runs: 201 pairs each, position residual RMS 0.55 m (`perim-1`) and 0.27 m (`live-1`). Every pose sample of the first session resolved (*Live results*). |
+| Freeze external alignment after the fixed startup window; a disconnected new session remains unresolved until native recovery reconnects it | **Met** | **Unresolved new sessions:** `reset-1` (three resets, 854 pose samples left unresolved, nothing leaks across sessions) and the natural post-landing resets. **Alignment:** computed online from PX4 local-position run inputs in the owner's window (10 s from the later of IMU initialization and takeoff, 30 s deadline) and frozen per version; a correction of a window capture produces a new linked version (owner decision of 2026-12-10). Aligned online on `perim-1`, `live-1` and `loop-2`. `loop-2` wrote 43 versions online (median height 5.10 m); `perim-1` and `live-1` predate the re-fit, and their versions recomputed from their own inputs give 15 (4.64 m after BA 2) and 16 (5.08 m), against PX4's 5.0 m (*Alignment re-fit after history corrections*, *Loop-closure recording: result*). Explicitly `alignment_missing` on the `rep05-dev-1` runs, which have no references; nothing is fitted from the ulog. |
 
 **Verification:** contract fixtures for the history/revision semantics are the controlled tests below. The real correction example is the VIBA 2 batch. Old observation poses changed online: capture 190 is traced under *Online corrections*.
 
@@ -282,7 +285,7 @@ uv run --frozen python experiments/slam/orbslam3/slm01.py analyze /home/pandan/A
 
 Latencies are recorded with no fixed limit (#100/#104 set limits later).
 
-## Loop-closure recording (prepared, not flown)
+## Loop-closure recording: plan (flown 2026-12-10; result below)
 
 Owner decision of 2026-12-10 ([comment](https://github.com/Pandannnnn/ARGUS/issues/91#issuecomment-7577919839)): one loop-friendly recording. It flies **two full laps** of the perimeter sweep at the same 5 m height, slower, recorded with `--with-init-refs`. Both estimators replay it. If neither closes a loop on it, that is recorded as a finding.
 
