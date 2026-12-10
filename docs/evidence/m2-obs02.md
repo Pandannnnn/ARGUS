@@ -375,6 +375,8 @@ The ingest summary, annotation, both read-backs, `alignment.json`, `alignments.j
 
 The flight ran at `4868480`. Since then, #92's ingest code changed: the merges of #91 and `main`, the migration renumbered to `0012`, and the fix for a run without an alignment. So the post-flight steps were re-run offline at `c6b3b9d` (clean tree) on the same flight's outputs. Nothing flew again.
 
+**The flight's own database is not readable by the merged code.** `data/runs/obs02-live-1/backend/argus.db` was written at `4868480` under the pre-renumber revision `0011_spatial_memory`. It is kept as written, but this code refuses to open it ("unknown revision"). The readable copy of the same sightings is the re-run's `data/runs/obs02-live-1-rerun/scratch-gated/argus.db` (`0012_spatial_memory`). Any local database created on this branch before the renumber must be recreated.
+
 **From the original flight** (not re-run; they don't depend on #92's code):
 - the flight itself;
 - the detector run `obs02-det-live-1` and the depth run `obs02-dpt-live-1`, including the depth `regions` pass;
