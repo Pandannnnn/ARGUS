@@ -2,7 +2,7 @@
 
 Controlled checks on temporary SQLite databases, credential stores and catalogs. The SLAM
 catalog here is a test fixture that marks the ORB-SLAM3 configuration admitted; the shipped
-``config/slam`` entry stays pending until #91 merges. No process, simulator or model runs.
+``config/slam`` entry is admitted by #91 (M2-SLM01). No process, simulator or model runs.
 """
 
 import hashlib
@@ -54,7 +54,7 @@ def slam_entry(**overrides):
         "version": 1,
         "upstream": {"orbslam3_commit": "4452a3c4ab75b1cde34e5505a36ec3f9edcdc4c4"},
         "files": [{"role": r, "path": p, "sha256": sha256(p)} for r, p in PINNED.items()],
-        # Test fixture: admitted with an existing evidence record (the real one is pending).
+        # Test fixture: admitted with an existing evidence record.
         "admission": {"status": "admitted", "issue": 91, "evidence": "docs/evidence/m3-orb01.md"},
         **overrides,
     }
@@ -542,14 +542,14 @@ def test_slam_configuration_must_be_admitted_supported_and_pinned(client, tokens
     assert check(client, tokens, document()) == {"valid": True, "problems": []}
 
 
-def test_the_shipped_orbslam3_configuration_is_pinned_and_pending(profile_settings):
-    """The real catalog entry's files match their pins; admission waits for #91."""
+def test_the_shipped_orbslam3_configuration_is_pinned_and_admitted(profile_settings):
+    """The real catalog entry's files match their pins, and #91's evidence admits it."""
 
     from argus_backend.features.runs.slam_catalog import resolve_slam
 
     resolved, found = resolve_slam(CONFIG_ID, REPOSITORY_ROOT / "config" / "slam")
-    assert resolved is None
-    assert [(p.path, p.code) for p in found] == [("slam.configuration_id", "not_admitted")]
+    assert found == []
+    assert resolved is not None
 
 
 def test_scenario_variants_match_the_scene_generator():
