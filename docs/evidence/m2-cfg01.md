@@ -1,6 +1,6 @@
 # M2-CFG01 evidence: run profiles, immutable run configurations and participant enforcement
 
-Issue: [#96](https://github.com/Pandannnnn/ARGUS/issues/96). The contract is the owner-confirmed grilling record in the issue body (2026-12-05). It follows [ADR 0023](../adr/0023-run-configuration-and-mission-authority.md) and the [run setup plan revision](../decisions/run-setup-plan-revision.md).
+Issue: [#96](https://github.com/Pandannnnn/ARGUS/issues/96). The contract is the owner-confirmed grilling record in the issue body (2026-12-05). On 2026-12-10 the owner approved implementation and accepted the four implementation choices below ([comment](https://github.com/Pandannnnn/ARGUS/issues/96#issuecomment-7578212779)). It follows [ADR 0023](../adr/0023-run-configuration-and-mission-authority.md) and the [run setup plan revision](../decisions/run-setup-plan-revision.md).
 
 **Status: controlled checks pass. There is no real-run evidence, and none is claimed.** Every check below runs on temporary SQLite databases, credential stores and catalogs through the HTTP API and the OpenClaw toolbox. No simulator, PX4, SLAM process or model ran. Whether a configured run's choices match the processes actually running is #97 (launch configuration). The dashboard is #98 (run-setup dashboard).
 
@@ -83,23 +83,22 @@ Rejecting a mission is still possible, and no command reaches `uav-2`. The subse
 
 ## Implementation decisions
 
-These are routine implementation choices within ADR 0023, not new architecture.
+These are implementation choices within ADR 0023, not new architecture. The owner accepted the last four on 2026-12-10 ([decisions](https://github.com/Pandannnnn/ARGUS/issues/96#issuecomment-7578212779)).
 
 - **The SLAM catalog lives in `config/slam/` and is read by Runs.** No backend capability owned SLAM configuration. #91's code has no configuration registry. The profile references a configuration by stable ID; the reviewed catalog file pins its files and admission. #91's code is not imported.
-- **The shipped ORB-SLAM3 entry is `pending`.** #91 is not merged, so nothing is admitted on `main`. A real profile naming it is refused `not_admitted` until the entry is flipped to `admitted` with `docs/evidence/m2-slm01.md`. The tests use an admitted fixture entry with the same pinned files.
-- **Report filters are recorded, not yet applied to the poller.** The snapshot records the selected monitor (hash) and its effective filters. The running poller still uses the backend's `ARGUS_REPORT_MONITOR`. Checking that the running monitor matches the snapshot is the readiness check of #97.
-- **Two new rejection reasons** (`unresolved_reference`, `not_run_participant`). They are additive; M1 requests get the same responses as before.
+- **The shipped ORB-SLAM3 entry is `pending`.** #91 is not merged, so nothing is admitted on `main`. A real profile naming it is refused `not_admitted`. Whichever of #91 and #96 merges last flips the entry to `admitted`, with `docs/evidence/m2-slm01.md` as its evidence. The tests use an admitted fixture entry with the same pinned files.
+- **Report filters are recorded, not yet applied to the poller.** The snapshot records the selected monitor (hash) and its effective filters. The running poller still uses the backend's `ARGUS_REPORT_MONITOR`. #97 (launch configuration) enforces the selection against the running monitor at run start.
+- **Two new rejection reasons** (`unresolved_reference`, `not_run_participant`). They are additions only; M1 requests get the same responses as before.
+- **Development flood scenes only.** M2 profiles refuse the sealed evaluation scene, which is reserved for the M5 locked profiles.
 
 ## Checks
 
-The steps of `bash scripts/check` passed on the branch head (2026-12-10):
+The full `bash scripts/check` passed (exit 0) on 2026-12-10, at the commit that adds this record:
 - Ruff format and lint;
+- the Python suite: 890 passed, including the replay-recorder tests;
 - plan and decision validation;
 - API drift (`openapi.json` and `schema.d.ts` regenerated);
-- dashboard lint, type check, tests (19) and build;
-- the Python suite: 873 passed.
-
-17 replay-recorder tests (`experiments/replay/tests/test_raw_replay_record.py`) were deselected in the final run. They refuse to record while the shared laptop's `C:` drive is below its 5 GB host reserve (4.8 GB free at the time). That is a disk condition, unrelated to this change. They passed in an earlier full run on the same branch, before the disk filled.
+- dashboard lint, type check, tests (19) and build.
 
 `test_run_profiles.py` adds 22 tests (30 with the parametrized schema cases); the earlier backend tests pass unchanged apart from two expected lists: the head revision and tables in `test_persistence.py`, and the route list in `test_foundation.py`.
 
