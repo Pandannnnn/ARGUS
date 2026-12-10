@@ -381,11 +381,12 @@ def gate(args) -> int:
             "max",
         ),
         _check(
-            "ORB-SLAM3 tracking ms p95, with / without the worker",
+            "ORB-SLAM3 tracking ms p95, this flight / baseline flight without the worker",
             ratio,
             live["slam_tracking_ms_p95_ratio_max"],
             "max",
-            f"processing p95 {run['tracking_ms_p95']} vs baseline {base['tracking_ms_p95']} ms",
+            f"processing p95 {run['tracking_ms_p95']} vs baseline {base['tracking_ms_p95']} ms "
+            "(--baseline-slam, e.g. obs02-live-1 at 5 m: not the same flight without the worker)",
         ),
         _check(
             "ORB-SLAM3 extra lost-tracking events",
