@@ -1,14 +1,14 @@
 # M2-VIN01 evidence: VINS-Fusion stereo-inertial + loop_fusion on recorded inputs
 
-Issue: [#99](https://github.com/Pandannnnn/ARGUS/issues/99). The contract is the issue plus the owner-approved grill comment of 2026-12-06, which shares #91's rules (same #89 recordings, startup alignment window, transport and camera-blackout fault replay), and the owner's alignment amendment of 2026-12-06 ([comment](https://github.com/Pandannnnn/ARGUS/issues/99#issuecomment-7458697433)). The runs use recordings only; nothing was flown. Run folders stay in the git-ignored `data/slam/vin01/`.
+Issue: [#99](https://github.com/Pandannnnn/ARGUS/issues/99). The contract is the issue plus the owner-approved grill comment of 2026-12-06, which shares #91's rules (same #89 recordings, startup alignment window, transport and camera-blackout fault replay), the owner's alignment amendment of 2026-12-06 ([comment](https://github.com/Pandannnnn/ARGUS/issues/99#issuecomment-7458697433)), and the owner's decisions of 2026-12-10 ([comment](https://github.com/Pandannnnn/ARGUS/issues/99#issuecomment-7577919249)). Under those decisions, the alignment window is 10 s from the later of initialization and takeoff, a loop-friendly recording will be flown, and the odometry-only pacing is investigated within a 30-minute limit. The runs use recordings only; nothing was flown. Run folders stay in the git-ignored `data/slam/vin01/`.
 
 **Status (2026-12-10):**
 - **Done:** the port is built. Replays are done on `rep05-dev-1` (nominal, camera blackout and camera dropout) and on #91's perimeter recording `slm01-perim-1`.
 - **Not demonstrated:**
   - VINS-Fusion made **no loop closure** on either recording, so no native optimization has corrected history on real data yet. Primary history admission is therefore **not demonstrated**.
-  - Under the agreed window, VINS gets **no startup alignment** on the perimeter recording.
   - A complete odometry-only replay failed twice on replay pacing.
-- **For the owner:** these results are listed in *Owner decisions*.
+- **Alignment:** with the window decided on 2026-12-10, VINS aligns on the perimeter recording at 0.40 m RMS.
+- **Pending:** a loop-friendly recording (two slow perimeter laps, with references) is to be flown and replayed.
 
 ## Pins and build
 
@@ -122,32 +122,29 @@ See [the SLAM interface](../slam-interface.md#transport-m2-vin01-99-shared-with-
   - Rotation: p95 0.20°.
   - Induced location error at 20 m: p95 4.9 cm.
 - **Covariance:** unavailable, as before (0 populated messages).
-- **Alignment, under the agreed rule: missing.**
-  - The window is the first 10 s after initialization (24.93–34.93 s), all on the ground while VINS is lost.
-  - It holds no pose samples, so the fit has 0 pairs. Initialization was 22 s *before* takeoff, so the 30 s deadline is met; the window is simply empty.
-  - Positions stay unresolved in mission ENU.
-- **What-if, for the owner only:** this is not the rule. If the window began at VINS's first tracking state (47.61 s):
-  - the fit has 99 pairs, residual 0.41 m RMS (max 0.67 m), yaw residual 2.4°;
-  - online positions against PX4's estimate over the flight: mean 0.90 m, p95 1.53 m;
-  - for comparison, ORB-SLAM3 aligned at about 0.55 m RMS under the rule.
-  - The numbers are in `perim-2/what-if-alignment-from-first-tracking.json`.
+- **Alignment from run inputs, under the rule of 2026-12-10:** the window is 10 s from the later of initialization and takeoff, here takeoff, 46.99–56.99 s.
+  - The fit used 98 pairs: residual 0.40 m RMS (max 0.64 m), yaw residual 2.4°, no scale. It is frozen.
+  - Online positions in mission ENU against PX4's own estimate over the whole flight (PX4's EKF, not ground truth): mean 0.91 m, p95 1.52 m.
+  - Under the earlier rule (10 s after initialization), the window was 24.93–34.93 s, all on the ground while VINS was lost. It held 0 pose samples, so there was no alignment. That result is why the rule changed.
+  - For comparison, ORB-SLAM3 aligned at about 0.55 m RMS on this recording (#91).
 
-## Owner decisions
+## Owner decisions (2026-12-10) and their outcome
 
-1. **Alignment start for an estimator that initializes before takeoff.** VINS-Fusion's stereo-inertial solver initializes on the ground with no motion. It then has no trackable features until the vehicle climbs, so the agreed window (10 s after initialization) is empty and VINS never aligns. Options:
-   - keep the rule, and VINS stays unaligned on these flights;
-   - start the window at the first tracking state for every estimator;
-   - start it at the later of initialization and takeoff.
-2. **No loop closure on either recording.** Primary admission needs an operational historical correction. VINS-Fusion (and ORB-SLAM3 in #91) closed no loop on the lawnmower or the perimeter flight. A longer or more overlapping flight, or explicit revisits, would be needed to demonstrate one. This decides whether #100's comparison can proceed.
-3. **Odometry-only replay.** Two full replays without loop_fusion failed early on `pacing_lag` (0.30–0.78 s late). Every replay with loop_fusion (5) kept pacing. The cause is not found. The refusal itself is shown on both partial runs and on the controlled fixtures.
+1. **Alignment start (decided):** 10 s from the later of IMU initialization and takeoff, with the 30 s deadline unchanged. Implemented in the shared `argus_slam.common.alignment`, which #91 takes verbatim. VINS now aligns on the perimeter recording (above). The offline comparison on `rep05-dev-1` with the same rule: the window is 24.95–34.95 s (takeoff), 98 pairs, 0.29 m RMS; online positions are mean 0.69 m, p95 1.31 m from PX4's estimate.
+2. **Loop closure (pending):** the machine tab will fly one loop-friendly recording: two full perimeter laps at one height, slower, with `--with-init-refs`. VINS will be replayed on it. If no loop closes there either, that is recorded as the agreed finding.
+3. **Odometry-only pacing (time-boxed, not fixed):** this is a limit.
+   - **Ruled out:** a subscriber that only loop_fusion would provide. The replay waits for subscribers only before pacing starts, capped at 10 s, and every run waits the full 10 s anyway, because nobody subscribes to `camera_info`.
+   - **What all failing attempts share:** the ROS sink fell behind the pacer. It had 209 and 110 messages queued when the pacer slipped 0.78 s and 0.30 s, 5–8 s into the replay. A completed loop run (`perim-2`) also queued up to 376 messages, but stayed within 18 ms.
+   - **Likely cause:** `publish()` of reliable 640×480 images stalls under load and starves the pacer thread. Nothing structural in the odometry-only path was found.
+   - **Not done:** fixing it would mean changing #89's replay sink, which is outside #99. The refusal itself stands on the real declarations and the controlled fixtures.
 
 ## Acceptance (current)
 
 | Criterion | Status |
 |---|---|
-| Actual recorded input and a native optimization expose corrected historical capture references with availability times | **Partly.** Real keyframe refinements of earlier captures are delivered with availability times (774 and 807 batches). **No native loop optimization occurred** on either recording, so a global correction is not demonstrated (owner decision 2). |
-| VIO and loop_fusion versions, configuration and build pinned; an odometry-only path fails primary history admission | Pins **met**. The refusal is **met** on the controlled fixtures and on the real declarations of `odom-only-1/2` (`odometry_only: historical corrections are declared unavailable`). A *complete* odometry-only replay is **not met** (owner decision 3). |
-| Keyframe ancestry, reconstruction accuracy, initialization-only alignment, loss/reset/rebase and unavailable covariance are explicit | **Met on real runs:** ancestry (native keyframe index → capture), reconstruction accuracy (leave-one-out on two recordings), loss, reset (dropout) and unavailable covariance. Alignment is computed with the shared rule from run inputs and is explicitly **missing** on both recordings: no references on `rep05-dev-1`, and an empty window on the perimeter (owner decision 1). Rebase: VINS declares none (no native change of basis), so this rests on the controlled contract only. |
+| Actual recorded input and a native optimization expose corrected historical capture references with availability times | **Partly.** Real keyframe refinements of earlier captures are delivered with availability times (774 and 807 batches). **No native loop optimization occurred** on either recording, so a global correction is not demonstrated. The loop-friendly recording is pending (decision 2). |
+| VIO and loop_fusion versions, configuration and build pinned; an odometry-only path fails primary history admission | Pins **met**. The refusal is **met** on the controlled fixtures and on the real declarations of `odom-only-1/2` (`odometry_only: historical corrections are declared unavailable`). A *complete* odometry-only replay is **not met**, a documented limit (decision 3). |
+| Keyframe ancestry, reconstruction accuracy, initialization-only alignment, loss/reset/rebase and unavailable covariance are explicit | **Met on real runs:** ancestry (native keyframe index → capture), reconstruction accuracy (leave-one-out on two recordings), loss, reset (dropout) and unavailable covariance. Alignment is computed from run inputs with the shared rule. It is **met** on the perimeter recording (0.40 m RMS) and explicitly **missing** on `rep05-dev-1`, which has no references. Rebase: VINS declares none (no native change of basis), so this rests on the controlled contract only. |
 | Changing ARGUS projection/association, or using truth, to make the pipeline pass is refused | **Met** (controlled). The adapter, scripts and config read no truth or flight topics, which a static test checks. Alignment refuses truth sources. The ulog comparison is offline and labelled as such. |
 
 ## Limits
