@@ -176,10 +176,45 @@ def test_input_gap_copy_stops_camera_and_imu_and_replays_only_as_a_diagnostic(tm
 
 
 @pytest.mark.parametrize(
-    "arg", ["input-gap", "input-gap:1:0.05", "input-gap:1:11", "input-gap:-1:2"]
+    "arg",
+    [
+        "input-gap",
+        "input-gap:1:0.05",
+        "input-gap:1:11",
+        "input-gap:-1:2",
+        "input-gap:1:2:1.5",
+        "input-gap:1:2:-0.1",
+        "input-gap:1:2:0.1:4",
+        "camera-dropout:1:4:0.1",
+    ],
 )
 def test_input_gap_duration_is_bounded(tmp_path, capsys, arg):
     archive = make_archive(tmp_path, seconds=0.5)
     assert main(["derive-fault", str(archive), str(tmp_path / "f"), "--fault", arg]) == 2
     assert out_json(capsys)["status"] == "refused"
     assert not (tmp_path / "f").exists()
+
+
+def test_input_gap_imu_can_stop_before_the_camera(tmp_path, capsys):
+    """#151: with an IMU lead the IMU stops first; the camera stops for the window only."""
+
+    from argus_replay import cdr
+    from argus_replay.mcap import McapReader
+    from synth import TOPICS
+
+    archive = make_archive(tmp_path, seconds=6.0)
+    dst = tmp_path / "gap"
+    assert main(["derive-fault", str(archive), str(dst), "--fault", "input-gap:1:2:0.2"]) == 0
+    assert out_json(capsys)["verify"]["ok"]
+    assert "the IMU stopping 0.2 s before the camera" in arc.load_manifest(dst)["label"]
+    derived = arc.recording_status(dst)["derived_fault"]
+    lo, hi = derived["window_stamp_ns"]
+    assert derived["imu_window_stamp_ns"] == [lo - 200_000_000, hi]
+    assert derived["affected"] == {"images": 80, "camera_info": 80, "imu": 440}
+    images = imu = 0
+    for msg in McapReader(arc.bag_files(dst)[0]).messages():
+        stamp = cdr.stamp_ns(msg.data, "clock" if msg.channel.topic == "/clock" else "header")
+        if lo - 200_000_000 <= stamp < lo:
+            images += msg.channel.topic == TOPICS["left_image"]
+            imu += msg.channel.topic == TOPICS["imu"]
+    assert images == 4 and imu == 0  # frames still arrive while the IMU is already missing
