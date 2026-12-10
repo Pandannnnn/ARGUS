@@ -20,7 +20,7 @@ This capability owns immutable observation evidence, common stereo projection, c
   - It writes the `Observation` and `ObservationEstimate` contracts, and the run events `ObservationRecorded` and `MemoryRevisionPublished`.
   - Reading the same folders again adds nothing.
 - `artifacts.py`: content-addressed copies under `ARGUS_DATA_DIR/observations/<run>/`, registered in `runs.artifacts`. It also verifies them and lists orphans.
-- `annotations.py`: provisional crop captures and append-only `SemanticAnnotation` states (`pending`, then one final state), for sightings and, from #94, periodic frames (`frame_captures`, `frame_annotations`, migration `0013_frame_annotations`). They never touch evidence or estimates.
+- `annotations.py`: provisional crop captures and append-only `SemanticAnnotation` states (`pending`, then one final state), for sightings and, from #94, periodic frames (`frame_captures`, `frame_annotations`, migration `0014_frame_annotations`). They never touch evidence or estimates.
 - `annotation_runs.py` (#94): binds an `argus-vlm annotate` run folder. A first sighting's states go to the sighting of its detector candidate, as a crop capture with the worker's own capture ID, crop window and images, so a late answer stays on the original capture. A periodic frame's states go to a frame capture only, never a sighting. Idempotent: a later bind appends only the states written since.
 - `api.py` (#94): `GET /api/v1/sightings`, `/api/v1/sightings/{id}/picture` and `/api/v1/annotations`, read-only and operator only. Descriptions carry the model's label ("development model, not admitted").
 - `queries.py`:

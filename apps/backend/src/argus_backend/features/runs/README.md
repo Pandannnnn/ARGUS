@@ -7,3 +7,5 @@ Status: implemented for M1-RUN01 (model exchanges are exercised with controlled 
 - `recording.py`: `record_event`, `record_model_exchange`, `register_artifact`, `require_active_run` for other slices, inside their unit of work.
 - `manifest.py`: configuration/version snapshot at run start; `redaction.py`: credential removal before storage.
 - `repository.py`: low-level `add_run` / `get_run`.
+- M2-CFG01 (#96): `profiles.py`, `profile_schema.py`, `resolution.py`, `scenarios.py`, `slam_catalog.py` and `configuration.py`: run profiles and the immutable configured-run snapshot.
+- M2-CFG02 (#97): `launch.py`: prepare a launch configuration (`launch_sha256`, expected runtime, manual instructions), verify the running components (report monitor, Fleet readiness, each participant's runtime report), the run-start recheck under the write lock, and `RuntimeChanged` drift records. ARGUS launches nothing.

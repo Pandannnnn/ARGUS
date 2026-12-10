@@ -1,6 +1,26 @@
 # M2-VLM02 evidence: bounded asynchronous semantic annotations
 
-**Status (2026-12-10):**
+**Status (2026-12-10): ready to merge, with the live "never blocks SLAM and the simulator" criterion UNMET on this laptop** (owner decision of 2026-12-10, *Owner decisions* 6).
+- **The machinery is proven** by:
+  - the controlled tests (queues, priorities, stale and timeout handling, malformed output, crash, hang and load failure, binding, API, CLI and dashboard);
+  - the real-inference replays (Gemma and the SmolVLM stand-in on the GPU, with real completed, skipped and failed states bound to their sightings at ingest);
+  - the offline probes (*Stall diagnosis*).
+- **Never blocks initial observation recording, control and the flight: met live.** In all three flights every airborne candidate was recorded, and `vlm02-live-3` passed every #91 pass mark with no PX4 failsafe.
+- **Never blocks SLAM and the simulator: not met live on this laptop** (RTX 3050 4 GB, 8 GB WSL2). Three flights, with the trend:
+
+  | Flight | Model | Whole GPU | RTF min, run (in flight) | ORB-SLAM3 | Tracking p95 ratio |
+  |---|---|---|---|---|---|
+  | `vlm02-live-1` | Gemma 4 E2B | 3,914 MB | 0.0 | crashed (exit 139) | 1.46 |
+  | `vlm02-live-2` | SmolVLM-256M stand-in | 1,341 MB | 0.004 | crashed (exit 139) | 1.68 |
+  | `vlm02-live-3` | stand-in, `--gpu-duty 0.5` | 1,341 MB | 0.082 (0.576) | ran the whole flight | 1.91 |
+
+  - The remaining dip: the run's minimum RTF of 0.082 came 32 s before takeoff, while the worker was busy on the pad; in flight 2 of 67 samples were about 0.58.
+  - The tracking ratio compares an 8 m flight with a 5 m baseline without the worker, so it mixes in the height change.
+  - The likeliest cause is the GPU shared with Gazebo's camera rendering (*Stall diagnosis*).
+- **Revisited** with M3's trained model (#108–#110) or new hardware.
+- **ORB-SLAM3's segfault on input gaps** (both crashed flights and an earlier #91 replay) is tracked in #151.
+
+**History:**
 - Done: the worker, the queues, the binding at ingest, the API, CLI and dashboard list, and their controlled tests; a **real-inference replay** with Gemma 4 E2B on the GPU over a recorded detector run, with real completed, skipped and failed states bound to their sightings at ingest (*Real-inference replay*).
 - **First live flight `vlm02-live-1` with Gemma: gate FAILED** (*Live results: `vlm02-live-1`, the Gemma finding*). The flight completed without a PX4 failsafe and every airborne candidate was recorded (56 of 56), but the machine did not keep up: the GPU reached 3,914 MB, whole-machine stalls brought the real-time factor down to 0.02, ORB-SLAM3 crashed mid-flight (exit 139) and the detector fell below its selection rate. **Finding: Gemma 4 E2B cannot run live beside the simulator on this laptop.**
 - **Owner decision (2026-12-10): re-fly the live check once with a tiny stand-in** that fits the GPU budget: SmolVLM-256M in the same forced-valid v3 form (`config/vlm/annotation-live-standin-v1.json`, "development stand-in, not admitted"). #94's acceptance concerns the queue, timing and binding machinery, not answer quality. Gemma stays the development sample for offline and replay use.
@@ -23,7 +43,7 @@ Issue: [#94](https://github.com/Pandannnnn/ARGUS/issues/94). Contract: [the owne
 
 **The models are not admitted.** Every result carries its model, revision, precision and prompt hash, `admitted: false` and its settings' label. The answers are never evidence of VLM quality and are used for no decision. M3's trained model (#108–#110) replaces both.
 - **Development sample:** Gemma 4 E2B (`config/vlm/gemma-4-e2b-forced-v3.json`, 4-bit NF4, forced-valid answers), settings `annotation-dev-v1`, label "development model, not admitted": offline, replay and demos.
-- **Live stand-in:** SmolVLM-256M (`config/vlm/smolvlm-256m-forced-v3.json`, bfloat16, the same forced-valid v3 task settings: same images, prompt, output and parse rule), settings `annotation-live-standin-v1`, label "development stand-in, not admitted": the live never-blocks check only. The settings differ from `annotation-dev-v1` only in the model and the label (tested). Each run's label is stored with its states (migration 0013 adds `model_label`) and shown by the API, the CLI and the dashboard.
+- **Live stand-in:** SmolVLM-256M (`config/vlm/smolvlm-256m-forced-v3.json`, bfloat16, the same forced-valid v3 task settings: same images, prompt, output and parse rule), settings `annotation-live-standin-v1`, label "development stand-in, not admitted": the live never-blocks check only. The settings differ from `annotation-dev-v1` only in the model and the label (tested). Each run's label is stored with its states (migration 0014 adds `model_label`) and shown by the API, the CLI and the dashboard.
 
 ## What exists
 
@@ -36,7 +56,7 @@ Issue: [#94](https://github.com/Pandannnnn/ARGUS/issues/94). Contract: [the owne
 - **Contract amendment (provisional `SemanticAnnotation`):** `raw_output` is also kept on a `failed` annotation (a malformed reply), and `admitted` (default false) labels the model's admission. New fixtures cover both.
 - **Binding** (`apps/backend/.../spatial_memory/annotation_runs.py`): `argus-admin observations ingest … --annotations <folder>` or `bind-annotations`.
   - A first sighting goes to the sighting of its detector candidate, as a `CropCapture` with the worker's own capture ID, crop window and images (managed copies), so a late answer stays on the original image and capture time. A candidate with another capture time, or a changed image file, is refused.
-  - A periodic request goes to a **frame capture** only (migration `0013_frame_annotations`: `frame_captures`, `frame_annotations`, both with triggers refusing UPDATE and DELETE). It never creates or changes a sighting.
+  - A periodic request goes to a **frame capture** only (migration `0014_frame_annotations`: `frame_captures`, `frame_annotations`, both with triggers refusing UPDATE and DELETE). It never creates or changes a sighting.
   - Append-only and idempotent: states already recorded are checked, and a later bind appends only what finished since.
 - **Read-only views:** `GET /api/v1/sightings`, `/api/v1/sightings/{id}/picture` and `/api/v1/annotations` (operator only: the descriptions never reach OpenClaw's context); `argus-admin observations annotations [--kind] [--status]`; the dashboard's **Sightings** list per run (picture, mission-frame position or the unresolved reason, the description and its state, the model label; no actions).
 - **Evidence helper:** `experiments/memory/vlm02.py` (`replay-bind`, `readback`, `gate`).
@@ -49,7 +69,7 @@ Issue: [#94](https://github.com/Pandannnnn/ARGUS/issues/94). Contract: [the owne
 | 1. First sightings and periodic frames; re-inspection type, no trigger | `Scheduler` | **Done**; re-inspection controlled only |
 | 2. Per-UAV queue of 4, priorities, `skipped: queue_full` | `UavQueue`, `Annotator.submit` | **Done** (controlled; real: 31 of 41) |
 | 3. `skipped: stale` after 30 s; `failed: timeout` after 60 s, worker moves on | `Annotator.sweep`, `_serve`; adapter deadline | **Done** (controlled; real stale: 1; real timeout with a 5 s probe limit: 7) |
-| 4. One live flight; #93's live limits as the "never blocks" checks (amended: swap growth; GPU-only excess an accepted dev-sample limit); VLM latency recorded, not gated; controlled fault tests | `vlm02.py gate`; *Live steps* (8 m) | Controlled tests **done**; `vlm02-live-1` (Gemma) **gate failed** (*Live results*); the re-fly `vlm02-live-2` with the stand-in **prepared, not run** |
+| 4. One live flight; #93's live limits as the "never blocks" checks (amended: swap growth; GPU-only excess an accepted dev-sample limit); VLM latency recorded, not gated; controlled fault tests | `vlm02.py gate`; *Live steps* (8 m) | Controlled tests **done**; three live flights (`vlm02-live-1` Gemma, `-2` stand-in, `-3` stand-in at 50 % GPU duty), **gate failed in all three**; merged with the criterion unmet on this laptop (*Owner decisions* 6) |
 | 5. Best-per-frame first sightings; every skip visible | `Scheduler.frames` | **Done** |
 | 6. Periodic every 30 s, newest frame, centre crop and whole view, lowest priority, stored against the frame only | `Scheduler`, frame captures | **Done** (real: 2 periodic requests, 0 sightings from them) |
 | 7. Results written to the run folder, bound at #92's post-flight ingest | `AnnotationLog`; `ingest --annotations` | **Done** (real replay) |
@@ -59,7 +79,7 @@ Issue: [#94](https://github.com/Pandannnnn/ARGUS/issues/94). Contract: [the owne
 | Acceptance criterion | Status | Evidence |
 |---|---|---|
 | Pending, completed, failed and skipped states remain inspectable | **Met (controlled and real replay)** | Every request is `pending`, then one final state, in the run folder, the store, the API and the CLI. Real: 123 annotations in one store, all four states (pending as each one's state 0). |
-| Inference waits never block SLAM, control or initial observation recording | **Initial recording: met live** (56 of 56 airborne candidates). **SLAM and simulator: not met live** (stalls, ORB-SLAM3 crash) | The worker is its own process and reads only files the detector already wrote; sightings are ingested whether or not they were described (77 of 77 in the replay). The live checks are prepared (*Live steps*). |
+| Inference waits never block SLAM, control or initial observation recording | **Initial observation recording and control: met live.** **SLAM and the simulator: UNMET live on this laptop** (owner decision of 2026-12-10: merged as unmet; revisit with M3's model or new hardware) | Recording: every airborne candidate became a sighting in all three flights (56, 82, 79). Control: `vlm02-live-3` passed every #91 pass mark with no PX4 failsafe. SLAM and the simulator: real stalls while the worker inferred, in all three flights. Improving with a smaller model and a GPU duty cycle (*Status*), but not removed: run RTF minimum 0.082 and tracking p95 1.91× the 5 m baseline. ORB-SLAM3's gap crash: #151. The worker is its own process and reads only files the detector already wrote. |
 | Late responses bind to the original image/capture time; malformed output and queue overload are tested | **Met (controlled and real)** | Real: a completed answer 39.9 s after its request, bound to its sighting at 102.0 s with the worker's crop. Malformed output, overload, crash, hang and load failure: controlled tests. |
 
 ## Controlled tests
@@ -182,7 +202,7 @@ df -h /mnt/c | tail -1                        # at least 5.9 GB free (the bag ad
 nvidia-smi --query-gpu=memory.used --format=csv   # about 0 MiB
 ```
 
-**In the namespace shell.** The stack, the adapter scripts and the backend all come from this branch, so the flight's database is migrated to `0013_frame_annotations`:
+**In the namespace shell.** The stack, the adapter scripts and the backend all come from this branch, so the flight's database is migrated to `0014_frame_annotations` (`0013_frame_annotations` before main was merged in; the three flights ran at that revision):
 
 ```bash
 cd /home/pandan/ARGUS-worktrees/94-vlm-annotation
@@ -547,13 +567,17 @@ The owner decided on 2026-12-10 ([amendment on #94](https://github.com/Pandannnn
 4. **Flight height:** the live flight flies the survey at 8 m.
 5. **Re-fly with a stand-in** (after `vlm02-live-1` failed; [decision on #94](https://github.com/Pandannnnn/ARGUS/issues/94)): the live never-blocks check is re-flown **once** with SmolVLM-256M in the same forced-valid v3 form, labelled "development stand-in, not admitted". Gemma 4 E2B stays the development sample for offline and replay use and demos; `vlm02-live-1` stays recorded as the finding that Gemma cannot run live beside the simulator on this laptop. Everything else is unchanged: 8 m, the gate limits, swap growth and the GPU-only rule.
 
+6. **Merge with the criterion unmet** (after `vlm02-live-2`'s diagnosis): one re-fly with `--gpu-duty 0.5` (`vlm02-live-3`); if it still failed the gate, #94 merges with the live "never blocks" criterion recorded as **unmet on this laptop**. The machinery is proven by the controlled tests, the real-inference replays and the offline measurements, and it is revisited with M3's trained model or new hardware. ORB-SLAM3's segfault on input gaps goes to a new issue: #151. `vlm02-live-3` failed two checks (RTF minimum 0.082, tracking p95 ratio 1.905), so this applies.
+
 Other notes:
 - **Re-base:** #92 moved to `3b4fd61` (post-flight bag depth, airborne-only ingest); it is merged into this branch and the live steps follow it.
-- **Migration number:** `0013_frame_annotations` follows #92's `0012_spatial_memory`. #97 (launch configuration) also has a pending 0012/0013; whichever merges second renumbers.
+- **Migration number:** `0014_frame_annotations`, after #97's `0013_runtime_reports` (main merged in). It was `0013_frame_annotations` when the three live flights ran, so their flight databases are at that revision; the merged code refuses to open them ("unknown revision"), and their JSON read-backs, ingest summaries and gate files are the record.
 
 ## Limits
 
-- Controlled checks are not model or flight evidence. The replay shows real inference and real states, but on a finished recording without the simulator, SLAM or detector running; "never blocks" is shown only by the live flight, which failed its gate (*Live results*).
+- Controlled checks are not model or flight evidence. The replays show real inference and real states, but on a finished recording without the simulator, SLAM or detector running. **"Never blocks SLAM and the simulator" is unmet live on this laptop:** three flights failed the gate, improving from Gemma to the stand-in at 50 % GPU duty but not passing. It is revisited with M3's trained model or new hardware.
+- The ORB-SLAM3 tracking comparison uses `obs02-live-1` (5 m, no worker) as its baseline; no 8 m flight without the worker exists, so the height's share of the 1.91× ratio is unknown.
+- ORB-SLAM3 segfaults on an input gap (#151); `vlm02-live-3` did not crash, but nothing here fixes it.
 - The development sample's answers are not evaluated and are never evidence of VLM quality.
 - Binding is post-flight (#92's ingest). Live attaching during the flight is #95.
 - At about 11 s per request, the queue of 4 skips most first sightings when candidates arrive every second or two (31 of 39 in the replay), and periodic frames rarely run. That is the contract's bounded behaviour, recorded, not hidden.

@@ -4,12 +4,11 @@ Also adds ``model_label`` to ``semantic_annotations``: how the producing run lab
 ("development model, not admitted", "development stand-in, not admitted"). A nullable column
 added in place (SQLite ``ADD COLUMN``), so 0012's immutability triggers stay.
 
-Rows are written once: triggers abort any UPDATE or DELETE on these tables. #97 (launch
-configuration) also has a pending migration numbered 0012/0013; whichever merges second
-renumbers onto the other.
+Rows are written once: triggers abort any UPDATE or DELETE on these tables. Written as 0013 and
+renumbered after #97's ``0013_runtime_reports`` merged first.
 
-Revision ID: 0013_frame_annotations
-Revises: 0012_spatial_memory
+Revision ID: 0014_frame_annotations
+Revises: 0013_runtime_reports
 Create Date: 2026-12-10
 """
 
@@ -18,8 +17,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0013_frame_annotations"
-down_revision: str | None = "0012_spatial_memory"
+revision: str = "0014_frame_annotations"
+down_revision: str | None = "0013_runtime_reports"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

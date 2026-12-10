@@ -8,11 +8,12 @@ The catalog of SLAM configurations a run profile may select (M2-CFG01, [#96](htt
 | `pipeline` | The pipeline. Configured runs support `orbslam3_stereo_inertial` in M2. |
 | `version` | The configuration version. Changing a pinned file is a new version (and usually a new ID). |
 | `upstream` | Upstream revisions the files pin, for the record. |
-| `files` | `role`, repository-relative `path` and `sha256` of each pinned file. |
+| `files` | `role`, repository-relative `path` and `sha256` of each pinned file. `pins` and `calibration` are required: the running adapter reports their hashes. |
+| `runtime` | What the running adapter must report (#97): `declared_pipeline`, the patched `native_tree`, the `settings_sha256` the pinned generator renders from the pinned calibration, the declared `historical_corrections`, the `init_reference` topic under the UAV namespace, and the `vehicle` that carries the rig. A test recomputes these from the pinned files. |
 | `admission` | `status` (`admitted`, `pending` or `withdrawn`), the `issue` and the `evidence` record. |
 
 A profile resolves a configuration only when every pinned file exists with its pinned hash, the pipeline is supported, and the admission is `admitted` with an existing evidence record. Otherwise the profile is refused with the specific reason (`missing`, `invalid`, `unsupported` or `not_admitted`). Installing a pipeline does not admit it.
 
 | Configuration | Admission |
 |---|---|
-| `orbslam3-stereo-inertial-v1` | `pending`: the adapter and its admission evidence are on #91 (ORB-SLAM3 SLAM integration), not yet merged. Mark it `admitted` with `"evidence": "docs/evidence/m2-slm01.md"` when #91 merges. |
+| `orbslam3-stereo-inertial-v1` | `admitted` by #91 (ORB-SLAM3 SLAM integration): `"evidence": "docs/evidence/m2-slm01.md"`. |

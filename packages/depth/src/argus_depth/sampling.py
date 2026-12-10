@@ -1,4 +1,4 @@
-"""The fixed sample selection/rejection rule ``supported-core-mode/v1`` (#88).
+"""The fixed sample selection/rejection rules ``supported-core-mode/v1`` (#88) and ``/v2`` (#147).
 
 Given the left image's disparity map and one detector box, the rule either names one
 *supported sample* — an actual pixel whose own disparity gives the depth — or an explicit
@@ -20,7 +20,10 @@ region, a ground or water plane, a SLAM map), and it never invents an uncertaint
 4. **Supported sample.** The member whose disparity is closest to the members' median (ties:
    nearest the core centre, then row and column). Its own pixel and its own disparity are the
    result.
-5. **Range.** A disparity below ``min_disparity_px``: ``out_of_range``.
+5. **Range.** A disparity below ``min_disparity_px``: ``out_of_range``. ``v2`` only: a
+   disparity at or above ``ceiling_disparity_px``, the matcher's search ceiling: ``too_near``.
+   The matcher cannot report more than its ceiling, so a nearer surface ends up there with a
+   depth that is too far.
 6. **Nothing nearer.** If more than ``max_nearer_fraction`` of the whole region's valid
    samples lie nearer than the supported sample by more than its window, the selected surface
    may be background behind the person, or the person may be partly hidden by something in
@@ -112,7 +115,7 @@ def select_sample(
     calibration: StereoCalibration,
     rule: Sampling,
 ) -> DepthSample:
-    """Apply ``supported-core-mode/v1`` to one box on a float disparity map (NaN invalid)."""
+    """Apply the configured rule to one box on a float disparity map (NaN invalid)."""
 
     if disparity.shape != (calibration.height_px, calibration.width_px):
         raise ValueError(f"disparity is {disparity.shape}, the calibration is not")
@@ -170,6 +173,8 @@ def select_sample(
         return DepthSample(status="unresolved", reason=DepthUnresolved.AMBIGUOUS_SURFACES, **base)
     if d < rule.min_disparity_px:
         return DepthSample(status="unresolved", reason=DepthUnresolved.OUT_OF_RANGE, **base)
+    if rule.ceiling_disparity_px is not None and d >= rule.ceiling_disparity_px:
+        return DepthSample(status="unresolved", reason=DepthUnresolved.TOO_NEAR, **base)
     if nearer > rule.max_nearer_fraction:
         return DepthSample(
             status="unresolved", reason=DepthUnresolved.NEARER_SURFACE_IN_REGION, **base

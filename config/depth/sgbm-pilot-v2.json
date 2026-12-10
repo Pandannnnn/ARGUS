@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "config_id": "sgbm-pilot-v2",
+  "status": "development pilot (#147): sgbm-pilot-v1 (#88) plus 48 px left-border padding and the search-ceiling guard (supported-core-mode/v2), validated against v1 offline (M2-DPT02 evidence); freeze before held-out evaluation",
+  "input": {
+    "reference": "left",
+    "encoding": "rgb8",
+    "grayscale": "opencv-rgb2gray",
+    "width_px": 640,
+    "height_px": 480
+  },
+  "sgbm": {
+    "min_disparity": 0,
+    "num_disparities": 48,
+    "block_size": 5,
+    "p1": 50,
+    "p2": 200,
+    "disp12_max_diff": 1,
+    "uniqueness_ratio": 10,
+    "speckle_window_size": 50,
+    "speckle_range": 1,
+    "pre_filter_cap": 31,
+    "mode": "sgbm_3way",
+    "left_padding_px": 48
+  },
+  "runtime": {
+    "device": "cpu",
+    "threads": 1
+  },
+  "sampling": {
+    "rule": "supported-core-mode/v2",
+    "core_width_fraction": 0.5,
+    "core_height_fraction": 0.5,
+    "min_core_samples": 4,
+    "min_valid_fraction": 0.5,
+    "surface_depth_m": 0.6,
+    "noise_floor_px": 0.25,
+    "min_mode_fraction": 0.6,
+    "max_nearer_fraction": 0.2,
+    "min_disparity_px": 2.3,
+    "surroundings_ring_px": 3,
+    "ceiling_disparity_px": 47
+  },
+  "selection": {
+    "policy": "sensor-time-bins/v1",
+    "period_ns": 500000000
+  },
+  "queue": {
+    "max_pending": 2,
+    "overflow": "drop_oldest"
+  }
+}

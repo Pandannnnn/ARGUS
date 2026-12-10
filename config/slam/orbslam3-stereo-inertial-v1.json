@@ -22,12 +22,25 @@
       "role": "rig",
       "path": "simulation/rigs/stereo-v1.json",
       "sha256": "sha256:778d7a827e0637926265850ba3ca99e550e99d7bf924d11abd3f8b0aab9b890c"
+    },
+    {
+      "role": "calibration",
+      "path": "simulation/models/x500_stereo/calibration.json",
+      "sha256": "sha256:e84f402e0da70665346ff531356110ce8386b0a1f2919aec92979f740e563aa4"
     }
   ],
-  "admission": {
-    "status": "pending",
-    "issue": 91,
-    "evidence": null
+  "runtime": {
+    "declared_pipeline": "orb-slam3 stereo-inertial",
+    "native_tree": "f83934d12f3c9c269540a53e0779b22f8e66b723",
+    "settings_sha256": "sha256:b68bc06f6486cb2bab95d7678181ca0516cc6d6d46784a87a2522a86bc224966",
+    "historical_corrections": "native",
+    "init_reference": "fmu/out/vehicle_local_position_v1",
+    "vehicle": "x500_stereo"
   },
-  "note": "ORB-SLAM3 stereo-inertial on the stereo-v1 rig: upstream pins and patches, the settings generator with its tuning values, and the rig the calibration comes from. Pending until the #91 adapter and its admission evidence are merged."
+  "admission": {
+    "status": "admitted",
+    "issue": 91,
+    "evidence": "docs/evidence/m2-slm01.md"
+  },
+  "note": "ORB-SLAM3 stereo-inertial on the stereo-v1 rig: upstream pins and patches, the settings generator with its tuning values, the rig and the vehicle calibration the settings are generated from. `runtime` is what the running adapter must report (#97). Admitted by #91 (M2-SLM01): the adapter's history admission and its evidence record."
 }

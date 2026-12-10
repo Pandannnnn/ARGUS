@@ -1,0 +1,79 @@
+From ae5e4e8f96eb481a013f8f0bc49fb86c1e2ea023 Mon Sep 17 00:00:00 2001
+From: argus <argus@localhost>
+Date: Sun, 6 Dec 2026 20:34:54 +0800
+Subject: [PATCH] ARGUS #99: include cv_bridge.hpp (ROS 2 Jazzy ships no
+ cv_bridge.h)
+
+---
+ loop_fusion/src/parameters.h        | 2 +-
+ loop_fusion/src/pose_graph_node.cpp | 2 +-
+ vins/src/KITTIOdomTest.cpp          | 2 +-
+ vins/src/rosNodeTest.cpp            | 2 +-
+ vins/src/utility/visualization.h    | 2 +-
+ 5 files changed, 5 insertions(+), 5 deletions(-)
+
+diff --git a/loop_fusion/src/parameters.h b/loop_fusion/src/parameters.h
+index cae6dd1..5e56dc2 100755
+--- a/loop_fusion/src/parameters.h
++++ b/loop_fusion/src/parameters.h
+@@ -20,7 +20,7 @@
+ #include <sensor_msgs/msg/point_cloud.hpp>
+ // #include <sensor_msgs/image_encodings.h>
+ #include "image_encodings.hpp"
+-#include <cv_bridge/cv_bridge.h>
++#include <cv_bridge/cv_bridge.hpp>
+ 
+ extern camodocal::CameraPtr m_camera;
+ extern Eigen::Vector3d tic;
+diff --git a/loop_fusion/src/pose_graph_node.cpp b/loop_fusion/src/pose_graph_node.cpp
+index 74c1131..5daefd8 100755
+--- a/loop_fusion/src/pose_graph_node.cpp
++++ b/loop_fusion/src/pose_graph_node.cpp
+@@ -19,7 +19,7 @@
+ #include "image_encodings.hpp"
+ #include <visualization_msgs/msg/marker.hpp>
+ #include <std_msgs/msg/bool.hpp>
+-#include <cv_bridge/cv_bridge.h>
++#include <cv_bridge/cv_bridge.hpp>
+ #include <iostream>
+ // #include <ros/package.h>
+ #include <ament_index_cpp/get_package_share_directory.hpp>
+diff --git a/vins/src/KITTIOdomTest.cpp b/vins/src/KITTIOdomTest.cpp
+index d5ae538..d625bde 100755
+--- a/vins/src/KITTIOdomTest.cpp
++++ b/vins/src/KITTIOdomTest.cpp
+@@ -16,7 +16,7 @@
+ #include <string>
+ #include <rclcpp/rclcpp.hpp>
+ #include <sensor_msgs/msg/image.hpp>
+-#include <cv_bridge/cv_bridge.h>
++#include <cv_bridge/cv_bridge.hpp>
+ #include "estimator/estimator.h"
+ #include "utility/visualization.h"
+ 
+diff --git a/vins/src/rosNodeTest.cpp b/vins/src/rosNodeTest.cpp
+index 6d20807..5a4d7e0 100755
+--- a/vins/src/rosNodeTest.cpp
++++ b/vins/src/rosNodeTest.cpp
+@@ -15,7 +15,7 @@
+ #include <thread>
+ #include <mutex>
+ #include <rclcpp/rclcpp.hpp>
+-#include <cv_bridge/cv_bridge.h>
++#include <cv_bridge/cv_bridge.hpp>
+ #include <opencv2/opencv.hpp>
+ #include "estimator/estimator.h"
+ #include "estimator/parameters.h"
+diff --git a/vins/src/utility/visualization.h b/vins/src/utility/visualization.h
+index 4d22fe6..0a63b1b 100755
+--- a/vins/src/utility/visualization.h
++++ b/vins/src/utility/visualization.h
+@@ -18,7 +18,7 @@
+ #include <sensor_msgs/msg/image.hpp>
+ // #include <sensor_msgs/image_encodings.h>
+ #include "image_encodings.hpp"
+-#include <cv_bridge/cv_bridge.h>
++#include <cv_bridge/cv_bridge.hpp>
+ #include <nav_msgs/msg/path.hpp>
+ #include <nav_msgs/msg/odometry.hpp>
+ #include <geometry_msgs/msg/point_stamped.h>

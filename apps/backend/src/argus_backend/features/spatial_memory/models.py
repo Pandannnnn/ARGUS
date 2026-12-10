@@ -218,7 +218,7 @@ class SemanticAnnotationRecord(Base):
     recorded_at: Mapped[datetime] = mapped_column(UtcDateTime)
     model_label: Mapped[str | None] = mapped_column(String(100))
     """How the producing run labelled its model, e.g. "development stand-in, not admitted"
-    (#94, migration 0013); null for states appended without one."""
+    (#94, migration 0014); null for states appended without one."""
 
 
 class FrameCaptureRecord(Base):

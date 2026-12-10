@@ -122,6 +122,7 @@ dependencies = [
     { name = "numpy" },
     { name = "opencv-python-headless" },
     { name = "pillow" },
+    { name = "pyyaml" },
 ]
 
 [package.metadata]
@@ -131,6 +132,7 @@ requires-dist = [
     { name = "numpy", specifier = ">=1.26,<2" },
     { name = "opencv-python-headless", specifier = ">=4.10,<4.12" },
     { name = "pillow", specifier = ">=10,<13" },
+    { name = "pyyaml", specifier = ">=6,<7" },
 ]
 
 [[package]]
