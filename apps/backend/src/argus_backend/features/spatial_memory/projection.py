@@ -144,8 +144,10 @@ class Alignment:
     yaw_rad: float | None
     translation_m: Vec3 | None
     frozen_at_ns: int | None
+    """When this version existed: the first fit's freeze, or a re-fit's ``available_ns``."""
     caused_by_revision: int | None = None
     """The pose revision whose corrections caused this re-fit (None for the first fit)."""
+    caused_by_batch_id: str | None = None
     content_sha256: str = ""
     """Hash of this version's record, so a recorded version can never be replaced."""
 

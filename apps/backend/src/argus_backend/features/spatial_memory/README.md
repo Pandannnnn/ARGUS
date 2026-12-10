@@ -9,7 +9,7 @@ This capability owns immutable observation evidence, common stereo projection, c
   - `argus-depth` (#88);
   - a SLAM adapter's `records.jsonl` and `alignment.json` (#91/#99).
 
-  It refuses evaluation/truth inputs, and any alignment that is not from PX4's sensor-derived local position. Alignment re-fits are versions; an estimate records the version it used, and a later version never changes it.
+  It refuses evaluation/truth inputs, and any alignment that is not from PX4's sensor-derived local position. Alignment versions come from the adapter's append-only `alignments.jsonl` (a legacy single `alignment.json` is version 1). An estimate records the version it used, and a later version never changes it.
 - `projection.py` applies `common-stereo-projection/v1`.
   - It back-projects the depth stage's pixel and disparity.
   - It then applies the capture's own pose sample, the declared rebases, the calibrated extrinsics and the frozen alignment.

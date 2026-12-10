@@ -82,7 +82,7 @@ All failing inputs are kept in the estimate's provenance. The contract's single 
 - **Each unresolved reason,** including all reasons kept in order, and a reset session named even when nothing is aligned. Degraded tracking resolves, with its quality kept apart.
 - **Refusals:** a pose of another capture time; a depth point that is not its own pixel's back-projection.
 
-`apps/backend/tests/test_spatial_memory.py` (20 tests). A controlled flight drives the store:
+`apps/backend/tests/test_spatial_memory.py` (21 tests). A controlled flight drives the store:
 - start, tracking, a rebase, a loss, a reset and a merge;
 - eight candidates plus one below the threshold;
 - a missing stereo pair, a region with no depth record, and a skipped frame.
@@ -101,7 +101,7 @@ It checks:
 - truth inputs and non-PX4 alignment, refused; and no truth names in the code;
 - a calibration other than the depth stage's, refused;
 - the late annotation and the annotation refusals;
-- alignment versions: a re-fit (version 2) used only by a later capture, earlier estimates unchanged, a recorded version never replaced, versions ordered.
+- alignment versions: a re-fit (version 2) used only by a later capture, earlier estimates unchanged, a recorded version never replaced, versions ordered and `alignment.json` agreeing with the latest, a legacy single file as version 1.
 
 Contract fixtures: `observation__missing_right_image` (valid) and `observation__depth_without_right_image` (invalid).
 
@@ -145,9 +145,11 @@ uv run --frozen python experiments/memory/obs02.py replay-check --detections $D/
 - Reprojection after corrections is #102.
 - **Owner decision (2026-12-10, #91 amendment):** #99 and #91 will re-fit the alignment whenever a revision batch corrects the startup window. Each re-fit is a new alignment version, linked to the revision that caused it.
 - #92 handles the versions as follows:
-  - It reads the versions from `alignments.jsonl`, or from `alignment.json` holding one version or `{"versions": […]}`. The single-file form is version 1.
+  - It reads the versions from the adapters' append-only `alignments.jsonl` (#99's `AlignmentVersions`, `2706ca4`): `alignment_version`, `cause`, the causing `revision` and `batch_id`, `available_ns`, yaw, translation and residuals. `alignment.json` must then hold the latest version.
+  - A re-fit record that leaves out the session, frame or reference source takes them from the version before it, and lists them as inherited.
+  - A run from before re-fits has only `alignment.json`: that is version 1. Versions out of order, or `alignment.json` naming a re-fit without `alignments.jsonl`, are refused.
   - Each estimate uses the version in effect when it could first exist: the latest version frozen by its pose's availability, else version 1.
-  - It records that version in `alignment_revision` and in the provenance (version, `caused_by_revision`, content hash).
+  - It records that version in `alignment_revision` and in the provenance (version, `caused_by_revision`, `caused_by_batch_id`, content hash).
   - A recorded version is never replaced. A later version only affects later estimates (`test_a_refitted_alignment_is_a_new_version_…`).
 
 ### `rep05-dev-1`: the lawnmower in `argus_flood`, no alignment; #91's induced-reset replay

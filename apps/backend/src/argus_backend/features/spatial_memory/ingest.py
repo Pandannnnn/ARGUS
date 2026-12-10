@@ -541,6 +541,7 @@ def _estimate(
                 "alignment": {
                     "version": draft.alignment.revision,
                     "caused_by_revision": draft.alignment.caused_by_revision,
+                    "caused_by_batch_id": draft.alignment.caused_by_batch_id,
                     "content_sha256": draft.alignment.content_sha256,
                     "status": draft.alignment.status,
                     "map_session_id": draft.alignment.map_session_id,

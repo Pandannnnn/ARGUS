@@ -326,10 +326,25 @@ def test_a_refitted_alignment_is_a_new_version_that_never_changes_earlier_estima
             o["observation_id"]: show_observation(session, uuid.UUID(o["observation_id"]))
             for o in list_observations(session, run_id)
         }
-    v1 = aligned(math.pi / 2, (5.0, 0.0, 1.0), 9 * S + S // 2)
-    v2 = aligned(0.0, (5.0, 0.0, 1.0), 17 * S + S // 2) | {"version": 2, "caused_by_revision": 1}
-    (runs.slam / "alignment.json").unlink()
+    # The adapters' format (argus_slam.common.alignment.AlignmentVersions): alignments.jsonl,
+    # one version per line; a re-fit names its cause, revision, batch and availability and may
+    # leave out the session/frame/reference it shares with the first fit.
+    v1 = aligned(math.pi / 2, (5.0, 0.0, 1.0), 9 * S + S // 2) | {"alignment_version": 1}
+    v2 = {
+        "status": "aligned",
+        "frozen": True,
+        "scale_fitted": False,
+        "alignment_version": 2,
+        "cause": "revision",
+        "revision": 1,
+        "batch_id": "b0c1d2e3-0000-4000-8000-000000000001",
+        "available_ns": 17 * S + S // 2,
+        "yaw_rad": 0.0,
+        "translation_m": [5.0, 0.0, 1.0],
+        "position_residual_rms_m": 0.05,
+    }
     (runs.slam / "alignments.jsonl").write_text(json.dumps(v1) + "\n" + json.dumps(v2) + "\n")
+    (runs.slam / "alignment.json").write_text(json.dumps(v2))  # the latest version
     runs.pose(18 * S, 108, (1.0, 2.0, 10.0), DOWN)
     runs.capture(
         18 * S,
@@ -341,7 +356,7 @@ def test_a_refitted_alignment_is_a_new_version_that_never_changes_earlier_estima
             }
         ],
     )
-    runs.write(None)
+    runs.write(None)  # keeps both alignment files
     result = ingest(database, data_dir, inputs(runs))
     assert (result.observations_added, result.memory_revision) == (1, 2)
 
@@ -363,7 +378,13 @@ def test_a_refitted_alignment_is_a_new_version_that_never_changes_earlier_estima
     assert contract.alignment_revision == 2
     assert estimate["provenance"]["alignment"]["version"] == 2
     assert estimate["provenance"]["alignment"]["caused_by_revision"] == 1
-    assert estimate["alignment"]["caused_by_revision"] == 1
+    assert estimate["provenance"]["alignment"]["caused_by_batch_id"] == v2["batch_id"]
+    assert estimate["alignment"]["revision"] == 1  # the stored version record, as read
+    assert estimate["alignment"]["inherited_from_previous_version"] == [
+        "map_session_id",
+        "map_frame",
+        "reference_source",
+    ]
     # yaw 0: map (1, 2, 0) + (5, 0, 1)
     assert contract.position.east_m == pytest.approx(6.0)
     assert contract.position.north_m == pytest.approx(2.0)
@@ -379,13 +400,45 @@ def test_a_recorded_alignment_version_is_never_replaced(tmp_path, database, data
         ingest(database, data_dir, inputs(runs))
 
 
-def test_alignment_versions_must_be_ordered(tmp_path, database, data_dir):
+def test_alignment_versions_must_be_ordered_and_agree_with_the_latest(tmp_path, database, data_dir):
     runs = flight(tmp_path)
-    v1 = aligned(0.0, (0.0, 0.0, 0.0), 20 * S) | {"version": 1}
-    v2 = aligned(0.0, (0.0, 0.0, 0.0), 10 * S) | {"version": 2}
-    (runs.slam / "alignment.json").write_text(json.dumps({"versions": [v1, v2]}))
-    with pytest.raises(SourceError, match="frozen before an earlier"):
+    v1 = aligned(0.0, (0.0, 0.0, 0.0), 20 * S) | {"alignment_version": 1}
+    v2 = {
+        "status": "aligned",
+        "frozen": True,
+        "alignment_version": 2,
+        "cause": "revision",
+        "revision": 3,
+        "batch_id": "x",
+        "available_ns": 10 * S,
+        "yaw_rad": 0.0,
+        "translation_m": [0.0, 0.0, 0.0],
+    }
+    lines = runs.slam / "alignments.jsonl"
+    lines.write_text(json.dumps(v1) + "\n" + json.dumps(v2) + "\n")
+    (runs.slam / "alignment.json").write_text(json.dumps(v2))
+    with pytest.raises(SourceError, match="available before an earlier"):
         ingest(database, data_dir, inputs(runs))
+    lines.write_text(json.dumps(v2) + "\n")
+    with pytest.raises(SourceError, match="1..n in order"):
+        ingest(database, data_dir, inputs(runs))
+    lines.write_text(json.dumps(v1) + "\n")
+    with pytest.raises(SourceError, match="not the latest version"):
+        ingest(database, data_dir, inputs(runs))
+    lines.unlink()
+    with pytest.raises(SourceError, match="alignments.jsonl is missing"):
+        ingest(database, data_dir, inputs(runs))
+
+
+def test_a_legacy_single_alignment_file_is_version_1(tmp_path, database, data_dir):
+    ingest(database, data_dir, inputs(flight(tmp_path)))  # alignment.json, no version field
+    with database.unit_of_work() as session:
+        assert session.scalars(select(MemoryAlignment.revision)).all() == [1]
+        estimates = [
+            ObservationEstimate.model_validate_json(e.estimate_json)
+            for e in session.scalars(select(ObservationEstimateRecord))
+        ]
+    assert {e.alignment_revision for e in estimates if e.status == "resolved"} == {1}
 
 
 def test_evidence_and_estimates_are_immutable_in_the_database(tmp_path, database, data_dir):

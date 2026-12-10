@@ -426,33 +426,67 @@ def read_slam_run(slam_run: Path) -> SlamRun:
     )
 
 
+_INHERITED = ("map_session_id", "map_frame", "reference_source", "frozen", "scale_fitted")
+"""A re-fit uses the same window, session and references as the first fit; when its record
+leaves these out, they are taken from the version before it (and listed as inherited)."""
+
+
 def _alignment_versions(slam_run: Path) -> list[dict]:
-    """The run's alignment versions: ``alignments.jsonl`` (one version per line), or
-    ``alignment.json`` holding one version or ``{"versions": [...]}``. A version without a
-    ``version`` field is numbered by its position (the single-file form is version 1)."""
+    """The run's alignment versions, in order.
+
+    Primary: ``alignments.jsonl`` (#91/#99, ``argus_slam.common.alignment.AlignmentVersions``),
+    append-only, one version per line with ``alignment_version``, ``cause``, the causing
+    ``revision`` and ``batch_id``, ``available_ns``, yaw, translation and residuals. The
+    adapter's ``alignment.json`` then holds the latest version and must agree with it. A run
+    from before re-fits has only ``alignment.json`` with one version: that is version 1.
+    """
 
     lines_path, single_path = slam_run / "alignments.jsonl", slam_run / "alignment.json"
+    single = json.loads(single_path.read_text()) if single_path.is_file() else None
     if lines_path.is_file():
         versions = _lines(lines_path)
-    elif single_path.is_file():
-        data = json.loads(single_path.read_text())
-        versions = data["versions"] if isinstance(data.get("versions"), list) else [data]
+        if not versions:
+            raise SourceError(f"{lines_path} is empty")
+        if single is not None and single.get("alignment_version", 1) != versions[-1].get(
+            "alignment_version"
+        ):
+            raise SourceError("alignment.json is not the latest version in alignments.jsonl")
+    elif single is not None:
+        if single.get("alignment_version", 1) != 1:
+            raise SourceError(
+                "alignment.json names a re-fit version but alignments.jsonl is missing"
+            )
+        versions = [single | {"alignment_version": 1}]
     else:
         versions = [
-            {"status": "alignment_missing", "reason": "the estimator run wrote no alignment"}
+            {
+                "alignment_version": 1,
+                "status": "alignment_missing",
+                "reason": "the estimator run wrote no alignment",
+            }
         ]
-    out = []
+    out: list[dict] = []
     for index, raw in enumerate(versions, 1):
-        number = raw.get("version", raw.get("alignment_version", index))
-        if number != index:
+        if raw.get("alignment_version") != index:
             raise SourceError(
-                f"alignment versions must be 1..n in order; found {number} at {index}"
+                f"alignment versions must be 1..n in order; found "
+                f"{raw.get('alignment_version')} at line {index}"
             )
-        out.append(raw | {"version": number})
-    frozen = [v.get("frozen_at_ns") for v in out if v.get("frozen_at_ns") is not None]
-    if frozen != sorted(frozen):
-        raise SourceError("a later alignment version cannot be frozen before an earlier one")
+        inherited = [k for k in _INHERITED if k not in raw and out and k in out[-1]]
+        merged = raw | {k: out[-1][k] for k in inherited}
+        if inherited:
+            merged["inherited_from_previous_version"] = inherited
+        out.append(merged)
+    times = [_available(v) for v in out if _available(v) is not None]
+    if times != sorted(times):
+        raise SourceError("a later alignment version cannot be available before an earlier one")
     return out
+
+
+def _available(raw: dict) -> int | None:
+    """When a version existed: a re-fit's ``available_ns``, the first fit's freeze time."""
+
+    return raw.get("available_ns", raw.get("frozen_at_ns"))
 
 
 def _alignment(raw: dict) -> Alignment:
@@ -468,15 +502,16 @@ def _alignment(raw: dict) -> Alignment:
     translation = raw.get("translation_m")
     content = json.dumps(raw, sort_keys=True, separators=(",", ":")).encode()
     return Alignment(
-        revision=int(raw["version"]),
+        revision=int(raw["alignment_version"]),
         status="aligned" if aligned else "alignment_missing",
         reason=None if aligned else raw.get("reason") or "alignment missing",
         map_session_id=raw.get("map_session_id"),
         map_frame=raw.get("map_frame"),
         yaw_rad=raw.get("yaw_rad") if aligned else None,
         translation_m=tuple(float(v) for v in translation) if aligned and translation else None,
-        frozen_at_ns=raw.get("frozen_at_ns"),
-        caused_by_revision=raw.get("caused_by_revision"),
+        frozen_at_ns=_available(raw),
+        caused_by_revision=raw.get("revision") if raw.get("cause") == "revision" else None,
+        caused_by_batch_id=raw.get("batch_id") if raw.get("cause") == "revision" else None,
         content_sha256="sha256:" + hashlib.sha256(content).hexdigest(),
     )
 
