@@ -1,5 +1,6 @@
 """argus_slam.common.aligner (#91, shared): the online startup alignment, frozen once decided."""
 
+import json
 import math
 
 import pytest
@@ -93,7 +94,7 @@ def test_other_sessions_do_not_feed_the_window():
     a = alg.StartupAligner(Pose.identity())
     a.on_initialized(int(26.0 * NS), "s0")
     a.on_pose("s1", int(27 * NS), "m", Pose.identity())
-    assert a.poses == []
+    assert a.latest == {}
 
 
 @pytest.mark.parametrize(
@@ -125,3 +126,72 @@ def test_an_estimator_initialized_on_the_ground_is_aligned_from_takeoff():
     assert result["status"] == "aligned" and result["start_reason"] == "takeoff"
     assert (result["start_ns"], result["end_ns"]) == (round(25.5 * NS), round(35.5 * NS))
     assert result["position_residual_max_m"] < 1e-6
+
+
+def _flown(a: alg.StartupAligner, frame: str, z_error: float = 0.0, until_s: float = 37.0) -> None:
+    for k in range(int(26.0 * 20), int(until_s * 20)):
+        t = k / 20
+        truth = mission_from_map().inverse().compose(body_in_mission(t))
+        pose = Pose.of((truth.t[0], truth.t[1], truth.t[2] + z_error), truth.q)
+        a.on_pose("s0", round(t * NS), frame, pose)
+
+
+def test_a_history_correction_of_the_window_refits_a_new_version(tmp_path):
+    """Owner decision of 2026-12-10: re-fit from the same window after corrections."""
+
+    a = alg.StartupAligner(Pose.identity())
+    a.on_initialized(int(26.0 * NS), "s0")
+    _flown(a, "m_b2", z_error=3.0)  # online poses 3 m too high: v1 inherits the error
+    feed_refs(a, 37.0)
+    v1 = a.poll(int(37.0 * NS))
+    assert v1["alignment_version"] == 1 and v1["cause"] == "startup window"
+    assert v1["translation_m"][2] == pytest.approx(SHIFT[2] - 3.0, abs=1e-6)
+    # A later inertial BA corrects the window's captures, published after a rebase b2 -> b3.
+    old_from_new = Pose.of((0.4, -0.3, 0.0), q_from_yaw(0.2))
+    a.on_rebase("m_b2", "m_b3", old_from_new)
+    corrected = []
+    for k in range(int(26.0 * 20), int(37.0 * 20)):
+        t = k / 20
+        truth = mission_from_map().inverse().compose(body_in_mission(t))
+        corrected.append((round(t * NS), "m_b3", old_from_new.inverse().compose(truth)))
+    v2 = a.on_correction("s0", corrected, revision=70, batch_id="b-70", available_ns=64 * NS)
+    assert v2["alignment_version"] == 2 and v2["cause"] == "revision"
+    assert (v2["revision"], v2["batch_id"], v2["available_ns"]) == (70, "b-70", 64 * NS)
+    assert v2["map_frame"] == "m_b2" and v2["position_residual_max_m"] < 1e-6
+    assert v2["translation_m"] == pytest.approx(list(SHIFT), abs=1e-6)
+    assert (v2["start_ns"], v2["end_ns"]) == (v1["start_ns"], v1["end_ns"])  # same window
+    assert a.result is v2 and v1["alignment_version"] == 1  # v1 kept as it was
+    outside = [(round(50.0 * NS), "m_b3", Pose.identity())]
+    assert a.on_correction("s0", outside, revision=71, batch_id="b", available_ns=1) is None
+    assert a.on_correction("s1", corrected, revision=72, batch_id="b", available_ns=1) is None
+
+
+def test_corrections_before_the_window_closes_feed_the_first_version():
+    a = alg.StartupAligner(Pose.identity())
+    a.on_initialized(int(26.0 * NS), "s0")
+    _flown(a, "m", z_error=3.0)
+    fixed = [
+        (round(k / 20 * NS), "m", mission_from_map().inverse().compose(body_in_mission(k / 20)))
+        for k in range(int(26.0 * 20), int(37.0 * 20))
+    ]
+    assert a.on_correction("s0", fixed, revision=5, batch_id="b", available_ns=1) is None
+    feed_refs(a, 37.0)
+    v1 = a.poll(int(37.0 * NS))
+    assert v1["alignment_version"] == 1 and v1["position_residual_max_m"] < 1e-6
+
+
+def test_alignment_log_appends_every_version_and_keeps_the_latest(tmp_path):
+    log = alg.AlignmentLog(tmp_path)
+    log.append({"status": "aligned", "alignment_version": 1, "cause": "startup window"})
+    log.append({"status": "aligned", "alignment_version": 2, "cause": "revision", "revision": 7})
+    log.close()
+    versions = alg.read_versions(tmp_path)
+    assert [v["alignment_version"] for v in versions] == [1, 2]
+    assert [v["sequence"] for v in versions] == [0, 1]
+    assert {v["schema"] for v in versions} == {alg.ALIGNMENT_SCHEMA}
+    latest = json.loads((tmp_path / alg.ALIGNMENT_LATEST).read_text())
+    assert latest["alignment_version"] == 2 and latest["revision"] == 7
+    again = alg.AlignmentLog(tmp_path)  # append-only: a reopened log continues, never truncates
+    again.append({"status": "aligned", "alignment_version": 3})
+    again.close()
+    assert [v["sequence"] for v in alg.read_versions(tmp_path)] == [0, 1, 2]

@@ -6,7 +6,9 @@ publishes the normalized records on ``/<uav>/slam/records`` (and the declaration
 
 When ``init_reference_topic`` is set (PX4's sensor-derived ``VehicleLocalPosition``: live, or
 replayed from a recording made with ``--with-init-refs``) it also runs the startup alignment
-(:mod:`argus_slam.common.aligner`) and writes ``alignment.json`` once the window closes; the
+(:mod:`argus_slam.common.aligner`): v1 when the window closes, then a re-fit after each history
+correction of the window's captures. Every version is appended to ``alignments.jsonl`` and
+``alignment.json`` holds the latest; the
 alignment is then frozen. The references it received are kept in ``init-references.jsonl``.
 Without references the run ends with ``alignment.json`` saying the alignment is missing.
 
@@ -87,28 +89,22 @@ def main() -> None:
     def now_ns() -> int:
         return node.get_clock().now().nanoseconds
 
+    alignment_log = alg.AlignmentLog(out)
+
     def write_alignment(result: dict) -> None:
-        path = out / "alignment.json"
-        if not path.exists():  # frozen: written once, never refit
-            path.write_text(json.dumps(result, indent=2) + "\n")
-            node.get_logger().info(f"startup alignment frozen: {result.get('status')}")
+        line = alignment_log.append(result)  # every version, append-only; alignment.json = latest
+        node.get_logger().info(
+            f"startup alignment v{line.get('alignment_version')}: {line.get('status')} "
+            f"({line.get('cause', line.get('reason'))})"
+        )
 
     def on_native(msg) -> None:
         for record_type, record in norm.on_line(json.loads(msg.data)):
             sink.emit(record_type, record)
-            if aligner is None:
-                continue
-            if record_type == rec.POSE_SAMPLE:
-                ref = record["capture_pose"]
-                aligner.on_pose(
-                    ref["map_session_id"],
-                    ref["capture_time_ns"],
-                    record["pose"]["parent_frame"],
-                    rec.pose_of(record["pose"]),
-                )
-            elif record_type == rec.SESSION_EVENT and record.get("rebase"):
-                rb = record["rebase"]
-                aligner.on_rebase(rb["parent_frame"], rb["child_frame"], rec.pose_of(rb))
+            if aligner is not None:
+                version = alg.feed(aligner, record_type, record)
+                if version is not None:
+                    write_alignment(version)
         if aligner is not None:
             result = aligner.poll(norm.now_ns)
             if result is not None:
@@ -168,7 +164,8 @@ def main() -> None:
         for _ in range(50):
             rclpy.spin_once(node, timeout_sec=0.05)
         if aligner is not None:
-            write_alignment(aligner.finish(norm.now_ns))
+            if not aligner.frozen:
+                write_alignment(aligner.finish(norm.now_ns))
             refs_log.close()
         else:
             write_alignment(
@@ -178,6 +175,7 @@ def main() -> None:
                     "frozen": True,
                 }
             )
+        alignment_log.close()
         stats = norm.stats | {
             "sessions": {
                 s.id: {"index": s.index, "native_map_id": s.native_map_id}

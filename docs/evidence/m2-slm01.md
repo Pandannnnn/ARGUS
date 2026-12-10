@@ -26,7 +26,7 @@ Machine: the owner's reference laptop (8 GB WSL2, 8 logical CPUs), shared with o
 - **Shared, estimator-neutral additions** (in `argus_slam.common`; #99's PR touches the same package):
   - `records.py`: an optional `parent_frame` per pose, and `RecordFactory.basis_frame()` for estimators whose map changes basis;
   - `admission.py`: poses are compared through declared rebases, so a pure change of basis is not counted as a correction;
-  - **`aligner.py` (new):** the online startup alignment. It applies #99's window rule (`alignment.py`) to PX4 local-position run inputs and freezes the result in `alignment.json`.
+  - **`aligner.py` (new):** the online startup alignment. It applies #99's window rule (`alignment.py`) to PX4 local-position run inputs. It fits v1 when the window closes, then re-fits a new version after each history correction of the window's captures. Every version is appended to `alignments.jsonl`, and `alignment.json` holds the latest.
 - **Tools:**
   - `experiments/slam/orbslam3/scripts/run_adapter.sh` (`replay` in domain 89 at 1×, or `live` beside SITL);
   - `slm01.py` (`wrapper-hash`, `upstream-ref`, `analyze`, `pass-marks`) and `slm01_analysis.py`;
@@ -460,7 +460,7 @@ The perimeter sweep was dispatched at 22:34:01 and completed: 62 claims, route `
 ### Findings
 
 - **No loop closure** on the perimeter sweep, recorded or live. The route returns over (−8, −8), but ORB-SLAM3 merged no maps and closed no loop. The contract allows this; nothing is faked. A longer or repeated route would be needed to show one.
-- **Inertial BA 2 runs after the alignment is frozen.** In both runs it came 2.3–2.5 s after the 10 s window closed and moved every earlier capture by up to 3.6 m (replay) and 1.6 m (live). The frozen alignment was fitted to the map before that correction. OFFLINE only, the online samples differ from PX4's EKF by a median of 3.5 m (replay) and 1.3 m (live). That is context from the ulog, not an accuracy result.
+- **Inertial BA 2 runs after the alignment is frozen** (addressed by the re-fit, *Alignment re-fit after history corrections*). In both runs it came 2.3–2.5 s after the 10 s window closed and moved every earlier capture by up to 3.6 m (replay) and 1.6 m (live). The frozen alignment was fitted to the map before that correction. OFFLINE only, the online samples differ from PX4's EKF by a median of 3.5 m (replay) and 1.3 m (live). That is context from the ulog, not an accuracy result.
 - **Live latency is higher than in replay** (44 ms against 20 ms median capture → pose) but flat over the flight.
 - **The steps' setup missed `px4_msgs`.** This is now fixed above, with a stronger acceptance check.
 
@@ -501,6 +501,37 @@ It still uses only run inputs (PX4 local position), fits yaw and translation wit
   - `live-1`: 43.4–53.4 s, 0.27 m RMS.
 - The OFFLINE ulog comparison of `perim-1` gives the same window.
 - `slm01.py analyze` was rerun on both: 0 invalid records, admitted, every pose of the first session resolved.
+
+## Alignment re-fit after history corrections (owner decision, 2026-12-10)
+
+**What failed.** #92 (person observations) replayed `slm01-perim-1`. After ORB-SLAM3's inertial BA 2, camera heights in the mission frame read about 7.7–8.4 m against the 5 m route. The alignment had been frozen from the window's poses before BA 2, and BA 2 corrected those poses afterwards ([decision](https://github.com/Pandannnnn/ARGUS/issues/91#issuecomment-7578228022)).
+
+**The rule.** Whenever a revision batch corrects poses of captures inside the startup window, the alignment is re-fitted from the same window and the same PX4 references against the corrected poses. Each re-fit is a new version linked to its revision. The window does not move, and earlier versions stay as they were. Reprojecting observations that used an earlier version is #102.
+
+**Implementation.**
+- `alignment.py` and `test_slam_common.py` are #99's commit `2706ca4`, taken verbatim (`AlignmentVersions`).
+- `aligner.py` fits v1 from the **latest** pose of each window capture when the window closes (online samples, already updated by any earlier corrections). Each revision batch then goes through `on_correction`.
+- Corrected poses published in a later map basis (BA 2 comes with a rebase) are expressed in v1's map frame through the exact rebase links before the re-fit.
+- `feed()` is the one place that turns records into aligner inputs; the node and the offline analysis both use it.
+- **Files** in the run folder:
+  - `alignments.jsonl`: every version, appended once, in order. Each line has `schema` `argus-slam-alignment/v1`, `sequence`, `alignment_version`, `cause` (`startup window` or `revision`), `revision`, `batch_id`, `available_ns`, `corrected_in_window`, the window, `map_frame`, `map_session_id`, `yaw_rad`, `translation_m`, `pairs` and residuals. #92 reads this file.
+  - `alignment.json` always holds the latest version, with its number.
+- **Tests:**
+  - a BA-style correction published after a rebase gives v2 with the exact alignment, the same window, and v1 kept;
+  - corrections outside the window, or in another session, give no version;
+  - corrections before the window closes feed v1;
+  - the log appends, continues after reopening, and keeps the latest.
+
+**Re-analysis.** `slm01.py analyze` → `alignment_versions` recomputes the versions from each run's own inputs: `init-references.jsonl` fed in time order with `records.jsonl`, through the same shared aligner. It then compares the final history's body heights at route altitude with PX4's local position at the same times.
+
+| Run | Versions | v1 | Version after BA 2 | Latest | Body height at route altitude, v1 → latest (median / p95) | PX4 height | Distance to PX4, v1 → latest (median) |
+|---|---|---|---|---|---|---|---|
+| `perim-1` | 15 | 0.51 m RMS | v13: revision 71 at 64.66 s, all 201 window captures, 0.30 m RMS | v15 | **7.10 / 7.62 m → 4.64 / 5.15 m** | 5.0 m | 2.67 → **0.49 m** |
+| `live-1` | 16 | 0.27 m RMS | v14: revision 73 at 55.88 s, 201 captures, 0.29 m RMS | v16 | 4.59 / 4.86 m → **5.08 / 5.35 m** | 5.0 m | 1.46 → **0.39 m** |
+
+- Versions 2–12 come from the local BA that keeps refining the window's last captures just after it closes; they move the fit by millimetres.
+- The large change is BA 2. In `perim-1` it shifts the translation by (1.5, 0.6, −2.5) m and the yaw by 8.5°.
+- This v1 is fitted from the latest poses at the window's close, so it differs slightly from the frozen `alignment.json` those runs wrote online (`perim-1` 0.51 m RMS here against 0.55 m). The online runs predate the re-fit and wrote only that one version.
 
 ## Owner decisions (2026-12-06, recorded in the amendment)
 

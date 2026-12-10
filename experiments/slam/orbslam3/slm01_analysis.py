@@ -564,6 +564,7 @@ def analyze(run: Path, archive: Path, ulog: Path | None = None) -> dict:
         if (run / "adapter-stats.json").exists()
         else None,
     }
+    report["alignment_versions"] = alignment_versions(run, archive / "calibration.json", lines, mem)
     if ulog is not None:
         report["offline_px4_comparison"] = offline_px4_comparison(
             lines, mem, ulog, archive / "calibration.json"
@@ -746,3 +747,116 @@ def live_pass_marks(run: Path, px4_run: Path) -> dict:
         "executions": executions,
         "latency": lat,
     }
+
+
+# ---------------------------------------------------------------- alignment versions
+
+
+def alignment_versions(
+    run: Path, calibration_path: Path, lines: list[dict], mem: dict
+) -> dict | None:
+    """The startup alignment and its re-fits, recomputed from the run's own inputs.
+
+    The run's PX4 local-position references (``init-references.jsonl``) are fed in time order
+    with the records, as the adapter received them, through the same shared aligner. Then the
+    heights of the final history's captures at route altitude are compared under v1 and the
+    latest version, against PX4's own local position at the same times (a run input).
+    """
+
+    from argus_slam.orbslam3.node import camera_to_body
+
+    path = run / "init-references.jsonl"
+    if not path.exists():
+        return None
+    refs = []
+    for raw in path.read_text().splitlines():
+        r = json.loads(raw)
+        ref = alg.reference_from_local_position(
+            r["timestamp_us"], r["x"], r["y"], r["z"], r["heading"], r["xy_valid"], r["z_valid"]
+        )
+        if ref is not None:
+            refs.append(ref)
+    refs.sort(key=lambda r: r.time_ns)
+    body = camera_to_body(str(calibration_path))
+    a = alg.StartupAligner(body)
+    i, versions = 0, []
+    for ln in lines:
+        now = ln["record"]["metadata"]["simulation_time_ns"]
+        while i < len(refs) and refs[i].time_ns <= now:
+            a.on_reference(refs[i])
+            i += 1
+        r = ln["record"]
+        if ln["record_type"] == rec.POSE_SAMPLE and a.init is None:
+            m = BASIS.search(r["pose"]["parent_frame"])
+            if m and int(m.group(2)) >= 1:
+                ref = r["capture_pose"]
+                a.on_initialized(ref["capture_time_ns"], ref["map_session_id"])
+        version = alg.feed(a, ln["record_type"], r)
+        if version is not None:
+            versions.append(version)
+        first = a.poll(now)
+        if first is not None:
+            versions.append(first)
+    for ref in refs[i:]:
+        a.on_reference(ref)
+    if not a.frozen:
+        versions.append(a.finish(refs[-1].time_ns if refs else 0))
+    keys = (
+        "alignment_version",
+        "status",
+        "cause",
+        "revision",
+        "available_ns",
+        "corrected_in_window",
+        "yaw_rad",
+        "translation_m",
+        "position_residual_rms_m",
+        "position_residual_max_m",
+    )
+    online = alg.read_versions(run)
+    if not online and (run / "alignment.json").exists():
+        online = [json.loads((run / "alignment.json").read_text())]
+    out: dict = {
+        "label": "recomputed from the run's own inputs (init-references.jsonl, records.jsonl)",
+        "versions": len(versions),
+        "summary": [{k: v.get(k) for k in keys} for v in versions],
+        "online": [{k: v.get(k) for k in keys} for v in online],
+    }
+    aligned = [v for v in versions if v.get("status") == "aligned"]
+    if not aligned:
+        return out
+    sid = aligned[0]["map_session_id"]
+    times = [r.time_ns for r in refs]
+
+    def ref_at(t_ns: int):
+        import bisect
+
+        j = bisect.bisect_left(times, t_ns)
+        near = [refs[k] for k in (j - 1, j) if 0 <= k < len(refs)]
+        best = min(near, key=lambda r: abs(r.time_ns - t_ns)) if near else None
+        return best if best and abs(best.time_ns - t_ns) <= al.PAIRING_TOLERANCE_NS else None
+
+    def heights(version: dict) -> dict:
+        zs, refz, err = [], [], []
+        for e in mem["state"].get(sid, {}).values():
+            r = ref_at(e["time_ns"])
+            if r is None or r.position_enu[2] < 4.5:  # at route altitude only
+                continue
+            mp = alg.mission_pose(version, e["frame"], e["pose"].compose(body), mem["links"])
+            if mp is None:
+                continue
+            zs.append(mp.t[2])
+            refz.append(r.position_enu[2])
+            err.append(math.dist(mp.t, r.position_enu))
+        return {
+            "captures": len(zs),
+            "body_height_m": _stats(zs),
+            "px4_height_m": _stats(refz),
+            "distance_to_px4_m": _stats(err),
+        }
+
+    out["final_history_at_route_altitude"] = {
+        "v1": heights(aligned[0]),
+        f"v{aligned[-1]['alignment_version']} (latest)": heights(aligned[-1]),
+    }
+    return out
