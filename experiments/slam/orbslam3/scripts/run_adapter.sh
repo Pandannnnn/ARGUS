@@ -118,6 +118,7 @@ done
 # In a replay the node finishes 5 s (ORB_IDLE_S) after the input stops; live, it runs until
 # stopped.
 IDLE="${ORB_IDLE_S:-5.0}"; [ "$MODE" = live ] && IDLE=1000000.0
+case "$IDLE" in *.*) ;; *) IDLE="$IDLE.0" ;; esac   # a ROS double parameter refuses "20"
 # ORB_NODE_ARGS: extra node parameters, e.g. "-p reset_after_s:=50.0" (an induced
 # ResetActiveMap, a labelled diagnostic); recorded in run.json.
 # shellcheck disable=SC2086
