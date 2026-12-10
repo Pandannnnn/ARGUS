@@ -30,13 +30,21 @@ from argus_backend.features.missions.models import (
     ReviewDecision,
     RoutePlan,
 )
+from argus_backend.features.missions.participants import require_participants
 from argus_backend.features.missions.routes import compile_for
 from argus_backend.features.missions.schemas import MissionView, ReviewRequest
 from argus_backend.features.runs.recording import record_event, require_active_run
 from argus_backend.infrastructure.auth import require_scope
 from argus_backend.infrastructure.database import DbSession, lock_for_write
 from argus_backend.infrastructure.rejections import RejectionError
-from argus_contracts import Principal, RejectionReason, Scope, authorization_hash, route_hash
+from argus_contracts import (
+    MissionEnvelope,
+    Principal,
+    RejectionReason,
+    Scope,
+    authorization_hash,
+    route_hash,
+)
 from fastapi import Depends, Request
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
@@ -100,6 +108,8 @@ def review_mission(
     payload: dict = {"note": body.note, "from_status": mission.status.value}
     if body.action is ReviewAction.MODIFY:
         envelope = build_envelope(body.mission, catalog(request))
+        # A modification may narrow to a subset of the run's participants, never add one.
+        require_participants(session, run, envelope.uav_ids)
         route = compile_for(envelope, catalog(request))
         current_id = _current_revision_id(session, mission)
         current = session.get(MissionRevisionRecord, current_id)
@@ -113,6 +123,15 @@ def review_mission(
                 409, RejectionReason.INVALID_TRANSITION, "the modification changes nothing"
             )
         revision += 1
+    elif body.action is ReviewAction.REOPEN:
+        # Reopening returns the mission to review toward approval: its UAVs must be eligible.
+        current = session.get(MissionRevisionRecord, _current_revision_id(session, mission))
+        require_participants(
+            session,
+            run,
+            MissionEnvelope.model_validate_json(current.envelope_json).uav_ids,
+            status_code=409,
+        )
 
     # Any review of an approved mission cancels its approval (ADR 0003).
     approval = (

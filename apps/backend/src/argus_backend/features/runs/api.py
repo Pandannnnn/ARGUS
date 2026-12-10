@@ -7,8 +7,21 @@ from uuid import UUID, uuid4
 
 from argus_backend.features.agent.models import AgentAnalysis, AnalysisStatus
 from argus_backend.features.missions.executions import open_run_executions
+from argus_backend.features.runs.configuration import (
+    resolve_for_run,
+    run_configuration,
+    store_configuration,
+)
 from argus_backend.features.runs.manifest import build_manifest
-from argus_backend.features.runs.models import Artifact, ClockKind, ModelExchange, Run, RunEvent
+from argus_backend.features.runs.models import (
+    Artifact,
+    ClockKind,
+    ModelExchange,
+    Run,
+    RunConfiguration,
+    RunEvent,
+    RunParticipant,
+)
 from argus_backend.features.runs.recording import active_run, record_event
 from argus_backend.features.runs.repository import add_run, get_run
 from argus_backend.infrastructure.auth import require_scope
@@ -37,6 +50,11 @@ class _Model(BaseModel):
 class StartRunRequest(_Model):
     label: Annotated[str, Field(min_length=1, max_length=200)] | None = None
     clock_kind: ClockKind = ClockKind.SIMULATION
+    profile_id: UUID | None = None
+    """Start a configured run: resolve this profile now and keep the snapshot with the run.
+    Omitted: an unconfigured run, as in M1 (no participant restriction)."""
+    profile_revision: Annotated[int, Field(ge=1)] | None = None
+    """The profile revision the operator reviewed; a different current revision is refused."""
 
 
 class RunView(_Model):
@@ -47,6 +65,21 @@ class RunView(_Model):
     created_at: datetime
     ended_at: datetime | None
     started_by: UUID | None
+    profile_id: UUID | None = None
+    """The profile a configured run was started from; null for an unconfigured run."""
+    participant_uav_ids: list[str] | None = None
+    """The configured run's immutable participant set; null when unrestricted (unconfigured)."""
+
+
+class RunConfigurationView(_Model):
+    run_id: UUID
+    profile_id: UUID
+    profile_revision: int
+    configuration_sha256: str
+    resolved_at: datetime
+    configuration: dict[str, Any]
+    """The resolved snapshot: profile revision and settings hash, participants, scenario,
+    report selection, SLAM configuration with pinned file hashes."""
 
 
 class EventView(_Model):
@@ -107,9 +140,21 @@ class RunExport(_Model):
     artifacts: list[ArtifactView]
     missions: dict[str, MissionCorrelation]
     """Proposal, revision, approval, execution and plan IDs grouped by mission."""
+    configuration: RunConfigurationView | None = None
+    """The immutable configuration of a configured run, exactly as resolved at its start."""
 
 
-def _view(run: Run) -> RunView:
+def _view(session: Session, run: Run) -> RunView:
+    configuration = run_configuration(session, run.run_id)
+    participants = (
+        sorted(
+            session.scalars(
+                select(RunParticipant.uav_id).where(RunParticipant.run_id == run.run_id)
+            )
+        )
+        if configuration is not None
+        else None
+    )
     return RunView(
         run_id=run.run_id,
         label=run.label,
@@ -118,6 +163,19 @@ def _view(run: Run) -> RunView:
         created_at=run.created_at,
         ended_at=run.ended_at,
         started_by=run.started_by,
+        profile_id=configuration.profile_id if configuration is not None else None,
+        participant_uav_ids=participants,
+    )
+
+
+def _configuration_view(record: RunConfiguration) -> RunConfigurationView:
+    return RunConfigurationView(
+        run_id=record.run_id,
+        profile_id=record.profile_id,
+        profile_revision=record.profile_revision,
+        configuration_sha256=record.configuration_sha256,
+        resolved_at=record.resolved_at,
+        configuration=json.loads(record.configuration_json),
     )
 
 
@@ -132,10 +190,29 @@ def _existing_run(session: Session, run_id: UUID) -> Run:
 def start_run(
     body: StartRunRequest, request: Request, session: DbSession, operator: RunManager
 ) -> RunView:
-    """Start the single active run and snapshot configuration and versions."""
+    """Start the single active run and snapshot configuration and versions.
+
+    With ``profile_id`` the run is configured: the profile is resolved now, and the resolved
+    snapshot and participant set are stored with the run and never change. Starting a
+    configured run launches nothing and approves nothing; live readiness of the selected
+    resources is the launch-configuration slice (#97).
+    """
 
     if active_run(session) is not None:
         raise RejectionError(409, RejectionReason.INVALID_TRANSITION, "a run is already active")
+    now = datetime.now(UTC)
+    snapshot = (
+        resolve_for_run(
+            session,
+            body.profile_id,
+            body.profile_revision,
+            request.app.state.settings,
+            request.app.state.zones,
+            now,
+        )
+        if body.profile_id is not None
+        else None
+    )
     manifest = build_manifest(request.app.state.settings)
     zones = getattr(request.app.state, "zones", None)
     manifest["zone_catalog"] = zones.digest if zones is not None else None
@@ -157,7 +234,7 @@ def start_run(
             run_id=uuid4(),
             clock_kind=body.clock_kind,
             label=body.label,
-            created_at=datetime.now(UTC),
+            created_at=now,
             started_by=operator.principal_id,
             manifest_json=json.dumps(manifest, sort_keys=True),
         )
@@ -172,7 +249,21 @@ def start_run(
         principal_id=operator.principal_id,
         payload={"label": body.label, "clock_kind": body.clock_kind.value},
     )
-    return _view(run)
+    if snapshot is not None:
+        record = store_configuration(session, run.run_id, snapshot, now)
+        record_event(
+            session,
+            "RunConfigured",
+            run_id=run.run_id,
+            principal_id=operator.principal_id,
+            payload={
+                "profile_id": str(record.profile_id),
+                "profile_revision": record.profile_revision,
+                "configuration_sha256": record.configuration_sha256,
+                "participant_uav_ids": [p["uav_id"] for p in snapshot["participants"]],
+            },
+        )
+    return _view(session, run)
 
 
 @router.post("/{run_id}/end", response_model=RunView, responses=REFUSALS)
@@ -204,14 +295,16 @@ def end_run(run_id: UUID, request: Request, session: DbSession, operator: RunMan
     record_event(session, "RunEnded", run_id=run.run_id, principal_id=operator.principal_id)
     run.ended_at = datetime.now(UTC)
     session.flush()
-    return _view(run)
+    return _view(session, run)
 
 
 @router.get("", response_model=list[RunView], responses=REFUSALS)
 def list_runs(session: DbSession, _: ContextReader) -> list[RunView]:
     """Every run, newest first (the dashboard's run picker)."""
 
-    return [_view(run) for run in session.scalars(select(Run).order_by(Run.created_at.desc()))]
+    return [
+        _view(session, run) for run in session.scalars(select(Run).order_by(Run.created_at.desc()))
+    ]
 
 
 @router.get("/active", response_model=RunView, responses=REFUSALS)
@@ -219,7 +312,22 @@ def read_active_run(session: DbSession, _: ContextReader) -> RunView:
     run = active_run(session)
     if run is None:
         raise RejectionError(404, RejectionReason.NO_ACTIVE_RUN, "no run is active")
-    return _view(run)
+    return _view(session, run)
+
+
+@router.get("/{run_id}/configuration", response_model=RunConfigurationView, responses=REFUSALS)
+def read_run_configuration(
+    run_id: UUID, session: DbSession, _: ContextReader
+) -> RunConfigurationView:
+    """The immutable configuration of a configured run (404 for an unconfigured run)."""
+
+    run = _existing_run(session, run_id)
+    record = run_configuration(session, run.run_id)
+    if record is None:
+        raise RejectionError(
+            404, RejectionReason.NOT_FOUND, f"run {run_id} was not started from a profile"
+        )
+    return _configuration_view(record)
 
 
 @router.get("/{run_id}/export", response_model=RunExport, responses=REFUSALS)
@@ -266,8 +374,10 @@ def build_export(session: Session, run: Run) -> RunExport:
             if value is not None:
                 group[key].add(value)
 
+    configuration = run_configuration(session, run.run_id)
     return RunExport(
-        run=_view(run),
+        run=_view(session, run),
+        configuration=_configuration_view(configuration) if configuration else None,
         manifest=json.loads(run.manifest_json) if run.manifest_json else None,
         events=[
             EventView(

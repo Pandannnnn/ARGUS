@@ -18,6 +18,7 @@ from argus_backend.features.missions.models import (
     ReviewDecision,
     RoutePlan,
 )
+from argus_backend.features.missions.participants import require_participants
 from argus_backend.features.missions.patterns import resolve_survey
 from argus_backend.features.missions.schemas import (
     ApprovalView,
@@ -154,6 +155,8 @@ def create_mission(
     """Create a mission at revision 1, pending review, recorded in the active run."""
 
     run = require_active_run(session)
+    # A configured run's missions may only name its participants (ADR 0023).
+    require_participants(session, run, envelope.uav_ids)
     # Provenance: a mission may only cite reports this run actually accepted.
     unknown = missing_reports(session, run.run_id, source_report_ids)
     if unknown:

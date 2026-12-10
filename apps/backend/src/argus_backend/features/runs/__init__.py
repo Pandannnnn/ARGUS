@@ -1,1 +1,1 @@
-"""Runs capability: run identity now; manifests and consequential events in M1-RUN01."""
+"""Runs capability: run records and exports (M1-RUN01); profiles and configured runs (M2-CFG01)."""
