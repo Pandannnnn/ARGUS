@@ -175,7 +175,7 @@ All 18 replies were schema-valid, as the forced form guarantees: 16 `person: yes
 
 ## Checks
 
-`bash scripts/check` at `03037b7` plus this document's changes (the stand-in settings, the label column and their tests; run under the heavy lock): Ruff format and lint clean; pytest **1,113 passed**; plan and decision checks pass; dashboard API types match `openapi.json`; lint, type check, 20 tests and build pass. (Earlier: 1,111 at `7a5c4eb`; 1,108 at the Gemma replay's code.)
+`bash scripts/check` at `1ce6714` (main merged in, with #97's `0013_runtime_reports`; this migration renumbered to `0014_frame_annotations`), under the heavy lock: Ruff format and lint clean; pytest **1,164 passed**; plan and decision checks pass; dashboard API types match `openapi.json`; lint, type check, 20 tests and build pass.
 
 ## Live steps
 
