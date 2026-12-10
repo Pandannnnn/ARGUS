@@ -25,13 +25,16 @@
 // adapter argus_slam.orbslam3 turns this stream into the common SLAM records. The JSONL files
 // stay the native audit copy. The probe itself still emits raw, estimator-specific records.
 //
-// #151, the input-gap guard. ORB-SLAM3's stereo-inertial tracking needs IMU samples between
-// consecutive frames: a frame with no new sample leaves its per-frame preintegration null
-// (Tracking::PreintegrateIMU returns early) and Tracking::PredictStateIMU then dereferences it.
-// Across a multi-second hole in the IMU it integrates one interpolated sample over the whole hole.
+// #151, the input-gap guard. ORB-SLAM3's stereo-inertial tracking needs at least two IMU
+// samples from the previous frame's time on: with fewer, Tracking::PreintegrateIMU returns
+// early and leaves the frame's preintegration and last-keyframe links null, and tracking then
+// dereferences them (Tracking::PredictStateIMU, or KeyFrame::GetImuPosition on a null keyframe
+// from Optimizer::PoseInertialOptimizationLastKeyFrame: the pthread_mutex_lock segfault at
+// 0x1110). Across a multi-second hole it integrates one interpolated sample over the whole hole.
 // So, before a frame is given to ORB-SLAM3:
-//   - a frame whose IMU has not arrived, or that brings no new IMU sample, is withheld (a
-//     dropped capture with a "withheld" reason); its IMU stays queued for the next frame;
+//   - a frame whose IMU has not arrived after a long hole, or that would bring fewer than two
+//     IMU samples since the previous frame, is withheld (a dropped capture with a "withheld"
+//     reason); its IMU stays queued for the next frame;
 //   - an IMU hole of at most max_imu_gap_s (0.5 s) is passed through: same map;
 //   - a longer hole starts a new session before the frame, with ORB-SLAM3's own rule for a
 //     timestamp jump: a new map (Tracking::CreateMapInAtlas) once the map has its second
@@ -470,6 +473,10 @@ private:
           }
           int64_t prev = last_imu_used_ns_, hole = 0;
           size_t hole_end = 0;  // index of the first sample after the largest hole
+          // ORB-SLAM3 integrates the samples from 1 ms (Tracking::mImuPer) before the previous
+          // frame on, and needs two of them (Tracking::PreintegrateIMU).
+          long usable = 0;
+          for (const int64_t ti : stamps) {usable += ti >= fed_ns_ - 1000000;}
           if (prev >= 0) {
             for (size_t i = 0; i < stamps.size(); i++) {
               if (stamps[i] - prev > hole) {hole = stamps[i] - prev; hole_end = i;}
@@ -482,8 +489,8 @@ private:
           const bool long_hole = fed_ns_ >= 0 && gap.imu_gap_s > max_imu_gap_s_;
           if (long_hole && !caught_up) {
             withhold = "imu_gap_open";  // the IMU is still missing: wait for it to resume
-          } else if (!long_hole && fed_ns_ >= 0 && stamps.empty()) {
-            withhold = "no_new_imu";  // ORB-SLAM3 would dereference a null preintegration
+          } else if (!long_hole && fed_ns_ >= 0 && usable < 2) {
+            withhold = "too_few_imu";  // ORB-SLAM3 would dereference a null preintegration
           } else {
             const size_t first = long_hole ? hole_end : 0;  // only the IMU after a long hole
             if (long_hole) {gap.new_session = true;}
