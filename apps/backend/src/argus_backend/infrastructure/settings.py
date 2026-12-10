@@ -10,6 +10,9 @@ DEFAULT_DATABASE_PATH = REPOSITORY_ROOT / "data" / "argus.db"
 DEFAULT_PRINCIPALS_PATH = REPOSITORY_ROOT / "data" / "principals.json"
 DEFAULT_DATA_DIR = REPOSITORY_ROOT / "data"
 DEFAULT_ZONES_DIR = REPOSITORY_ROOT / "config" / "zones"
+DEFAULT_MONITORS_DIR = REPOSITORY_ROOT / "config" / "monitors"
+DEFAULT_SCENES_DIR = REPOSITORY_ROOT / "simulation" / "scenes"
+DEFAULT_SLAM_CONFIGS_DIR = REPOSITORY_ROOT / "config" / "slam"
 
 
 @dataclass(frozen=True)
@@ -21,6 +24,12 @@ class Settings:
     """Root for file-backed run artifacts (git-ignored); artifacts are referenced relative to it."""
     zones_dir: Path = DEFAULT_ZONES_DIR
     """Reviewed zone catalog (one JSON file per zone)."""
+    monitors_dir: Path = DEFAULT_MONITORS_DIR
+    """Report monitor configs a run profile may select by ID (file stem)."""
+    scenes_dir: Path = DEFAULT_SCENES_DIR
+    """Versioned flood scene configs a run profile may select by scene ID."""
+    slam_configs_dir: Path = DEFAULT_SLAM_CONFIGS_DIR
+    """SLAM configuration catalog: pinned files and admission per configuration ID."""
     telemetry_stale_s: float = 5.0
     """A UAV whose last telemetry is older than this (wall-clock seconds) is stale."""
     min_battery_pct: float = 50.0
@@ -64,6 +73,14 @@ class Settings:
             / Path(os.environ.get("ARGUS_DATA_DIR") or DEFAULT_DATA_DIR).expanduser(),
             zones_dir=REPOSITORY_ROOT
             / Path(os.environ.get("ARGUS_ZONES_DIR") or DEFAULT_ZONES_DIR).expanduser(),
+            monitors_dir=REPOSITORY_ROOT
+            / Path(os.environ.get("ARGUS_MONITORS_DIR") or DEFAULT_MONITORS_DIR).expanduser(),
+            scenes_dir=REPOSITORY_ROOT
+            / Path(os.environ.get("ARGUS_SCENES_DIR") or DEFAULT_SCENES_DIR).expanduser(),
+            slam_configs_dir=REPOSITORY_ROOT
+            / Path(
+                os.environ.get("ARGUS_SLAM_CONFIGS_DIR") or DEFAULT_SLAM_CONFIGS_DIR
+            ).expanduser(),
             telemetry_stale_s=float(os.environ.get("ARGUS_TELEMETRY_STALE_S") or 5.0),
             min_battery_pct=float(os.environ.get("ARGUS_MIN_BATTERY_PCT") or 50.0),
             command_ttl_s=float(os.environ.get("ARGUS_COMMAND_TTL_S") or 600.0),
@@ -86,3 +103,12 @@ class Settings:
                 else None
             ),
         )
+
+
+def repository_relative(path: Path) -> str:
+    """``path`` relative to the repository root when it lies inside it (as recorded in runs)."""
+
+    try:
+        return path.resolve().relative_to(REPOSITORY_ROOT).as_posix()
+    except ValueError:
+        return str(path)

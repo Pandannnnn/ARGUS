@@ -31,6 +31,27 @@ Requests carry `Authorization: Bearer <token>` (OpenAPI security scheme `ArgusBe
 
 Slices record through `features/runs/recording.py` (`record_event`, `record_model_exchange`, `register_artifact`) inside their own unit of work, so a state change and its event commit together. Without an active run these refuse with 409 `no_active_run`. Events are append-only with a per-run `sequence`. Recorded payloads, model requests/responses and errors pass through credential redaction (credential field names, bearer values, `argus_…` and `sk-…` keys).
 
+## Run profiles and configured runs (M2-CFG01)
+
+| Endpoint | Scope | Behavior |
+|---|---|---|
+| `GET /api/v1/run-profiles`, `GET /api/v1/run-profiles/{id}` | `run:manage` | `ProfileView`: name, `revision`, `settings`, `settings_sha256`, origin, and the `problems` that keep it from resolving on this installation now |
+| `POST /api/v1/run-profiles` | `run:manage` | `{name, settings}` → a new profile (201). A taken name is 409 `duplicate`; an unresolved reference is 422 `unresolved_reference` |
+| `PUT /api/v1/run-profiles/{id}/settings` | `run:manage` | `{expected_revision, settings}` → the next revision. A moved revision is 409 `stale_revision`; no change is 409 `invalid_transition` |
+| `POST /api/v1/run-profiles/{id}/rename` | `run:manage` | `{expected_revision, name}` → the next revision |
+| `POST /api/v1/run-profiles/{id}/duplicate` | `run:manage` | Optional `{name}` → a new profile with the same settings (default name `"<name> (copy)"`) |
+| `GET /api/v1/run-profiles/{id}/export` | `run:manage` | `ProfileDocument` (`format: argus-run-profile`, `schema_version: 1`, `name`, `settings`, `exported_from`) |
+| `POST /api/v1/run-profiles/import` | `run:manage` | A `ProfileDocument` → always a new, separate profile (201); a taken name becomes the first free `"<name> (n)"`. Not a document → 422 `malformed`; another version → 422 `unsupported_version`; extra fields (mission limits, approval, tuning) or credential-like values → 422 `malformed`; unresolved references → 422 `unresolved_reference` |
+| `POST /api/v1/run-profiles/check` | `run:manage` | The same checks as import, returned as `{valid, problems: [{path, code, detail}]}`; saves nothing |
+| `POST /api/v1/runs` with `profile_id` (and optionally `profile_revision`) | `run:manage` | Starts a configured run: resolves the profile now and stores the snapshot and participant set with the run (`RunConfigured` event). Unresolved → 422 `unresolved_reference`, no run; another current revision → 409 `stale_revision` |
+| `GET /api/v1/runs/{id}/configuration` | `context:read` | The immutable snapshot (404 for an unconfigured run). `RunView.participant_uav_ids` and `RunExport.configuration` carry it too |
+
+Settings hold supported system choices only: `mode` (`interactive`), `uav_ids` (M2: one registered UAV; it may be offline), `scenario` (`scene_id` of a development flood scene in `simulation/scenes`, and a `variant`), `reports` (a monitor in `config/monitors` by `monitor_id`, optionally narrowed to a subset of its `sources` and `zone_ids` and a shorter `max_age_s`) and `slam` (`configuration_id` in [`config/slam`](../config/slam/README.md), which pins the advanced files by hash and must be admitted). Problem codes are `missing`, `invalid` (malformed, or a pinned hash differs), `unsupported`, `not_admitted`, plus `malformed`, `unsupported_version` and `credential` for documents.
+
+The snapshot holds the profile ID, revision, settings and their hash; the participants (`uav_id`, model, namespace); the scenario config hash and world name; the monitor hash and effective filters; the SLAM configuration with every pinned file's hash; and the zone catalog hash. Its rows are never updated or deleted (database triggers refuse both), so a profile edit never reaches an earlier run or its export, and a different setup needs a new run.
+
+In a configured run, Missions refuses any UAV outside the participant set with `not_run_participant`: proposal and manual creation and review `modify` (422), and review `reopen`, approval and dispatch (409), even when that UAV is registered, zone-permitted, healthy and available. Reject and defer remain possible. A mission may use a subset of the participants; membership never replaces approval. The OpenClaw context lists only participants in each zone's `uav_ids` and in the fleet. An unconfigured run (no `profile_id`) behaves as in M1. Starting a configured run starts no process and checks no live readiness; that is #97 (launch configuration).
+
 ## Mission review (M1-MIS01)
 
 | Endpoint | Scope | Behavior |
