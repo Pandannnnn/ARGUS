@@ -78,6 +78,26 @@ curl -X POST -H "Authorization: Bearer $OPERATOR" http://127.0.0.1:8000/api/v1/r
 
 Starting a run snapshots the git commit, package versions, schema revision, non-secret settings and simulation pins. The export contains that manifest, every event in order (simulation time, wall-clock receipt time and measured wall duration are separate fields), model requests/responses/errors, artifact references (path under `ARGUS_DATA_DIR`, SHA-256, size) and a per-mission index of proposal, revision, approval, execution and plan IDs. Credentials are redacted before anything is stored.
 
+### Run profiles and configured runs (M2-CFG01)
+
+A run profile saves the run's system choices: one registered UAV, a development flood scene and variant, a report monitor with optional narrower filters, and an admitted SLAM configuration from [`config/slam`](../config/slam/README.md). Profiles persist in the backend database and export to a credential-free JSON document that another installation can import, where every reference must resolve again. Starting a run with `profile_id` stores the resolved snapshot with the run; Missions then refuses any UAV outside its participant set. Saving, importing or starting from a profile launches nothing and approves nothing.
+
+```bash
+curl -X POST -H "Authorization: Bearer $OPERATOR" -H "Content-Type: application/json" \
+  -d '{"name": "Dev A", "settings": {"uav_ids": ["uav-1"],
+       "scenario": {"scene_id": "flood-dev-a", "variant": "baseline"},
+       "reports": {"monitor_id": "demo"},
+       "slam": {"configuration_id": "orbslam3-stereo-inertial-v1"}}}' \
+  http://127.0.0.1:8000/api/v1/run-profiles                         # → profile_id
+curl -H "Authorization: Bearer $OPERATOR" http://127.0.0.1:8000/api/v1/run-profiles/<id>/export > dev-a.json
+curl -X POST -H "Authorization: Bearer $OPERATOR" -H "Content-Type: application/json" \
+  --data @dev-a.json http://127.0.0.1:8000/api/v1/run-profiles/import   # a separate profile
+curl -X POST -H "Authorization: Bearer $OPERATOR" -H "Content-Type: application/json" \
+  -d '{"label": "configured", "profile_id": "<id>"}' http://127.0.0.1:8000/api/v1/runs
+```
+
+The shipped ORB-SLAM3 configuration stays `pending` until #91 (ORB-SLAM3 SLAM integration) merges, so this example is refused with `slam.configuration_id: not_admitted` until then. `ARGUS_MONITORS_DIR`, `ARGUS_SCENES_DIR` and `ARGUS_SLAM_CONFIGS_DIR` select other catalogs. The endpoints and refusals are listed in [interfaces](interfaces.md#run-profiles-and-configured-runs-m2-cfg01); the controlled tests are `apps/backend/tests/test_run_profiles.py` and the record is [M2-CFG01](evidence/m2-cfg01.md).
+
 ## Reports (controlled feed)
 
 The backend polls the controlled report feed when `ARGUS_REPORT_MONITOR` names a [monitor config](../config/monitors/README.md); unset, polling is off. The demo monitor watches `demo-zone-a` and reads `data/feeds/demo.jsonl` (git-ignored):
@@ -311,16 +331,30 @@ The scorer is evaluator-only: it reads the rendered world, the fixed poses and t
 
 The owner froze `sgbm-pilot-v1` (`sha256:475e6734…`) and `supported-core-mode/v1` on 2026-12-06, before any held-out evaluation: a change needs a new config id and an owner decision. See [the M2-DPT01 evidence](evidence/m2-dpt01.md).
 
+## VLM screening (M2-VLM01, manual)
+
+`argus-vlm` (`packages/vlm/`) describes one candidate crop and its context image from the same capture with a pinned pretrained VLM, as a short structured record. Five checkpoints were screened: `HuggingFaceTB/SmolVLM-256M-Instruct`, `HuggingFaceTB/SmolVLM2-500M-Video-Instruct` and, by the owner's 2026-12-06 amendment, `openbmb/MiniCPM-V-4.6`; round 3 (2026-12-10) added `Qwen/Qwen3.5-2B` and `google/gemma-4-E2B-it`, quantized with bitsandbytes (also in the `model` extra) and passed with `--weights` because their weights live on the D: drive. All five use Transformers' own classes (no remote code), and none was admitted (see the evidence). torch, torchvision and Transformers come with the same optional `model` extra as the detector; the weights stay outside Git:
+
+```bash
+uv sync --frozen --all-packages --extra model
+uv run --frozen argus-vlm verify --config config/vlm/<config>.json --frame <frame.png> --box x,y,w,h
+uv run --frozen argus-vlm pairs --kind review --labels data/detection/reference/labels.jsonl --out data/vlm/pairs/<set> data/runs/det01v2-*/
+uv run --frozen argus-vlm screen --config config/vlm/<config>.json --pairs data/vlm/pairs/<set> --out data/runs/vlm01-<name>
+uv run --frozen argus-vlm live --config config/vlm/<config>.json --detector-run data/runs/<detector run> --out data/runs/<name>-vlm
+```
+
+Configurations are versioned in `config/vlm/`. The configs of a reply format differ only in the checkpoint. `screen` refuses a review set until the owner has checked every pair on the page that `experiments/evaluation/vlm_reference_review.py` builds. `experiments/evaluation/vlm_score.py` scores the checkpoints with the same criteria and decides which goes to the live test. `vlm_live_gate.py` checks the live run. Development scenes only. See [the M2-VLM01 evidence](evidence/m2-vlm01.md).
+
 ## Person observations (M2-OBS02)
 
 Spatial Memory records each detector candidate as an immutable sighting (`apps/backend/src/argus_backend/features/spatial_memory/`). Until synchronization exists (#95), sightings come from the run folders of three stages:
 - `argus-detect`;
 - `argus-depth` (its `regions` pass);
-- a SLAM adapter (`records.jsonl`, `alignment.json`).
+- a SLAM adapter (`records.jsonl`; `alignments.jsonl`, whose alignment versions it reads, or a legacy single `alignment.json` as version 1).
 
 One ingest writes, in one transaction and as one memory revision:
 - the sightings' images, disparity and calibration as checksummed artifacts under `ARGUS_DATA_DIR/observations/<run>/`;
-- the capture-time pose samples, rebase links and frozen alignment it used;
+- the capture-time pose samples, rebase links and alignment versions it used;
 - each `Observation`, with its first `ObservationEstimate`.
 
 An estimate is either a mission-frame XYZ or an unresolved reason: `depth_unavailable`, `tracking_lost`, `session_reset`, `pose_not_yet_available` or `alignment_missing`. It needs the active run, or `--run-id`. The tables refuse UPDATE and DELETE.

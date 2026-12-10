@@ -2,8 +2,8 @@
 
 Evidence rows are written once: triggers abort any UPDATE or DELETE on these tables.
 
-Revision ID: 0011_spatial_memory
-Revises: 0010_operator_sessions
+Revision ID: 0012_spatial_memory
+Revises: 0011_run_profiles
 Create Date: 2026-12-10
 """
 
@@ -12,8 +12,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0011_spatial_memory"
-down_revision: str | None = "0010_operator_sessions"
+revision: str = "0012_spatial_memory"
+down_revision: str | None = "0011_run_profiles"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

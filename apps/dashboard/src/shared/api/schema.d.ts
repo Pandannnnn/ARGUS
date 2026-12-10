@@ -88,6 +88,11 @@ export interface paths {
     /**
      * Start Run
      * @description Start the single active run and snapshot configuration and versions.
+     *
+     *     With ``profile_id`` the run is configured: the profile is resolved now, and the resolved
+     *     snapshot and participant set are stored with the run and never change. Starting a
+     *     configured run launches nothing and approves nothing; live readiness of the selected
+     *     resources is the launch-configuration slice (#97).
      */
     post: operations["start_run_api_v1_runs_post"];
     delete?: never;
@@ -130,6 +135,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/runs/{run_id}/configuration": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Run Configuration
+     * @description The immutable configuration of a configured run (404 for an unconfigured run).
+     */
+    get: operations["read_run_configuration_api_v1_runs__run_id__configuration_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/runs/{run_id}/export": {
     parameters: {
       query?: never;
@@ -142,6 +167,161 @@ export interface paths {
      * @description Everything recorded for one run, with mission-level ID correlation.
      */
     get: operations["export_run_api_v1_runs__run_id__export_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/run-profiles": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Profiles
+     * @description Every saved profile by name, with what does not resolve on this installation now.
+     */
+    get: operations["list_profiles_api_v1_run_profiles_get"];
+    put?: never;
+    /** Create Profile */
+    post: operations["create_profile_api_v1_run_profiles_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/run-profiles/import": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Import Profile
+     * @description Import as a new, separate profile; every reference must resolve on this installation.
+     */
+    post: operations["import_profile_api_v1_run_profiles_import_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/run-profiles/check": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Check Profile
+     * @description Every problem an import of this document would meet; saves nothing.
+     */
+    post: operations["check_profile_api_v1_run_profiles_check_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/run-profiles/{profile_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read Profile */
+    get: operations["read_profile_api_v1_run_profiles__profile_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/run-profiles/{profile_id}/settings": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Edit Profile
+     * @description Replace the settings (new revision). Runs already started keep their own snapshot.
+     */
+    put: operations["edit_profile_api_v1_run_profiles__profile_id__settings_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/run-profiles/{profile_id}/rename": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Rename Profile */
+    post: operations["rename_profile_api_v1_run_profiles__profile_id__rename_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/run-profiles/{profile_id}/duplicate": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Duplicate Profile
+     * @description A new profile with the same settings; the copy and the original then change separately.
+     */
+    post: operations["duplicate_profile_api_v1_run_profiles__profile_id__duplicate_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/run-profiles/{profile_id}/export": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Export Profile
+     * @description The portable JSON document: supported settings only, never credentials or IDs to reuse.
+     */
+    get: operations["export_profile_api_v1_run_profiles__profile_id__export_get"];
     put?: never;
     post?: never;
     delete?: never;
@@ -773,6 +953,12 @@ export interface components {
       /** Width M */
       width_m: number;
     };
+    /** CreateProfileRequest */
+    CreateProfileRequest: {
+      /** Name */
+      name: string;
+      settings: components["schemas"]["ProfileSettings"];
+    };
     /** DecisionView */
     DecisionView: {
       action: components["schemas"]["ReviewAction"];
@@ -798,6 +984,17 @@ export interface components {
     DispatchRequest: {
       /** Expected Revision */
       expected_revision: number;
+    };
+    /** DuplicateProfileRequest */
+    DuplicateProfileRequest: {
+      /** Name */
+      name?: string | null;
+    };
+    /** EditProfileRequest */
+    EditProfileRequest: {
+      /** Expected Revision */
+      expected_revision: number;
+      settings: components["schemas"]["ProfileSettings"];
     };
     /**
      * EventMetadata
@@ -1013,6 +1210,26 @@ export interface components {
       track_spacing_m: number;
       /** Max Legs */
       max_legs: number;
+    };
+    /**
+     * ExportProvenance
+     * @description Where an exported document came from (informative; an import never reuses the ID).
+     */
+    ExportProvenance: {
+      /**
+       * Profile Id
+       * Format: uuid
+       */
+      profile_id: string;
+      /** Revision */
+      revision: number;
+      /** Settings Sha256 */
+      settings_sha256: string;
+      /**
+       * Exported At
+       * Format: date-time
+       */
+      exported_at: string;
     };
     /** FleetView */
     FleetView: {
@@ -1366,6 +1583,102 @@ export interface components {
      * @enum {string}
      */
     PrincipalKind: "operator" | "agent" | "executor";
+    /** ProblemView */
+    ProblemView: {
+      /** Path */
+      path: string;
+      /** Code */
+      code: string;
+      /** Detail */
+      detail: string;
+    };
+    /** ProfileCheck */
+    ProfileCheck: {
+      /** Valid */
+      valid: boolean;
+      /** Problems */
+      problems: components["schemas"]["ProblemView"][];
+    };
+    /**
+     * ProfileDocument
+     * @description The versioned, credential-free JSON export of one profile.
+     */
+    ProfileDocument: {
+      /**
+       * Format
+       * @constant
+       */
+      format: "argus-run-profile";
+      /**
+       * Schema Version
+       * @constant
+       */
+      schema_version: 1;
+      /** Name */
+      name: string;
+      settings: components["schemas"]["ProfileSettings"];
+      exported_from?: components["schemas"]["ExportProvenance"] | null;
+    };
+    /**
+     * ProfileOrigin
+     * @enum {string}
+     */
+    ProfileOrigin: "created" | "duplicated" | "imported";
+    /**
+     * ProfileSettings
+     * @description The supported system choices of one profile (no mission limits, no approval).
+     */
+    ProfileSettings: {
+      /** @default interactive */
+      mode: components["schemas"]["RunMode"];
+      /** Uav Ids */
+      uav_ids: string[];
+      scenario: components["schemas"]["ScenarioSelection"];
+      reports: components["schemas"]["ReportSelection"];
+      slam: components["schemas"]["SlamSelection"];
+    };
+    /** ProfileView */
+    ProfileView: {
+      /**
+       * Profile Id
+       * Format: uuid
+       */
+      profile_id: string;
+      /** Name */
+      name: string;
+      /** Revision */
+      revision: number;
+      settings: components["schemas"]["ProfileSettings"];
+      /** Settings Sha256 */
+      settings_sha256: string;
+      origin: components["schemas"]["ProfileOrigin"];
+      /** Origin Ref */
+      origin_ref: {
+        [key: string]: unknown;
+      } | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /**
+       * Created By
+       * Format: uuid
+       */
+      created_by: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+      /**
+       * Updated By
+       * Format: uuid
+       */
+      updated_by: string;
+      /** Problems */
+      problems: components["schemas"]["ProblemView"][];
+    };
     /**
      * ReadinessCode
      * @enum {string}
@@ -1427,7 +1740,9 @@ export interface components {
       | "invalid_transition"
       | "no_active_run"
       | "not_found"
-      | "unknown_report";
+      | "unknown_report"
+      | "unresolved_reference"
+      | "not_run_participant";
     /**
      * RejectionResult
      * @description A refused request. A rejection never creates an executable command.
@@ -1445,6 +1760,13 @@ export interface components {
       expected_revision?: number | null;
       /** Actual Revision */
       actual_revision?: number | null;
+    };
+    /** RenameProfileRequest */
+    RenameProfileRequest: {
+      /** Expected Revision */
+      expected_revision: number;
+      /** Name */
+      name: string;
     };
     /** ReportRejectionView */
     ReportRejectionView: {
@@ -1479,6 +1801,20 @@ export interface components {
        * Format: date-time
        */
       rejected_at: string;
+    };
+    /**
+     * ReportSelection
+     * @description The controlled report source and its filters, as saved in a run profile.
+     */
+    ReportSelection: {
+      /** Monitor Id */
+      monitor_id: string;
+      /** Sources */
+      sources?: string[] | null;
+      /** Zone Ids */
+      zone_ids?: string[] | null;
+      /** Max Age S */
+      max_age_s?: number | null;
     };
     /** ReportView */
     ReportView: {
@@ -1582,6 +1918,32 @@ export interface components {
       | "perimeter_sweep"
       | "sector_search"
       | "corridor_scan";
+    /** RunConfigurationView */
+    RunConfigurationView: {
+      /**
+       * Run Id
+       * Format: uuid
+       */
+      run_id: string;
+      /**
+       * Profile Id
+       * Format: uuid
+       */
+      profile_id: string;
+      /** Profile Revision */
+      profile_revision: number;
+      /** Configuration Sha256 */
+      configuration_sha256: string;
+      /**
+       * Resolved At
+       * Format: date-time
+       */
+      resolved_at: string;
+      /** Configuration */
+      configuration: {
+        [key: string]: unknown;
+      };
+    };
     /** RunExport */
     RunExport: {
       /**
@@ -1605,7 +1967,13 @@ export interface components {
       missions: {
         [key: string]: components["schemas"]["MissionCorrelation"];
       };
+      configuration?: components["schemas"]["RunConfigurationView"] | null;
     };
+    /**
+     * RunMode
+     * @enum {string}
+     */
+    RunMode: "interactive" | "replay";
     /** RunView */
     RunView: {
       /**
@@ -1630,6 +1998,20 @@ export interface components {
       ended_at: string | null;
       /** Started By */
       started_by: string | null;
+      /** Profile Id */
+      profile_id?: string | null;
+      /** Participant Uav Ids */
+      participant_uav_ids?: string[] | null;
+    };
+    /** ScenarioSelection */
+    ScenarioSelection: {
+      /** Scene Id */
+      scene_id: string;
+      /**
+       * Variant
+       * @default baseline
+       */
+      variant: string;
     };
     /**
      * Scope
@@ -1657,12 +2039,21 @@ export interface components {
       /** Radius M */
       radius_m: number;
     };
+    /** SlamSelection */
+    SlamSelection: {
+      /** Configuration Id */
+      configuration_id: string;
+    };
     /** StartRunRequest */
     StartRunRequest: {
       /** Label */
       label?: string | null;
       /** @default simulation */
       clock_kind: components["schemas"]["ClockKind"];
+      /** Profile Id */
+      profile_id?: string | null;
+      /** Profile Revision */
+      profile_revision?: number | null;
     };
     /**
      * SurveyRequest
@@ -2319,6 +2710,73 @@ export interface operations {
       };
     };
   };
+  read_run_configuration_api_v1_runs__run_id__configuration_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        run_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RunConfigurationView"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
   export_run_api_v1_runs__run_id__export_get: {
     parameters: {
       query?: never;
@@ -2382,6 +2840,626 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_profiles_api_v1_run_profiles_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProfileView"][];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+    };
+  };
+  create_profile_api_v1_run_profiles_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateProfileRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProfileView"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+    };
+  };
+  import_profile_api_v1_run_profiles_import_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": unknown;
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProfileView"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+    };
+  };
+  check_profile_api_v1_run_profiles_check_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": unknown;
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProfileCheck"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+    };
+  };
+  read_profile_api_v1_run_profiles__profile_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        profile_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProfileView"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+    };
+  };
+  edit_profile_api_v1_run_profiles__profile_id__settings_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        profile_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["EditProfileRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProfileView"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+    };
+  };
+  rename_profile_api_v1_run_profiles__profile_id__rename_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        profile_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RenameProfileRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProfileView"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+    };
+  };
+  duplicate_profile_api_v1_run_profiles__profile_id__duplicate_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        profile_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json":
+          components["schemas"]["DuplicateProfileRequest"] | null;
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProfileView"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+    };
+  };
+  export_profile_api_v1_run_profiles__profile_id__export_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        profile_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProfileDocument"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
         };
       };
     };

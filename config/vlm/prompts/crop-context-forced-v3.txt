@@ -1,0 +1,32 @@
+<image:crop>
+Image 1: a close-up crop around a possible person, seen from a drone.
+<image:context>
+Image 2: the whole drone view. The yellow square marks where Image 1 was cut from.
+### person
+Is there a person in Image 1? Answer with one word: yes, no or unclear.
+### support
+What is the person in Image 1 standing or sitting on? Answer with one word: roof, ground, water, other or unclear; none if there is no person.
+### landmarks
+building: Is there a building in Image 2? Answer yes or no.
+roof: Is there a roof in Image 2? Answer yes or no.
+tree: Is there a tree in Image 2? Answer yes or no.
+water: Is there water in Image 2? Answer yes or no.
+awning: Is there an awning in Image 2? Answer yes or no.
+road: Is there a road in Image 2? Answer yes or no.
+vehicle: Is there a vehicle in Image 2? Answer yes or no.
+boat: Is there a boat in Image 2? Answer yes or no.
+debris: Is there debris in Image 2? Answer yes or no.
+### conditions
+flooding: Is there flooding in Image 2? Answer yes or no.
+dark: Is Image 2 dark? Answer yes or no.
+shadow: Are there shadows in Image 2? Answer yes or no.
+occlusion: Is the person in Image 1 partly hidden behind something? Answer yes or no.
+blur: Is Image 1 blurry? Answer yes or no.
+### uncertain
+small: Is the person in Image 1 very small? Answer yes or no.
+partly_hidden: Is the person in Image 1 partly hidden? Answer yes or no.
+not_person: Could the figure in Image 1 be something other than a person? Answer yes or no.
+surface: Is it hard to tell what the person in Image 1 is standing on? Answer yes or no.
+view: Is Image 1 hard to see clearly? Answer yes or no.
+### description
+Describe Image 1 in one short sentence. Do not guess identity, injuries or water depth.

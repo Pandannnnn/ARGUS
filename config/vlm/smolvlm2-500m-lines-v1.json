@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "config_id": "smolvlm2-500m-lines-v1",
+  "status": "screening candidate (#93), line-format variant B: same task settings as the other candidate; not admitted",
+  "model": {
+    "repo_id": "HuggingFaceTB/SmolVLM2-500M-Video-Instruct",
+    "revision": "4cde9d208e19519c36917aa170fffc7e381aa0ad",
+    "license": "apache-2.0",
+    "source": "https://huggingface.co/HuggingFaceTB/SmolVLM2-500M-Video-Instruct",
+    "architecture": "SmolVLMForConditionalGeneration",
+    "files": {
+      "added_tokens.json": "sha256:74135b8664b56088c0006f1c8e848d79a8eba003411f72ebf1dc2ee96227be3a",
+      "chat_template.json": "sha256:9bc4f36b8d064f824368648472a4a09268c4bbf9bf930f04fae47f1f596dae92",
+      "config.json": "sha256:ea6bc1237e96247f6258de3e202e2e62b93d6f386dc47e7b36b5588bf3a15e17",
+      "generation_config.json": "sha256:34835060c9f0f74d1acb456cc72ca32746d3843d9eb5f578f9cbffac1d2eb840",
+      "merges.txt": "sha256:0b54e8aa4e53d5383e2e4bc635a56b43f9647f7b13832d5d9ecd8f82dac4f510",
+      "model.safetensors": "sha256:b9bfd456c9472c0acd5719d6e514c4b859891af205ee1a736552fd3497b8b0c3",
+      "preprocessor_config.json": "sha256:149e315d9410368e5491455bb06e0f763426e9e56cca731c13b24404a29b6374",
+      "processor_config.json": "sha256:f3ad45028447b3562b4752be0d5916d6806c1ef589091a469608dcf0faa1737c",
+      "special_tokens_map.json": "sha256:2dfea2a426162316ff1567c82bc6d36d9690cd9f90455f075c77daca78b45c60",
+      "tokenizer.json": "sha256:5ece781dc8d2b2f3e2f289ca0ae50b17cfc27dd27bfe7971bb8241e0b964331a",
+      "tokenizer_config.json": "sha256:8b262ec2acb7773caac7b1e59edf921671cdb4c7c815a9c714242540d3fcb531",
+      "vocab.json": "sha256:82b84012e3add4d01d12ba14442026e49b8cbbaead1f79ecf3d919784f82dc79"
+    }
+  },
+  "runtime": {
+    "device": "cuda",
+    "dtype": "bfloat16",
+    "attention": "sdpa"
+  },
+  "processor": {
+    "processor": "SmolVLMProcessor",
+    "image_processor": "SmolVLMImageProcessorPil",
+    "do_image_splitting": false,
+    "longest_edge_px": 512,
+    "image_seq_len": 64
+  },
+  "images": {
+    "source_camera": "left",
+    "source_width_px": 640,
+    "source_height_px": 480,
+    "crop": {
+      "shape": "square",
+      "scale": 3.0,
+      "min_side_px": 64,
+      "out_px": 512,
+      "resample": "bicubic"
+    },
+    "context": {
+      "view": "full_frame",
+      "marker": "crop_window_outline",
+      "marker_rgb": [
+        255,
+        255,
+        0
+      ],
+      "marker_width_px": 2,
+      "letterbox_rgb": [
+        0,
+        0,
+        0
+      ],
+      "out_px": 512,
+      "resample": "bicubic"
+    },
+    "order": [
+      "crop",
+      "context"
+    ]
+  },
+  "prompt": {
+    "file": "prompts/crop-context-lines-v1.txt",
+    "sha256": "sha256:c647dbc75cbfea82f91846cd6bedab9a190a21ceebeb5f709ef2ac2542a7e80d"
+  },
+  "output": {
+    "schema_id": "argus.vlm-description/v1",
+    "strategy": "single",
+    "reply_prefix": " person:",
+    "stop_strings": [],
+    "max_new_tokens": 160,
+    "decoding": "greedy",
+    "parse": "key-value-lines"
+  },
+  "queue": {
+    "selection": "top-candidate-newest-frame",
+    "max_pending": 1,
+    "overflow": "drop_oldest",
+    "batch_size": 1
+  }
+}

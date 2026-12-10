@@ -23,6 +23,7 @@ from argus_backend.features.missions.models import (
     MissionStatus,
     RoutePlan,
 )
+from argus_backend.features.missions.participants import require_participants
 from argus_backend.features.missions.schemas import DispatchRequest, MissionView
 from argus_backend.features.runs.recording import record_event, require_active_run
 from argus_backend.infrastructure.auth import require_scope
@@ -87,6 +88,8 @@ def dispatch_mission(
     plan = session.get(RoutePlan, revision.revision_id)
     envelope = MissionEnvelope.model_validate_json(revision.envelope_json)
     route = CompiledRoute.model_validate_json(plan.route_json) if plan else None
+    # Recheck at dispatch: only the active configured run's participants may fly.
+    require_participants(session, run, envelope.uav_ids, status_code=409)
     readiness = evaluate_readiness(session, envelope, route, context)
     if not readiness.ready:
         raise RejectionError(
