@@ -6,6 +6,12 @@ ground is aligned on flight, not on the pad. If the estimator has not initialize
 ``INIT_DEADLINE_S`` = 30 s of takeoff, there is no alignment, and positions stay unresolved for
 that flight. Takeoff is the first reference at least ``TAKEOFF_CLIMB_M`` above the first one.
 
+Re-fit after corrections (owner decision of 2026-12-10, #99 and #91): whenever a revision batch
+corrects poses of captures inside the window, :class:`AlignmentVersions` re-fits from the same
+window and the same references against the corrected poses. Each re-fit is a new alignment
+version linked to the revision that caused it; the window never moves, and earlier versions are
+kept as they were.
+
 The map is gravity-aligned (stereo-inertial), so only yaw and translation are estimated, never
 scale. Yaw comes from the body heading (estimator body vs the reference attitude) and
 translation from body positions. The residuals are kept as the measured initialization error. The result is frozen:
@@ -19,7 +25,7 @@ from __future__ import annotations
 
 import bisect
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from argus_slam.common.geometry import Pose, q_from_yaw, q_yaw
 
@@ -159,6 +165,7 @@ def fit(window: dict, estimates: list[EstimatorBodyPose], references: list[Refer
     return window | {
         "status": "aligned",
         "frozen": True,
+        "alignment_version": 1,
         "pairs": len(pairs),
         "yaw_rad": yaw,
         "translation_m": list(t),
@@ -167,6 +174,58 @@ def fit(window: dict, estimates: list[EstimatorBodyPose], references: list[Refer
         "position_residual_max_m": max(pos_res),
         "yaw_residual_rms_deg": math.sqrt(sum(x * x for x in yaw_res) / len(yaw_res)),
     }
+
+
+@dataclass
+class AlignmentVersions:
+    """The startup alignment and its re-fits after history corrections, for one map session.
+
+    ``estimates`` holds the latest pose of each capture inside the window (capture time →
+    ``T_map_body``). :meth:`initial` fits once the window can be decided; :meth:`on_correction`
+    takes one revision batch's corrected poses and, if any capture lies inside the window,
+    appends a new version fitted from the same window and references.
+    """
+
+    window: dict
+    references: list[Reference]
+    estimates: dict[int, Pose] = field(default_factory=dict)
+    versions: list[dict] = field(default_factory=list)
+
+    def _inside(self, time_ns: int) -> bool:
+        w = self.window
+        return w.get("status") == "window" and w["start_ns"] <= time_ns <= w["end_ns"]
+
+    def _fit(self) -> dict:
+        ests = [EstimatorBodyPose(t, p) for t, p in sorted(self.estimates.items())]
+        return fit(self.window, ests, self.references)
+
+    def initial(self, estimates: list[EstimatorBodyPose]) -> dict:
+        self.estimates = {e.time_ns: e.pose for e in estimates if self._inside(e.time_ns)}
+        result = self._fit() | {"cause": "startup window"}
+        self.versions.append(result)
+        return result
+
+    def on_correction(
+        self, corrected: dict[int, Pose], *, revision: int, batch_id: str, available_ns: int
+    ) -> dict | None:
+        inside = {t: p for t, p in corrected.items() if self._inside(t)}
+        if not inside or not self.versions:
+            return None
+        self.estimates |= inside
+        result = self._fit() | {
+            "alignment_version": len(self.versions) + 1,
+            "cause": "revision",
+            "revision": revision,
+            "batch_id": batch_id,
+            "available_ns": available_ns,
+            "corrected_in_window": len(inside),
+        }
+        self.versions.append(result)
+        return result
+
+    @property
+    def latest(self) -> dict | None:
+        return self.versions[-1] if self.versions else None
 
 
 def mission_pose(alignment: dict, pose: Pose) -> Pose | None:

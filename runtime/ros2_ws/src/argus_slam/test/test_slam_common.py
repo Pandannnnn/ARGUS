@@ -318,3 +318,37 @@ def test_admission_refuses_odometry_only_and_unproven_history():
     assert result["admitted"], result
     assert result["nonuniform_optimization_batches"] == 1
     json.dumps(result)
+
+
+def test_alignment_is_refitted_when_a_revision_corrects_poses_inside_the_window():
+    """Owner decision of 2026-12-10 (#99, shared with #91): same window, same references."""
+
+    refs, ests = _refs(0.7, (5.0, -3.0, 0.5))
+    window = al.startup_window(1_000_000_000, refs)
+    # Before the correction the estimator's window poses read 3 m too high and are skewed.
+    biased = [
+        al.EstimatorBodyPose(
+            e.time_ns, Pose.of((e.pose.t[0], e.pose.t[1], e.pose.t[2] + 3.0), e.pose.q)
+        )
+        for e in ests
+    ]
+    versions = al.AlignmentVersions(window, refs)
+    first = versions.initial(biased)
+    assert first["alignment_version"] == 1 and first["cause"] == "startup window"
+    assert math.isclose(first["translation_m"][2], 0.5 - 3.0, abs_tol=1e-9)
+    # A correction outside the window changes nothing.
+    outside = {ests[-1].time_ns: ests[-1].pose}
+    assert versions.on_correction(outside, revision=3, batch_id="b0", available_ns=40) is None
+    # A correction of captures inside the window re-fits from the same window and references.
+    inside = {
+        e.time_ns: e.pose for e in ests if window["start_ns"] <= e.time_ns <= window["end_ns"]
+    }
+    second = versions.on_correction(inside, revision=4, batch_id="b1", available_ns=50)
+    assert second["alignment_version"] == 2 and second["revision"] == 4
+    assert second["batch_id"] == "b1" and second["available_ns"] == 50
+    assert (second["start_ns"], second["end_ns"]) == (window["start_ns"], window["end_ns"])
+    assert math.isclose(second["translation_m"][2], 0.5, abs_tol=1e-9)
+    assert second["position_residual_rms_m"] < 1e-9 and not second["scale_fitted"]
+    assert versions.latest is second and versions.versions[0] is first  # history is kept
+    mission = al.mission_pose(second, ests[-1].pose)
+    assert math.dist(mission.t, refs[-1].position_enu) < 1e-9

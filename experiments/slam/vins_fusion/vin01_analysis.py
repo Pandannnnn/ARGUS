@@ -225,24 +225,89 @@ def operational_alignment(
     ]
     init, est = _body_samples(lines, calibration)
     window = al.startup_window(init, refs)
-    available = {
-        ln["record"]["capture_pose"]["capture_time_ns"]: ln["record"]["availability_time_ns"]
-        for ln in lines
-        if ln["record_type"] == rec.POSE_SAMPLE
-    }
-    if window.get("status") == "window":
-        est = [e for e in est if available.get(e.time_ns, 0) <= window["end_ns"]]
-    result = al.fit(window, est, [r for r in refs if r.time_ns <= window.get("end_ns", 0)])
+    session = _first_session(lines)
+    imu_to_base = vins_config.imu_to_base(calibration)
+    window_refs = [r for r in refs if r.time_ns <= window.get("end_ns", 0)]
+    versions = al.AlignmentVersions(window, window_refs)
+    if window.get("status") != "window":
+        result = al.fit(window, est, window_refs)
+    else:
+        # Version 1: the latest poses available when the window closes (samples and any
+        # corrections delivered by then). Later corrections of window captures re-fit.
+        end_ns = window["end_ns"]
+        latest = {
+            ln["record"]["capture_pose"]["capture_time_ns"]: rec.pose_of(ln["record"]["pose"])
+            for ln in lines
+            if ln["record_type"] == rec.POSE_SAMPLE
+            and ln["record"]["capture_pose"]["map_session_id"] == session
+            and ln["record"]["availability_time_ns"] <= end_ns
+        }
+        batches = sorted(
+            (
+                ln["record"]
+                for ln in lines
+                if ln["record_type"] == rec.POSE_REVISION_BATCH
+                and ln["record"]["session"]["map_session_id"] == session
+            ),
+            key=lambda b: (b["correction_available_time_ns"], b["revision"]),
+        )
+        for b in batches:
+            if b["correction_available_time_ns"] <= end_ns:
+                latest |= {c["capture_time_ns"]: rec.pose_of(c["pose"]) for c in b["corrected"]}
+        versions.initial(
+            [al.EstimatorBodyPose(t, p.compose(imu_to_base)) for t, p in latest.items()]
+        )
+        for b in batches:
+            if b["correction_available_time_ns"] > end_ns:
+                versions.on_correction(
+                    {
+                        c["capture_time_ns"]: rec.pose_of(c["pose"]).compose(imu_to_base)
+                        for c in b["corrected"]
+                    },
+                    revision=b["revision"],
+                    batch_id=b["batch_id"],
+                    available_ns=b["correction_available_time_ns"],
+                )
+        result = dict(versions.latest)
+        result["versions"] = [
+            {
+                k: v.get(k)
+                for k in (
+                    "alignment_version",
+                    "cause",
+                    "revision",
+                    "available_ns",
+                    "corrected_in_window",
+                    "status",
+                    "pairs",
+                    "yaw_rad",
+                    "translation_m",
+                    "position_residual_rms_m",
+                )
+            }
+            for v in versions.versions
+        ]
     result["source"] = "recorded px4/vehicle_local_position (run input), " + str(init_refs.name)
     result["references"] = len(refs)
     if result.get("status") != "aligned":
         return result
-    # How far the frozen alignment's online positions are from PX4's own estimate over the
-    # whole flight (PX4's EKF, not ground truth).
+    # How far online positions are from PX4's own estimate over the whole flight under the
+    # latest alignment version (PX4's EKF, not ground truth).
     result["online_pose_samples_vs_px4_m"] = _compare(
         result, _body_samples(lines, calibration)[1], refs
     )
     return result
+
+
+def _first_session(lines: list[dict]) -> str | None:
+    return next(
+        (
+            ln["record"]["capture_pose"]["map_session_id"]
+            for ln in lines
+            if ln["record_type"] == rec.POSE_SAMPLE
+        ),
+        None,
+    )
 
 
 def _compare(fit: dict, est: list, refs: list) -> dict:
