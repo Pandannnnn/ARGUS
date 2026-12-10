@@ -13,6 +13,13 @@
 #       landing), or when <px4-run>/summary.json appears (a scripted scenario finished). It
 #       never starts or stops the simulator, PX4 or a mission component.
 #
+# #97: the adapter publishes its runtime identity on /uav_1/slam/runtime: the hashes of the
+# pins, settings and calibration files it was given, the native source tree and liveness.
+# ARGUS_SLAM_INSTALL selects the adapter install (default $ARGUS_DEPS/orbslam3/argus_install).
+# ORB01_SET="KEY=VALUE ..." overrides tuning values of the settings, as in run_replay.sh: a
+# labelled deviation (recorded in run.json) that changes the settings hash, e.g. to show a
+# mismatched loaded configuration being refused at configured run start.
+#
 # Output: data/slam/slm01/<run-name>/ (git-ignored): records.jsonl (the normalized records,
 # also published on /uav_1/slam/records), alignment.json, adapter-stats.json, native/ (the
 # ORB-SLAM3 node's raw export), logs/, run.json and, for a replay, the replay attempt.
@@ -36,6 +43,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 DEPS="${ARGUS_DEPS:-$HOME/argus-deps}/orbslam3"
+INSTALL="${ARGUS_SLAM_INSTALL:-$DEPS/argus_install}"
 NODE="$DEPS/node_ws/install/argus_orbslam3_probe/lib/argus_orbslam3_probe/history_probe"
 VOC="$DEPS/ORB_SLAM3/Vocabulary/ORBvoc.txt"
 OUT="${ARGUS_SLM01_OUT:-$ROOT/data/slam/slm01}/$RUN"
@@ -58,7 +66,11 @@ mkdir -p "$OUT/native" "$OUT/logs"
 export PYTHONNOUSERSITE=1 FASTDDS_BUILTIN_TRANSPORTS=SHM
 
 SLM01=(python3 "$HERE/slm01.py")
-python3 "$HERE/orb01.py" settings --calibration "$CAL" --out "$OUT/settings.yaml" > "$OUT/logs/settings.log"
+SETS=()
+for kv in ${ORB01_SET:-}; do SETS+=(--set "$kv"); done
+python3 "$HERE/orb01.py" settings --calibration "$CAL" --out "$OUT/settings.yaml" "${SETS[@]}" \
+  > "$OUT/logs/settings.log"
+NATIVE_TREE="$(git -C "$DEPS/ORB_SLAM3" rev-parse 'HEAD^{tree}')"
 CONFIG_SHA="$(python3 -c "import json;print(json.load(open('$OUT/settings.json'))['settings_sha256'])")"
 WRAPPER_SHA="$("${SLM01[@]}" wrapper-hash)"
 UPSTREAM="$("${SLM01[@]}" upstream-ref)"
@@ -69,14 +81,14 @@ source /opt/ros/jazzy/setup.bash
 # shellcheck disable=SC1091
 source "$HOME/argus-deps/ws_px4/install/setup.bash"   # px4_msgs: the alignment reference type
 # shellcheck disable=SC1091
-source "$DEPS/argus_install/setup.bash"
+source "$INSTALL/setup.bash"
 set -u
 {
   echo "{\"run\": \"$RUN\", \"mode\": \"$MODE\", \"archive\": \"$ARCHIVE\", \"px4_run\": \"$PX4_RUN\","
   echo " \"argus_commit\": \"$(git -C "$ROOT" rev-parse HEAD)\", \"argus_dirty\": $([ -z "$(git -C "$ROOT" status --porcelain)" ] && echo false || echo true),"
-  echo " \"orbslam3_tree\": \"$(git -C "$DEPS/ORB_SLAM3" rev-parse 'HEAD^{tree}')\", \"upstream_ref\": \"$UPSTREAM\","
+  echo " \"orbslam3_tree\": \"$NATIVE_TREE\", \"upstream_ref\": \"$UPSTREAM\", \"adapter_install\": \"$INSTALL\","
   echo " \"config_sha256\": \"$CONFIG_SHA\", \"wrapper_sha256\": \"$WRAPPER_SHA\", \"init_reference_topic\": \"$INIT_TOPIC\","
-  echo " \"diagnostic\": $([ ${#DIAG[@]} -gt 0 ] && echo true || echo false), \"node_args\": \"${ORB_NODE_ARGS:-}\","
+  echo " \"diagnostic\": $([ ${#DIAG[@]} -gt 0 ] && echo true || echo false), \"node_args\": \"${ORB_NODE_ARGS:-}\", \"orb01_set\": \"${ORB01_SET:-}\","
   echo " \"started_utc\": \"$(date -u +%FT%TZ)\", \"ros_domain_id\": $ROS_DOMAIN_ID, \"host\": \"$(uname -r) cpus=$(nproc)\"}"
 } > "$OUT/run.json"
 
@@ -85,11 +97,12 @@ cleanup() { for p in "${PIDS[@]}"; do kill -INT "$p" 2>/dev/null || true; done; 
 trap cleanup INT TERM
 
 ADAPTER_ARGS=(-p use_sim_time:=true -p output_dir:="$OUT" -p upstream_ref:="$UPSTREAM"
-  -p config_sha256:="$CONFIG_SHA" -p wrapper_sha256:="$WRAPPER_SHA" -p calibration:="$CAL")
+  -p config_sha256:="$CONFIG_SHA" -p wrapper_sha256:="$WRAPPER_SHA" -p calibration:="$CAL"
+  -p settings:="$OUT/settings.yaml" -p pins:="$HERE/pins.json" -p native_tree:="$NATIVE_TREE")
 if [ -n "$INIT_TOPIC" ]; then
   ADAPTER_ARGS+=(-p init_reference_topic:="$INIT_TOPIC")
 fi
-"$DEPS/argus_install/argus_slam/lib/argus_slam/orbslam3_adapter" --ros-args "${ADAPTER_ARGS[@]}" \
+"$INSTALL/argus_slam/lib/argus_slam/orbslam3_adapter" --ros-args "${ADAPTER_ARGS[@]}" \
   < /dev/null > "$OUT/logs/adapter.log" 2>&1 &
 ADAPTER=$!; PIDS+=("$ADAPTER")
 until grep -q "ARGUS ORB-SLAM3 adapter ready" "$OUT/logs/adapter.log"; do

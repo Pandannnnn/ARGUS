@@ -47,6 +47,14 @@ from argus_slam.common import records as rec
 from argus_slam.common.geometry import Pose, pose_error
 
 PIPELINE = "orb-slam3 stereo-inertial"
+CAPABILITIES = {
+    "historical_corrections": "native",
+    "keyframes": "native",
+    "loop_closure": "native",
+    "covariance": "unavailable",
+}
+"""What the declaration states; the runtime identity (#97) reports the same."""
+CORRECTION_BATCHES = "both"
 RULE = "orbslam3_reference_keyframe/v1"
 CHANGE_M = 0.001
 CHANGE_DEG = 0.05
@@ -217,11 +225,8 @@ class OrbNormalizer:
                     upstream_ref=self.upstream_ref,
                     config_sha256=self.config_sha256,
                     wrapper_sha256=self.wrapper_sha256,
-                    historical_corrections="native",
-                    keyframes="native",
-                    loop_closure="native",
-                    covariance="unavailable",
-                    correction_batches="both",
+                    **CAPABILITIES,
+                    correction_batches=CORRECTION_BATCHES,
                 ),
             )
         ]

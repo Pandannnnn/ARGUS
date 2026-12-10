@@ -14,12 +14,20 @@ Without references the run ends with ``alignment.json`` saying the alignment is 
 
 Run with ``use_sim_time`` (the replayed or simulated ``/clock``): the alignment's freeze time
 and the reference/clock comparison use it. Record times come from the native lines.
+
+Every second it also publishes its runtime identity (#97) on ``/<uav>/slam/runtime``
+(``std_msgs/String``, JSON, latched): the hashes of the files it and the native node loaded
+(``pins``, ``settings``, ``calibration``), the native source tree, the declared capabilities,
+the initialization reference and whether native output is arriving. The UAV's executor
+forwards it to the backend, which checks it against a prepared run configuration.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import signal
+import time
 import uuid
 from pathlib import Path
 
@@ -27,7 +35,53 @@ from argus_slam.common import aligner as alg
 from argus_slam.common import records as rec
 from argus_slam.common.geometry import Pose
 from argus_slam.common.transport import RecordSink
-from argus_slam.orbslam3.normalizer import OrbNormalizer
+from argus_slam.orbslam3.normalizer import (
+    CAPABILITIES,
+    CORRECTION_BATCHES,
+    PIPELINE,
+    OrbNormalizer,
+)
+
+RUNTIME_SCHEMA = "argus-slam-runtime/1"
+RUNTIME_PERIOD_S = 1.0
+
+
+def _sha256(path: str) -> str:
+    """``sha256:`` of a file the adapter or native node loaded; empty when not given."""
+
+    return "sha256:" + hashlib.sha256(Path(path).read_bytes()).hexdigest() if path else ""
+
+
+def runtime_identity(p: dict, *, instance_id: str) -> dict:
+    """What this adapter and its native node run with (#97), from the files themselves."""
+
+    calibration = json.loads(Path(p["calibration"]).read_text()) if p["calibration"] else {}
+    return {
+        "schema": RUNTIME_SCHEMA,
+        "instance_id": instance_id,
+        "uav_id": p["uav_id"],
+        "estimator_instance_id": p["estimator_instance_id"],
+        "pipeline": PIPELINE,
+        "upstream_ref": p["upstream_ref"],
+        "native_tree": p["native_tree"],
+        "pins_sha256": _sha256(p["pins"]),
+        "settings_sha256": _sha256(p["settings"]),
+        "config_sha256": p["config_sha256"],
+        "calibration_sha256": _sha256(p["calibration"]),
+        "rig_id": calibration.get("rig_id", ""),
+        "rig_sha256": calibration.get("rig_sha256", ""),
+        "wrapper_sha256": p["wrapper_sha256"],
+        "capabilities": dict(CAPABILITIES),
+        "correction_batches": CORRECTION_BATCHES,
+        "init_reference_topic": p["init_reference_topic"],
+    }
+
+
+def liveness(lines: int, last_native: float | None, now: float) -> dict:
+    """Native output so far, and seconds since the last line (monotonic; None: none yet)."""
+
+    age = None if last_native is None else round(max(0.0, now - last_native), 3)
+    return {"native_lines": lines, "native_age_s": age}
 
 
 def camera_to_body(calibration_path: str) -> Pose:
@@ -66,6 +120,9 @@ def main() -> None:
             "wrapper_sha256": "",
             "calibration": "",
             "init_reference_topic": "",
+            "settings": "",
+            "pins": "",
+            "native_tree": "",
         }.items()
     }
     out = Path(p["output_dir"])
@@ -98,7 +155,25 @@ def main() -> None:
             f"({line.get('cause', line.get('reason'))})"
         )
 
+    identity = runtime_identity(p, instance_id=str(uuid.uuid4()))
+    latched = QoSProfile(
+        depth=1,
+        reliability=ReliabilityPolicy.RELIABLE,
+        durability=DurabilityPolicy.TRANSIENT_LOCAL,
+    )
+    runtime_pub = node.create_publisher(
+        String, f"/{rec.ros_name(p['uav_id'])}/slam/runtime", latched
+    )
+    last_native: dict[str, float | None] = {"at": None}
+
+    def publish_runtime() -> None:
+        live = liveness(norm.stats["lines"], last_native["at"], time.monotonic())
+        runtime_pub.publish(String(data=json.dumps(identity | live)))
+
+    node.create_timer(RUNTIME_PERIOD_S, publish_runtime)
+
     def on_native(msg) -> None:
+        last_native["at"] = time.monotonic()
         for record_type, record in norm.on_line(json.loads(msg.data)):
             sink.emit(record_type, record)
             if aligner is not None:

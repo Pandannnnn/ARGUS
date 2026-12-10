@@ -21,7 +21,8 @@ def main() -> None:
     status_dir = Path("/tmp/argus")
     status_dir.mkdir(exist_ok=True)
     (status_dir / "viewer-error").unlink(missing_ok=True)
-    executor_dir = Path("/data/executor")
+    # The Compose volume; a native external run (#97) puts it in its own run directory.
+    executor_dir = Path(os.environ.get("ARGUS_EXECUTOR_DIR") or "/data/executor")
     executor_dir.mkdir(parents=True, exist_ok=True)
     children: list[tuple[str, subprocess.Popen, object]] = []
     stopping = False

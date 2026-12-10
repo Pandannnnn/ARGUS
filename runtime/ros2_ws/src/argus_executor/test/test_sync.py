@@ -20,6 +20,7 @@ class FakeBackend:
         self.abort: dict | None = None
         self.events: list[dict] = []
         self.telemetry: list[dict] = []
+        self.runtime: list[dict] = []
         self.hang_s = 0.0
         self.refuse_events = False
         self.auth_status: int | None = None
@@ -70,6 +71,9 @@ class FakeBackend:
         if path.endswith("/telemetry"):
             self.telemetry.append(body)
             return 200, {"accepted": True}
+        if path == "/api/v1/executors/uav-1/runtime":
+            self.runtime.append(body)
+            return 200, {"accepted": True, "detail": "stored"}
         return 404, {}
 
     def close(self) -> None:
@@ -198,3 +202,32 @@ def test_the_heartbeat_keeps_10_hz_while_http_hangs(backend, journal):
     assert len(beats) >= 25  # 3 s at 10 Hz, minus the idle poll before the command
     assert max(gaps) < 0.2  # no stall while a request hangs for 2.5 s
     assert px4.armed  # it took off without waiting for the backend
+
+
+def test_runtime_identity_is_reported_on_its_own_period(backend, journal):
+    """#97: the runtime identity goes to the backend every runtime_s, beside telemetry."""
+
+    clock = Clock()
+    reports = iter(range(1, 100))
+    sync = SyncWorker(
+        Backend(backend.url, "executor-token"),
+        journal,
+        SyncConfig(uav_id="uav-1", runtime_s=2.0),
+        telemetry=lambda: None,
+        sim_ns=lambda: 5,
+        clock=clock,
+        runtime=lambda: {"sequence": next(reports)},
+    )
+    sync.step()
+    clock.now += 1.0
+    sync.step()
+    clock.now += 1.0
+    sync.step()
+    assert [r["sequence"] for r in backend.runtime] == [1, 2]
+    assert sync.link_ok()
+
+
+def test_no_runtime_source_sends_no_runtime_report(backend, journal):
+    sync = worker(backend, journal)
+    sync.step()
+    assert backend.runtime == [] and backend.telemetry

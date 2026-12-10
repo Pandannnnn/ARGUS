@@ -8,7 +8,8 @@ Status: implemented for one PX4 SITL UAV (M1-EXE01). It claims backend-authorize
 | `flight.py` | Pure flight logic: local checks, prime and arm, route, return, land, PX4-failsafe wait, restart recovery, abort and link-loss policy |
 | `carrot.py` | The moving setpoint paced at the approved cruise speed |
 | `journal.py` | SQLite journal: commands, phase, last reported state, ordered event outbox |
-| `sync.py` | HTTP thread: claim, event delivery, telemetry, link state; never touches PX4 |
+| `sync.py` | HTTP thread: claim, event delivery, telemetry, runtime identity, link state; never touches PX4 |
+| `runtime.py` | #97: the runtime identity sent every 2 s: the SLAM adapter's `/<ns>/slam/runtime` and the Gazebo world read with `gz topic -l` every 10 s, off the flight thread |
 
 `ARGUS_EXECUTOR_KEY` supplies the executor token, from the environment and never as a ROS parameter. The other settings are launch arguments; see `launch/executor.launch.py`. Behavior and guarantees are described in [interfaces](../../../../docs/interfaces.md#executor-and-operator-abort-m1-exe01).
 
