@@ -4,9 +4,14 @@ Issue: [#147](https://github.com/Pandannnnn/ARGUS/issues/147). The owner approve
 
 **Status:** implemented and validated offline, 2026-12-10. Development scenes and recordings only; the sealed `flood-eval-a` was never rendered or read. #88's `sgbm-pilot-v1`, its rule `supported-core-mode/v1` and [its evidence](m2-dpt01.md) are unchanged.
 
+**Owner decisions (2026-12-10, [issue comment](https://github.com/Pandannnnn/ARGUS/issues/147#issuecomment-7585284049)):**
+- the 7 agreement exceptions are accepted as explained;
+- the ceiling guard stays at ≥ 47 px;
+- the rule id `supported-core-mode/v2` is confirmed.
+
 **Result in short:**
 - v2 resolves **1175 regions against v1's 1133**, and at least as many in every data set.
-- **1114 of the 1121** regions resolved by both agree within 1 % or 5 cm. All 7 exceptions are on the two recordings; they are explained below, and they are the one point that needs an owner decision.
+- **1114 of the 1121** regions resolved by both agree within 1 % or 5 cm. All 7 exceptions are on the two recordings and are explained below; the owner accepted them.
 - All **12 regions only v1 resolves** are explained: 7 are v1 depths stuck at the 47 px ceiling (1.70 m), 1 sees a second surface in its newly matched band, and 4 are image-wide non-person boxes on a low-texture roof.
 - Cost: **+2.0 ms per pair** (median 22.6 → 24.6 ms).
 
@@ -22,7 +27,7 @@ Issue: [#147](https://github.com/Pandannnnn/ARGUS/issues/147). The owner approve
 
 `method_version` becomes `supported-core-mode/v2/sgbm-pilot-v2`. The observation contract is unchanged. Spatial Memory (#92) passes the depth reason through as a string, so `too_near` needs no change there.
 
-**Why a new rule id:** the guard adds a step to the frozen `supported-core-mode/v1`. Under the frozen rule's own terms, that change needs a new version.
+**Why a new rule id:** the guard adds a step to the frozen `supported-core-mode/v1`. Under the frozen rule's own terms, that change needs a new version. The owner confirmed the id.
 
 ## Controlled checks
 
@@ -94,7 +99,9 @@ Left-band frame-set regions that v2 now matches but does not resolve become `amb
 - **perim family:** 4 → 11 of 12;
 - **rep05 family:** 15 → 9 of 27. The fall comes from the guard: 7 of v1's 15 were the wrong 1.70 m ceiling values.
 
-### 2. Depths resolved by both agree within 1 % or 5 cm: 1114 of 1121; 7 exceptions, all on the recordings
+### 2. Depths resolved by both agree within 1 % or 5 cm: accepted by the owner with the 7 explained exceptions
+
+1114 of 1121 agree. The 7 exceptions are all on the recordings, and the owner accepted them as explained on 2026-12-10 ([decision](https://github.com/Pandannnnn/ARGUS/issues/147#issuecomment-7585284049)).
 
 Every frame-set region agrees (1077 of 1077). The 7 exceptions:
 
@@ -135,7 +142,7 @@ v1 resolved 8 rep05 family regions at 1.73 m or nearer. Seven sat exactly at 47.
 - v2 marks 6 of them `too_near`;
 - the seventh becomes `insufficient_valid_disparity`, as above.
 
-The eighth (66.5 s, box 0, 0, 322 × 332) is at 46.19 px (1.73 m). It is below the 47 px guard and stays resolved under v2. The investigation's 128 px search found no valid match for it either. Under the approved ≥ 47 px rule it is a resolved depth, and it may be too far (see *Open points*).
+The eighth (66.5 s, box 0, 0, 322 × 332) is at 46.19 px (1.73 m). It is below the 47 px guard and stays resolved under v2. The investigation's 128 px search found no valid match for it either. The owner kept the guard at ≥ 47 px, treating 46.19 px as inside the measurable range, so it stays a resolved depth.
 
 ## Person quality on the frame sets (evaluator, offline)
 
@@ -179,17 +186,16 @@ The contract specifies blank columns. Edge-replicated padding was re-matched in 
 
 It is not part of v2. It would be a separate owner decision.
 
-## Open points for the owner
+## Owner decisions on the outcome
 
-1. **Rule 2 is not met to the letter:** 7 of 1121 both-resolved regions differ by 1.1–6.1 %.
-   - Five are non-person regions; two are family regions, which moved by −2.3 % and −1.3 %.
-   - All 7 are on the low-altitude recordings, where the core now includes matched band pixels or covers a low-texture near surface.
-   - All 1077 frame-set regions agree.
-   - Options:
-     - accept them as explained;
-     - or ask for a variant that keeps v1's behaviour outside the band, such as replicated padding (which reduces but does not remove them) or v1's map outside the band. Either is a new matcher decision.
-2. **A near-ceiling value is not caught:** 46.19 px (1.73 m) on rep05 stays resolved. A guard with a margin (for example ≥ 46 px) would catch it, but it is not the approved rule.
-3. **The low-texture effect:** padding lowers the valid share on near, weakly textured surfaces. It cost 4 non-person regions here. It did not cost any region on the frame sets.
+Recorded on #147 on 2026-12-10 ([comment](https://github.com/Pandannnnn/ARGUS/issues/147#issuecomment-7585284049)):
+1. **Agreement:** the 7 exceptions are accepted as explained.
+   - 5 are left-band regions, where v1 could not match and v2 measures a slightly different pixel (1.1–2.7 %).
+   - 2 are image-wide boxes on a near, low-texture roof (about 6 %).
+2. **Ceiling guard:** stays at ≥ 47 px. The region at 46.19 px (1.73 m) is inside the measurable range and stays resolved.
+3. **Rule id:** `supported-core-mode/v2` is confirmed.
+
+**Remaining limit:** padding lowers the valid share on near, weakly textured surfaces. That cost 4 non-person regions on the recordings and none on the frame sets. A variant that keeps v1's map outside the band, such as replicated padding, would be a new matcher decision.
 
 ## `argus-depth bag` and PyYAML (fixed here)
 
