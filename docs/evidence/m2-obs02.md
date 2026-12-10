@@ -12,13 +12,13 @@ Issue: [#92](https://github.com/Pandannnnn/ARGUS/issues/92). The branch starts f
 ## What exists
 
 - **Spatial Memory slice** (`apps/backend/src/argus_backend/features/spatial_memory/`, see its README):
-  - `sources.py`: reads the run folders of `argus-detect`, `argus-depth` and a SLAM adapter (`records.jsonl`, `alignment.json`), validating the shared parts with the contracts;
+  - `sources.py`: reads the run folders of `argus-detect`, `argus-depth` and a SLAM adapter (`records.jsonl`, `alignments.jsonl`), validating the shared parts with the contracts;
   - `projection.py`: `common-stereo-projection/v1` (below);
   - `ingest.py`: one transaction per ingest;
   - `artifacts.py`: content-addressed managed copies;
   - `annotations.py`: append-only annotation states;
   - `queries.py`: list, trace and verify;
-  - migration `0011_spatial_memory`: eight tables, each with triggers that abort UPDATE and DELETE.
+  - migration `0012_spatial_memory`: eight tables, each with triggers that abort UPDATE and DELETE.
 - **CLI:** `argus-admin observations ingest|list|show|verify|crop|annotate`.
 - **Evidence helper:** `experiments/memory/obs02.py`:
   - `replay-check`: a scratch database, ingest, the controlled late annotation, then the read-back in new processes;
@@ -83,7 +83,7 @@ All failing inputs are kept in the estimate's provenance. The contract's single 
 - **Each unresolved reason,** including all reasons kept in order, and a reset session named even when nothing is aligned. Degraded tracking resolves, with its quality kept apart.
 - **Refusals:** a pose of another capture time; a depth point that is not its own pixel's back-projection.
 
-`apps/backend/tests/test_spatial_memory.py` (21 tests). A controlled flight drives the store:
+`apps/backend/tests/test_spatial_memory.py` (22 tests). A controlled flight drives the store:
 - start, tracking, a rebase, a loss, a reset and a merge;
 - eight candidates plus one below the threshold;
 - a missing stereo pair, a region with no depth record, and a skipped frame.
@@ -219,7 +219,7 @@ ps -eo pid,args | grep -E "bin/px4 |gz sim|colcon|cmake|cc1plus|vins|orbslam|arg
 df -h /mnt/c | tail -1                        # at least 5.6 GB free (the run writes about 0.5 GB)
 ```
 
-**In the namespace shell.** The stack, the adapter scripts and the backend all come from this branch, so the console database is migrated to `0011_spatial_memory`:
+**In the namespace shell.** The stack, the adapter scripts and the backend all come from this branch, so the console database is migrated to `0012_spatial_memory`:
 
 ```bash
 cd /home/pandan/ARGUS-worktrees/92-person-observations
@@ -227,9 +227,11 @@ unshare --user --map-root-user --net bash -c 'ip link set lo up && exec bash'
 source /opt/ros/jazzy/setup.bash
 source ~/argus-deps/ws_px4/install/setup.bash
 export FASTDDS_BUILTIN_TRANSPORTS=SHM ROS_DOMAIN_ID=0 PYTHONNOUSERSITE=1
+export PYTHONUNBUFFERED=1   # else the detector's "subscribed" line reaches its log only at exit
 export ARGUS_VEHICLE=x500_stereo PX4_GZ_WORLD=argus_flood ARGUS_HOLD_AFTER_S=90
 export ARGUS_SLM01_OUT=/home/pandan/ARGUS/data/slam/slm01
-D=/home/pandan/ARGUS/data/runs; R=$D/obs02-live-1; S=$ARGUS_SLM01_OUT/obs02-live-1
+N=obs02-live-2      # a new name each attempt: run_adapter.sh refuses an existing folder
+D=/home/pandan/ARGUS/data/runs; R=$D/$N; S=$ARGUS_SLM01_OUT/$N
 PY=$PWD/.venv/bin/python
 # The perimeter-sweep mission, approved by the operator through the API (as in M2-SLM01).
 perimeter() {
@@ -261,21 +263,24 @@ perimeter() {
 # 1. Stack, then ORB-SLAM3 and its adapter (job 2).
 ARGUS_RUN_DIR=$R bash simulation/scripts/sitl_executor.sh console > $R.out 2>&1 &
 until [ -e $R/console.json ]; do sleep 2; done
-experiments/slam/orbslam3/scripts/run_adapter.sh live obs02-live-1 --px4-run $R > $S.log 2>&1 &
+experiments/slam/orbslam3/scripts/run_adapter.sh live $N --px4-run $R > $S.log 2>&1 &
 until grep -q "waiting for" $S.log; do sleep 2; done
 # 2. Detector and depth (jobs 3 and 4), 240 s of wall time each; wait for both to subscribe.
-.venv/bin/argus-detect live --device cuda --duration-s 240 --out $D/obs02-det-live-1 \
-  --condition world=argus_flood --condition route=perimeter_sweep > $D/obs02-det-live-1.log 2>&1 &
-.venv/bin/argus-depth live --duration-s 240 --out $D/obs02-dpt-live-1 > $D/obs02-dpt-live-1.log 2>&1 &
-until grep -q "subscribed" $D/obs02-det-live-1.log && grep -q "subscribed" $D/obs02-dpt-live-1.log; do sleep 2; done
-# 3. Review, approve and dispatch the perimeter sweep; wait for landed and disarmed (console/timeline).
+.venv/bin/argus-detect live --device cuda --duration-s 240 --out $D/$N-det \
+  --condition world=argus_flood --condition route=perimeter_sweep > $D/$N-det.log 2>&1 &
+.venv/bin/argus-depth live --duration-s 240 --out $D/$N-dpt > $D/$N-dpt.log 2>&1 &
+until grep -q "subscribed" $D/$N-det.log && grep -q "subscribed" $D/$N-dpt.log; do sleep 2; done
+# 3. Review, approve and dispatch the perimeter sweep; then wait for takeoff and for landed and disarmed.
 perimeter $R
-wait %3 %4                                    # both stop after their 240 s
-touch $S/stop; wait %2                        # ORB-SLAM3 writes its final histories and alignment.json
+last() { tail -1 $R/timeline.jsonl | python3 -c "import json,sys;r=json.loads(sys.stdin.read());sys.exit(0 if $1 else 1)"; }
+until last 'r["armed"]'; do sleep 2; done; echo armed
+until last 'r["landed"] and r["armed"] is False'; do sleep 2; done; echo "landed and disarmed"
+touch $S/stop; wait %2                        # ORB-SLAM3: final histories; alignments.jsonl and alignment.json
+wait %3 %4                                    # detector and depth stop after their 240 s
 # 4. Depth regions; ingest into the live console run; controlled late annotation; read-back.
-.venv/bin/argus-depth regions --run $D/obs02-dpt-live-1 --detections $D/obs02-det-live-1
+.venv/bin/argus-depth regions --run $D/$N-dpt --detections $D/$N-det
 export ARGUS_DATABASE_URL=sqlite:///$R/backend/argus.db ARGUS_DATA_DIR=$R/backend/data
-.venv/bin/argus-admin observations ingest --detections $D/obs02-det-live-1 --depth $D/obs02-dpt-live-1 \
+.venv/bin/argus-admin observations ingest --detections $D/$N-det --depth $D/$N-dpt \
   --slam $S | tee $R/obs02-ingest.json
 $PY experiments/memory/obs02.py annotate-late | tee $R/obs02-annotation.json
 $PY experiments/memory/obs02.py readback --out $R/obs02-before-restart
@@ -294,8 +299,8 @@ If CUDA is unavailable inside the namespace, use `--device cpu` for the detector
 | Check | Where |
 |---|---|
 | The flight completes without a PX4 failsafe, and ORB-SLAM3 keeps up | `slm01.py pass-marks` (the #91 marks) |
-| The alignment froze `aligned` | `$S/alignment.json`; otherwise every estimate is `alignment_missing`. That is a finding, not a failure to hide. |
-| Every detector candidate is a sighting | `obs02-ingest.json` `observations_added` equals the candidates in `$D/obs02-det-live-1/summary.json` |
+| The alignment froze `aligned`, and its re-fits are versions | `$S/alignments.jsonl` (every version; `alignment.json` is the latest). Each estimate's `alignment_revision` names the version it used. If there is no alignment, every estimate is `alignment_missing`: a finding, not a failure to hide (the ingest stores them; fixed after `obs02-attempt2`). |
+| Every detector candidate is a sighting | `obs02-ingest.json` `observations_added` equals the candidates in `$D/$N-det/summary.json` |
 | At least one resolved sighting traces image → box → depth pixel/disparity → calibration → the same capture's pose → alignment | `obs02-before-restart/trace-first-resolved.json` |
 | Failures are unresolved with a reason | `report.md`: the reason column (live missing pairs are expected, about 16 % in #88) |
 | The annotation was appended after the sighting | `obs02-annotation.json`; the run export orders `ObservationRecorded` before `SemanticAnnotationAppended` |
@@ -344,10 +349,10 @@ Afterwards, keep the small results: the ingest summary, annotation, read-backs, 
 1. **The detector's "subscribed" line is buffered.** With stdout going to a file, `argus-detect` prints it only at exit. The steps' `until grep -q subscribed …` therefore waited out the whole 240 s window, and the flight was dispatched after detector and depth had stopped. Their windows covered only pre-flight time, and the adapter was then stopped mid-climb.
    - The rerun set `PYTHONUNBUFFERED=1`: both subscribed within 8 s.
    - It also waits for landed and disarmed before stopping ORB-SLAM3.
-   - The steps above should export `PYTHONUNBUFFERED=1`.
+   - The steps above now export `PYTHONUNBUFFERED=1`, and wait for landed and disarmed before stopping ORB-SLAM3.
 2. **That attempt exposed an ingest bug.** Its alignment was `alignment_missing` (estimator never initialized). The ingest then failed with "alignment.json is not the latest version in alignments.jsonl" instead of storing unresolved estimates.
    - `sources.py` `_alignment_versions` compares `single.get("alignment_version", 1)` with `versions[-1].get("alignment_version")`. When neither record has a version (alignment missing), that is 1 against `None`.
-   - Any run without an alignment fails the ingest. Not fixed here: it is the implementer's.
+   - Any run without an alignment failed the ingest. **Fixed after this attempt:** the adapter's unnumbered `alignment_missing` line is version 1. Its real `alignments.jsonl` now reads as `alignment_missing` v1, and `test_the_adapters_unnumbered_missing_alignment_is_version_1` covers it.
 
 **Raw data deleted** after these numbers were taken (owner rule):
 - the detector's frames;
