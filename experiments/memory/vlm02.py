@@ -14,7 +14,10 @@ that the live annotation worker never blocked the flight.
         The "never blocks" checks of the owner-approved contract: #93's live resource limits
         (``config/vlm/screening-criteria-v1.json``, ``live``) for the flight, the detector and
         ORB-SLAM3 against a baseline flight without the worker (``obs02-live-1``), and every
-        detector candidate recorded as a sighting. The VLM's own latency is recorded, not gated.
+        airborne detector candidate recorded as a sighting. Owner amendment of 2026-12-10: swap
+        is judged as growth over the armed span (≤ 256 MB), and if only the whole-GPU limit fails
+        the verdict is "accepted dev-sample limit (GPU memory)", never a plain pass. The VLM's own
+        latency is recorded, not gated.
 
 Nothing here reads evaluator truth. The annotations come from the development model (Gemma 4
 E2B, not admitted): their content is never evidence of VLM quality.
@@ -258,6 +261,57 @@ def slam_timing(slam: Path) -> dict:
     }
 
 
+GPU_CHECK = "GPU memory used MB (whole GPU)"
+ACCEPTED = "accepted dev-sample limit (GPU memory)"
+
+
+def decide(checks: list[dict]) -> str:
+    """``passed``; the owner's accepted development-sample limit (only the GPU check failed,
+    and it was measured); or ``failed``."""
+
+    failed = [c for c in checks if not c["passed"]]
+    if not failed:
+        return "passed"
+    if [c["check"] for c in failed] == [GPU_CHECK] and failed[0]["value"] is not None:
+        return ACCEPTED
+    return "failed"
+
+
+def swap_growth(px4_run: Path) -> dict:
+    """Swap growth over the armed span: the sampler's ``resources.jsonl`` against the flight's
+    ``timeline.jsonl`` (owner amendment of 2026-12-10: growth, not absolute use)."""
+
+    out = {"growth_mb": None, "at_arming_mb": None, "max_mb": None, "armed_span_wall": None}
+    samples, timeline = px4_run / "resources.jsonl", px4_run / "timeline.jsonl"
+    if not samples.is_file() or not timeline.is_file():
+        return out
+    armed = [
+        r["wall"]
+        for r in (json.loads(x) for x in timeline.read_text().splitlines() if x.strip())
+        if r.get("armed")
+    ]
+    if not armed:
+        return out
+    start, end = min(armed), max(armed)
+    rows = [json.loads(x) for x in samples.read_text().splitlines() if x.strip()]
+    swap = [
+        (r["wall"], r["system"]["swap_used_mb"])
+        for r in rows
+        if (r.get("system") or {}).get("swap_used_mb") is not None
+    ]
+    before = [v for w, v in swap if w <= start]
+    during = [v for w, v in swap if start <= w <= end]
+    if not during:
+        return out
+    base = before[-1] if before else during[0]
+    return {
+        "growth_mb": max(during) - base,
+        "at_arming_mb": base,
+        "max_mb": max(during),
+        "armed_span_wall": [start, end],
+    }
+
+
 def gate(args) -> int:
     live = json.loads(CRITERIA.read_text())["live"]
     resources = _load(args.px4_run / "resources-summary.json") or {}
@@ -266,6 +320,7 @@ def gate(args) -> int:
     ingest = _load(args.ingest) or {}
     run, base = slam_timing(args.slam), slam_timing(args.baseline_slam)
     system, gpu = resources.get("system", {}), resources.get("gpu", {})
+    swap = swap_growth(args.px4_run)
     rtf = resources.get("real_time_factor", {})
     ratio = (
         round(run["tracking_ms_p95"] / base["tracking_ms_p95"], 3)
@@ -282,7 +337,7 @@ def gate(args) -> int:
         _check("real-time factor mean", rtf.get("mean"), live["real_time_factor_mean_min"], "min"),
         _check("real-time factor minimum", rtf.get("min"), live["real_time_factor_min_min"], "min"),
         _check(
-            "GPU memory used MB (whole GPU)",
+            GPU_CHECK,
             gpu.get("mem_used_mb_max"),
             live["gpu_mem_used_mb_max"],
             "max",
@@ -294,11 +349,12 @@ def gate(args) -> int:
             "min",
         ),
         _check(
-            "swap used MB (maximum)",
-            system.get("swap_used_mb_max"),
+            "swap growth during the flight MB",
+            swap["growth_mb"],
             live["swap_used_mb_max"],
             "max",
-            "absolute, as #93's limit; the baseline flight already had 797 MB",
+            "owner amendment of 2026-12-10: growth over the armed span, not absolute use "
+            f"(at arming {swap['at_arming_mb']} MB, maximum {swap['max_mb']} MB)",
         ),
         _check(
             "PX4 battery_status stale samples",
@@ -344,10 +400,16 @@ def gate(args) -> int:
             "max",
         ),
         _check(
-            "every detector candidate recorded as a sighting",
-            ingest.get("observations_added"),
+            "every airborne detector candidate recorded as a sighting",
+            None
+            if ingest.get("observations_added") is None
+            else ingest["observations_added"]
+            + ingest.get("already_recorded", 0)
+            + sum((ingest.get("excluded_not_airborne") or {}).values()),
             detector.get("candidates"),
             "equals",
+            "sightings added + already recorded + excluded outside the airborne window "
+            f"({ingest.get('excluded_not_airborne')}) = the detector's candidates",
         ),
     ]
     recorded = {
@@ -363,12 +425,14 @@ def gate(args) -> int:
         "worker_cpu_rss": (resources.get("components") or {}).get("vlm-worker"),
         "slam": run,
         "slam_baseline": base,
-        "swap_growth_note": "see resources.jsonl for swap at the first sample",
+        "swap": swap,
     }
+    verdict = decide(checks)
     report = {
         "criteria": str(CRITERIA.relative_to(ROOT)),
         "checks": checks,
-        "passed": all(c["passed"] for c in checks),
+        "passed": verdict == "passed",
+        "verdict": verdict,
         "recorded_not_gated": recorded,
     }
     args.out.mkdir(parents=True, exist_ok=True)
@@ -379,12 +443,19 @@ def gate(args) -> int:
         kind = next(k for k in ("min", "max", "equals") if k in c)
         result = "pass" if c["passed"] else ("not measured" if c["value"] is None else "FAIL")
         lines.append(f"| {c['check']} | {c['value']} | {kind} {c[kind]} | {result} |")
-    lines += ["", f"**All checks passed:** {report['passed']}", ""]
+    lines += ["", f"**Verdict:** {verdict}", ""]
+    if verdict == ACCEPTED:
+        lines += [
+            "Only the whole-GPU limit was exceeded and every other check passed: by the owner's "
+            "amendment of 2026-12-10 this is an accepted limit of the development-sample model "
+            "(Gemma 4 E2B). It is not a pass; M3's trained model must meet the limit.",
+            "",
+        ]
     text = "\n".join(lines)
     (args.out / "gate.md").write_text(text)
     print(text)
     print(json.dumps(recorded, indent=1, default=str))
-    return 0 if report["passed"] else 1
+    return 0 if verdict in ("passed", ACCEPTED) else 1
 
 
 def main(argv: list[str] | None = None) -> int:

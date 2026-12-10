@@ -11,7 +11,8 @@ when Spatial Memory ingests the sightings (#92's ingest), the same command binds
 
 Binding is idempotent and append-only: states already recorded are checked, not rewritten,
 and a later bind appends only the states written since (a pending request that finished).
-A request whose candidate has no sighting in this run is reported as unbound. Live binding
+A request whose candidate has no sighting in this run is reported as unbound
+(``no_sighting``), e.g. a candidate on the pad that #92's airborne gate did not record. Live binding
 during the flight is #95.
 """
 
