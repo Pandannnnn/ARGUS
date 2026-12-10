@@ -99,7 +99,7 @@ The adapter is `runtime/ros2_ws/src/argus_slam/argus_slam/orbslam3` (`orbslam3_a
   - withholds a frame whose IMU has not arrived after a long hole, or that would bring fewer than two IMU samples (a dropped capture with a `withheld` reason; its IMU stays queued);
   - passes an IMU hole of at most `max_imu_gap_s` (0.5 s, owner decision) through: same map;
   - starts a new session before the first frame after a longer hole, by ORB-SLAM3's own rule for a timestamp jump (a new map once the map has its second inertial BA, else `ResetActiveMap()`), and passes only the IMU after the hole;
-  - reports `LOST` (a status line with its reason) once no stereo pair has arrived for `gap_report_s` (0.5 s, wall time) or a frame is withheld for an open IMU hole.
+  - reports `LOST` (a status line with its reason), once per gap: when no stereo pair has arrived for `gap_report_s` (0.5 s, wall time), when a frame is withheld for an open IMU hole, or at the latest before a new session.
 
   Each gap it saw is an `input_gap` line in `events.jsonl`, and `probe_end` counts them. Evidence: [M2-SLM02](../../../docs/evidence/m2-slm02.md).
 - **Startup alignment.** When the run has PX4's local position (live, or replayed from a recording made with `--with-init-refs`), `argus_slam.common.aligner` applies the shared window rule online: v1 when the window closes, then a re-fit after each history correction of the window's captures. Every version is appended to `alignments.jsonl`, and `alignment.json` holds the latest. Otherwise `alignment.json` says why it is missing.

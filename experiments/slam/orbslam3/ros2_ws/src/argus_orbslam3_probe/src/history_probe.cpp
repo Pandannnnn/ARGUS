@@ -40,8 +40,9 @@
 //     timestamp jump: a new map (Tracking::CreateMapInAtlas) once the map has its second
 //     inertial BA, else System::ResetActiveMap(). Only the IMU after the hole is passed.
 //     System::Reset() is never used (it crashes in stereo-inertial mode, M3-ORB01).
-// While no stereo pair has arrived for gap_report_s of wall time, or a frame is withheld for
-// an open IMU hole, the node reports the tracking state LOST (a status line with a reason).
+// While no stereo pair has arrived for gap_report_s of wall time, when a frame is withheld for
+// an open IMU hole, and before a new session, the node reports the tracking state LOST (a status
+// line with a reason), once per gap.
 
 #include <atomic>
 #include <chrono>
@@ -529,6 +530,14 @@ private:
           ReportGap(o.str());
         }
         continue;
+      }
+      if (gap.new_session) {
+        // The loss is reported before the new session even when the gap was too short (or the
+        // node too far behind) for the wall-time report.
+        std::ostringstream o;
+        o << "input gap: IMU missing for " << std::setprecision(3) << gap.imu_gap_s
+          << " s, camera " << gap.camera_gap_s << " s";
+        ReportGap(o.str());
       }
       Track(l, r, t, imu, pending, imu_wait_ms, gap);
     }
