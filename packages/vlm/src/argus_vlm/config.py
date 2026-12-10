@@ -366,11 +366,30 @@ def load_config(path: Path) -> VlmConfig:
 
 
 def file_sha256(path: Path) -> Sha256Digest:
+    """SHA-256 of a file, read in 64 KiB pieces. Weights on a Windows drive (WSL's 9p mount) can
+    fail a read with ENOMEM when kernel memory is fragmented; such a read is retried."""
+
     digest = hashlib.sha256()
     with open(path, "rb") as handle:
-        for chunk in iter(lambda: handle.read(1 << 18), b""):
+        while chunk := _read(handle, 1 << 16):
             digest.update(chunk)
     return "sha256:" + digest.hexdigest()
+
+
+def _read(handle, size: int, attempts: int = 8) -> bytes:
+    import errno
+    import time
+
+    for attempt in range(attempts):
+        position = handle.tell()
+        try:
+            return handle.read(size)
+        except OSError as error:
+            if error.errno != errno.ENOMEM or attempt == attempts - 1:
+                raise
+            handle.seek(position)
+            time.sleep(0.5 * (attempt + 1))
+    return b""
 
 
 class PinMismatch(RuntimeError):
