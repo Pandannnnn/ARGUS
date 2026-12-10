@@ -474,10 +474,10 @@ The perimeter sweep was dispatched at 22:34:01 and completed: 62 claims, route `
 
 The ORB-SLAM3 run folders, analyses, pass marks and logs stay in `data/slam/slm01/`.
 
-## Startup alignment (owner amendment, 2026-12-06)
+## Startup alignment (owner amendments, 2026-12-06 and 2026-12-10)
 
 The owner's amendment ([comment](https://github.com/Pandannnnn/ARGUS/issues/91#issuecomment-7458696865)) replaces grill decision 3. It is shared with #99, and both branches use the same names and values in `argus_slam/common/alignment.py`:
-- `WINDOW_S = 10.0`: the window is the first 10 s after the estimator's IMU initialization;
+- `WINDOW_S = 10.0`: the window is 10 s long. Since the owner's decision of 2026-12-10 ([comment](https://github.com/Pandannnnn/ARGUS/issues/91#issuecomment-7577919839)) it starts at the **later of the estimator's IMU initialization and takeoff**, and the result reports `start_reason`. An estimator that initializes on the ground is thus aligned in flight, not on the pad;
 - `INIT_DEADLINE_S = 30.0`: if the estimator has not initialized within 30 s of takeoff, there is no alignment and positions stay unresolved;
 - `TAKEOFF_CLIMB_M = 0.5`: takeoff is the first reference at least 0.5 m above the first one.
 
@@ -494,6 +494,13 @@ It still uses only run inputs (PX4 local position), fits yaw and translation wit
 
 - In `reset-1` it resolves session 0 (449 pose samples). The two sessions after the resets (854 samples) stay `session_reset`.
 - With that alignment, `nominal-1`'s online samples differ from PX4's EKF by a median of 2.5 m over the flight, and its final history by 2.5 m. That is context, not an accuracy result; PX4's estimate is not truth.
+
+**The 2026-12-10 change, taken verbatim from #99.** `alignment.py` and `test_slam_common.py` are #99's commit `d15c845`, checked out unchanged. `aligner.py` needed no change: it uses the window's start and end, not their reason. A new aligner test covers an estimator that initializes on the pad: its window starts at takeoff, with `start_reason` `takeoff`. ORB-SLAM3 initializes after takeoff, so nothing changes for it.
+- Recomputed from each run's own inputs under the new rule (`init-references.jsonl` and the records), the windows match the frozen `alignment.json` exactly. Both runs give the same 201 pairs, yaw and residuals:
+  - `perim-1`: 52.3–62.3 s, `start_reason` `initialization`, 0.55 m RMS;
+  - `live-1`: 43.4–53.4 s, 0.27 m RMS.
+- The OFFLINE ulog comparison of `perim-1` gives the same window.
+- `slm01.py analyze` was rerun on both: 0 invalid records, admitted, every pose of the first session resolved.
 
 ## Owner decisions (2026-12-06, recorded in the amendment)
 

@@ -203,8 +203,8 @@ def _refs(yaw: float, shift: tuple, climb_s: float = 12.0) -> tuple[list, list]:
 
 def test_startup_alignment_recovers_yaw_and_translation_without_scale():
     refs, ests = _refs(0.7, (5.0, -3.0, 0.5))
-    window = al.startup_window(1_000_000_000, refs)
-    assert window["status"] == "window" and window["end_ns"] == 11_000_000_000
+    window = al.startup_window(1_000_000_000, refs)  # initialized on the ground
+    assert window["status"] == "window" and window["end_ns"] == 12_400_000_000
     result = al.fit(window, ests, refs)
     assert result["status"] == "aligned" and result["frozen"] and not result["scale_fitted"]
     assert math.isclose(result["yaw_rad"], 0.7, abs_tol=1e-9)
@@ -213,14 +213,18 @@ def test_startup_alignment_recovers_yaw_and_translation_without_scale():
     assert math.dist(mission.t, refs[-1].position_enu) < 1e-9
 
 
-def test_startup_window_is_ten_seconds_after_init_within_thirty_seconds_of_takeoff():
-    """Owner amendment of 2026-12-06 (#91, shared with #99)."""
+def test_startup_window_is_ten_seconds_from_the_later_of_init_and_takeoff():
+    """Owner decision of 2026-12-10 (#99, shared with #91)."""
 
     refs, _ = _refs(0.0, (0, 0, 0))  # climbs from 2.0 s: takeoff (0.5 m up) at the 2.4 s sample
     assert al.takeoff_time(refs) == 2_400_000_000
     window = al.startup_window(32_000_000_000, refs)  # 29.6 s after takeoff
     assert window["status"] == "window"
     assert (window["start_ns"], window["end_ns"]) == (32_000_000_000, 42_000_000_000)
+    assert window["start_reason"] == "initialization"
+    ground = al.startup_window(1_000_000_000, refs)  # initialized before takeoff
+    assert (ground["start_ns"], ground["end_ns"]) == (2_400_000_000, 12_400_000_000)
+    assert ground["start_reason"] == "takeoff"
     late = al.startup_window(32_500_000_000, refs)  # 30.1 s after takeoff
     assert late["status"] == "alignment_missing" and "30 s after takeoff" in late["reason"]
     assert al.startup_window(None, refs)["status"] == "alignment_missing"

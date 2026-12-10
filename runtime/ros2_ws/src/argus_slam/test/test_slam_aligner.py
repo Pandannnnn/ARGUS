@@ -108,3 +108,20 @@ def test_reference_topic_refuses_truth_and_other_inputs(topic):
 def test_reference_topic_accepts_px4_local_position():
     alg.check_reference_topic("/uav_1/replay/init_reference/vehicle_local_position")
     assert alg.reference_from_local_position(1, 0, 0, 0, 0, False, True) is None
+
+
+def test_an_estimator_initialized_on_the_ground_is_aligned_from_takeoff():
+    """Owner decision of 2026-12-10: the window starts at the later of init and takeoff."""
+
+    a = alg.StartupAligner(Pose.identity())
+    a.on_initialized(int(20.0 * NS), "s0")  # on the pad, before takeoff at 25.5 s
+    for k in range(int(20.0 * 20), int(37.0 * 20)):
+        t = k / 20
+        a.on_pose(
+            "s0", round(t * NS), "m", mission_from_map().inverse().compose(body_in_mission(t))
+        )
+    feed_refs(a, 37.0)
+    result = a.poll(int(37.0 * NS))
+    assert result["status"] == "aligned" and result["start_reason"] == "takeoff"
+    assert (result["start_ns"], result["end_ns"]) == (round(25.5 * NS), round(35.5 * NS))
+    assert result["position_residual_max_m"] < 1e-6
