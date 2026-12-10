@@ -10,12 +10,13 @@ from argus_backend.features.missions.lifecycle import (
     view_context,
 )
 from argus_backend.features.missions.models import Approval, MissionStatus, RoutePlan
+from argus_backend.features.missions.participants import require_participants
 from argus_backend.features.missions.schemas import ApproveRequest, MissionView
 from argus_backend.features.runs.recording import record_event, require_active_run
 from argus_backend.infrastructure.auth import require_scope
 from argus_backend.infrastructure.database import DbSession, lock_for_write
 from argus_backend.infrastructure.rejections import RejectionError
-from argus_contracts import Principal, RejectionReason, Scope
+from argus_contracts import MissionEnvelope, Principal, RejectionReason, Scope
 from fastapi import Depends, Request
 
 Approver = Annotated[Principal, Depends(require_scope(Scope.MISSION_APPROVE))]
@@ -52,6 +53,9 @@ def approve_mission(
             RejectionReason.HASH_MISMATCH,
             f"revision {revision.revision} has authorization hash {revision.authorization_hash}",
         )
+    # Approval cannot extend a configured run's participant set (ADR 0023).
+    envelope = MissionEnvelope.model_validate_json(revision.envelope_json)
+    require_participants(session, run, envelope.uav_ids, status_code=409)
     approval = Approval(
         approval_id=uuid4(),
         mission_id=mission.mission_id,

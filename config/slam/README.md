@@ -1,0 +1,18 @@
+# SLAM configurations
+
+The catalog of SLAM configurations a run profile may select (M2-CFG01, [#96](https://github.com/Pandannnnn/ARGUS/issues/96)). A profile names a configuration by its `configuration_id` only. Its advanced files come from the entry here, pinned by repository path and SHA-256, so no profile or dashboard control can override a technical parameter ([ADR 0023](../../docs/adr/0023-run-configuration-and-mission-authority.md)). Select another directory with `ARGUS_SLAM_CONFIGS_DIR`.
+
+| Field | Meaning |
+|---|---|
+| `configuration_id` | Stable identity; the file is `<configuration_id>.json`. |
+| `pipeline` | The pipeline. Configured runs support `orbslam3_stereo_inertial` in M2. |
+| `version` | The configuration version. Changing a pinned file is a new version (and usually a new ID). |
+| `upstream` | Upstream revisions the files pin, for the record. |
+| `files` | `role`, repository-relative `path` and `sha256` of each pinned file. |
+| `admission` | `status` (`admitted`, `pending` or `withdrawn`), the `issue` and the `evidence` record. |
+
+A profile resolves a configuration only when every pinned file exists with its pinned hash, the pipeline is supported, and the admission is `admitted` with an existing evidence record. Otherwise the profile is refused with the specific reason (`missing`, `invalid`, `unsupported` or `not_admitted`). Installing a pipeline does not admit it.
+
+| Configuration | Admission |
+|---|---|
+| `orbslam3-stereo-inertial-v1` | `pending`: the adapter and its admission evidence are on #91 (ORB-SLAM3 SLAM integration), not yet merged. Mark it `admitted` with `"evidence": "docs/evidence/m2-slm01.md"` when #91 merges. |
