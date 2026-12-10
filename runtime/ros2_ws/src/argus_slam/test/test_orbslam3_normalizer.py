@@ -369,3 +369,48 @@ def test_a_stream_that_stops_without_the_node_end_is_reported_unavailable():
     start(ended, t)
     ended.on_line(t.line(type="probe_end"))
     assert ended.stream_lost("node stopped") == []
+
+
+def test_input_gaps_reported_by_the_node_are_lost_then_same_map_or_new_session():
+    """#151: the node's guard reports LOST with a reason; then recovery or a new session."""
+
+    n, s = make(), Stream()
+    out = start(n, s)
+    out += n.on_line(s.status(0, S0, "UNKNOWN", "OK"))
+    for i in range(3):
+        out += n.on_line(s.pose(i, S0, 0, walk(i)))
+    # A short gap: LOST while the input is missing, the same map afterwards.
+    gap = s.status(3, S0, "OK", "LOST") | {"reason": "input gap: no stereo pair for 0.6 s (wall)"}
+    out += n.on_line(gap)
+    out += n.on_line(s.line(type="input_gap", seq=3, action="same_map", imu_gap_s=0.4))
+    out += n.on_line(s.status(3, S0, "LOST", "OK"))
+    out += n.on_line(s.pose(3, S0, 0, walk(3)))
+    # A long gap: frames withheld, LOST, then a new map and a new session.
+    withheld = s.line(type="pose", seq=4, stamp_ns=T0 + 4 * FRAME_NS, dropped=True)
+    out += n.on_line(withheld | {"has_pose": False, "withheld": "imu_gap_open"})
+    out += n.on_line(s.status(5, S0, "OK", "LOST") | {"reason": "input gap: IMU missing"})
+    created = s.native("map_created", map_id=1)
+    out += n.on_line(created)
+    out += n.on_line(
+        s.session("new_map", S1, 1, created["seq"], previous=S0, native_map_id=1, sim=T0)
+    )
+    out += n.on_line(s.line(type="input_gap", seq=5, action="new_map", imu_gap_s=5.0))
+    out += n.on_line(s.status(5, S1, "LOST", "NOT_INITIALIZED"))
+    out += n.on_line(s.pose(5, S1, 1, None, state="NOT_INITIALIZED"))
+    validate(out)
+    events = of(out, rec.SESSION_EVENT)
+    lost = [e for e in events if e["tracking"] == "lost" and e["kind"] == "status"]
+    assert [e["native_reason"] for e in lost] == [
+        "ARGUS node: input gap: no stereo pair for 0.6 s (wall)",
+        "ARGUS node: input gap: IMU missing",
+    ]
+    assert [e["tracking"] for e in events if e["kind"] == "status"][-3:] == [
+        "tracking",
+        "lost",
+        "initializing",
+    ]
+    reset = [e for e in events if e["kind"] == "reset"]
+    assert len(reset) == 1 and reset[0]["previous_session_id"] == S0
+    assert reset[0]["tracking"] == "lost"
+    assert n.stats["input_gaps"] == {"same_map": 1, "new_map": 1}
+    assert n.stats["frames_dropped"] == 1
