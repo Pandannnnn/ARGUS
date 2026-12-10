@@ -12,7 +12,7 @@ dev = ["httpx>=0.28,<1", "pytest>=8,<10", "ruff>=0.12,<1"]
 package = false
 
 [tool.uv.workspace]
-members = ["apps/backend", "packages/contracts", "packages/depth", "packages/detection"]
+members = ["apps/backend", "packages/contracts", "packages/depth", "packages/detection", "packages/vlm"]
 
 [tool.ruff]
 target-version = "py312"
@@ -27,6 +27,7 @@ testpaths = [
   "packages/contracts/tests",
   "packages/depth/tests",
   "packages/detection/tests",
+  "packages/vlm/tests",
   "experiments/evaluation/tests",
   "planning/tests",
   "simulation/tests",

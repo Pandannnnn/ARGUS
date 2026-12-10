@@ -1,0 +1,11 @@
+<image:crop>
+Image 1: a close-up crop around a possible person, seen from a drone.
+<image:context>
+Image 2: the whole drone view. The yellow square marks where Image 1 was cut from.
+### fields
+person: Is there a person in Image 1? Answer yes, no or unclear.
+support: What is the person in Image 1 standing or sitting on? Answer roof, ground, water, other or unclear, or none if there is no person.
+landmarks: Which of these do you see in Image 2: building, roof, tree, water, awning, road, vehicle, boat, debris? Answer with at most 4 of them, separated by commas, or none.
+conditions: Which of these do you see: flooding, dark, shadow, occlusion, blur? Answer with at most 3 of them, separated by commas, or none.
+uncertain: Which of these make you unsure about Image 1: small, partly_hidden, not_person, surface, view? Answer with at most 3 of them, separated by commas, or none.
+description: Describe Image 1 in one short sentence. Do not guess identity, injuries or water depth.
