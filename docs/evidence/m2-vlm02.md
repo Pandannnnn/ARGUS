@@ -11,6 +11,7 @@
   - ORB-SLAM3 crashed mid-flight again (exit 139).
   - The on-pad altitude glitch did not recur: the alignment froze `aligned`.
   - **Finding:** even a 0.7 GB model, while it infers, stalls the simulator on this laptop.
+- **Stall diagnosis (offline, no flight):** the stalls are real (PX4 logger dropouts and failsafe), only while the worker infers, and not CPU starvation. Thread caps and `nice` change nothing; the GPU shared with Gazebo's camera rendering is the likely contention. A GPU duty cycle (`--gpu-duty 0.5`) recovers most of the rendering rate offline. ORB-SLAM3 segfaults during the first stall (#91/#99). A further re-fly waits for the owner (*Stall diagnosis after `vlm02-live-2`*).
 
 Issue: [#94](https://github.com/Pandannnnn/ARGUS/issues/94). Contract: [the owner-approved grill outcome](https://github.com/Pandannnnn/ARGUS/issues/94#issuecomment-7581377936) (2026-12-10). The branch starts from #92 (person observations, `c6b3b9d`, not merged; `3b4fd61` merged in later), which contains `main` with #96 (run profiles) and #93 (VLM screening).
 
@@ -366,6 +367,35 @@ Machine tab, at `b639618` (clean tree), on the reference laptop. It ran under th
 - the worker's `images/`;
 - the flight ulogs;
 - the 8 m zone copy.
+
+## Stall diagnosis after `vlm02-live-2` (offline, no flight)
+
+From the flight's own records (`resources.jsonl`, `timeline.jsonl`, `ulog-assessment.json`, the kernel log) and controlled probes under the heavy lock. Data: `data/investigations/vlm02-stall/` (git-ignored); probes: `experiments/evaluation/vlm02_stall/`.
+
+1. **The stall is real, not a clock artefact.**
+   - The gate's real-time factor is Gazebo's own (`/world/<world>/stats`, steady clock), not the sampler's wall clock.
+   - The resource sampler's rows do show a 3 s gap about every 34 s. That is WSL's wall-clock step (the sampler stamps rows with `time.time()`). Those gaps continue after landing with a real-time factor of 1.0, and they change neither the RTF values nor the gate's swap growth (both sides use the same wall clock).
+   - Independent confirmation: PX4's flight ulog had **10.4 s of logger dropouts** and the `offboard_control_signal_lost` failsafe (the executor's setpoints stopped arriving). The real-time factor fell to 0.004–0.05 several times between 21:00:11 and 21:01:48, inside the 84 s armed span.
+2. **It happens only while the worker is describing, and it is not CPU starvation.**
+   - Of 405 sampler rows, the 16 with a real-time factor below 0.8 all fall inside inference windows (146 rows). The 259 rows outside inference have none. `obs02-live-1` (the same stack without the worker) had none, and nor had the four accepted #100 recordings (stereo recording, no worker; minimum 0.75–0.99). The rejected #100 recordings' IMU gaps came without any RTF dip, so they are a different problem.
+   - During the stalls the machine was **not saturated**: 45–60 % of the 8 vCPUs busy. The worker used about one core (80–115 %), and Gazebo's own CPU *fell* (to 19 % at 21:00:33), so it was waiting, not competing. GPU memory was 1.3 GB.
+   - Offline, the worker beside CPU-timer, CPU-throughput and CUDA probes (`contention_probe.py`, 60 s each) barely moved them: timer lateness p99 0.18 ms alone against 0.42 ms with the worker, and the worst 100 ms of compute at 0.82 against 0.68 of the median. Capping torch at 2 threads under `nice 10` changed nothing measurable (0.19 ms, 0.70). **Capping CPU threads is not the fix.**
+3. **ORB-SLAM3 crashed during the first stall in both flights** (`journalctl -k`).
+   - `vlm02-live-2`: a segfault at 21:00:26 in libc on a bad pointer, 33 s after arming.
+   - `vlm02-live-1`: a segfault at 19:06:44 in `ORB_SLAM3::Tracking::PredictStateIMU()` on a null pointer (resolved with `addr2line`).
+   - ORB-SLAM3 does not survive the input gap a stall causes. That is #91's/#99's robustness, not this issue's code.
+4. **The contention is the GPU shared with Gazebo's camera rendering.** A headless render probe (`make_render_world.py`, `render_probe.sh`) runs `argus_flood` with a static copy of the rig's two 640 × 480, 20 Hz cameras and no PX4, and measures simulated time over wall time in 1 s windows (60 s each):
+
+| Beside the render probe | Mean sim/wall | 1 s windows below 0.8 | Stand-in request time p50 |
+|---|---|---|---|
+| nothing (three runs) | 0.948, 0.917, 0.942 | 0.5 %, 11.9 %, 0 % | – |
+| the stand-in on CUDA, as flown | **0.848** | **22.9 %** | 5.6 s |
+| the stand-in on CUDA, `--gpu-duty 0.5` | **0.926** | **6.8 %** | 13.5 s |
+| the stand-in on CPU, 2 threads, `nice 10` | 0.799 | 75 % | over 60 s (`failed: timeout`) |
+
+   The GPU worker costs Gazebo's rendering about 10 % of its rate. A 50 % GPU duty cycle (the adapter pauses between forward passes) recovers most of that, at twice the request time. On the CPU it is worse, and too slow for the 60 s limit. The multi-second freezes themselves were **not** reproduced offline: they appear only with the whole stack (PX4, the bridges, ORB-SLAM3, the detector and the bag) near its limits. The likeliest mechanism is GPU time-slicing under WSL between back-to-back CUDA work and Gazebo's rendering. It is not proven.
+
+**Fix (committed `aef09d4`, controlled tests):** `argus-vlm annotate --gpu-duty F` (a GPU duty cycle in the model adapter, never pausing past a request's deadline), `--cpu-threads N` and `--nice N`. The applied limits are recorded in the run's manifest. **Recommended for a re-fly** (owner's decision; no flight was run): the stand-in with `--gpu-duty 0.5` (measured above); `--cpu-threads 2 --nice 10` are harmless but showed no effect. Expect requests of about 13 s and more `queue_full` skips. Even then the freezes may recur, and ORB-SLAM3's crash under an input gap needs its own fix (#91/#99).
 
 ## Live results: `vlm02-live-1`, the Gemma finding (2026-12-10)
 
