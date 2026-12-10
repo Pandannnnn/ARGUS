@@ -386,6 +386,33 @@ def resolution(lines: list[dict], mem: dict, alignment: dict) -> dict:
     return {"alignment_status": alignment.get("status"), "sessions": out}
 
 
+def input_gaps(native: orb.Run) -> dict:
+    """What the node's input-gap guard (#151) saw and did; empty for a node without it."""
+
+    end = native.end
+    return {
+        "counts": {
+            k: end.get(k)
+            for k in ("withheld", "gaps_reported", "gaps_same_map", "gaps_new_session")
+        },
+        "withheld": [
+            {"t_s": p["stamp_ns"] / 1e9, "reason": p["withheld"], "imu_gap_s": p.get("imu_gap_s")}
+            for p in native.poses
+            if p.get("withheld")
+        ][:20],
+        "lost_reports": [
+            {"t_s": e["stamp_ns"] / 1e9, "reason": e["reason"]}
+            for e in native.events
+            if e["type"] == "status" and e.get("reason")
+        ],
+        "gaps": [
+            {k: e[k] for k in ("stamp_ns", "imu_gap_s", "camera_gap_s", "imu_skipped", "action")}
+            for e in native.events
+            if e["type"] == "input_gap"
+        ],
+    }
+
+
 def fault(archive: Path, lines: list[dict], mem: dict) -> dict | None:
     attempt = archive / "record-attempt.json"
     if not attempt.exists():
@@ -394,6 +421,7 @@ def fault(archive: Path, lines: list[dict], mem: dict) -> dict | None:
     if not derived or "window_stamp_ns" not in derived:
         return None
     lo, hi = derived["window_stamp_ns"]
+    lo = min(lo, derived.get("imu_window_stamp_ns", [lo])[0])  # an IMU that stopped first
     events = _of(lines, rec.SESSION_EVENT)
     after = [e for e in events if e["metadata"]["simulation_time_ns"] >= lo]
     samples = _of(lines, rec.POSE_SAMPLE)
@@ -560,6 +588,7 @@ def analyze(run: Path, archive: Path, ulog: Path | None = None) -> dict:
         "alignment": alignment,
         "resolution": resolution(lines, mem, alignment),
         "fault": fault(archive, lines, mem),
+        "input_gaps": input_gaps(native),
         "adapter_stats": json.loads((run / "adapter-stats.json").read_text())
         if (run / "adapter-stats.json").exists()
         else None,
@@ -603,6 +632,15 @@ def summary_text(r: dict) -> str:
             ]
         ),
     ]
+    g = r.get("input_gaps") or {}
+    if any(v for v in (g.get("counts") or {}).values()):
+        out.append(f"input-gap guard: {g['counts']}")
+        out += [f"  lost {x['t_s']:.3f}s: {x['reason']}" for x in g["lost_reports"]]
+        out += [
+            f"  gap at {x['stamp_ns'] / 1e9:.3f}s: IMU {x['imu_gap_s']:.3f} s, camera "
+            f"{x['camera_gap_s']:.3f} s -> {x['action']}"
+            for x in g["gaps"]
+        ]
     if r.get("fault"):
         f = r["fault"]
         out.append(

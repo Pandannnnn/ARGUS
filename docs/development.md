@@ -506,7 +506,14 @@ uv run --frozen python experiments/slam/orbslam3/slm01.py analyze data/slam/slm0
   --ulog data/runs/rep05-dev-1/ulog/<flight>.ulg   # the ulog part is an OFFLINE comparison only
 ```
 
-A recording made with `--with-init-refs` gives the startup alignment its PX4 references (10 s from the later of the estimator's IMU initialization and takeoff, if it initialized within 30 s of takeoff). `ORB_NODE_ARGS="-p reset_after_s:=29.0"` adds an induced `ResetActiveMap` (a labelled diagnostic). The live flight steps and pass marks are in the evidence. The adapter's tests run in `bash scripts/check` without ROS.
+A recording made with `--with-init-refs` gives the startup alignment its PX4 references (10 s from the later of the estimator's IMU initialization and takeoff, if it initialized within 30 s of takeoff). `ORB_NODE_ARGS="-p reset_after_s:=29.0"` adds an induced `ResetActiveMap` (a labelled diagnostic).
+
+Input gaps ([M2-SLM02](evidence/m2-slm02.md), #151): an `input-gap` FAULT TEST copy stops the camera and the IMU together. Its replay needs the node to wait out the gap (`ORB_IDLE_S`); `ARGUS_ORB_NODE` and `ARGUS_SLAM_INSTALL` select a separately built node and adapter.
+
+```bash
+python3 experiments/replay/raw_replay.py derive-fault data/replay/evl01-perim5-1 data/replay/slm02-perim5-gap50s5 --fault input-gap:50:5
+ORB_IDLE_S=20 experiments/slam/orbslam3/scripts/run_adapter.sh replay data/replay/slm02-perim5-gap50s5 gap-5 --diagnostic
+``` The live flight steps and pass marks are in the evidence. The adapter's tests run in `bash scripts/check` without ROS.
 
 ## VINS-Fusion on recorded inputs (M2-VIN01, manual)
 
