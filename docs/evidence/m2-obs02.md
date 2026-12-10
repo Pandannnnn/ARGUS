@@ -175,6 +175,14 @@ On real data, nothing resolves without an alignment.
 
 **Not on real data:** a `lost` tracking state. ORB-SLAM3 reported only `degraded` (IMU-only prediction) in these runs. `tracking_lost` is controlled-test only.
 
+## Checks (at `80774f1`)
+
+`bash scripts/check`:
+- Ruff format and lint: clean.
+- pytest: 950 passed, 11 failed. All 11 failures are `experiments/replay/tests/test_raw_replay_record.py`, refused by the recorder's own disk guard. `/mnt/c` had 5.07 GB free against its 5 GB host reserve (`insufficient_space`). They exercise no #92 code and passed on #91.
+- Plan and decision checks, dashboard lint, type check, 19 tests and build: pass. They were run separately, because the script stops at the pytest failure.
+- `gen:api:install` and `check:api` were skipped to save disk. No route changed, and the backend's OpenAPI drift test passed.
+
 ## Live steps
 
 **Status:** prepared on this branch, not yet run. It runs in the machine tab on the reference laptop, with nothing else heavy running, in one loopback-only namespace shell (M5-REP01).
