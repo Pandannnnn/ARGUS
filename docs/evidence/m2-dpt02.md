@@ -191,14 +191,23 @@ It is not part of v2. It would be a separate owner decision.
 2. **A near-ceiling value is not caught:** 46.19 px (1.73 m) on rep05 stays resolved. A guard with a margin (for example ≥ 46 px) would catch it, but it is not the approved rule.
 3. **The low-texture effect:** padding lowers the valid share on near, weakly textured surfaces. It cost 4 non-person regions here. It did not cost any region on the frame sets.
 
-## Environment note
+## `argus-depth bag` and PyYAML (fixed here)
 
-In this checkout's `.venv` (and in the main checkout's), `rosbag2_py` failed to import with `initialization failed`: PyYAML is missing from the uv environment. The runs above used a `PYTHONPATH` entry that exposed only the system `yaml` package. This affects `argus-depth bag` for everyone and is not changed here.
+**The problem.** ROS 2 Jazzy's `rosbag2_py` imports `yaml` when it loads. PyYAML reached the uv environment only through the detector's `model` extra (`huggingface-hub`, `accelerate`). A `.venv` synced without that extra (`uv sync --frozen --all-packages`) failed `argus-depth bag` with `bag needs ROS 2 …: initialization failed`; the underlying error was `No module named 'yaml'`. This also blocks #92's post-flight step. The main checkout's `.venv` had the same problem on 2026-12-10. The validation runs above used a `PYTHONPATH` entry that exposed only the system `yaml` package.
+
+**The fix (`8c47d50`).** `packages/depth/pyproject.toml` now depends on `pyyaml>=6,<7`, and `uv.lock` was updated with `uv lock` (PyYAML 6.0.4, already in the lock).
+
+**Proof in a freshly synced environment:**
+- the worktree's `.venv` was deleted and recreated with `uv sync --frozen --all-packages` (no `model` extra; `torch` absent);
+- with only `/opt/ros/jazzy/setup.bash` sourced (its own `PYTHONPATH`, no workaround), `import rosbag2_py` succeeds and `argus-depth bag --help` prints its usage;
+- `argus-depth bag` on `flood-dev-b-low_texture-h16` at `8c47d50`, clean tree, wrote `data/runs/dpt02-envcheck-b-low_texture-h16`:
+  - 25 captures processed, 29 of 39 regions resolved, under `sgbm-pilot-v2`;
+  - every region's sample is identical to the validation run `dpt02-v2-flood-dev-b-low_texture-h16`.
 
 ## Commands
 
 ```bash
-source /opt/ros/jazzy/setup.bash   # plus PyYAML on PYTHONPATH, see the environment note
+source /opt/ros/jazzy/setup.bash
 for v in v1 v2; do
   uv run --frozen argus-depth bag --config config/depth/sgbm-pilot-$v.json \
     --bag data/replay/slm01-perim-1/bag --detections data/runs/obs02-det-perim-1 --out data/runs/dpt02-$v-perim
