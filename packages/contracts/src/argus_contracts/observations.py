@@ -424,7 +424,9 @@ class Observation(ContractModel):
     uav_id: UavId
     capture_time_ns: int = Field(ge=0)
     left_image: ArtifactRef
-    right_image: ArtifactRef
+    right_image: ArtifactRef | None
+    """None when no right image with the left image's exact capture time arrived (#92). The
+    sighting is kept; its depth is then unavailable."""
     image_width_px: int = Field(gt=0)
     image_height_px: int = Field(gt=0)
     calibration_sha256: Sha256Digest
@@ -442,6 +444,8 @@ class Observation(ContractModel):
             box.y_px + box.height_px > self.image_height_px
         ):
             raise ValueError("the detection box must lie inside the image")
+        if self.right_image is None and self.depth.depth_m is not None:
+            raise ValueError("depth needs the right image of the same capture")
         if self.capture_pose is not None:
             if self.capture_pose.uav_id != self.uav_id:
                 raise ValueError("the capture pose must belong to the observing UAV")
