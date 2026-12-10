@@ -272,9 +272,9 @@ class SlamRun:
     """Pose samples by capture time (the same capture's pose only; never a neighbour's)."""
     links: list[FrameLink]
     link_records: dict[str, SessionEvent]
-    alignment: Alignment
-    alignment_raw: dict
-    alignment_sha256: str
+    alignments: list[Alignment]
+    """Every alignment version the run wrote, in version order (at least one)."""
+    alignment_raw: dict[int, dict]
     first_time_ns: int
     last_time_ns: int
     _timeline: list[tuple[int, SessionEvent]] = field(default_factory=list)
@@ -290,6 +290,19 @@ class SlamRun:
     @property
     def estimator_instance_id(self) -> str:
         return self.declaration.estimator_instance_id
+
+    def alignment_at(self, time_ns: int) -> Alignment:
+        """The version in effect at ``time_ns``: the latest frozen by then, else the first.
+
+        The first version is used for estimates that existed before any alignment did; they
+        become available when it froze.
+        """
+
+        chosen = self.alignments[0]
+        for version in self.alignments:
+            if version.frozen_at_ns is not None and version.frozen_at_ns <= time_ns:
+                chosen = version
+        return chosen
 
     def anchors_of(self, pose: PoseSample | None) -> list[dict]:
         if pose is None:
@@ -394,14 +407,8 @@ def read_slam_run(slam_run: Path) -> SlamRun:
             timeline.append((time_ns, event))
     if declaration is None:
         raise SourceError(f"{slam_run}: no estimator declaration")
-    alignment_path = slam_run / "alignment.json"
-    if alignment_path.is_file():
-        raw = json.loads(alignment_path.read_text())
-        alignment_sha = file_sha256(alignment_path)
-    else:
-        raw = {"status": "alignment_missing", "reason": "the estimator run has no alignment.json"}
-        alignment_sha = "sha256:" + hashlib.sha256(b"").hexdigest()
-    alignment = _alignment(raw)
+    versions = _alignment_versions(slam_run)
+    alignments = [_alignment(raw) for raw in versions]
     timeline.sort(key=lambda item: (item[0], item[1].metadata.sequence))
     return SlamRun(
         path=slam_run,
@@ -410,14 +417,42 @@ def read_slam_run(slam_run: Path) -> SlamRun:
         links=links,
         link_records=link_records,
         anchors=dict(anchors),
-        alignment=alignment,
-        alignment_raw=raw,
-        alignment_sha256=alignment_sha,
+        alignments=alignments,
+        alignment_raw={a.revision: raw for a, raw in zip(alignments, versions, strict=True)},
         first_time_ns=min(times) if times else 0,
         last_time_ns=max(times) if times else 0,
         _timeline=timeline,
         _reset_sessions=reset_sessions,
     )
+
+
+def _alignment_versions(slam_run: Path) -> list[dict]:
+    """The run's alignment versions: ``alignments.jsonl`` (one version per line), or
+    ``alignment.json`` holding one version or ``{"versions": [...]}``. A version without a
+    ``version`` field is numbered by its position (the single-file form is version 1)."""
+
+    lines_path, single_path = slam_run / "alignments.jsonl", slam_run / "alignment.json"
+    if lines_path.is_file():
+        versions = _lines(lines_path)
+    elif single_path.is_file():
+        data = json.loads(single_path.read_text())
+        versions = data["versions"] if isinstance(data.get("versions"), list) else [data]
+    else:
+        versions = [
+            {"status": "alignment_missing", "reason": "the estimator run wrote no alignment"}
+        ]
+    out = []
+    for index, raw in enumerate(versions, 1):
+        number = raw.get("version", raw.get("alignment_version", index))
+        if number != index:
+            raise SourceError(
+                f"alignment versions must be 1..n in order; found {number} at {index}"
+            )
+        out.append(raw | {"version": number})
+    frozen = [v.get("frozen_at_ns") for v in out if v.get("frozen_at_ns") is not None]
+    if frozen != sorted(frozen):
+        raise SourceError("a later alignment version cannot be frozen before an earlier one")
+    return out
 
 
 def _alignment(raw: dict) -> Alignment:
@@ -431,8 +466,9 @@ def _alignment(raw: dict) -> Alignment:
         if raw.get("scale_fitted") or not raw.get("frozen"):
             raise SourceError("an alignment must be frozen and must not fit scale")
     translation = raw.get("translation_m")
+    content = json.dumps(raw, sort_keys=True, separators=(",", ":")).encode()
     return Alignment(
-        revision=1,
+        revision=int(raw["version"]),
         status="aligned" if aligned else "alignment_missing",
         reason=None if aligned else raw.get("reason") or "alignment missing",
         map_session_id=raw.get("map_session_id"),
@@ -440,6 +476,8 @@ def _alignment(raw: dict) -> Alignment:
         yaw_rad=raw.get("yaw_rad") if aligned else None,
         translation_m=tuple(float(v) for v in translation) if aligned and translation else None,
         frozen_at_ns=raw.get("frozen_at_ns"),
+        caused_by_revision=raw.get("caused_by_revision"),
+        content_sha256="sha256:" + hashlib.sha256(content).hexdigest(),
     )
 
 

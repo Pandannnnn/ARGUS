@@ -82,7 +82,7 @@ All failing inputs are kept in the estimate's provenance. The contract's single 
 - **Each unresolved reason,** including all reasons kept in order, and a reset session named even when nothing is aligned. Degraded tracking resolves, with its quality kept apart.
 - **Refusals:** a pose of another capture time; a depth point that is not its own pixel's back-projection.
 
-`apps/backend/tests/test_spatial_memory.py` (17 tests). A controlled flight drives the store:
+`apps/backend/tests/test_spatial_memory.py` (20 tests). A controlled flight drives the store:
 - start, tracking, a rebase, a loss, a reset and a merge;
 - eight candidates plus one below the threshold;
 - a missing stereo pair, a region with no depth record, and a skipped frame.
@@ -100,7 +100,8 @@ It checks:
 - a source file changed since its stage hashed it, refused;
 - truth inputs and non-PX4 alignment, refused; and no truth names in the code;
 - a calibration other than the depth stage's, refused;
-- the late annotation and the annotation refusals.
+- the late annotation and the annotation refusals;
+- alignment versions: a re-fit (version 2) used only by a later capture, earlier estimates unchanged, a recorded version never replaced, versions ordered.
 
 Contract fixtures: `observation__missing_right_image` (valid) and `observation__depth_without_right_image` (invalid).
 
@@ -141,7 +142,13 @@ uv run --frozen python experiments/memory/obs02.py replay-check --detections $D/
 - 10 resolved sightings at 55.5–62.5 s (before the 64.66 s rebase): the camera is at 4.4–5.6 m in mission up, against the route's 5 m.
 - The 10 after it: the camera is at 7.7–8.4 m.
 - This is #91's recorded finding: inertial BA 2 corrected the map 2.3 s after the alignment froze, so later online poses sit about 3 m higher in the mission frame. The projection applies the frozen alignment exactly, as ADR 0026 requires.
-- Reprojection after corrections is #102. Whether the alignment window should wait for BA 2 is an owner question for #91/#102, not changed here.
+- Reprojection after corrections is #102.
+- **Owner decision (2026-12-10, #91 amendment):** #99 and #91 will re-fit the alignment whenever a revision batch corrects the startup window. Each re-fit is a new alignment version, linked to the revision that caused it.
+- #92 handles the versions as follows:
+  - It reads the versions from `alignments.jsonl`, or from `alignment.json` holding one version or `{"versions": […]}`. The single-file form is version 1.
+  - Each estimate uses the version in effect when it could first exist: the latest version frozen by its pose's availability, else version 1.
+  - It records that version in `alignment_revision` and in the provenance (version, `caused_by_revision`, content hash).
+  - A recorded version is never replaced. A later version only affects later estimates (`test_a_refitted_alignment_is_a_new_version_…`).
 
 ### `rep05-dev-1`: the lawnmower in `argus_flood`, no alignment; #91's induced-reset replay
 
@@ -299,11 +306,14 @@ Pending: the run above.
 
 ## Owner decisions
 
-1. **Contract amendment (implemented, needs approval):** `Observation.right_image` is now optional.
+The owner approved implementation and accepted decisions 1–4 below on 2026-12-10 ([comment on #92](https://github.com/Pandannnnn/ARGUS/issues/92#issuecomment-7578228603)). The live run waits for free space on C: and for #91's alignment re-fit.
+
+
+1. **Contract amendment (implemented, approved):** `Observation.right_image` is now optional.
    - #88's live receive rate leaves 16 % of selected pairs without a right image (`missing_stereo_pair`).
    - The issue requires keeping such sightings, which the contract could not represent.
    - `None` is allowed only with unavailable depth. Existing records are unchanged.
-2. **Which scene for the live run.** The live steps use `argus_flood`, the scene #91's live flight and #88's live cost were measured in. The generated development layouts (`flood-dev-a/b`, M2-FLD01) cannot be flown until #97 wires their zones and survey height. Confirm `argus_flood` for the #92 live run, or wait for #97.
+2. **Which scene for the live run.** The live steps use `argus_flood`, the scene #91's live flight and #88's live cost were measured in. The generated development layouts (`flood-dev-a/b`, M2-FLD01) cannot be flown until #97 wires their zones and survey height. Approved: `argus_flood`.
 3. **Ingest is post-hoc from run folders,** run while the console run is still active. Streaming transport is #95. The live run therefore shows the stored evidence and estimates, not real-time ingestion latency.
 4. **Reason precedence:** the contract keeps one reason, chosen as depth, then pose/tracking/session, then alignment. Every failing input stays in the provenance.
 5. **Initializing poses** are unresolved (`pose_not_yet_available`). **Degraded** (IMU-only) poses resolve, with `localization: degraded` kept.

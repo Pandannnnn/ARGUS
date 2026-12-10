@@ -127,9 +127,15 @@ class FrameLink:
 
 @dataclass(frozen=True)
 class Alignment:
-    """The estimator's frozen startup alignment, as its run wrote it (never refit here)."""
+    """One version of the estimator's startup alignment, as its run wrote it (never refit here).
+
+    #91/#99 re-fit the alignment from the same window when a revision batch corrects the
+    window's poses; each re-fit is a new version linked to that revision. An estimate records
+    the version it used; a later version never changes it (reprojection is #102).
+    """
 
     revision: int
+    """The alignment version (1 for the first fit)."""
     status: str
     """``aligned`` or ``alignment_missing``."""
     reason: str | None
@@ -138,6 +144,10 @@ class Alignment:
     yaw_rad: float | None
     translation_m: Vec3 | None
     frozen_at_ns: int | None
+    caused_by_revision: int | None = None
+    """The pose revision whose corrections caused this re-fit (None for the first fit)."""
+    content_sha256: str = ""
+    """Hash of this version's record, so a recorded version can never be replaced."""
 
     @property
     def aligned(self) -> bool:

@@ -56,7 +56,8 @@ class MemoryRevision(Base):
 
 
 class MemoryAlignment(Base):
-    """An estimator's frozen startup alignment (or why it is missing), as its run wrote it."""
+    """One version of an estimator's startup alignment (or why it is missing); ``revision`` is
+    the version. A re-fit after history corrections (#91/#99) is a new row."""
 
     __tablename__ = "memory_alignments"
     __table_args__ = (UniqueConstraint("run_id", "uav_id", "estimator_instance_id", "revision"),)
@@ -72,8 +73,10 @@ class MemoryAlignment(Base):
     map_frame: Mapped[str | None] = mapped_column(String(200))
     frozen_at_ns: Mapped[int | None] = mapped_column(BigInteger)
     source_sha256: Mapped[str] = mapped_column(String(71))
+    """Hash of this version's record: a recorded version is never replaced."""
     record_json: Mapped[str] = mapped_column(Text)
-    """``alignment.json`` exactly as read (yaw, translation, window, residuals, source)."""
+    """This version exactly as read (yaw, translation, window, residuals, source, the revision
+    that caused a re-fit)."""
     recorded_at: Mapped[datetime] = mapped_column(UtcDateTime)
 
 

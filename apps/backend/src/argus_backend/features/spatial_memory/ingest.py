@@ -32,6 +32,7 @@ from argus_backend.features.spatial_memory.models import (
 )
 from argus_backend.features.spatial_memory.projection import (
     RULE,
+    Alignment,
     Projection,
     ProjectionInputError,
     project,
@@ -94,6 +95,7 @@ class _Draft:
     sighting: object
     pose: PoseSample | None
     projection: Projection
+    alignment: Alignment
     stored: dict[str, Path] = field(default_factory=dict)
 
 
@@ -133,6 +135,10 @@ def ingest(
             result.already_recorded += 1
             continue
         pose = slam.pose_at(sighting.capture_time_ns)
+        # The alignment version in effect when the estimate could first exist.
+        alignment = slam.alignment_at(
+            pose.availability_time_ns if pose is not None else sighting.capture_time_ns
+        )
         try:
             projection = project(
                 capture_time_ns=sighting.capture_time_ns,
@@ -141,12 +147,12 @@ def ingest(
                 calibration=calibration,
                 pose=pose,
                 tracking_at=slam.tracking_at(sighting.capture_time_ns),
-                alignment=slam.alignment,
+                alignment=alignment,
                 links=slam.links,
             )
         except ProjectionInputError as error:
             raise SourceError(f"region {sighting.candidate_id}: {error}") from error
-        drafts.append(_Draft(sighting, pose, projection))
+        drafts.append(_Draft(sighting, pose, projection, alignment))
     if not drafts:
         return result
 
@@ -173,7 +179,7 @@ def ingest(
             "uav_id": slam.uav_id,
             "estimator_instance_id": slam.estimator_instance_id,
             "pipeline": slam.declaration.pipeline,
-            "alignment_sha256": slam.alignment_sha256,
+            "alignment_versions": {a.revision: a.content_sha256 for a in slam.alignments},
         },
         "calibration": {"path": str(calibration_file.path), "sha256": calibration.sha256},
         "projection_rule": RULE,
@@ -211,7 +217,9 @@ def ingest(
             run_id=run.run_id,
             media_type="application/json",
         )
-        alignment_row = _alignment(session, run.run_id, slam, now)
+        alignment_rows = {
+            a.revision: _alignment(session, run.run_id, slam, a, now) for a in slam.alignments
+        }
         for draft in drafts:
             pose_row = _pose(session, run.run_id, draft.pose)
             for label in draft.projection.links_used:
@@ -231,7 +239,14 @@ def ingest(
             )
             sequence += 1
             estimate = _estimate(
-                session, draft, observation, revision, pose_row, alignment_row, slam, now
+                session,
+                draft,
+                observation,
+                revision,
+                pose_row,
+                alignment_rows[draft.alignment.revision],
+                slam,
+                now,
             )
             record_event(
                 session,
@@ -284,23 +299,26 @@ def _run(session: Session, run_id: UUID | None) -> Run:
     return run
 
 
-def _alignment(session: Session, run_id: UUID, slam: SlamRun, now: datetime) -> MemoryAlignment:
+def _alignment(
+    session: Session, run_id: UUID, slam: SlamRun, a: Alignment, now: datetime
+) -> MemoryAlignment:
+    """One alignment version's row; a recorded version is never replaced or edited."""
+
     existing = session.scalars(
         select(MemoryAlignment).where(
             MemoryAlignment.run_id == run_id,
             MemoryAlignment.uav_id == slam.uav_id,
             MemoryAlignment.estimator_instance_id == slam.estimator_instance_id,
-            MemoryAlignment.revision == slam.alignment.revision,
+            MemoryAlignment.revision == a.revision,
         )
     ).one_or_none()
     if existing is not None:
-        if existing.source_sha256 != slam.alignment_sha256:
+        if existing.source_sha256 != a.content_sha256:
             raise SourceError(
-                "this estimator's alignment is already recorded from another file; a frozen "
-                "alignment is never replaced"
+                f"alignment version {a.revision} is already recorded with other content; a "
+                "frozen version is never replaced (a re-fit is a new version)"
             )
         return existing
-    a = slam.alignment
     row = MemoryAlignment(
         alignment_id=uuid4(),
         run_id=run_id,
@@ -312,8 +330,8 @@ def _alignment(session: Session, run_id: UUID, slam: SlamRun, now: datetime) -> 
         map_session_id=UUID(a.map_session_id) if a.map_session_id else None,
         map_frame=a.map_frame,
         frozen_at_ns=a.frozen_at_ns,
-        source_sha256=slam.alignment_sha256,
-        record_json=json.dumps(slam.alignment_raw, sort_keys=True),
+        source_sha256=a.content_sha256,
+        record_json=json.dumps(slam.alignment_raw[a.revision], sort_keys=True),
         recorded_at=now,
     )
     session.add(row)
@@ -493,7 +511,7 @@ def _estimate(
         unresolved_reason=p.reason,
         capture_pose=observation.capture_pose,
         pose_revision=draft.pose.pose_revision if draft.pose is not None else None,
-        alignment_revision=slam.alignment.revision if slam.alignment.aligned else None,
+        alignment_revision=draft.alignment.revision if draft.alignment.aligned else None,
         availability_time_ns=p.availability_time_ns,
     )
     row = ObservationEstimateRecord(
@@ -521,11 +539,13 @@ def _estimate(
                     "pipeline": slam.declaration.pipeline,
                 },
                 "alignment": {
-                    "revision": slam.alignment.revision,
-                    "status": slam.alignment.status,
-                    "map_session_id": slam.alignment.map_session_id,
-                    "map_frame": slam.alignment.map_frame,
-                    "frozen_at_ns": slam.alignment.frozen_at_ns,
+                    "version": draft.alignment.revision,
+                    "caused_by_revision": draft.alignment.caused_by_revision,
+                    "content_sha256": draft.alignment.content_sha256,
+                    "status": draft.alignment.status,
+                    "map_session_id": draft.alignment.map_session_id,
+                    "map_frame": draft.alignment.map_frame,
+                    "frozen_at_ns": draft.alignment.frozen_at_ns,
                 },
             },
             sort_keys=True,
