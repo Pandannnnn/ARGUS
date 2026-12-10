@@ -1,6 +1,6 @@
 # ORB-SLAM3 stereo-inertial feasibility spike (M3-ORB01, #90)
 
-This folder is the M3-ORB01 spike: a pinned, headless ORB-SLAM3 build for ROS 2 Jazzy and a history probe. The probe runs the estimator on a replayed #89 recording and exports its live pose history in the terms of the [common SLAM interface](../../../docs/slam-interface.md). It is not the normalized ARGUS adapter; that is #91 (M2-SLM01). Evidence: [M3-ORB01](../../../docs/evidence/m3-orb01.md).
+This folder is the M3-ORB01 spike: a pinned, headless ORB-SLAM3 build for ROS 2 Jazzy and a history probe. The probe runs the estimator on a replayed #89 recording and exports its live pose history in the terms of the [common SLAM interface](../../../docs/slam-interface.md). Since #91 (M2-SLM01) the probe is also the native side of the ARGUS adapter: it publishes the same export, in order, and `argus_slam.orbslam3` normalizes it (see *M2-SLM01 adapter* below). Evidence: [M3-ORB01](../../../docs/evidence/m3-orb01.md).
 
 | Path | What it is |
 |---|---|
@@ -10,6 +10,8 @@ This folder is the M3-ORB01 spike: a pinned, headless ORB-SLAM3 build for ROS 2 
 | [`ros2_ws/src/argus_orbslam3_probe`](ros2_ws/src/argus_orbslam3_probe) | The ROS 2 node `history_probe` (C++17) |
 | [`scripts/run_replay.sh`](scripts/run_replay.sh) | Starts the probe in replay domain 89, then `raw_replay.py replay --sink ros` at 1x |
 | [`orb01.py`](orb01.py), [`argus_orb01/`](argus_orb01) | `settings` writes the ORB-SLAM3 YAML from the rig's `calibration.json`; `analyze` checks a probe run |
+| [`scripts/run_adapter.sh`](scripts/run_adapter.sh) | #91: ORB-SLAM3 and the ARGUS adapter on a replayed recording (domain 89) or live beside SITL |
+| [`slm01.py`](slm01.py), [`slm01_analysis.py`](slm01_analysis.py) | #91: wrapper hash, run analysis and the live pass marks |
 
 Third-party sources, builds, the vocabulary and run outputs stay outside Git: `~/argus-deps/orbslam3/` and `data/slam/orb01/`.
 
@@ -85,3 +87,17 @@ All records are JSON lines written (and flushed) while the estimator runs:
 - `SessionEvent` for status, reset and rebase.
 
 It validates them twice: with culled anchors reconstructed through retained ancestry, and with them listed as culled and their dependent captures unresolved.
+
+## M2-SLM01 adapter (#91)
+
+The adapter is `runtime/ros2_ws/src/argus_slam/argus_slam/orbslam3` (`orbslam3_adapter`), beside the VINS-Fusion one and on the shared `argus_slam.common`. Evidence: [M2-SLM01](../../../docs/evidence/m2-slm01.md).
+
+- **Native side.** The probe publishes every pose, batch, event and resources line on `/orbslam3/argus_native` (`std_msgs/String`, reliable, transient-local), each with a counter `n`. It writes a pose line under the same lock as the history reads, so a capture's pose sample always precedes any batch containing it. It counts received, paired, dropped and unpaired images, so every received frame is accounted for. SIGINT/SIGTERM keep the ROS context alive until the final histories are published. `reset_kind:=full` (`System::Reset()`, which crashes) is refused unless `diagnostic_full_reset:=true`.
+- **Adapter.** It normalizes the stream into the common records: declaration, pose samples, revision batches, session events and measurements, on `/uav_1/slam/records` and in `records.jsonl`. Its docstring has the mapping: sessions, per-basis map frames with exact `rebase` events, complete batches for native optimizations, incremental local-BA batches bounded at 1 mm / 0.05°, ORB-SLAM3's own reconstruction rule and the measurement method.
+- **Startup alignment.** When the run has PX4's local position (live, or replayed from a recording made with `--with-init-refs`), `argus_slam.common.aligner` applies the shared window rule online: v1 when the window closes, then a re-fit after each history correction of the window's captures. Every version is appended to `alignments.jsonl`, and `alignment.json` holds the latest. Otherwise `alignment.json` says why it is missing.
+
+```bash
+experiments/slam/orbslam3/scripts/build.sh                     # also builds argus_slam(_msgs) into ~/argus-deps/orbslam3/argus_install
+experiments/slam/orbslam3/scripts/run_adapter.sh replay data/replay/rep05-dev-1 nominal-1
+uv run --frozen python experiments/slam/orbslam3/slm01.py analyze data/slam/slm01/nominal-1 --archive data/replay/rep05-dev-1
+```

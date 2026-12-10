@@ -96,7 +96,7 @@ curl -X POST -H "Authorization: Bearer $OPERATOR" -H "Content-Type: application/
   -d '{"label": "configured", "profile_id": "<id>"}' http://127.0.0.1:8000/api/v1/runs
 ```
 
-The shipped ORB-SLAM3 configuration stays `pending` until #91 (ORB-SLAM3 SLAM integration) merges, so this example is refused with `slam.configuration_id: not_admitted` until then. `ARGUS_MONITORS_DIR`, `ARGUS_SCENES_DIR` and `ARGUS_SLAM_CONFIGS_DIR` select other catalogs. The endpoints and refusals are listed in [interfaces](interfaces.md#run-profiles-and-configured-runs-m2-cfg01); the controlled tests are `apps/backend/tests/test_run_profiles.py` and the record is [M2-CFG01](evidence/m2-cfg01.md).
+The shipped ORB-SLAM3 configuration is `admitted` by #91 (ORB-SLAM3 SLAM integration, [M2-SLM01](evidence/m2-slm01.md)), so this example resolves once `uav-1` is registered. `ARGUS_MONITORS_DIR`, `ARGUS_SCENES_DIR` and `ARGUS_SLAM_CONFIGS_DIR` select other catalogs. The endpoints and refusals are listed in [interfaces](interfaces.md#run-profiles-and-configured-runs-m2-cfg01); the controlled tests are `apps/backend/tests/test_run_profiles.py` and the record is [M2-CFG01](evidence/m2-cfg01.md).
 
 ## Reports (controlled feed)
 
@@ -454,6 +454,22 @@ rr() { PYTHONNOUSERSITE=1 python3 experiments/replay/raw_replay.py "$@"; }
 ## ORB-SLAM3 feasibility probe (M3-ORB01, manual)
 
 `experiments/slam/orbslam3/scripts/build.sh` fetches the pinned ORB-SLAM3 into `~/argus-deps/orbslam3`, applies the ARGUS patches and builds it headless with the ROS 2 history probe (about 8 minutes at `JOBS=3`; one compile job needs up to 3.5 GB). `scripts/run_replay.sh <archive> <run>` replays a #89 recording into the probe in domain 89, and `orb01.py analyze` checks the run against the common pose contract. See [its README](../experiments/slam/orbslam3/README.md) and [the M3-ORB01 evidence](evidence/m3-orb01.md). Its controlled tests are part of `pytest`.
+
+## ORB-SLAM3 adapter (M2-SLM01, manual)
+
+[M2-SLM01](evidence/m2-slm01.md) runs the pinned ORB-SLAM3 node and the `argus_slam.orbslam3` adapter on a #89 recording (replay domain 89), or live beside a running SITL stack. `scripts/run_adapter.sh` never starts a simulator or PX4. Only one heavy job at a time on the 8 GB reference machine: check that no simulator, estimator or build is running first.
+
+```bash
+experiments/slam/orbslam3/scripts/build.sh            # once: ORB-SLAM3 + node (M3-ORB01) and the adapter, under ~/argus-deps/orbslam3
+A=data/replay/rep05-dev-1
+experiments/slam/orbslam3/scripts/run_adapter.sh replay $A nominal-1          # → data/slam/slm01/nominal-1/
+python3 experiments/replay/raw_replay.py derive-fault $A data/replay/slm01-blackout-40s4 --fault camera-blackout:40:4
+experiments/slam/orbslam3/scripts/run_adapter.sh replay data/replay/slm01-blackout-40s4 blackout-1 --diagnostic
+uv run --frozen python experiments/slam/orbslam3/slm01.py analyze data/slam/slm01/nominal-1 --archive $A \
+  --ulog data/runs/rep05-dev-1/ulog/<flight>.ulg   # the ulog part is an OFFLINE comparison only
+```
+
+A recording made with `--with-init-refs` gives the startup alignment its PX4 references (10 s from the later of the estimator's IMU initialization and takeoff, if it initialized within 30 s of takeoff). `ORB_NODE_ARGS="-p reset_after_s:=29.0"` adds an induced `ResetActiveMap` (a labelled diagnostic). The live flight steps and pass marks are in the evidence. The adapter's tests run in `bash scripts/check` without ROS.
 
 ## VINS-Fusion on recorded inputs (M2-VIN01, manual)
 

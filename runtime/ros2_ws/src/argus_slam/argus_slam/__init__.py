@@ -5,7 +5,7 @@ transport, capture-pose reconstruction, startup alignment and primary-history ad
 uses only the standard library, so the same code runs in the system Python beside rclpy and
 in the uv workspace where ``argus_contracts`` validates its output.
 
-Estimator-specific translation lives in its own subpackage (``argus_slam.vins_fusion``; #91
-adds ORB-SLAM3 beside it). Spatial Memory consumes only the normalized records and never
+Estimator-specific translation lives in its own subpackage (``argus_slam.vins_fusion``,
+``argus_slam.orbslam3``). Spatial Memory consumes only the normalized records and never
 branches on an estimator's name (docs/slam-interface.md).
 """

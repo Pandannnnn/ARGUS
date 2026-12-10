@@ -23,7 +23,8 @@ Owner decision for #91, which #99 shares: ROS 2 topics through a small ARGUS mes
 
 - `runtime/ros2_ws/src/argus_slam_msgs`: `SlamRecord` carries one record as the JSON of its contract model (the JSON Schemas in `packages/contracts/schemas/` stay the only schema), with routing copies of its type, durable sequence, UAV, estimator instance, map session and simulation time. Topics: `/<uav>/slam/records` (reliable, every record in sequence order) and `/<uav>/slam/declaration` (latched).
 - `records.jsonl` in the run folder: one envelope per line with the same fields and the record itself, opened append-only.
-- `runtime/ros2_ws/src/argus_slam`: `argus_slam.common` builds the records, writes the log and publishes them, and holds the estimator-neutral reconstruction rule (`anchor_relative_odometry/v1`), startup alignment and history-admission check. Estimator adapters live beside it (`argus_slam.vins_fusion`); nothing in `common`, the contracts or the message names an estimator.
+- `runtime/ros2_ws/src/argus_slam`: `argus_slam.common` builds the records, writes the log and publishes them, and holds the estimator-neutral reconstruction rule (`anchor_relative_odometry/v1`), startup alignment and history-admission check. Estimator adapters live beside it (`argus_slam.vins_fusion`, `argus_slam.orbslam3`); nothing in `common`, the contracts or the message names an estimator.
+- An estimator whose map changes basis (ORB-SLAM3's inertial initialization rotates the whole map) publishes each basis as its own map frame (`…/map_s<session>_b<basis>`) and a `rebase` event with the exact transform. Admission and the online startup alignment (`argus_slam.common.aligner`, #91) compare poses through those links, so a pure rebase is never counted as a correction.
 
 ## Pose history and observations
 
