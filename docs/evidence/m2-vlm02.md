@@ -3,9 +3,9 @@
 **Status (2026-12-10):**
 - Done: the worker, the queues, the binding at ingest, the API, CLI and dashboard list, and their controlled tests; a **real-inference replay** with Gemma 4 E2B on the GPU over a recorded detector run, with real completed, skipped and failed states bound to their sightings at ingest (*Real-inference replay*).
 - **Prepared, not run:** the one live flight (*Live steps*), for the machine tab.
-- **Expected risk for the live flight:** the GPU limit. Alone, the worker holds 3,256 MB of the whole GPU while it describes; the detector held about 560 MB in `obs02-live-1`. Together that is about 3.8 GB, above #93's 3,686 MB limit (*Owner decisions*, 2).
+- **Expected for the live flight:** the GPU limit. Alone, the worker holds 3,256 MB of the whole GPU while it describes; the detector held about 560 MB in `obs02-live-1`. Together that is about 3.8 GB, above #93's 3,686 MB limit. By the owner's amendment, if that is the only failing check the verdict is "accepted dev-sample limit" (*Owner decisions*, 2).
 
-Issue: [#94](https://github.com/Pandannnnn/ARGUS/issues/94). Contract: [the owner-approved grill outcome](https://github.com/Pandannnnn/ARGUS/issues/94#issuecomment-7581377936) (2026-12-10). The branch starts from #92 (person observations, `c6b3b9d`, not merged), which contains `main` with #96 (run profiles) and #93 (VLM screening).
+Issue: [#94](https://github.com/Pandannnnn/ARGUS/issues/94). Contract: [the owner-approved grill outcome](https://github.com/Pandannnnn/ARGUS/issues/94#issuecomment-7581377936) (2026-12-10). The branch starts from #92 (person observations, `c6b3b9d`, not merged; `3b4fd61` merged in later), which contains `main` with #96 (run profiles) and #93 (VLM screening).
 
 **The model is a development sample.** Gemma 4 E2B (`config/vlm/gemma-4-e2b-forced-v3.json`, 4-bit NF4, forced-valid answers) is **not admitted**. Every result carries its model, revision, precision and prompt hash, `admitted: false` and the label "development model, not admitted". Its answers are never evidence of VLM quality and are used for no decision. M3's trained model (#108–#110) replaces it.
 
@@ -33,7 +33,7 @@ Issue: [#94](https://github.com/Pandannnnn/ARGUS/issues/94). Contract: [the owne
 | 1. First sightings and periodic frames; re-inspection type, no trigger | `Scheduler` | **Done**; re-inspection controlled only |
 | 2. Per-UAV queue of 4, priorities, `skipped: queue_full` | `UavQueue`, `Annotator.submit` | **Done** (controlled; real: 31 of 41) |
 | 3. `skipped: stale` after 30 s; `failed: timeout` after 60 s, worker moves on | `Annotator.sweep`, `_serve`; adapter deadline | **Done** (controlled; real stale: 1; real timeout with a 5 s probe limit: 7) |
-| 4. One live flight; #93's live limits as the "never blocks" checks; VLM latency recorded, not gated; controlled fault tests | `vlm02.py gate`; *Live steps* | Controlled tests **done**; live flight **prepared, not run** |
+| 4. One live flight; #93's live limits as the "never blocks" checks (amended: swap growth; GPU-only excess an accepted dev-sample limit); VLM latency recorded, not gated; controlled fault tests | `vlm02.py gate`; *Live steps* (8 m) | Controlled tests **done**; live flight **prepared, not run** |
 | 5. Best-per-frame first sightings; every skip visible | `Scheduler.frames` | **Done** |
 | 6. Periodic every 30 s, newest frame, centre crop and whole view, lowest priority, stored against the frame only | `Scheduler`, frame captures | **Done** (real: 2 periodic requests, 0 sightings from them) |
 | 7. Results written to the run folder, bound at #92's post-flight ingest | `AnnotationLog`; `ingest --annotations` | **Done** (real replay) |
@@ -111,20 +111,22 @@ uv run --frozen python experiments/memory/vlm02.py replay-bind --detections $D/r
 
 ## Checks
 
-`bash scripts/check` on the code of this branch (before this document's commit): Ruff format and lint clean; pytest **1,108 passed**; plan and decision checks pass; dashboard API types match `openapi.json`; lint, type check, 20 tests and build pass.
+`bash scripts/check` at `7a5c4eb` (after merging #92's `3b4fd61` and the amended gate): Ruff format and lint clean; pytest **1,111 passed**; plan and decision checks pass; dashboard API types match `openapi.json`; lint, type check, 20 tests and build pass. (Before the merge, at the replay's code: 1,108 passed.)
 
 ## Live steps
 
-**Status: prepared, not run.** For the machine tab on the reference laptop, holding the shared heavy lock (`~/.local/share/argus-watch/heavy.lock`) for the whole session as the machine tab does, with nothing else heavy running, in one loopback-only namespace shell (M5-REP01). It is #92's flight (`obs02-live-1`, the baseline without the worker) with the annotation worker added: #126's perimeter sweep of `demo-zone-a` in `argus_flood`, with ORB-SLAM3 and its adapter, `argus-detect live` (CUDA), `argus-depth live` and `argus-vlm annotate` (Gemma 4 E2B on CUDA) all online.
+**Status: prepared, not run.** For the machine tab on the reference laptop, holding the shared heavy lock (`~/.local/share/argus-watch/heavy.lock`) for the whole session as the machine tab does, with nothing else heavy running, in one loopback-only namespace shell (M5-REP01). The steps follow #92's revised live steps (at `3b4fd61`) with the annotation worker added.
 
-Order (contract decision 9): the stack and ORB-SLAM3 start; then the worker loads the model, and only once it says `model ready` (or `model unavailable`) do the detector and depth start, and only then is the mission approved. So the load peak (about 6.5 GB of GPU allocation, partly in shared memory, and the 10 GB weight hash from D:) is over before takeoff.
+It is one flight: #126's perimeter sweep of `demo-zone-a` in `argus_flood`, **at 8 m** (owner decision for person-search flights; a flight-only copy of the zone catalog sets the route altitude, as M2-SLM01 did for its speed). Online beside the stack:
+- ORB-SLAM3 and its adapter (with the startup alignment from PX4's live local position);
+- `argus-detect live` (CUDA);
+- `argus-vlm annotate` (Gemma 4 E2B on CUDA).
 
-After landing, while the console run is still active:
-1. the depth `regions` pass;
-2. the ingest into the console backend's database, binding the worker's results (`--annotations`);
-3. a read-back, including the read-only API the dashboard's Sightings list uses.
+**Depth is not live** (#92's owner decision): the stack's bag records both stereo topics (`ARGUS_RECORD_STEREO=1`, about 0.3 GB), `argus-depth bag --detections` judges exactly the detector's captures after the flight, and the bag is then deleted.
 
-Then the stack stops (backend exit), a fresh read-back is compared with the first, and the "never blocks" checks run against `obs02-live-1`.
+**Order** (contract decision 9): the stack and ORB-SLAM3 start; the worker loads the model, and only once it says `model ready` (or `model unavailable`) does the detector start; only then is the mission approved. The load peak (3,948 MB of the whole GPU in the replay, and the 10 GB weight hash from D:) is over before takeoff.
+
+After landing: ORB-SLAM3, the detector and the worker stop; the stack stops (the backend exits and the bag closes); depth from the bag, then the bag is deleted; the ingest into the flight's own database with `--run-id`, airborne candidates only, binding the worker's results (`--annotations`); two read-backs in fresh processes, compared; the pass marks and the "never blocks" checks against `obs02-live-1`.
 
 **Setup (once, before entering the namespace).** A plain `uv sync` removes the model extra:
 
@@ -132,14 +134,11 @@ Then the stack stops (backend exit), a fresh read-back is compared with the firs
 cd /home/pandan/ARGUS-worktrees/94-vlm-annotation
 uv sync --frozen --all-packages --extra model
 ps -eo pid,args | grep -E "bin/px4 |gz sim|colcon|cmake|cc1plus|vins|orbslam|argus-detect|argus-depth|argus-vlm" | grep -v grep   # must be empty
-df -h /mnt/c | tail -1                        # at least 5.6 GB free (the run writes about 0.6 GB)
-free -m                                       # note swap "used" now: see owner decision 1
-nvidia-smi --query-gpu=memory.used --format=csv   # must be about 0 MiB
-# Owner decision 1 (only if approved): empty the swap so #93's absolute swap limit measures this flight
-# sudo swapoff -a && sudo swapon -a
+df -h /mnt/c | tail -1                        # at least 5.9 GB free (the bag adds about 0.3 GB until deleted)
+nvidia-smi --query-gpu=memory.used --format=csv   # about 0 MiB
 ```
 
-**In the namespace shell.** The stack, the adapter scripts and the backend all come from this branch, so the console database is migrated to `0013_frame_annotations`:
+**In the namespace shell.** The stack, the adapter scripts and the backend all come from this branch, so the flight's database is migrated to `0013_frame_annotations`:
 
 ```bash
 cd /home/pandan/ARGUS-worktrees/94-vlm-annotation
@@ -149,12 +148,25 @@ source ~/argus-deps/ws_px4/install/setup.bash
 export FASTDDS_BUILTIN_TRANSPORTS=SHM ROS_DOMAIN_ID=0 PYTHONNOUSERSITE=1
 export PYTHONUNBUFFERED=1   # else "subscribed" and "model ready" reach the logs only at exit
 export ARGUS_VEHICLE=x500_stereo PX4_GZ_WORLD=argus_flood ARGUS_HOLD_AFTER_S=90
+export ARGUS_RECORD_STEREO=1   # the stack's bag records both stereo images and camera_info (zstd_fast)
 export ARGUS_SLM01_OUT=/home/pandan/ARGUS/data/slam/slm01
 N=vlm02-live-1      # a new name each attempt: run_adapter.sh and the worker refuse an existing folder
 D=/home/pandan/ARGUS/data/runs; R=$D/$N; S=$ARGUS_SLM01_OUT/$N; V=$D/$N-vlm
 G=/mnt/d/argus-models/google--gemma-4-E2B-it/4adf15748de9e1a0097b6274cee9c15836c41c37
 PY=$PWD/.venv/bin/python
-# The perimeter-sweep mission, approved by the operator through the API (as in M2-OBS02).
+# The flight-only zone catalog: demo-zone-a's route at 8 m (person-search height). The backend
+# reads ARGUS_ZONES_DIR from the environment.
+Z=$D/zones-vlm02-8m
+rm -rf $Z && mkdir -p $Z && cp config/zones/*.json $Z/
+python3 - $Z/demo-zone-a.json <<'PY'
+import json, sys
+p = sys.argv[1]; z = json.load(open(p))
+z["route"]["altitude_m"] = 8.0
+z["note"] = "M2-VLM02 (#94) live flight only: the route at 8 m (owner decision for person-search flights)."
+json.dump(z, open(p, "w"), indent=2)
+PY
+export ARGUS_ZONES_DIR=$Z
+# The perimeter-sweep mission at 8 m, approved by the operator through the API (as in M2-OBS02).
 perimeter() {
   local R=$1 API TOK H MID HASH
   API=$(python3 -c "import json;print(json.load(open('$R/console.json'))['api_url'])")
@@ -164,14 +176,14 @@ perimeter() {
   H="Authorization: Bearer $TOK"
   curl -s -X POST -H "$H" -H 'Content-Type: application/json' -d '{"label":"m2-vlm02"}' "$API/api/v1/runs" >/dev/null
   read -r MID HASH < <(curl -s -X POST -H "$H" -H 'Content-Type: application/json' -d '{
-      "objective": "M2-VLM02 perimeter sweep of demo zone A", "zone_id": "demo-zone-a",
+      "objective": "M2-VLM02 perimeter sweep at 8 m of demo zone A", "zone_id": "demo-zone-a",
       "uav_ids": ["uav-1"], "task_classes": ["zone_survey"],
-      "limits": {"min_altitude_m": 3, "max_altitude_m": 6, "max_speed_m_s": 2, "max_duration_sim_s": 300},
+      "limits": {"min_altitude_m": 3, "max_altitude_m": 9, "max_speed_m_s": 2, "max_duration_sim_s": 300},
       "interruption_policy": "complete_approved_route", "survey": {"pattern": "perimeter_sweep"}}' \
     "$API/api/v1/missions/manual" \
-    | tee "$R/obs02-mission.json" \
+    | tee "$R/vlm02-mission.json" \
     | python3 -c 'import json,sys;d=json.load(sys.stdin);r=d["revisions"][-1];print(d["mission_id"],r["authorization_hash"])')
-  python3 -c "import json;r=json.load(open('$R/obs02-mission.json'))['revisions'][-1]['route'];print('route', r['generator_version'], r['pattern'], r.get('survey'));[print(' ', w) for w in r.get('waypoints', [])]"
+  python3 -c "import json;r=json.load(open('$R/vlm02-mission.json'))['revisions'][-1]['route'];print('route', r['generator_version'], r['pattern'], r.get('survey'));[print(' ', w) for w in r.get('waypoints', [])]"
   read -r -p "mission $MID: perimeter_sweep route above. Approve and dispatch? [y/N] " ok
   [ "$ok" = y ] || return 1
   curl -s -X POST -H "$H" -H 'Content-Type: application/json' \
@@ -186,65 +198,77 @@ ARGUS_RUN_DIR=$R bash simulation/scripts/sitl_executor.sh console > $R.out 2>&1 
 until [ -e $R/console.json ]; do sleep 2; done
 experiments/slam/orbslam3/scripts/run_adapter.sh live $N --px4-run $R > $S.log 2>&1 &
 until grep -q "waiting for" $S.log; do sleep 2; done
-# 2. The annotation worker (job 3) loads the model BEFORE approval; it then waits for the detector run.
+# 2. The annotation worker (job 3) loads the model BEFORE approval; then it waits for the detector run.
 .venv/bin/argus-vlm annotate --weights $G --detector-run $D/$N-det --out $V --duration-s 900 \
   > $V.log 2>&1 &
 until grep -qE "model ready|model unavailable" $V.log; do sleep 2; done; grep -E "model (ready|unavailable)" $V.log
-# 3. Detector and depth (jobs 4 and 5), 240 s of wall time each; wait for both to subscribe.
+# 3. Detector (job 4), 240 s of wall time; wait for it to subscribe and for the worker to follow it.
 .venv/bin/argus-detect live --device cuda --duration-s 240 --out $D/$N-det \
-  --condition world=argus_flood --condition route=perimeter_sweep > $D/$N-det.log 2>&1 &
-.venv/bin/argus-depth live --duration-s 240 --out $D/$N-dpt > $D/$N-dpt.log 2>&1 &
-until grep -q "subscribed" $D/$N-det.log && grep -q "subscribed" $D/$N-dpt.log; do sleep 2; done
-grep -q "following" $V.log && echo "worker following the detector"
-# 4. Review, approve and dispatch the perimeter sweep; wait for takeoff, then landed and disarmed.
+  --condition world=argus_flood --condition route=perimeter_sweep --condition altitude=8m \
+  > $D/$N-det.log 2>&1 &
+until grep -q "subscribed" $D/$N-det.log; do sleep 2; done
+until grep -q "following" $V.log; do sleep 2; done; echo "worker following the detector"
+# 4. Review (the route must show up_m 8), approve and dispatch; wait for takeoff, then landed and disarmed.
 perimeter $R
 last() { tail -1 $R/timeline.jsonl | python3 -c "import json,sys;r=json.loads(sys.stdin.read());sys.exit(0 if $1 else 1)"; }
 until last 'r["armed"]'; do sleep 2; done; echo armed
-.venv/bin/argus-vlm annotations --run $V --limit 3   # optional, any time: states so far
+.venv/bin/argus-vlm annotations --run $V --limit 3   # optional, any time: the states so far
 until last 'r["landed"] and r["armed"] is False'; do sleep 2; done; echo "landed and disarmed"
 touch $S/stop; wait %2                        # ORB-SLAM3: final histories and alignments
-wait %4 %5                                    # detector and depth stop after their 240 s
+wait %4                                       # the detector stops after its 240 s
 touch $V/stop; wait %3                        # the worker ends its current request; the rest: run_ended
-# 5. Depth regions; ingest and bind into the live console run; read-back (CLI and API).
-.venv/bin/argus-depth regions --run $D/$N-dpt --detections $D/$N-det
-export ARGUS_DATABASE_URL=sqlite:///$R/backend/argus.db ARGUS_DATA_DIR=$R/backend/data
-.venv/bin/argus-admin observations ingest --detections $D/$N-det --depth $D/$N-dpt \
-  --slam $S --annotations $V | tee $R/vlm02-ingest.json
-$PY experiments/memory/vlm02.py readback --out $R/vlm02-before-restart
-# 6. Stop the stack (the backend exits), then read back in fresh processes and compare.
+# 5. Stop the stack: the backend exits and the bag is closed.
 touch $R/control/stop; wait %1
-$PY experiments/memory/vlm02.py readback --out $R/vlm02-after-restart
+# 6. Depth from the recorded stereo pairs, for exactly the detector's captures; then delete the bag.
+.venv/bin/argus-depth bag --bag $R/bag --detections $D/$N-det --out $D/$N-dpt > $D/$N-dpt.log 2>&1
+$PY experiments/slam/orbslam3/slm01.py pass-marks $S --px4-run $R   # flight and ORB-SLAM3 pass marks (#91)
+du -sh $R/bag; rm -rf $R/bag                   # about 0.3 GB; bag-info.txt stays
+# 7. Ingest into the flight's database (airborne candidates only), binding the worker's results;
+#    two read-backs (CLI and the read-only API) in fresh processes, compared.
+export ARGUS_DATABASE_URL=sqlite:///$R/backend/argus.db ARGUS_DATA_DIR=$R/backend/data
+RID=$($PY -c "import sqlite3;print(sqlite3.connect('$R/backend/argus.db').execute('select run_id from runs order by created_at desc limit 1').fetchone()[0])")
+.venv/bin/argus-admin observations ingest --run-id $RID --detections $D/$N-det --depth $D/$N-dpt \
+  --slam $S --annotations $V | tee $R/vlm02-ingest.json
+$PY experiments/memory/vlm02.py readback --run-id $RID --out $R/vlm02-readback-1
+$PY experiments/memory/vlm02.py readback --run-id $RID --out $R/vlm02-readback-2
 for f in list.json annotations.json; do
-  cmp $R/vlm02-before-restart/$f $R/vlm02-after-restart/$f && echo "$f identical"; done
-# 7. Flight and ORB-SLAM3 pass marks (#91), then the "never blocks" checks against obs02-live-1.
-$PY experiments/slam/orbslam3/slm01.py pass-marks $S --px4-run $R
+  cmp $R/vlm02-readback-1/$f $R/vlm02-readback-2/$f && echo "$f identical"; done
+# 8. The "never blocks" checks against obs02-live-1 (the same stack without the worker).
 $PY experiments/memory/vlm02.py gate --px4-run $R --slam $S --baseline-slam $ARGUS_SLM01_OUT/obs02-live-1 \
   --detector-run $D/$N-det --annotation-run $V --ingest $R/vlm02-ingest.json --out $R/vlm02-gate
 ```
 
-If CUDA is unavailable inside the namespace, stop: the worker would run on the CPU and the evidence would not be the contract's. If the worker says `model unavailable`, the flight may continue (that is the contract's behaviour), but the run is not the live evidence; record it and re-run.
+If CUDA is unavailable inside the namespace, stop: the worker would run on the CPU and the evidence would not be the contract's. If the worker says `model unavailable`, the flight may continue (that is the contract's behaviour), but it is not the live evidence; record it and re-run.
 
 **What to read:**
 
 | Check | Where |
 |---|---|
 | The model loaded before approval | `$V.log`: `model ready in … s` precedes `dispatched` in the shell; `$V/run.json` `model_status`, `model_load_s` |
-| Never blocks: #93's live resource limits (mean RTF ≥ 0.95, min ≥ 0.8; GPU ≤ 3,686 MB; available memory ≥ 768 MB; swap ≤ 256 MB; no stale battery; detector ≥ 1.9 selections per simulated second, none skipped or failed; ORB-SLAM3 tracking p95 ≤ 1.1 × `obs02-live-1`, no extra lost-tracking events or dropped frames; flight passed) | `$R/vlm02-gate/gate.md` |
-| Never blocks: every detector candidate is recorded as a sighting | the same table (ingest `observations_added` = detector candidates) |
+| The flight flew the survey at 8 m | `$R/vlm02-mission.json`: the route's waypoints have `up_m` 8 |
+| Never blocks: #93's live limits as amended (flight passed; mean RTF ≥ 0.95, min ≥ 0.8; GPU ≤ 3,686 MB; available memory ≥ 768 MB; **swap growth over the armed span ≤ 256 MB**; no stale battery; detector ≥ 1.9 selections per simulated second, none skipped or failed; ORB-SLAM3 tracking p95 ≤ 1.1 × `obs02-live-1`, no extra lost-tracking events or dropped frames) | `$R/vlm02-gate/gate.md`. Its verdict is `passed`, `failed`, or **`accepted dev-sample limit (GPU memory)`** when only the GPU limit was exceeded (owner amendment; not a plain pass) |
+| Never blocks: every airborne candidate is recorded as a sighting | the same table: sightings added + excluded outside the airborne window = the detector's candidates |
 | The VLM's own latency (recorded, not gated) | `$R/vlm02-gate/gate.json` `recorded_not_gated`; `$V/summary.json` |
-| Pending, completed, failed and skipped states are inspectable | `$R/vlm02-before-restart/annotations.json` and `report.md`; `argus-admin observations annotations`; the API counts in `report.json` `api` |
-| Late answers bind to the original image and capture time | `$R/vlm02-before-restart/late-answer.json`: sighting and annotation capture times equal; the crop capture is the worker's |
+| Pending, completed, failed and skipped states are inspectable | `$R/vlm02-readback-1/annotations.json` and `report.md`; `argus-admin observations annotations`; the API counts in `report.json` `api`. A first sighting excluded by the airborne gate is reported `unbound: no_sighting` in `vlm02-ingest.json` |
+| Late answers bind to the original image and capture time | `$R/vlm02-readback-1/late-answer.json`: sighting and annotation capture times equal; the crop capture is the worker's |
 | Periodic frames never create a sighting | `report.json` `periodic_with_sighting` = 0 |
-| Consistent after restart | `vlm02-after-restart/verify.json`: consistent, 0 orphans; `cmp` identical |
+| Consistent after restart | `vlm02-readback-2/verify.json`: consistent, 0 orphans; `cmp` identical. Both read-backs run in fresh processes after the backend and the ingest exited |
 
-Afterwards, keep the small results: `$V/run.json`, `summary.json` and `annotations.jsonl`; the ingest summary, read-backs and gate; the SLAM records and pass marks. Once the numbers are recorded, delete the bulky files: the detector frames, the depth run's pairs and disparities, the worker's `images/` (the bound crops stay as managed copies under `$R/backend/data/observations/`), and the flight ulog and bag.
+**Caveat on the baseline.** `obs02-live-1` flew at 5 m (SLAM evidence stays at 5 m); this flight flies at 8 m. The ORB-SLAM3 timing comparison therefore also includes the height change; a ratio above 1.1 with the worker idle (`$V/summary.json`) would point to the height, not the worker, and is reported as found.
+
+Afterwards, keep the small results: `$V/run.json`, `summary.json` and `annotations.jsonl`; the ingest summary, read-backs and gate; the SLAM records and pass marks. The stereo bag is already deleted (step 6). Once the numbers are recorded, delete the other bulky files: the detector frames, the depth run's right images and disparities, the worker's `images/` (the bound crops stay as managed copies under `$R/backend/data/observations/`), the flight ulog and `$Z`.
 
 ## Owner decisions
 
-1. **Swap.** #93's limit is swap used ≤ 256 MB (absolute). The laptop already had 784 MB of swap in use at idle today, and the baseline flight `obs02-live-1` peaked at 797 MB without the worker, so this check fails before the worker runs. Options: empty the swap before the flight (`sudo swapoff -a && sudo swapon -a`, commented in the setup), or judge swap growth instead. **Recommended:** empty the swap before the flight and keep the absolute limit.
-2. **GPU memory.** Alone, the worker uses 3,256 MB of the whole GPU while describing (3,948 MB at its load peak, before approval). With the detector (about 560 MB in `obs02-live-1`) the flight will probably exceed #93's 3,686 MB limit. The flight is still worth running: it measures whether the shared 4 GB GPU (WSL can spill into shared memory) slows the detector or SLAM. If the GPU check fails while the rest pass, the owner decides whether that is a failure of "never blocks" (and the remedy: a smaller model, the detector on the CPU, or a later GPU) or an accepted limit of the development sample.
-3. **Contract amendment:** `SemanticAnnotation` keeps `raw_output` on a failed annotation and gains `admitted` (both provisional, *What exists*). Implemented as part of the approved contract's "malformed output" and "labelled" decisions.
-4. **Migration number.** `0013_frame_annotations` follows #92's `0012_spatial_memory`. #97 (launch configuration) also has a pending 0012/0013; whichever merges second renumbers.
+The owner decided on 2026-12-10 ([amendment on #94](https://github.com/Pandannnnn/ARGUS/issues/94)):
+1. **Swap:** judged as growth during the flight (the armed span), ≤ 256 MB, not absolute use. The laptop holds about 784 MB of idle swap from earlier runs. `vlm02.py gate` reads it from the sampler's `resources.jsonl` against the flight's `timeline.jsonl` (`obs02-live-1`: 5 MB).
+2. **GPU memory:** if the flight exceeds #93's 3,686 MB limit and every other check passes, the excess is an **accepted limit of the development-sample model**; the gate reports exactly that verdict, not a pass. M3's trained model must meet the limit. (Expected: about 3.26 GB for the worker alone plus about 0.56 GB for the detector.)
+3. **Contract fields (provisional `SemanticAnnotation`):** accepted: a failed annotation keeps `raw_output`, and every annotation carries `admitted`.
+4. **Flight height:** the live flight flies the survey at 8 m.
+
+Other notes:
+- **Re-base:** #92 moved to `3b4fd61` (post-flight bag depth, airborne-only ingest); it is merged into this branch and the live steps follow it.
+- **Migration number:** `0013_frame_annotations` follows #92's `0012_spatial_memory`. #97 (launch configuration) also has a pending 0012/0013; whichever merges second renumbers.
 
 ## Limits
 
