@@ -19,6 +19,11 @@ The output strategy decides how many generations one request takes:
   the highest log-likelihood as the whole answer; each list option is a yes/no question kept
   when "yes" outscores "no" (strongest first, up to the schema's maximum); ``description`` is
   generated. The reply is that JSON object; every score is kept as the generated text.
+
+A request may carry a deadline (``time.monotonic()``, #94). The adapter checks it before every
+forward pass and bounds each generation with Transformers' ``max_time``, so an over-long
+request stops within one forward pass and raises :class:`InferenceTimeout` instead of holding
+the GPU.
 """
 
 import json
@@ -58,6 +63,10 @@ GEMMA_PLE = "model.language_model.embed_tokens_per_layer"
 """Gemma 4's per-layer embedding table (2.35 B parameters): a lookup, kept in CPU memory."""
 
 
+class InferenceTimeout(TimeoutError):
+    """The request passed its deadline; the model stopped and stays usable."""
+
+
 @dataclass(frozen=True)
 class Generation:
     reply: str
@@ -72,7 +81,12 @@ class Generation:
 
 
 class VlmModel(Protocol):
-    def generate(self, crop: Image.Image, context: Image.Image) -> Generation: ...
+    def generate(
+        self, crop: Image.Image, context: Image.Image, *, deadline: float | None = None
+    ) -> Generation:
+        """``deadline``: ``time.monotonic()`` after which the request stops with
+        :class:`InferenceTimeout` (None: no limit)."""
+        ...
 
     def describe(self) -> dict:
         """Runtime facts for the run manifest (versions, device, memory)."""
@@ -317,6 +331,7 @@ class TransformersVlmModel:
         self.reply_prefix = config.output.reply_prefix
         self.prompts = self._prompts(prompt)
         self.warmup_ms = None
+        self._deadline: float | None = None
 
     @staticmethod
     def _attention(config: VlmConfig, family: dict):
@@ -442,6 +457,9 @@ class TransformersVlmModel:
         prompt_tokens = int(inputs["input_ids"].shape[1])
         self._sync()
         prepared = time.perf_counter()
+        bound = {}
+        if self._deadline is not None:
+            bound["max_time"] = max(0.001, self._deadline - time.monotonic())
         with torch.inference_mode():
             output = self.model.generate(
                 **inputs,
@@ -450,14 +468,21 @@ class TransformersVlmModel:
                 max_new_tokens=limit,
                 stop_strings=list(self.config.output.stop_strings) or None,
                 tokenizer=self.processor.tokenizer,
+                **bound,
             )
         self._sync()
         finished = time.perf_counter()
+        self._check_deadline()
         new = output[0, prompt_tokens:]
         generated = self.processor.decode(new, skip_special_tokens=True)
         return generated, prompt_tokens, int(new.shape[0]), prepared - start, finished - prepared
 
+    def _check_deadline(self) -> None:
+        if self._deadline is not None and time.monotonic() > self._deadline:
+            raise InferenceTimeout("the request passed its deadline")
+
     def _inputs(self, text: str, crop: Image.Image, context: Image.Image):
+        self._check_deadline()
         inputs = self.processor(text=text, images=[[crop, context]], return_tensors="pt").to(
             self.device
         )
@@ -555,7 +580,21 @@ class TransformersVlmModel:
         )
 
     def generate(
-        self, crop: Image.Image, context: Image.Image, max_new_tokens: int | None = None
+        self,
+        crop: Image.Image,
+        context: Image.Image,
+        max_new_tokens: int | None = None,
+        *,
+        deadline: float | None = None,
+    ) -> Generation:
+        self._deadline = deadline
+        try:
+            return self._generate(crop, context, max_new_tokens)
+        finally:
+            self._deadline = None
+
+    def _generate(
+        self, crop: Image.Image, context: Image.Image, max_new_tokens: int | None
     ) -> Generation:
         limit = max_new_tokens or self.config.output.max_new_tokens
         if self.config.output.strategy == "two_step":

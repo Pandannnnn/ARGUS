@@ -20,7 +20,9 @@ from pydantic import ValidationError
 CONFIG_DIR = Path(__file__).resolve().parents[3] / "config" / "vlm"
 
 CONFIGS = sorted(CONFIG_DIR.glob("*.json"))
-CANDIDATES = [p for p in CONFIGS if p.name != "screening-criteria-v1.json"]
+NOT_MODEL_CONFIGS = ("screening-criteria-v1.json", "annotation-dev-v1.json")
+"""The screening criteria (#93) and the annotation settings (#94, which pin a model config)."""
+CANDIDATES = [p for p in CONFIGS if p.name not in NOT_MODEL_CONFIGS]
 
 
 def test_every_candidate_config_loads_with_its_pinned_prompt():
