@@ -6,12 +6,16 @@ requires-python = ">=3.12,<3.13"
 # numpy stays below 2 for the same reason as argus-detection: the live and bag sources import
 # ROS 2 Jazzy's Python modules, built against Ubuntu 24.04's NumPy 1.26. OpenCV 4.12 and later
 # need NumPy 2, so OpenCV stays below 4.12.
+# pyyaml: ROS 2 Jazzy's rosbag2_py imports yaml when it loads, and `bag` reads through it. Before
+# this, PyYAML came only with the detector's model extra, so `argus-depth bag` failed in a .venv
+# synced without it (#147).
 dependencies = [
   "argus-contracts",
   "argus-detection",
   "numpy>=1.26,<2",
   "opencv-python-headless>=4.10,<4.12",
   "pillow>=10,<13",
+  "pyyaml>=6,<7",
 ]
 
 [project.scripts]

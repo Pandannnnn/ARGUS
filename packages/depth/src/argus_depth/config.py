@@ -4,16 +4,27 @@ One JSON file under ``config/depth/`` fixes every number that shapes a depth res
 canonical hash is recorded with every output; changing any value means a new ``config_id``.
 Pilot configurations are tuned on development evidence only and frozen before held-out
 evaluation (#88).
+
+Fields added after ``sgbm-pilot-v1`` was frozen (#147) are left out of the canonical JSON
+while they are absent, so that configuration keeps its pinned hash.
 """
 
 from pathlib import Path
-from typing import Annotated, Literal, Self
+from typing import Annotated, ClassVar, Literal, Self
 
-from argus_contracts.common import ContractModel, SchemaVersion, Sha256Digest, sha256_digest
+from argus_contracts.common import (
+    AddedFieldsModel,
+    ContractModel,
+    SchemaVersion,
+    Sha256Digest,
+    sha256_digest,
+)
 from pydantic import Field, StringConstraints, model_validator
 
 ConfigId = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9.-]{0,49}$")]
-RULE_ID = "supported-core-mode/v1"
+RULE_V1 = "supported-core-mode/v1"
+RULE_V2 = "supported-core-mode/v2"
+"""``v1`` plus the search-ceiling guard (#147)."""
 
 
 class InputSpec(ContractModel):
@@ -25,8 +36,10 @@ class InputSpec(ContractModel):
     height_px: int = Field(gt=0)
 
 
-class Sgbm(ContractModel):
-    """OpenCV ``StereoSGBM`` parameters, by their OpenCV names."""
+class Sgbm(AddedFieldsModel):
+    """OpenCV ``StereoSGBM`` parameters, by their OpenCV names, and the left-border padding."""
+
+    _omitted_when_none: ClassVar[frozenset[str]] = frozenset({"left_padding_px"})
 
     min_disparity: int
     num_disparities: int = Field(gt=0)
@@ -40,6 +53,16 @@ class Sgbm(ContractModel):
     speckle_range: int = Field(ge=0)
     pre_filter_cap: int = Field(gt=0)
     mode: Literal["sgbm", "hh", "sgbm_3way", "hh4"]
+    left_padding_px: int | None = Field(default=None, ge=1, le=256)
+    """Blank (zero) columns added to the left of both grayscale images before matching and
+    cropped from the result (#147). Without them a left-reference search cannot reach the
+    first ``max_disparity_px`` columns of the left image, which stay invalid."""
+
+    @property
+    def max_disparity_px(self) -> int:
+        """The search ceiling: the largest disparity the matcher can return."""
+
+        return self.min_disparity + self.num_disparities - 1
 
     @model_validator(mode="after")
     def _valid(self) -> Self:
@@ -57,10 +80,12 @@ class Runtime(ContractModel):
     threads: int = Field(ge=1, le=16)
 
 
-class Sampling(ContractModel):
+class Sampling(AddedFieldsModel):
     """The fixed sample selection/rejection rule (see :mod:`argus_depth.sampling`)."""
 
-    rule: Literal["supported-core-mode/v1"]
+    _omitted_when_none: ClassVar[frozenset[str]] = frozenset({"ceiling_disparity_px"})
+
+    rule: Literal["supported-core-mode/v1", "supported-core-mode/v2"]
     core_width_fraction: float = Field(gt=0, le=1)
     core_height_fraction: float = Field(gt=0, le=1)
     min_core_samples: int = Field(ge=1)
@@ -81,6 +106,20 @@ class Sampling(ContractModel):
     """The far limit: smaller disparities are out of range (too imprecise to use)."""
     surroundings_ring_px: int = Field(ge=1)
     """Width of the ring around the box used only for the informational surroundings flag."""
+    ceiling_disparity_px: float | None = Field(default=None, gt=0)
+    """``supported-core-mode/v2`` only, the near limit: a supported sample at or above this
+    disparity sits at the matcher's search ceiling, where the true surface may be nearer
+    than the search reaches, so it is ``too_near`` instead of a depth."""
+
+    @model_validator(mode="after")
+    def _guard(self) -> Self:
+        if (self.rule == RULE_V2) != (self.ceiling_disparity_px is not None):
+            raise ValueError(f"{RULE_V2}, and only it, has a ceiling_disparity_px")
+        if self.ceiling_disparity_px is not None and (
+            self.ceiling_disparity_px <= self.min_disparity_px
+        ):
+            raise ValueError("the ceiling must lie above the far limit")
+        return self
 
 
 class Selection(ContractModel):
@@ -103,6 +142,13 @@ class DepthConfig(ContractModel):
     sampling: Sampling
     selection: Selection
     queue: Queue
+
+    @model_validator(mode="after")
+    def _ceiling_reachable(self) -> Self:
+        ceiling = self.sampling.ceiling_disparity_px
+        if ceiling is not None and ceiling > self.sgbm.max_disparity_px:
+            raise ValueError("the ceiling guard lies beyond the matcher's search range")
+        return self
 
     @property
     def sha256(self) -> Sha256Digest:

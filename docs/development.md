@@ -317,7 +317,7 @@ Images are selected by sensor time (the first frame of each 0.5 s bin), never by
 
 ## Common stereo depth (M2-DPT01, manual)
 
-`argus-depth` (`packages/depth/`) turns detector regions into image-local, left camera-frame person points with OpenCV's CPU `StereoSGBM` and the fixed sampling rule `supported-core-mode/v1`, or into explicit unresolved results. It reads no pose, map or simulator state; mission-frame projection belongs to Spatial Memory. The configuration is versioned in `config/depth/`:
+`argus-depth` (`packages/depth/`) turns detector regions into image-local, left camera-frame person points with OpenCV's CPU `StereoSGBM` and a fixed sampling rule, or into explicit unresolved results. It reads no pose, map or simulator state; mission-frame projection belongs to Spatial Memory. The configuration is versioned in `config/depth/`. The default is `sgbm-pilot-v2` (#147): 48 px left-border padding and `supported-core-mode/v2`, whose search-ceiling guard makes a sample at 47 px or more `too_near`. Pass `--config config/depth/sgbm-pilot-v1.json` to reproduce #88's runs:
 
 ```bash
 source /opt/ros/jazzy/setup.bash                            # for bag and live
@@ -331,7 +331,7 @@ uv run --frozen python experiments/evaluation/depth_score.py --out data/depth/sc
 
 The scorer is evaluator-only: it reads the rendered world, the fixed poses and the answer key; the procedure never does. Use development scenes only. It scores `bag` runs of the fixed-pose frame sets only; a `live` run has no frame set and is refused.
 
-The owner froze `sgbm-pilot-v1` (`sha256:475e6734…`) and `supported-core-mode/v1` on 2026-12-06, before any held-out evaluation: a change needs a new config id and an owner decision. See [the M2-DPT01 evidence](evidence/m2-dpt01.md).
+The owner froze `sgbm-pilot-v1` (`sha256:475e6734…`) and `supported-core-mode/v1` on 2026-12-06, before any held-out evaluation: a change needs a new config id and an owner decision. See [the M2-DPT01 evidence](evidence/m2-dpt01.md). Its successor `sgbm-pilot-v2` was compared with it offline in [the M2-DPT02 evidence](evidence/m2-dpt02.md).
 
 ## VLM screening (M2-VLM01, manual)
 

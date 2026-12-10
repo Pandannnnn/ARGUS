@@ -5,6 +5,10 @@ evidence; :func:`to_float` turns it into pixels with NaN wherever the matcher fo
 match (below ``min_disparity``: occlusions, failed left-right or uniqueness checks, speckle
 filtering, and the left border band the search range cannot reach).
 
+A configuration with ``left_padding_px`` (#147) adds that many blank columns to the left of
+both grayscale images before matching and crops them from the result, so the left band is
+searched too. The map keeps the image's size either way.
+
 Reference: https://docs.opencv.org/4.x/d2/d85/classcv_1_1StereoSGBM.html
 """
 
@@ -59,7 +63,14 @@ class StereoMatcher:
         self.check_pair(left, right)
         gray_l = cv2.cvtColor(left, cv2.COLOR_RGB2GRAY)
         gray_r = cv2.cvtColor(right, cv2.COLOR_RGB2GRAY)
-        return self._sgbm.compute(gray_l, gray_r)
+        pad = self.config.sgbm.left_padding_px
+        if not pad:
+            return self._sgbm.compute(gray_l, gray_r)
+        gray_l, gray_r = (
+            cv2.copyMakeBorder(g, 0, 0, pad, 0, cv2.BORDER_CONSTANT, value=0)
+            for g in (gray_l, gray_r)
+        )
+        return np.ascontiguousarray(self._sgbm.compute(gray_l, gray_r)[:, pad:])
 
 
 def to_float(raw: np.ndarray, min_disparity: int = 0) -> np.ndarray:

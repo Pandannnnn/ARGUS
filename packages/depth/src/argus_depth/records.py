@@ -43,6 +43,9 @@ class DepthUnresolved(StrEnum):
     """Part of the region is nearer than the selected surface: background was selected
     behind the person, or something occludes them. Depth cannot tell which."""
     OUT_OF_RANGE = "out_of_range"
+    TOO_NEAR = "too_near"
+    """``supported-core-mode/v2``: the supported sample sits at the matcher's search ceiling,
+    so the surface may be nearer than the search reaches and its disparity is no depth."""
 
 
 class PixelRect(ContractModel):
