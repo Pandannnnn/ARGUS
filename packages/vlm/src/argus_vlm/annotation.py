@@ -577,6 +577,8 @@ class Annotator:
         self.load_error: str | None = None
         self.late_returns = 0
         """Requests that returned after their timeout (their reply is discarded)."""
+        self.late_return_ms: list[float] = []
+        """For each: how long after the timeout the model returned (it stops at its deadline)."""
 
     # model ----------------------------------------------------------------------------
 
@@ -734,8 +736,10 @@ class Annotator:
                 reason=f"{TIMEOUT}: no reply within {self.settings.timeout_s:g} s",
                 started_wall_ns=started_wall_ns,
             )
+            timed_out = self.clock()
             if done.wait(self.settings.abandon_grace_s):
                 self.late_returns += 1
+                self.late_return_ms.append(round((self.clock() - timed_out) * 1e3, 1))
             else:
                 self._unavailable(
                     f"the model did not return within {self.settings.abandon_grace_s:g} s "
@@ -1014,6 +1018,7 @@ def run_annotation(
         "model_unavailable_reason": annotator.unavailable_reason,
         "model_load_s": annotator.load_s,
         "late_returns_after_timeout": annotator.late_returns,
+        "late_return_ms": _stats(annotator.late_return_ms),
         "left_at_end": left,
         "scheduler": dict(scheduler.stats),
         "request_errors": scheduler.errors[:50],

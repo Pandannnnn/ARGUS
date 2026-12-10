@@ -316,6 +316,8 @@ def test_a_hung_request_times_out_and_the_worker_moves_on(tmp_path, loaded, make
     assert 0.25 < finals[0].timing.request_ms / 1e3 < 1.0
     assert finals[1].annotation.status is AnnotationStatus.COMPLETED
     assert stats["model_status"] == "ready"
+    if stats["late_returns_after_timeout"]:  # stopped at its deadline, just after the timeout
+        assert stats["late_return_ms"]["max"] < 500
 
 
 def test_a_model_that_never_returns_after_a_timeout_becomes_unavailable(
