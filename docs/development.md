@@ -78,6 +78,26 @@ curl -X POST -H "Authorization: Bearer $OPERATOR" http://127.0.0.1:8000/api/v1/r
 
 Starting a run snapshots the git commit, package versions, schema revision, non-secret settings and simulation pins. The export contains that manifest, every event in order (simulation time, wall-clock receipt time and measured wall duration are separate fields), model requests/responses/errors, artifact references (path under `ARGUS_DATA_DIR`, SHA-256, size) and a per-mission index of proposal, revision, approval, execution and plan IDs. Credentials are redacted before anything is stored.
 
+### Run profiles and configured runs (M2-CFG01)
+
+A run profile saves the run's system choices: one registered UAV, a development flood scene and variant, a report monitor with optional narrower filters, and an admitted SLAM configuration from [`config/slam`](../config/slam/README.md). Profiles persist in the backend database and export to a credential-free JSON document that another installation can import, where every reference must resolve again. Starting a run with `profile_id` stores the resolved snapshot with the run; Missions then refuses any UAV outside its participant set. Saving, importing or starting from a profile launches nothing and approves nothing.
+
+```bash
+curl -X POST -H "Authorization: Bearer $OPERATOR" -H "Content-Type: application/json" \
+  -d '{"name": "Dev A", "settings": {"uav_ids": ["uav-1"],
+       "scenario": {"scene_id": "flood-dev-a", "variant": "baseline"},
+       "reports": {"monitor_id": "demo"},
+       "slam": {"configuration_id": "orbslam3-stereo-inertial-v1"}}}' \
+  http://127.0.0.1:8000/api/v1/run-profiles                         # → profile_id
+curl -H "Authorization: Bearer $OPERATOR" http://127.0.0.1:8000/api/v1/run-profiles/<id>/export > dev-a.json
+curl -X POST -H "Authorization: Bearer $OPERATOR" -H "Content-Type: application/json" \
+  --data @dev-a.json http://127.0.0.1:8000/api/v1/run-profiles/import   # a separate profile
+curl -X POST -H "Authorization: Bearer $OPERATOR" -H "Content-Type: application/json" \
+  -d '{"label": "configured", "profile_id": "<id>"}' http://127.0.0.1:8000/api/v1/runs
+```
+
+The shipped ORB-SLAM3 configuration stays `pending` until #91 (ORB-SLAM3 SLAM integration) merges, so this example is refused with `slam.configuration_id: not_admitted` until then. `ARGUS_MONITORS_DIR`, `ARGUS_SCENES_DIR` and `ARGUS_SLAM_CONFIGS_DIR` select other catalogs. The endpoints and refusals are listed in [interfaces](interfaces.md#run-profiles-and-configured-runs-m2-cfg01); the controlled tests are `apps/backend/tests/test_run_profiles.py` and the record is [M2-CFG01](evidence/m2-cfg01.md).
+
 ## Reports (controlled feed)
 
 The backend polls the controlled report feed when `ARGUS_REPORT_MONITOR` names a [monitor config](../config/monitors/README.md); unset, polling is off. The demo monitor watches `demo-zone-a` and reads `data/feeds/demo.jsonl` (git-ignored):
