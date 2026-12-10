@@ -13,6 +13,7 @@ from argus_backend.features.runs.configuration import (
     run_participants,
     store_configuration,
 )
+from argus_backend.features.runs.launch import launch_sha256, mark_verified, require_launch
 from argus_backend.features.runs.manifest import build_manifest
 from argus_backend.features.runs.models import (
     Artifact,
@@ -27,7 +28,7 @@ from argus_backend.features.runs.repository import add_run, get_run
 from argus_backend.infrastructure.auth import require_scope
 from argus_backend.infrastructure.database import DbSession, lock_for_write
 from argus_backend.infrastructure.rejections import RejectionError
-from argus_contracts import Principal, RejectionReason, RejectionResult, Scope
+from argus_contracts import Principal, RejectionReason, RejectionResult, Scope, Sha256Digest
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
@@ -55,6 +56,10 @@ class StartRunRequest(_Model):
     Omitted: an unconfigured run, as in M1 (no participant restriction)."""
     profile_revision: Annotated[int, Field(ge=1)] | None = None
     """The profile revision the operator reviewed; a different current revision is refused."""
+    launch_sha256: Sha256Digest | None = None
+    """Required with ``profile_id``: the prepared launch configuration the operator launched.
+    The start refuses unless the profile still resolves to it and the running components
+    match it now (``launch-verification``)."""
 
 
 class RunView(_Model):
@@ -185,26 +190,25 @@ def start_run(
     """Start the single active run and snapshot configuration and versions.
 
     With ``profile_id`` the run is configured: the profile is resolved now, and the resolved
-    snapshot and participant set are stored with the run and never change. Starting a
-    configured run launches nothing and approves nothing; live readiness of the selected
-    resources is the launch-configuration slice (#97).
+    snapshot and participant set are stored with the run and never change. It starts only
+    when the profile still resolves to the prepared ``launch_sha256`` and the running
+    components match it (#97); what they reported is recorded as ``RuntimeVerified``.
+    Starting a configured run launches nothing and approves nothing.
     """
 
+    if body.profile_id is not None:
+        # Runtime reports take the same lock: none lands between the recheck and the run.
+        lock_for_write(session)
     if active_run(session) is not None:
         raise RejectionError(409, RejectionReason.INVALID_TRANSITION, "a run is already active")
     now = datetime.now(UTC)
-    snapshot = (
-        resolve_for_run(
-            session,
-            body.profile_id,
-            body.profile_revision,
-            request.app.state.settings,
-            request.app.state.zones,
-            now,
+    snapshot = verification = None
+    if body.profile_id is not None:
+        state = request.app.state
+        snapshot = resolve_for_run(
+            session, body.profile_id, body.profile_revision, state.settings, state.zones, now
         )
-        if body.profile_id is not None
-        else None
-    )
+        verification = require_launch(session, snapshot, body.launch_sha256, state, state.clock())
     manifest = build_manifest(request.app.state.settings)
     zones = getattr(request.app.state, "zones", None)
     manifest["zone_catalog"] = zones.digest if zones is not None else None
@@ -255,6 +259,15 @@ def start_run(
                 "participant_uav_ids": [p["uav_id"] for p in snapshot["participants"]],
             },
         )
+        record_event(
+            session,
+            "RuntimeVerified",
+            run_id=run.run_id,
+            principal_id=operator.principal_id,
+            payload={"launch_sha256": launch_sha256(snapshot), "observed": verification.observed},
+        )
+        state = request.app.state
+        mark_verified(session, snapshot, state.clock(), state.settings.telemetry_stale_s)
     return _view(session, run)
 
 

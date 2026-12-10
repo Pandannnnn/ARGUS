@@ -42,7 +42,7 @@ def texture(rng, height, width) -> np.ndarray:
     return cv2.GaussianBlur(noise, (3, 3), 0)
 
 
-def synthetic_pair(seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
+def synthetic_pair(seed: int = 0, person=PERSON) -> tuple[np.ndarray, np.ndarray]:
     """A background surface at 4 px and a person block at 8 px, with exact shifts.
 
     A left pixel ``u`` at disparity ``d`` appears at ``u - d`` in the right image.
@@ -53,11 +53,11 @@ def synthetic_pair(seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
     back = texture(rng, H, W + margin)
     left = back[:, :W].copy()
     right = back[:, int(BACKGROUND_D) : W + int(BACKGROUND_D)].copy()
-    x, y, w, h = PERSON
-    person = texture(rng, h, w)
-    left[y : y + h, x : x + w] = person
+    x, y, w, h = person
+    patch = texture(rng, h, w)
+    left[y : y + h, x : x + w] = patch
     d = int(PERSON_D)
-    right[y : y + h, x - d : x - d + w] = person
+    right[y : y + h, x - d : x - d + w] = patch
     return left, right
 
 
@@ -80,20 +80,64 @@ def test_the_matcher_recovers_exact_synthetic_disparities(calibration, config):
     assert np.array_equal(disp.decode(disp.encode(raw)), raw)
 
 
+def test_v2_padding_searches_the_left_band(calibration, config, config_v2):
+    """v1 leaves the first 47 columns invalid; v2's left padding lets them match (#147)."""
+
+    left, right = synthetic_pair(person=(12, 200, 20, 40))
+    v1 = disp.to_float(disp.StereoMatcher(config).compute(left, right))
+    raw = disp.StereoMatcher(config_v2).compute(left, right)
+    assert raw.dtype == np.int16 and raw.shape == (H, W) and raw.flags.c_contiguous
+    v2 = disp.to_float(raw)
+    band = slice(8, config.sgbm.max_disparity_px)
+    assert np.isnan(v1[50:150, band]).all()
+    assert np.nanmedian(v2[50:150, band]) == pytest.approx(BACKGROUND_D, abs=0.1)
+    assert np.isfinite(v2[50:150, band]).mean() > 0.9
+    # Away from the band both configurations see the same scene.
+    assert np.nanmedian(np.abs(v2 - v1)[50:150, 100:600]) < 0.1
+    box = PixelBox(x_px=12, y_px=200, width_px=20, height_px=40)
+    assert select_sample(v1, box, calibration, config.sampling).status == "unresolved"
+    sample = select_sample(v2, box, calibration, config_v2.sampling)
+    assert sample.status == "resolved"
+    assert sample.depth_m == pytest.approx(10.0, abs=0.15)
+
+
 def test_the_matcher_refuses_a_wrongly_sized_pair(config):
     left, right = synthetic_pair()
     with pytest.raises(ValueError):
         disp.StereoMatcher(config).compute(left, right[:, :-1])
 
 
-def test_the_committed_configuration(config):
-    assert config.config_id == "sgbm-pilot-v1"
+V1_SHA256 = "sha256:475e67343f201960e0916ee5d47f1bbd4f49c495145c07da68de5fd49d994310"
+
+
+@pytest.mark.parametrize("name", ["config", "config_v2"])
+def test_the_committed_configurations(request, name):
+    config = request.getfixturevalue(name)
     assert len(config.method_version) <= 100
     assert config.sha256 == DepthConfig.model_validate(config.model_dump()).sha256
     detector = load_detector_config(DETECTOR_CONFIG)
     assert config.selection == type(config.selection).model_validate(
         detector.selection.model_dump()
     ), "depth and detection select the same captures"
+
+
+def test_v1_stays_pinned_and_v2_is_the_default(config, config_v2):
+    from argus_depth.cli import DEFAULT_CONFIG
+
+    assert config.config_id == "sgbm-pilot-v1" and config.sha256 == V1_SHA256
+    assert config.method_version == "supported-core-mode/v1/sgbm-pilot-v1"
+    assert config.sgbm.left_padding_px is None and config.sampling.ceiling_disparity_px is None
+    assert config_v2.config_id == "sgbm-pilot-v2"
+    assert config_v2.method_version == "supported-core-mode/v2/sgbm-pilot-v2"
+    assert config_v2.sgbm.left_padding_px == 48
+    assert config_v2.sampling.ceiling_disparity_px == config_v2.sgbm.max_disparity_px == 47
+    # Apart from the padding, the rule id and the ceiling, v2 is v1.
+    same = {"config_id", "status"}
+    v1, v2 = config.model_dump(exclude=same), config_v2.model_dump(exclude=same)
+    del v2["sgbm"]["left_padding_px"], v2["sampling"]["ceiling_disparity_px"]
+    v2["sampling"]["rule"] = "supported-core-mode/v1"
+    assert v1 == v2
+    assert DEFAULT_CONFIG.name == "sgbm-pilot-v2.json"
 
 
 @pytest.mark.parametrize(
@@ -103,6 +147,11 @@ def test_the_committed_configuration(config):
         ("sgbm", {"block_size": 4}),
         ("sgbm", {"p2": 10}),
         ("sampling", {"min_valid_fraction": 0}),
+        ("sgbm", {"left_padding_px": 0}),
+        ("sampling", {"ceiling_disparity_px": 47}),  # v1 has no ceiling guard
+        ("sampling", {"rule": "supported-core-mode/v2"}),  # v2 needs one
+        ("sampling", {"rule": "supported-core-mode/v2", "ceiling_disparity_px": 48}),
+        ("sampling", {"rule": "supported-core-mode/v2", "ceiling_disparity_px": 2}),
     ],
 )
 def test_invalid_configurations_are_refused(config, section, change):

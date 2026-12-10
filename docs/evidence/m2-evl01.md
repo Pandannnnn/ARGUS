@@ -20,7 +20,7 @@ Issue: [#100](https://github.com/Pandannnnn/ARGUS/issues/100). The contract is t
 | `experiments/evaluation/scripts/evl01_build_adapters.sh` | Builds the ARGUS adapters (`argus_slam_msgs`, `argus_slam`) from this checkout into `~/argus-deps/evl01/argus_install`. The estimators are #91's and #99's builds, unchanged. |
 | `experiments/evaluation/scripts/evl01_replays.sh` | For one recording: 3 replays per estimator (ORB-SLAM3, then VINS-Fusion, repeated), each alone under the heavy-job lock with the sampler; deletes delivery logs; then scores. |
 
-**Reused, with one small option each:** #91's `run_adapter.sh replay` and #99's `run_replay.sh` take `ARGUS_ADAPTER_INSTALL` (default unchanged) and record it in `run.json`. The installs in `~/argus-deps/{orbslam3,vins-fusion}/argus_install` predate main's adapter sources (they differ in `alignment.py`, `records.py` and the VINS node), so the pilot builds its own install from this checkout instead of changing the shared ones. `evl01_replays.sh` refuses an install that differs from the checkout, so each run's `wrapper_sha256` describes the code that ran.
+**Reused, with one small option:** #91's `run_adapter.sh replay` already takes `ARGUS_SLAM_INSTALL` (#97); #99's `run_replay.sh` now takes it too (default unchanged), and both record it in `run.json`. The installs in `~/argus-deps/{orbslam3,vins-fusion}/argus_install` predate main's adapter sources (they differ in `alignment.py`, `records.py` and the VINS node), so the pilot builds its own install from this checkout instead of changing the shared ones. `evl01_replays.sh` refuses an install that differs from the checkout, so each run's `wrapper_sha256` describes the code that ran.
 
 ## The sealed true path
 

@@ -24,14 +24,14 @@ NAME="$(basename "$ARCHIVE")"
 DATA="$(dirname "$(dirname "$ARCHIVE")")"
 LOCK="${ARGUS_HEAVY_LOCK:-$HOME/.local/share/argus-watch/heavy.lock}"
 OUT="$DATA/slam/evl01"
-export ARGUS_ADAPTER_INSTALL="${ARGUS_ADAPTER_INSTALL:-${ARGUS_DEPS:-$HOME/argus-deps}/evl01/argus_install}"
+export ARGUS_SLAM_INSTALL="${ARGUS_SLAM_INSTALL:-${ARGUS_DEPS:-$HOME/argus-deps}/evl01/argus_install}"
 export ARGUS_SLM01_OUT="$OUT/orbslam3" ARGUS_VIN01_OUT="$OUT/vins"
 mkdir -p "$ARGUS_SLM01_OUT" "$ARGUS_VIN01_OUT" "$OUT/logs"
 
 [ -n "$(git -C "$ROOT" status --porcelain)" ] && { echo "error: commit first (run.json records the commit)" >&2; exit 2; }
-SITE="$(find "$ARGUS_ADAPTER_INSTALL" -path '*site-packages/argus_slam' -type d | head -1)"
+SITE="$(find "$ARGUS_SLAM_INSTALL" -path '*site-packages/argus_slam' -type d | head -1)"
 [ -n "$SITE" ] && diff -rq --exclude=__pycache__ "$SITE" "$ROOT/runtime/ros2_ws/src/argus_slam/argus_slam" >/dev/null \
-  || { echo "error: $ARGUS_ADAPTER_INSTALL differs from this checkout; run evl01_build_adapters.sh" >&2; exit 2; }
+  || { echo "error: $ARGUS_SLAM_INSTALL differs from this checkout; run evl01_build_adapters.sh" >&2; exit 2; }
 
 busy() {
   ps -eo pid,args | grep -E "bin/px4 |gz sim|colcon|cmake|cc1plus|vins|orbslam|argus-detect|argus-depth|argus-vlm" \

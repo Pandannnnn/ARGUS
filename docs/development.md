@@ -96,6 +96,8 @@ curl -X POST -H "Authorization: Bearer $OPERATOR" -H "Content-Type: application/
   -d '{"label": "configured", "profile_id": "<id>"}' http://127.0.0.1:8000/api/v1/runs
 ```
 
+Since #97 (launch configuration) the last call also needs `launch_sha256`. The flow is: prepare (`POST /api/v1/run-profiles/<id>/launch-configuration`), launch the runtime by hand from its `instructions`, verify (`.../launch-verification`), then start with `launch_sha256`. The start checks again and refuses missing, stale, unavailable or mismatched runtime evidence with the component and reason. The executor reports its runtime identity every 2 s; the ORB-SLAM3 adapter publishes its own on `/<uav>/slam/runtime`. `sitl_executor.sh external` with `ARGUS_EXTERNAL_BACKEND`, `ARGUS_EXECUTOR_KEY` and `ARGUS_EXECUTOR_DIR` runs PX4, Gazebo and the executor against a backend you started yourself. The record is [M2-CFG02](evidence/m2-cfg02.md).
+
 The shipped ORB-SLAM3 configuration is `admitted` by #91 (ORB-SLAM3 SLAM integration, [M2-SLM01](evidence/m2-slm01.md)), so this example resolves once `uav-1` is registered. `ARGUS_MONITORS_DIR`, `ARGUS_SCENES_DIR` and `ARGUS_SLAM_CONFIGS_DIR` select other catalogs. The endpoints and refusals are listed in [interfaces](interfaces.md#run-profiles-and-configured-runs-m2-cfg01); the controlled tests are `apps/backend/tests/test_run_profiles.py` and the record is [M2-CFG01](evidence/m2-cfg01.md).
 
 ## Reports (controlled feed)
@@ -315,7 +317,7 @@ Images are selected by sensor time (the first frame of each 0.5 s bin), never by
 
 ## Common stereo depth (M2-DPT01, manual)
 
-`argus-depth` (`packages/depth/`) turns detector regions into image-local, left camera-frame person points with OpenCV's CPU `StereoSGBM` and the fixed sampling rule `supported-core-mode/v1`, or into explicit unresolved results. It reads no pose, map or simulator state; mission-frame projection belongs to Spatial Memory. The configuration is versioned in `config/depth/`:
+`argus-depth` (`packages/depth/`) turns detector regions into image-local, left camera-frame person points with OpenCV's CPU `StereoSGBM` and a fixed sampling rule, or into explicit unresolved results. It reads no pose, map or simulator state; mission-frame projection belongs to Spatial Memory. The configuration is versioned in `config/depth/`. The default is `sgbm-pilot-v2` (#147): 48 px left-border padding and `supported-core-mode/v2`, whose search-ceiling guard makes a sample at 47 px or more `too_near`. Pass `--config config/depth/sgbm-pilot-v1.json` to reproduce #88's runs:
 
 ```bash
 source /opt/ros/jazzy/setup.bash                            # for bag and live
@@ -329,7 +331,7 @@ uv run --frozen python experiments/evaluation/depth_score.py --out data/depth/sc
 
 The scorer is evaluator-only: it reads the rendered world, the fixed poses and the answer key; the procedure never does. Use development scenes only. It scores `bag` runs of the fixed-pose frame sets only; a `live` run has no frame set and is refused.
 
-The owner froze `sgbm-pilot-v1` (`sha256:475e6734…`) and `supported-core-mode/v1` on 2026-12-06, before any held-out evaluation: a change needs a new config id and an owner decision. See [the M2-DPT01 evidence](evidence/m2-dpt01.md).
+The owner froze `sgbm-pilot-v1` (`sha256:475e6734…`) and `supported-core-mode/v1` on 2026-12-06, before any held-out evaluation: a change needs a new config id and an owner decision. See [the M2-DPT01 evidence](evidence/m2-dpt01.md). Its successor `sgbm-pilot-v2` was compared with it offline in [the M2-DPT02 evidence](evidence/m2-dpt02.md).
 
 ## VLM screening (M2-VLM01, manual)
 

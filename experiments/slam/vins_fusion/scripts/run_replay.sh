@@ -26,7 +26,7 @@ for a in "$@"; do
 done
 DEPS="${ARGUS_DEPS:-$HOME/argus-deps}/vins-fusion"
 # The ARGUS adapter install (colcon of argus_slam_msgs + argus_slam); #100 builds its own.
-ADAPTER_INSTALL="${ARGUS_ADAPTER_INSTALL:-$DEPS/argus_install}"
+ADAPTER_INSTALL="${ARGUS_SLAM_INSTALL:-$DEPS/argus_install}"
 OUT="${ARGUS_VIN01_OUT:-$ROOT/data/slam/vin01}/$RUN"
 [ -e "$OUT" ] && { echo "error: $OUT exists" >&2; exit 2; }
 mkdir -p "$OUT/config" "$OUT/native/pose_graph" "$OUT/logs"

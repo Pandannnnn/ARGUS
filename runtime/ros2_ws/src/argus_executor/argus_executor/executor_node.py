@@ -30,11 +30,19 @@ from px4_msgs.msg import (
 )
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
+from std_msgs.msg import String
 
 from argus_executor.flight import Command, Flight, Limits, Phase, Vehicle
 from argus_executor.journal import Journal
+from argus_executor.runtime import RuntimeIdentity
 from argus_executor.sync import Backend, SyncConfig, SyncWorker
 
+LATCHED_QOS = QoSProfile(
+    reliability=ReliabilityPolicy.RELIABLE,
+    durability=DurabilityPolicy.TRANSIENT_LOCAL,
+    history=HistoryPolicy.KEEP_LAST,
+    depth=1,
+)
 PX4_QOS = QoSProfile(
     reliability=ReliabilityPolicy.BEST_EFFORT,
     durability=DurabilityPolicy.TRANSIENT_LOCAL,
@@ -90,12 +98,16 @@ class ExecutorNode(Node):
 
         self.journal = Journal(journal_path, self.uav_id)
         self.flight = Flight(self.journal, self.uav_id, limits)
+        # #97: what this UAV's runtime loaded (SLAM adapter identity, Gazebo world), for the
+        # backend's launch verification. It never affects flight.
+        self.runtime = RuntimeIdentity(ns)
         self.sync = SyncWorker(
             Backend(api_url, token),
             self.journal,
             SyncConfig(uav_id=self.uav_id, link_timeout_s=link_timeout_s),
             telemetry=self._telemetry_snapshot,
             sim_ns=lambda: self._sim_ns,
+            runtime=self.runtime.report,
         )
 
         self.pub_mode = self.create_publisher(
@@ -112,12 +124,19 @@ class ExecutorNode(Node):
         sub(VehicleLocalPosition, f"{ns}/fmu/out/vehicle_local_position_v1", self._on_pos, PX4_QOS)
         sub(VehicleLandDetected, f"{ns}/fmu/out/vehicle_land_detected", self._on_land, PX4_QOS)
         sub(BatteryStatus, f"{ns}/fmu/out/battery_status_v1", self._on_battery, PX4_QOS)
+        sub(
+            String,
+            f"{ns}/slam/runtime",
+            lambda m: self.runtime.on_slam_runtime(m.data),
+            LATCHED_QOS,
+        )
 
         run_dir.mkdir(parents=True, exist_ok=True)
         self.trace = (run_dir / "executor-trace.jsonl").open("a", encoding="utf-8")
         self.logged_phases = 0
         self.create_timer(TICK_S, self._tick)
         self.sync.start()
+        self.runtime.start()
         self.get_logger().info(
             f"executor for {self.uav_id} on {ns}; backend {api_url}; journal {journal_path}"
         )
@@ -293,6 +312,7 @@ class ExecutorNode(Node):
             self.trace.flush()
 
     def shutdown(self) -> None:
+        self.runtime.stop()
         self.sync.stop()
         self.trace.close()
         self.journal.close()
