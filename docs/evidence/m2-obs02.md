@@ -1,0 +1,308 @@
+# M2-OBS02 evidence: immutable person observations and their first estimates
+
+**Status (2026-12-10):**
+- Done:
+  - the store, the projection and the controlled tests;
+  - the end-to-end replays on real recorded data (*Replays on recorded data*).
+- Prepared, **not yet run:** the live single-UAV run (*Live steps*). Its results will be added under *Live results*.
+
+Issue: [#92](https://github.com/Pandannnnn/ARGUS/issues/92). The branch starts from #91 (ORB-SLAM3 integration, `124583d`), which contains #99's shared SLAM packages and `main` with #87 (detector) and #88 (stereo depth). Neither #91 nor #99 is merged yet.
+
+## What exists
+
+- **Spatial Memory slice** (`apps/backend/src/argus_backend/features/spatial_memory/`, see its README):
+  - `sources.py`: reads the run folders of `argus-detect`, `argus-depth` and a SLAM adapter (`records.jsonl`, `alignment.json`), validating the shared parts with the contracts;
+  - `projection.py`: `common-stereo-projection/v1` (below);
+  - `ingest.py`: one transaction per ingest;
+  - `artifacts.py`: content-addressed managed copies;
+  - `annotations.py`: append-only annotation states;
+  - `queries.py`: list, trace and verify;
+  - migration `0011_spatial_memory`: eight tables, each with triggers that abort UPDATE and DELETE.
+- **CLI:** `argus-admin observations ingest|list|show|verify|crop|annotate`.
+- **Evidence helper:** `experiments/memory/obs02.py`:
+  - `replay-check`: a scratch database, ingest, the controlled late annotation, then the read-back in new processes;
+  - `annotate-late` and `readback`, for the live run.
+- **Contract amendment:** `Observation.right_image` may be `None` (*Owner decisions*, 1).
+
+**The projection** (`common-stereo-projection/v1`):
+
+```text
+camera_point  = back_project(u, v, disparity; calibration)      # left optical frame
+mission_point = T_mission_map(frozen startup alignment, #91)
+                · T_aligned-map_pose-map(declared rebases, exact)
+                · T_pose-map_child(the pose sample of this capture)
+                · T_child_camera(calibration extrinsics)
+                · camera_point
+```
+
+- It uses only the pose sample whose capture time equals the image's, so it never substitutes a neighbouring pose, the last good pose, a keyframe or a ground plane.
+- The depth stage's camera point must equal the back-projection of its own pixel and disparity under the stored calibration (1 µm), or the ingest is refused.
+- Its availability is the latest of: the pose's availability, the alignment's freeze, and the rebase links it used.
+
+**Unresolved reasons:**
+- `depth_unavailable`: no supported depth, a missing stereo pair, or no depth record;
+- `tracking_lost`: no pose, and the estimator says lost;
+- `session_reset`: a session not connected to the aligned one;
+- `pose_not_yet_available`: no pose sample for this capture, or the estimator was still initializing;
+- `alignment_missing`.
+
+All failing inputs are kept in the estimate's provenance. The contract's single reason is the first, in the order depth, pose/tracking/session, alignment.
+
+**Per sighting, the store keeps:**
+- the `Observation` contract: image, box, confidence, detector identity, depth evidence, calibration hash, and the capture pose reference (UAV, estimator, map session, capture sequence and time);
+- the detector's selection (`sensor-time-bins/v1`), rank and run/config identities;
+- the depth rule's full sample (pixel, disparity, statistics);
+- managed copies of the left and right images, the disparity and the calibration;
+- the pose sample used;
+- every native-anchor association the estimator's revision batches gave that capture, each with its availability time;
+- the estimate, with `T_mission_camera`, the camera point and the links used.
+
+## Acceptance (issue criteria)
+
+| Criterion | Status | Evidence |
+|---|---|---|
+| Each estimate traces back to image/depth/calibration and capture pose references | **Met (controlled and recorded data); live pending** | `show` returns the trace. `test_each_estimate_traces_…` checks every link. Recorded data: *Trace of one sighting*. |
+| Valid observations retain x/y/z; tracking/depth/alignment failures remain unresolved | **Met (controlled; real data for depth, no-pose, alignment and reset cases)** | *Controlled tests*; *Replays on recorded data* |
+| Image artifacts and database records remain consistent after restart | **Met (controlled and recorded data); live pending** | `test_restart_…`, `test_an_interrupted_ingest_…`, `test_verify_reports_…`. `replay-check` verifies in new processes: consistent, no orphans. |
+| Online projection uses no evaluator-only person/pose labels | **Met** | Inputs under `evaluation/`, or named as ground truth or an answer key, are refused. An alignment from any source other than PX4's local position is refused. The slice's code names no simulator or evaluation source (tested). |
+| VLM annotations append-only with independent status; evidence captured without waiting | **Met (controlled annotator)** | A sighting is stored with no annotation. A later `pending` then `completed` state attaches to its capture. Evidence and estimates are unchanged afterwards, also after a restart. A further state is refused once final. Real inference is #94. |
+| Evidence retains image/bbox/confidence, local depth/calibration, capture-pose/anchor/session references, availability and versioned estimates; no SLAM-selected subset | **Met** | Every detector candidate becomes a sighting, whether or not SLAM had a pose (tested; real data: 77 of 77 and 107 of 107). The estimate carries its memory revision, and the anchors are kept per capture. |
+| One live single-UAV run in the development flood scene | **Prepared, not run** | *Live steps*. See *Owner decisions*, 2. |
+
+## Controlled tests
+
+`apps/backend/tests/test_memory_projection.py` (23 tests). These are analytical fixtures, with expected points worked out by hand from the rig calibration (fx 320 px, baseline 0.25 m, so depth = 80/d) and a chosen pose:
+- **Straight down:** the centre pixel at d = 8 (10 m) gives map (1, 2, 0). Under yaw +90° and offset (5, 0, 1), that is mission (3, 1, 1).
+- **Off-centre pixel:** gives (2, 2, 1).
+- **Height:** at d = 16 the point is 5 m below the camera, and its height is kept, not projected onto a plane.
+- **Pure rebase:** a pose expressed in a rebased basis gives the identical point, whichever basis the alignment was frozen on.
+- **Other rig frames:** a pose of the IMU frame (as VINS-Fusion reports it) goes through the calibrated extrinsics to the same point.
+- **The real rig extrinsic:** a level body heading east at 5 m puts a point 10 m along the optical axis 7.07 m ahead and 7.07 m lower (45° down).
+- **Availability:** the latest input wins.
+- **Each unresolved reason,** including all reasons kept in order, and a reset session named even when nothing is aligned. Degraded tracking resolves, with its quality kept apart.
+- **Refusals:** a pose of another capture time; a depth point that is not its own pixel's back-projection.
+
+`apps/backend/tests/test_spatial_memory.py` (17 tests). A controlled flight drives the store:
+- start, tracking, a rebase, a loss, a reset and a merge;
+- eight candidates plus one below the threshold;
+- a missing stereo pair, a region with no depth record, and a skipped frame.
+
+It checks:
+- the outcomes: 2 resolved through the rebase, 3 depth, 1 tracking lost, 1 reset session, 1 without a pose;
+- the full trace and the anchor references;
+- the missing-pair sighting;
+- that without an alignment nothing resolves;
+- the restart: dispose, then reopen, verify and compare every trace;
+- idempotent re-ingest, and a later capture publishing memory revision 2;
+- UPDATE and DELETE refused by the triggers;
+- a tampered or missing artifact reported;
+- an interrupted ingest leaving only unreferenced files, which a re-ingest then adopts;
+- a source file changed since its stage hashed it, refused;
+- truth inputs and non-PX4 alignment, refused; and no truth names in the code;
+- a calibration other than the depth stage's, refused;
+- the late annotation and the annotation refusals.
+
+Contract fixtures: `observation__missing_right_image` (valid) and `observation__depth_without_right_image` (invalid).
+
+## Replays on recorded data
+
+Real detector, depth and ORB-SLAM3 outputs of the same captures. No simulator ran. The detector and depth passes ran under the shared heavy lock. `replay-check` writes a scratch backend database and its data folder under `data/runs/obs02-replay-*`.
+
+### `slm01-perim-1`: the perimeter sweep in `argus_flood`, aligned
+
+```bash
+source /opt/ros/jazzy/setup.bash; D=/home/pandan/ARGUS/data
+.venv/bin/argus-detect bag --device cuda --bag $D/replay/slm01-perim-1/bag --out $D/runs/obs02-det-perim-1 \
+  --condition world=argus_flood --condition route=perimeter_sweep --condition source=slm01-perim-1
+.venv/bin/argus-depth bag --bag $D/replay/slm01-perim-1/bag --detections $D/runs/obs02-det-perim-1 \
+  --out $D/runs/obs02-dpt-perim-1
+uv run --frozen python experiments/memory/obs02.py replay-check --detections $D/runs/obs02-det-perim-1 \
+  --depth $D/runs/obs02-dpt-perim-1 --slam $D/slam/slm01/perim-1 --out $D/runs/obs02-replay-perim-1
+```
+
+- **Detector** (`rtdetr-r18vd-pilot-v2`, CUDA): 170 frames processed (0.5 s bins, 0 missed), 77 candidates in 39 images.
+- **Depth** (`sgbm-pilot-v1`): 20 resolved. Of the 57 unresolved, 43 had no valid disparity, 8 insufficient disparity, 3 ambiguous surfaces and 3 a nearer surface. No missing pairs: the bag's pairs are complete.
+- **SLAM:** #91's replay `perim-1`. Alignment `aligned`, frozen at 62.316 s on `map_s0_b2`.
+- **Ingest:** 77 sightings, memory revision 1, **20 resolved**. The 57 unresolved have `depth_unavailable` first. 21 of them also lack a pose: their captures are from 45–49.5 s, before ORB-SLAM3 started tracking at 49.6 s.
+- **Re-ingest:** 0 added, 77 already recorded.
+- **Late annotation:** `pending`, then `completed`, on the first resolved sighting.
+- **Read-back in new processes:** consistent; 77 observations, 77 estimates, 118 artifacts checked; memory revisions [1]; 0 problems; 0 orphans.
+- **Disk:** 6.4 MB.
+
+**Trace of one sighting** (`trace-first-resolved.json`; capture 55.5 s, confidence 0.121). Its box (0, 80.9, 486.7 × 397.9 px) covers most of the image, so it is probably not a person: the trace shows the chain, not detection quality.
+- the left, right and disparity artifacts with their SHA-256, and the calibration `sha256:e84f402e…`;
+- the depth pixel (242, 285) at disparity 29.81 px (2.68 m); camera point (−0.654, 0.377, 2.683) m;
+- the capture pose: session `b6c511c4…`, capture sequence 633, frame `map_s0_b2`, pose revision 25;
+- 26 anchor associations, the first native at revision 26;
+- the alignment (revision 1, PX4 local position, frozen at 62.316 s);
+- mission point (−5.93, −6.47, 2.16) m, available at 62.316 s (the alignment's freeze).
+
+**Finding: an online height offset after inertial BA 2.** This is context from the route plan, not truth.
+- 10 resolved sightings at 55.5–62.5 s (before the 64.66 s rebase): the camera is at 4.4–5.6 m in mission up, against the route's 5 m.
+- The 10 after it: the camera is at 7.7–8.4 m.
+- This is #91's recorded finding: inertial BA 2 corrected the map 2.3 s after the alignment froze, so later online poses sit about 3 m higher in the mission frame. The projection applies the frozen alignment exactly, as ADR 0026 requires.
+- Reprojection after corrections is #102. Whether the alignment window should wait for BA 2 is an owner question for #91/#102, not changed here.
+
+### `rep05-dev-1`: the lawnmower in `argus_flood`, no alignment; #91's induced-reset replay
+
+This recording has no initialization references, so #91's replays report `alignment_missing`. The detector and depth passes ran once, on the recording itself. Each SLAM run was ingested into its own scratch database.
+
+```bash
+.venv/bin/argus-detect bag --device cuda --bag $D/replay/rep05-dev-1/bag --out $D/runs/obs02-det-rep05-1 \
+  --condition world=argus_flood --condition route=lawnmower --condition source=rep05-dev-1
+.venv/bin/argus-depth bag --bag $D/replay/rep05-dev-1/bag --detections $D/runs/obs02-det-rep05-1 \
+  --out $D/runs/obs02-dpt-rep05-1
+for r in nominal-1 reset-1; do
+  uv run --frozen python experiments/memory/obs02.py replay-check --detections $D/runs/obs02-det-rep05-1 \
+    --depth $D/runs/obs02-dpt-rep05-1 --slam $D/slam/slm01/$r --out $D/runs/obs02-replay-rep05-$r
+done
+```
+
+- **Detector:** 162 frames (0 missed bins), 107 candidates in 50 images.
+- **Depth:** 36 resolved. Of the 71 unresolved, 24 had no valid disparity, 20 insufficient disparity, 21 a nearer surface and 6 ambiguous surfaces.
+
+| SLAM run | Sightings | Primary outcome | Every failing input | Read-back |
+|---|---|---|---|---|
+| `nominal-1` | 107 | 71 `depth_unavailable`, 36 `alignment_missing` | `alignment_missing` 107; `depth_unavailable` 71; `pose_not_yet_available` 12 (23.0–24.5 s, before tracking at 27.6 s) | consistent: 151 artifacts, revision [1], 0 problems, 0 orphans; re-ingest added 0; annotation `pending` → `completed` |
+| `reset-1` (an induced `ResetActiveMap` at 50.08 s, then resets at 62.92 s and 98.61 s) | 107 | 71 `depth_unavailable`, 30 `session_reset`, 6 `alignment_missing` | `alignment_missing` 107; `session_reset` 75; `depth_unavailable` 71; `pose_not_yet_available` 12 | the same |
+
+In `reset-1`:
+- Every sighting after the first reset (50.08 s) is `session_reset`, with or without a pose in the new session.
+- None takes a pose from the earlier session.
+- The 6 depth-resolved sightings before 50.08 s have their own poses and lack only the alignment.
+
+On real data, nothing resolves without an alignment.
+
+**Not on real data:** a `lost` tracking state. ORB-SLAM3 reported only `degraded` (IMU-only prediction) in these runs. `tracking_lost` is controlled-test only.
+
+## Live steps
+
+**Status:** prepared on this branch, not yet run. It runs in the machine tab on the reference laptop, with nothing else heavy running, in one loopback-only namespace shell (M5-REP01).
+
+It is one flight: #126's perimeter sweep of `demo-zone-a` in `argus_flood`, as #91's `live-1`. Running online beside the stack:
+- ORB-SLAM3 and its adapter (with the startup alignment from PX4's live local position);
+- `argus-detect live` (CUDA);
+- `argus-depth live`.
+
+After landing, while the console run is still active:
+1. the depth `regions` pass;
+2. the ingest into the console backend's own database and data folder;
+3. the controlled late annotation;
+4. a read-back.
+
+Then the stack stops (backend exit), and a fresh read-back is compared with the first.
+
+**Setup (once, before entering the namespace).** The worktree's `.venv` needs the model extra; a plain `uv sync` removes it again:
+
+```bash
+cd /home/pandan/ARGUS-worktrees/92-person-observations
+uv sync --frozen --all-packages --extra model
+ps -eo pid,args | grep -E "bin/px4 |gz sim|colcon|cmake|cc1plus|vins|orbslam|argus-detect|argus-depth|argus-vlm" | grep -v grep   # must be empty
+df -h /mnt/c | tail -1                        # at least 5.6 GB free (the run writes about 0.5 GB)
+```
+
+**In the namespace shell.** The stack, the adapter scripts and the backend all come from this branch, so the console database is migrated to `0011_spatial_memory`:
+
+```bash
+cd /home/pandan/ARGUS-worktrees/92-person-observations
+unshare --user --map-root-user --net bash -c 'ip link set lo up && exec bash'
+source /opt/ros/jazzy/setup.bash
+source ~/argus-deps/ws_px4/install/setup.bash
+export FASTDDS_BUILTIN_TRANSPORTS=SHM ROS_DOMAIN_ID=0 PYTHONNOUSERSITE=1
+export ARGUS_VEHICLE=x500_stereo PX4_GZ_WORLD=argus_flood ARGUS_HOLD_AFTER_S=90
+export ARGUS_SLM01_OUT=/home/pandan/ARGUS/data/slam/slm01
+D=/home/pandan/ARGUS/data/runs; R=$D/obs02-live-1; S=$ARGUS_SLM01_OUT/obs02-live-1
+PY=$PWD/.venv/bin/python
+# The perimeter-sweep mission, approved by the operator through the API (as in M2-SLM01).
+perimeter() {
+  local R=$1 API TOK H MID HASH
+  API=$(python3 -c "import json;print(json.load(open('$R/console.json'))['api_url'])")
+  TOK=$(curl -s -X POST -H 'Content-Type: application/json' \
+    -d '{"username":"operator","password":"operator"}' "$API/api/v1/auth/login" \
+    | python3 -c 'import json,sys;print(json.load(sys.stdin)["token"])')
+  H="Authorization: Bearer $TOK"
+  curl -s -X POST -H "$H" -H 'Content-Type: application/json' -d '{"label":"m2-obs02"}' "$API/api/v1/runs" >/dev/null
+  read -r MID HASH < <(curl -s -X POST -H "$H" -H 'Content-Type: application/json' -d '{
+      "objective": "M2-OBS02 perimeter sweep of demo zone A", "zone_id": "demo-zone-a",
+      "uav_ids": ["uav-1"], "task_classes": ["zone_survey"],
+      "limits": {"min_altitude_m": 3, "max_altitude_m": 6, "max_speed_m_s": 2, "max_duration_sim_s": 300},
+      "interruption_policy": "complete_approved_route", "survey": {"pattern": "perimeter_sweep"}}' \
+    "$API/api/v1/missions/manual" \
+    | tee "$R/obs02-mission.json" \
+    | python3 -c 'import json,sys;d=json.load(sys.stdin);r=d["revisions"][-1];print(d["mission_id"],r["authorization_hash"])')
+  python3 -c "import json;r=json.load(open('$R/obs02-mission.json'))['revisions'][-1]['route'];print('route', r['generator_version'], r['pattern'], r.get('survey'));[print(' ', w) for w in r.get('waypoints', [])]"
+  read -r -p "mission $MID: perimeter_sweep route above. Approve and dispatch? [y/N] " ok
+  [ "$ok" = y ] || return 1
+  curl -s -X POST -H "$H" -H 'Content-Type: application/json' \
+    -d "{\"expected_revision\": 1, \"authorization_hash\": \"$HASH\"}" "$API/api/v1/missions/$MID/approve" >/dev/null
+  until curl -s -H "$H" "$API/api/v1/missions/$MID" | python3 -c 'import json,sys;sys.exit(0 if json.load(sys.stdin)["readiness"]["ready"] else 1)'; do sleep 1; done
+  curl -s -X POST -H "$H" -H 'Content-Type: application/json' -d '{"expected_revision": 1}' \
+    "$API/api/v1/missions/$MID/dispatch" >/dev/null && echo "dispatched $MID"
+}
+
+# 1. Stack, then ORB-SLAM3 and its adapter (job 2).
+ARGUS_RUN_DIR=$R bash simulation/scripts/sitl_executor.sh console > $R.out 2>&1 &
+until [ -e $R/console.json ]; do sleep 2; done
+experiments/slam/orbslam3/scripts/run_adapter.sh live obs02-live-1 --px4-run $R > $S.log 2>&1 &
+until grep -q "waiting for" $S.log; do sleep 2; done
+# 2. Detector and depth (jobs 3 and 4), 240 s of wall time each; wait for both to subscribe.
+.venv/bin/argus-detect live --device cuda --duration-s 240 --out $D/obs02-det-live-1 \
+  --condition world=argus_flood --condition route=perimeter_sweep > $D/obs02-det-live-1.log 2>&1 &
+.venv/bin/argus-depth live --duration-s 240 --out $D/obs02-dpt-live-1 > $D/obs02-dpt-live-1.log 2>&1 &
+until grep -q "subscribed" $D/obs02-det-live-1.log && grep -q "subscribed" $D/obs02-dpt-live-1.log; do sleep 2; done
+# 3. Review, approve and dispatch the perimeter sweep; wait for landed and disarmed (console/timeline).
+perimeter $R
+wait %3 %4                                    # both stop after their 240 s
+touch $S/stop; wait %2                        # ORB-SLAM3 writes its final histories and alignment.json
+# 4. Depth regions; ingest into the live console run; controlled late annotation; read-back.
+.venv/bin/argus-depth regions --run $D/obs02-dpt-live-1 --detections $D/obs02-det-live-1
+export ARGUS_DATABASE_URL=sqlite:///$R/backend/argus.db ARGUS_DATA_DIR=$R/backend/data
+.venv/bin/argus-admin observations ingest --detections $D/obs02-det-live-1 --depth $D/obs02-dpt-live-1 \
+  --slam $S | tee $R/obs02-ingest.json
+$PY experiments/memory/obs02.py annotate-late | tee $R/obs02-annotation.json
+$PY experiments/memory/obs02.py readback --out $R/obs02-before-restart
+# 5. Stop the stack (the backend exits), then read back in fresh processes and compare.
+touch $R/control/stop; wait %1
+$PY experiments/memory/obs02.py readback --out $R/obs02-after-restart
+cmp $R/obs02-before-restart/list.json $R/obs02-after-restart/list.json && echo "list identical"
+cmp $R/obs02-before-restart/trace-first-resolved.json $R/obs02-after-restart/trace-first-resolved.json && echo "trace identical"
+$PY experiments/slam/orbslam3/slm01.py pass-marks $S --px4-run $R   # flight and ORB-SLAM3 pass marks (#91)
+```
+
+If CUDA is unavailable inside the namespace, use `--device cpu` for the detector, and record the change.
+
+**What to read** (the pass marks for #92):
+
+| Check | Where |
+|---|---|
+| The flight completes without a PX4 failsafe, and ORB-SLAM3 keeps up | `slm01.py pass-marks` (the #91 marks) |
+| The alignment froze `aligned` | `$S/alignment.json`; otherwise every estimate is `alignment_missing`. That is a finding, not a failure to hide. |
+| Every detector candidate is a sighting | `obs02-ingest.json` `observations_added` equals the candidates in `$D/obs02-det-live-1/summary.json` |
+| At least one resolved sighting traces image → box → depth pixel/disparity → calibration → the same capture's pose → alignment | `obs02-before-restart/trace-first-resolved.json` |
+| Failures are unresolved with a reason | `report.md`: the reason column (live missing pairs are expected, about 16 % in #88) |
+| The annotation was appended after the sighting | `obs02-annotation.json`; the run export orders `ObservationRecorded` before `SemanticAnnotationAppended` |
+| Consistent after restart | `obs02-after-restart/verify.json`: `consistent`, 0 orphans; `cmp` identical |
+
+Afterwards, keep the small results: the ingest summary, annotation, read-backs, `alignment.json` and `records.jsonl`. Once the numbers are recorded, delete the bulky files: the detector frames, the depth run's right images and disparities, and the flight ulog. The sightings' managed copies under `$R/backend/data/observations/` stay.
+
+## Live results
+
+Pending: the run above.
+
+## Owner decisions
+
+1. **Contract amendment (implemented, needs approval):** `Observation.right_image` is now optional.
+   - #88's live receive rate leaves 16 % of selected pairs without a right image (`missing_stereo_pair`).
+   - The issue requires keeping such sightings, which the contract could not represent.
+   - `None` is allowed only with unavailable depth. Existing records are unchanged.
+2. **Which scene for the live run.** The live steps use `argus_flood`, the scene #91's live flight and #88's live cost were measured in. The generated development layouts (`flood-dev-a/b`, M2-FLD01) cannot be flown until #97 wires their zones and survey height. Confirm `argus_flood` for the #92 live run, or wait for #97.
+3. **Ingest is post-hoc from run folders,** run while the console run is still active. Streaming transport is #95. The live run therefore shows the stored evidence and estimates, not real-time ingestion latency.
+4. **Reason precedence:** the contract keeps one reason, chosen as depth, then pose/tracking/session, then alignment. Every failing input stays in the provenance.
+5. **Initializing poses** are unresolved (`pose_not_yet_available`). **Degraded** (IMU-only) poses resolve, with `localization: degraded` kept.
+
+## Limits
+
+- Controlled-adapter checks are not live integration. The live run is prepared, not run.
+- **The first estimate uses the capture's online pose sample.** Revision batches are read for anchor associations only. Reprojection after corrections, merges reconnecting reset sessions, and hypotheses are #102 and later.
+- **The annotation is a controlled fixture** (`controlled-annotator`), not model output. Until #94 stores model crops, a crop capture names the sighting's own left image as both crop and context.
+- **No accuracy is claimed.** The detector candidates at threshold 0.10 include false positives, and no evaluator scoring was run.

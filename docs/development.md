@@ -311,6 +311,32 @@ The scorer is evaluator-only: it reads the rendered world, the fixed poses and t
 
 The owner froze `sgbm-pilot-v1` (`sha256:475e6734…`) and `supported-core-mode/v1` on 2026-12-06, before any held-out evaluation: a change needs a new config id and an owner decision. See [the M2-DPT01 evidence](evidence/m2-dpt01.md).
 
+## Person observations (M2-OBS02)
+
+Spatial Memory records each detector candidate as an immutable sighting (`apps/backend/src/argus_backend/features/spatial_memory/`). Until synchronization exists (#95), sightings come from the run folders of three stages:
+- `argus-detect`;
+- `argus-depth` (its `regions` pass);
+- a SLAM adapter (`records.jsonl`, `alignment.json`).
+
+One ingest writes, in one transaction and as one memory revision:
+- the sightings' images, disparity and calibration as checksummed artifacts under `ARGUS_DATA_DIR/observations/<run>/`;
+- the capture-time pose samples, rebase links and frozen alignment it used;
+- each `Observation`, with its first `ObservationEstimate`.
+
+An estimate is either a mission-frame XYZ or an unresolved reason: `depth_unavailable`, `tracking_lost`, `session_reset`, `pose_not_yet_available` or `alignment_missing`. It needs the active run, or `--run-id`. The tables refuse UPDATE and DELETE.
+
+```bash
+uv run --frozen argus-admin observations ingest --detections data/runs/<det> --depth data/runs/<dpt> \
+  --slam data/slam/slm01/<run>             # again later: adds only new candidates
+uv run --frozen argus-admin observations list      # each sighting's latest estimate
+uv run --frozen argus-admin observations show <observation-id>   # image → depth → pose → alignment
+uv run --frozen argus-admin observations verify    # contracts parse, files match their SHA-256
+uv run --frozen python experiments/memory/obs02.py replay-check --detections … --depth … --slam … \
+  --out data/runs/obs02-replay-<name>      # scratch database: ingest, late annotation, read-back
+```
+
+`crop` and `annotate --file` append provisional semantic annotations (`pending`, then one final state) without touching the evidence. Real inference is #94. The controlled tests are `apps/backend/tests/test_memory_projection.py` (analytical transforms) and `test_spatial_memory.py` (store, restart, failures, annotations). See [the M2-OBS02 evidence](evidence/m2-obs02.md).
+
 ## Raw stereo/IMU record and replay (M5-REP01, manual)
 
 `experiments/replay/raw_replay.py` records the rig's allowlisted raw inputs from a running `x500_stereo` stack, seals and checks them, and replays them at 1×. Commands and archive layout are in [its README](../experiments/replay/README.md); results are in [the M5-REP01 evidence](evidence/m5-rep01.md). Its controlled tests are part of `pytest`.
