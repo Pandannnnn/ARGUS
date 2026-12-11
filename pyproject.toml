@@ -29,6 +29,7 @@ testpaths = [
   "packages/detection/tests",
   "packages/vlm/tests",
   "experiments/evaluation/tests",
+  "experiments/memory/tests",
   "planning/tests",
   "simulation/tests",
   "experiments/replay/tests",
