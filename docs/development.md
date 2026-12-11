@@ -585,6 +585,23 @@ uv run --frozen python experiments/evaluation/slam_score.py summarize \
 
 The scorer, its known-error fixtures and the truth-isolation guards run in `bash scripts/check` without ROS.
 
+## The M2 pipeline check (M2-QA01, manual)
+
+[M2-QA01](evidence/m2-qa01.md) is one live configured run with everything:
+- Run setup in the dashboard;
+- an OpenClaw proposal reviewed and approved by the operator;
+- the lawnmower over `flood-dev-a`'s own zone at 12 m (baseline), selected through a flight-only report monitor;
+- the detector, ORB-SLAM3, #95's live journal, the SmolVLM stand-in, a raw recording with its sealed true path, and depth from the recording's bag.
+
+It runs outside the loopback-only namespace, because OpenClaw needs the internet; Gazebo stays on loopback. The run holds the heavy-job lock throughout:
+
+```bash
+openclaw --profile argus gateway --port 18789          # another terminal, kept running
+flock ~/.local/share/argus-watch/heavy.lock bash experiments/memory/qa01_flight.sh qa01-live-1
+```
+
+Afterwards, `experiments/memory/qa01.py replay|match|hashes` reproduce the run from its recording and match the sightings by image fingerprint. `experiments/evaluation/qa01_truth.py` compares them with the evaluator-only answer key and the sealed true path, as a report only. `sitl_executor.sh external` passes `ARGUS_EXECUTOR_LAUNCH_ARGS` (`name:=value` pairs) to the executor's launch, which is how the run starts the observation journal.
+
 ## Simulation smoke test (manual, not CI)
 
 The one-UAV PX4/Gazebo/ROS 2 SITL stack and its exact pins are recorded in [the M1-SIM01 evidence](evidence/m1-sim01.md). After the one-time host setup and builds described there, `bash simulation/scripts/sitl_smoke.sh` runs a clean-state takeoff/box/landing and retains its artifacts under the ignored `data/runs/`. It exits 0 only when the route summary passes. It refuses to start while another PX4/Gazebo/agent stack is running or when PX4, the XRCE Agent or `px4_msgs` differ from the pinned commits, and only stops the processes it started. `ARGUS_SMOKE_TIMEOUT_S` (default 600) bounds the flight in wall-clock seconds, and `ARGUS_SMOKE_ROUTE` selects another route file (copied into the run directory). The smoke node has no ARGUS mission authority. CI builds `px4_msgs`, `argus_bringup` and `argus_executor` and runs their tests, but never runs the simulator.

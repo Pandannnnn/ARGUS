@@ -382,7 +382,10 @@ def test_requests_left_when_a_live_run_stops_end_as_run_ended(tmp_path, loaded, 
     log = new_log(tmp_path, quick(settings, timeout_s=0.5, abandon_grace_s=5.0), config)
 
     def stop_once_the_first_request_runs():
-        while model.calls == 0:
+        # Stop only once all four frames are requested (one running, three waiting): the
+        # follower reads them on its own schedule, and stopping earlier left fewer behind (#159).
+        deadline = time.monotonic() + 10.0
+        while (model.calls == 0 or log.requests < 4) and time.monotonic() < deadline:
             time.sleep(0.01)
         (log.out_dir / "stop").touch()
         time.sleep(0.2)
