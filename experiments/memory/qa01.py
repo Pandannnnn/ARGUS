@@ -756,7 +756,8 @@ def cmd_replay(args) -> int:
         mark("detector subscribed")
         procs.start(
             "slam",
-            f"exec bash experiments/slam/orbslam3/scripts/run_adapter.sh replay {archive} slam",
+            f"exec bash experiments/slam/orbslam3/scripts/run_adapter.sh replay {archive} slam"
+            + (" --diagnostic" if args.diagnostic else ""),
             {"ARGUS_SLM01_OUT": str(out)}
             | ({"ARGUS_ORB_NODE": str(args.orb_node)} if args.orb_node else {})
             | ({"ARGUS_SLAM_INSTALL": str(args.slam_install)} if args.slam_install else {}),
@@ -945,13 +946,25 @@ def compare_pose(live: dict, replay: dict) -> dict:
     return out
 
 
+SLAM_REASONS = {
+    "pose_not_yet_available",
+    "alignment_missing",
+    "tracking_lost",
+    "session_reset",
+}
+"""Unresolved because of the estimator's state at the capture (not detection or depth)."""
+
+
 def explain_pose(d: dict) -> str:
     if d["status"][0] != d["status"][1] or d["reason"][0] != d["reason"][1]:
-        if "pose_not_yet_available" in d["reason"] or "alignment_missing" in d["reason"]:
-            return "different SLAM coverage of this capture (separate ORB-SLAM3 runs)"
         if "depth_unavailable" in d["reason"]:
             return "UNEXPLAINED: depth outcome differs although depth matched"
-        return "different outcome; see the reasons"
+        if set(d["reason"]) & SLAM_REASONS:
+            return (
+                "different SLAM state at this capture (separate ORB-SLAM3 runs: tracking loss, "
+                "map resets and coverage differ)"
+            )
+        return "UNEXPLAINED: a different outcome"
     if "capture_translation_m" not in d:
         return "both unresolved for the same reason" if d["status"][0] != "resolved" else "n/a"
     if d.get("within_bound"):
@@ -1480,6 +1493,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--detector-s", type=float, default=1800.0)
     p.add_argument("--orb-node", type=Path, help="ORB-SLAM3 node binary (ARGUS_ORB_NODE)")
     p.add_argument("--slam-install", type=Path, help="adapter install (ARGUS_SLAM_INSTALL)")
+    p.add_argument(
+        "--diagnostic",
+        action="store_true",
+        help="replay a recording whose attempt was not accepted (labelled, run_adapter.sh)",
+    )
     p.set_defaults(func=cmd_replay)
     p = sub.add_parser("match", help="match live and replayed sightings by image fingerprint")
     p.add_argument("--live", type=Path, required=True)

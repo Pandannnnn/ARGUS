@@ -271,3 +271,17 @@ def test_the_history_summary_shows_the_estimators_corrections_and_memorys_revisi
     # (the batch is kept for the later memory worker, ADR 0011).
     assert h["memory"]["revision_batches_synchronized_by_state"] == {}
     assert sightings[0]["position_enu_m"] == pytest.approx([3.0, 1.0, 1.0])
+
+
+def test_outcome_differences_are_explained_only_by_the_estimators_state():
+    def d(a, b):
+        return {"status": [a[0], b[0]], "reason": [a[1], b[1]]}
+
+    resolved = ("resolved", None)
+    for reason in ("session_reset", "tracking_lost", "pose_not_yet_available"):
+        assert qa01.explain_pose(d(("unresolved", reason), resolved)).startswith(
+            "different SLAM state"
+        )
+    depth = qa01.explain_pose(d(("unresolved", "depth_unavailable"), resolved))
+    assert depth.startswith("UNEXPLAINED")
+    assert qa01.explain_pose(d(("unresolved", "other"), resolved)).startswith("UNEXPLAINED")
