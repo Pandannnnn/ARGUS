@@ -1,124 +1,167 @@
 # M2-SLM02 evidence: ORB-SLAM3 survives camera/IMU input gaps (#151)
 
-**Status (2026-12-10): IN PROGRESS.** The work stopped here because the session was wrapped up.
-- **Done:** the root cause, the fix (an input guard in the ARGUS node, with no ORB-SLAM3 patch), the `input-gap` fault copies, and the before/after replays on the guard at `3323dc4`. That guard is the same as the final code except for one added LOST report.
-- **Not done:**
-  - the replays on the final build `53047b1`;
-  - clean reruns of three replays that failed pacing under other processes' load;
-  - the nominal comparison against #100's runs;
-  - `bash scripts/check`.
+**Status (2026-12-11):** implemented and replayed; the PR waits for review.
+- **Root cause found:** a frame with fewer than two IMU samples since the previous frame makes ORB-SLAM3 dereference null pointers.
+- **The fix** is an input guard in the ARGUS ORB-SLAM3 node. There is no new ORB-SLAM3 patch.
+- **Every crash copy** crashes the current build and does not crash the fixed one. That makes 3 of 3 approved IMU-lead copies, plus one simultaneous copy that crashed for the same reason before its gap.
+- **Gaps are reported through valid common records:** loss, then recovery in the same map or a new session.
+- **The nominal replays are unchanged** within #91's tolerances.
+- **VINS-Fusion** does not crash on the same copies, but its new session diverges (report only).
 
-  See *Next steps*.
+Issue: [#151](https://github.com/Pandannnnn/ARGUS/issues/151). Contract:
+- [the owner-approved grill outcome](https://github.com/Pandannnnn/ARGUS/issues/151#issuecomment-7588887607) (2026-12-10);
+- [the owner's amendment](https://github.com/Pandannnnn/ARGUS/issues/151#issuecomment-7611211070) (2026-12-11), which approves the IMU-lead gap variant as the crash reproduction. Both variants stay in this evidence.
 
-Issue: [#151](https://github.com/Pandannnnn/ARGUS/issues/151). Contract: [the owner-approved grill outcome](https://github.com/Pandannnnn/ARGUS/issues/151#issuecomment-7588887607) (2026-12-10).
+The final build is at `2754368`: `a2f5cb1` with `main` merged in, which changes no SLAM or replay file.
 
 ## Root cause
 
-ORB-SLAM3's stereo-inertial tracking needs at least two IMU samples from the previous frame's time on (`Tracking::mImuPer`, 1 ms, before it).
+ORB-SLAM3's stereo-inertial tracking integrates the IMU samples from 1 ms before the previous frame on (`Tracking::mImuPer`), and it needs at least two of them.
 
-With fewer, `Tracking::PreintegrateIMU()` returns early: "Empty IMU measurements vector" or "Not IMU data". The frame's `mpImuPreintegratedFrame`, `mpImuPreintegrated` and `mpLastKeyFrame` stay null, and tracking then dereferences them:
-- **with no map update since the last frame:** `Tracking::PredictStateIMU()` reads the null per-frame preintegration. That is `vlm02-live-1`'s crash and #91's `loop-1` crash.
+With fewer, `Tracking::PreintegrateIMU()` returns early, printing "Empty IMU measurements vector" or "Not IMU data". The frame's `mpImuPreintegratedFrame`, `mpImuPreintegrated` and `mpLastKeyFrame` stay null, and tracking then dereferences them:
+- **with no map update since the last frame:** `Tracking::PredictStateIMU()` reads the null per-frame preintegration. That is `vlm02-live-1`'s crash (resolved with `addr2line`) and #91's `loop-1` crash.
 - **after a map update:** `Tracking::TrackLocalMap()` → `Optimizer::PoseInertialOptimizationLastKeyFrame()` → `VertexPose(nullptr)` → `KeyFrame::GetImuPosition()` locks `mMutexPose` of a null keyframe.
-  - The kernel reports this as `segfault at 1110 … in libc.so.6` (`pthread_mutex_lock`+4). `mMutexPose` is at offset 0x1100 of `KeyFrame`, and the lock reads its field at +0x10.
+  - The kernel logs `segfault at 1110 … error 4 in libc.so.6[9fdc4,…]` (`pthread_mutex_lock`+4). `KeyFrame::mMutexPose` is at offset 0x1100 in the pinned headers, and the lock reads its field at +0x10.
   - This is exactly `vlm02-live-2`'s signature.
-  - Evidence: the gdb backtrace of `before-lead-gap2-gdb`, and the offsets printed from the pinned headers (`data/slam/slm02/orbslam3-mutex-offsets.txt`).
+  - Evidence: the gdb backtrace of `before-lead-gap2-gdb`, the offsets compiled from the pinned headers (`data/slam/slm02/orbslam3-mutex-offsets.txt`), and every kernel line of the crashing runs below.
 
-**What triggers it.** A frame arrives while its IMU is missing: the IMU stopped before the camera, resumed after it, or arrived more than 200 ms late. The node waits only 200 ms for the IMU before it tracks a frame anyway.
-- A gap that stops the camera and the IMU in the same instant does **not** crash. ORB-SLAM3's own timestamp-jump rule (> 1 s) starts a new map (`before-gap2`, `before-gap5`).
-- `before-gap10` crashed at 58.7 s, before its gap. The replay's IMU was late there: the frame at 58.70 s waited 200.5 ms, and the next frame had too few samples. This is the same mechanism under machine load.
+**What triggers it** is a frame that arrives while its IMU is missing: the IMU stopped before the camera, resumed after it, or arrived more than 200 ms late. The node waits only 200 ms for the IMU and then tracks the frame anyway.
 
-## Fault copies (derive-fault `input-gap`)
+A gap that stops the camera and the IMU in the same instant does **not** crash. ORB-SLAM3's own timestamp-jump rule (more than 1 s) starts a new map, but no loss is reported during the gap. One simultaneous run (`before-gap10`) did crash, at 58.7 s, before its gap: a late IMU in that replay, the same mechanism under machine load.
 
-`raw_replay.py derive-fault <archive> <out> --fault input-gap:<start_s>:<duration_s>[:<imu_lead_s>]` drops the left and right images, their `camera_info` and the IMU in the window. With `imu_lead_s`, the IMU stops that much earlier. The clock and the initialization references keep running. Each copy gets a new recording ID, a FAULT TEST label and verdict `failed`, so it replays only with `--diagnostic`. Controlled tests are in `experiments/replay/tests/test_raw_replay_cli.py`.
+## Fault copies: derive-fault `input-gap`
 
-**Decision taken without the owner** (AFK rule: take the recommended option and record it): the contract asked for camera and IMU stopped together. A simultaneous stop does not crash the current build, so the crash copies stop the **IMU 0.2 s before the camera**. Both inputs are still missing for the whole 2, 5 or 10 s window. The simultaneous copies are kept as their own cases.
+`raw_replay.py derive-fault <archive> <out> --fault input-gap:<start_s>:<duration_s>[:<imu_lead_s>]` drops the left and right images, their `camera_info` and the IMU in the window. The optional `imu_lead_s` (0–1 s) stops the IMU that much before the camera.
+- The clock and the initialization references keep running.
+- Each copy gets a new recording ID, a FAULT TEST label and verdict `failed`, so it replays only with `--diagnostic`.
+- Controlled tests: `experiments/replay/tests/test_raw_replay_cli.py`.
 
-All copies come from #100's accepted `evl01-perim5-1`, 50 s after the first image (74.2 s, mid-flight after the second inertial BA).
+Every copy comes from #100's accepted `evl01-perim5-1`, with the gap starting 50 s after the first image (74.2 s, mid-flight, after the second inertial BA):
+- **simultaneous** (the grill's wording): `gap50s{2,5,10}`, plus `gap50s0.4` and `gap50s0.7` for the 0.5 s rule;
+- **IMU lead** (the owner's amendment, the crash reproduction): `gap50s{2,5,10}-lead0.2`. The IMU stops 0.2 s before the camera, and both are missing for the whole window.
 
-## Before the fix: the current build (`main`'s node, worktree at `86be7d5`)
+## The fix: an input guard in the ARGUS node
 
-| Copy | ORB-SLAM3 | What happened |
-|---|---|---|
-| `gap50s2` (simultaneous) | exit 0 | native new map at 76.2 s; **no loss reported during the gap** (tracking until the reset) |
-| `gap50s5` (simultaneous) | exit 0 | native new map at 79.2 s; no loss reported during the gap |
-| `gap50s10` (simultaneous) | **139** at 58.7 s | before the gap: a late IMU in the replay (see *Root cause*) |
-| `gap50s2-lead0.2` | **139** | at 74.05 s, the first frame without IMU; libc `pthread_mutex_lock` at 0x1110 |
-| `gap50s5-lead0.2` | **139** | at 74.05 s (the replay then failed pacing, after the crash) |
-| `gap50s10-lead0.2` | **139** | at 74.05 s (rerun; the first attempt failed pacing at 64 s and was deleted) |
-| `gap50s2-lead0.2` under gdb | SIGSEGV | backtrace: `KeyFrame::GetImuPosition` ← `ImuCamPose` ← `VertexPose` ← `Optimizer::PoseInertialOptimizationLastKeyFrame` ← `Tracking::TrackLocalMap` ← `Tracking::Track` |
-
-Every record written before a crash is valid (`slm01.py analyze`: 0 invalid). The adapter then reports `unavailable`.
-
-## The fix: an input guard in the ARGUS node (no ORB-SLAM3 patch)
-
-`history_probe.cpp` (see the README *Input-gap guard*):
-- A frame whose IMU has not arrived after a long hole, or that would bring fewer than two usable IMU samples, is **withheld**. It becomes a dropped capture with a `withheld` reason, and its IMU stays queued.
-- An IMU hole of **≤ 0.5 s** (`max_imu_gap_s`) passes through, in the **same map**.
-- A longer hole starts a **new session** before the frame, by ORB-SLAM3's own timestamp-jump rule:
-  - `Tracking::CreateMapInAtlas()` once the map has its second inertial BA;
-  - `System::ResetActiveMap()` otherwise.
-
-  Only the IMU after the hole is passed on. `System::Reset()` is never used.
-- **LOST** (a status line with its reason) is reported once per gap:
+The guard is in `experiments/slam/orbslam3/ros2_ws/src/argus_orbslam3_probe/src/history_probe.cpp` (see the README's *Input-gap guard*). Before giving a frame to ORB-SLAM3, the node:
+- **withholds a frame** that would bring fewer than two usable IMU samples, or whose IMU has not arrived after a long hole. The frame becomes a dropped capture with a `withheld` reason, and its IMU stays queued.
+- **passes an IMU hole of at most 0.5 s** (`max_imu_gap_s`) through, in the **same map**.
+- **starts a new session** before the frame after a longer hole, by ORB-SLAM3's own timestamp-jump rule: `Tracking::CreateMapInAtlas()` once the map has its second inertial BA, else `System::ResetActiveMap()`. Only the IMU after the hole is passed on. `System::Reset()` is never used.
+- **reports LOST once per gap**, as a status line with its reason:
   - after 0.5 s of wall time without a stereo pair;
   - when a frame is withheld for an open hole;
-  - and, since `53047b1`, at the latest before a new session.
+  - at the latest, before a new session.
 
-  The adapter maps it to `lost` with `ARGUS node: <reason>`.
-- `input_gap` lines and the `probe_end` counters record what the guard did. `slm01.py analyze` reports them.
+  The adapter maps it to `lost` with the reason `ARGUS node: <reason>`.
 
-The first guard (`5e08a66`) withheld only frames with **no** new sample, and it still crashed on a 0.4 s gap: the first frame after the gap had one sample. `3323dc4` requires two. The runs from the first guard are kept under `data/slam/slm02/superseded-guard1/`.
+The node records every gap it handled as an `input_gap` line, and `probe_end` counts them. `slm01.py analyze` reports both.
 
-## After the fix: guard at `3323dc4` (node `node_ws_151`, adapter `argus_install_151`)
+Other changes:
+- `run_adapter.sh` takes `ARGUS_ORB_NODE`, `ORB_IDLE_S` (a replay must outlast its gap) and `ORB_NODE_PREFIX` (for example gdb). It records all three in `run.json`.
+- Controlled tests cover the adapter's mapping (`test_orbslam3_normalizer.py`) and the fault copies. The guard itself is checked on replays only.
 
-Every run below: ORB-SLAM3 exit 0, every record valid (0 invalid), admitted, every image accounted for, memory against native history within 1 mm / 0.05°, and alignment `aligned`.
+**History of the guard:**
+- The first guard (`5e08a66`) withheld only frames with **no** new sample. It still crashed on a 0.4 s gap, because the first frame after the gap had one sample.
+- `3323dc4` requires two samples.
+- `53047b1` adds the LOST report before a new session. On `3323dc4` a 0.7 s gap was not reported, because the node ran behind by its IMU waits.
 
-| Copy | Replay | Guard | Records (from the window) | New session |
-|---|---|---|---|---|
-| `gap50s0.3-lead0.1` (IMU hole 0.40 s) | ok | 2 withheld; `same_map` | `degraded` 74.55 s, then `tracking` 74.60 s; **one session, all 1,088 samples resolved** | none |
-| `gap50s0.6-lead0.1` (IMU hole 0.70 s) | ok | 1 withheld; `new_map` | `reset` 74.82 s (`initializing`), `tracking` 75.45 s; **no LOST before it at `3323dc4`**: the node ran behind by the IMU waits, so the wall silence stayed < 0.5 s. `53047b1` adds the report (not yet replayed). | 613 samples, `session_reset` (unresolved) |
-| `gap50s2-lead0.2` | ok | 3 withheld; `new_map` | `lost` 74.15 s, `reset` (lost) 76.22 s, `tracking` 76.95 s | 584 samples, unresolved |
-| `gap50s5-lead0.2` | **pacing failed** (load from other processes) | – | rerun needed; guard-1's run behaved like the 2 s one (`reset` at 79.21 s) | – |
-| `gap50s10-lead0.2` | ok | 3 withheld; `new_map` | `lost` 74.15 s, `reset` (lost) 84.22 s, `tracking` 84.74 s | 425 samples, unresolved |
-| `gap50s2` (simultaneous) | ok | 1 withheld; `new_map` | `lost` 74.20 s, `reset` (lost) 76.22 s, `tracking` 76.95 s | 583 samples, unresolved |
-| `gap50s5` (simultaneous) | **pacing failed** | – | rerun needed | – |
-| `gap50s10` (simultaneous) | ok | `new_map` | `lost` 74.20 s, `reset` (lost) 84.22 s, `tracking` 84.70 s | 430 samples, unresolved |
+The runs of earlier guards are kept under `data/slam/slm02/superseded-guard1/` and `superseded-guard2/`. Some of them failed pacing because other processes ran `pytest` outside the heavy lock.
 
-The first session stays resolved and keeps its evidence, and no first-session capture appears in a later session. The new sessions stay unresolved: ORB-SLAM3 neither relocalized nor merged them. That is #91's contract.
+## Before and after
 
-**Crash before, none after:** the three lead copies (2, 5 and 10 s) crash `main`'s node (exit 139) and not the guarded node: 0 crashes in the 9 guarded runs at `3323dc4` (two of them failed pacing after their gap). Guard 1 (`5e08a66`) crashed once, on the 0.4 s gap, which is why `3323dc4` exists.
+**Builds:**
+- **Before:** `main`'s shared node build (`node_ws`, built from #91's source), run from a worktree at `86be7d5` with the adapter at `main`.
+- **After:** the guarded node and adapter, built at `2754368` into separate installs (`node_ws_151`, `argus_install_151`).
 
-## Nominal replays (not finished)
+All replays run at 1× under the shared heavy lock, with `ORB_IDLE_S=20`. Every after-run below completed its replay without a pacing failure. Every record is valid (0 invalid), the run is admitted and every received image is accounted for. The memory differs from the native history by at most 1 mm / 0.05° in every session, and the startup alignment is `aligned`.
 
-- The guarded nominal `evl01-perim5-1` replay at `3323dc4` failed pacing (`after-nominal-perim5`, moved to `superseded-guard2` once rerun).
-- Guard-1's nominal run (`superseded-guard1/after-nominal-perim5`, clean replay): 1,440 records, 0 invalid, admitted, 1,099 samples all resolved, memory within 0.996 mm / 0.045°, 0 withheld.
-  - The same session sequence as #100's `evl01-perim5-1-r1`: tracking at 51.25 s, `degraded` near landing at 101 s, new map at 106.2 s.
-  - **One expected change:** a `lost` status at 109.48 s, when the replay's input ends (0.5 s without a stereo pair).
-- **Still to do:** compare it with #100's `evl01-perim5-1-r1..r3` (and `lawn5`) within #91's tolerances (`slm01.py analyze … --out`), on the final build.
+### IMU-lead copies: the approved crash reproduction
 
-## VINS-Fusion on the same lead copies (report only)
+| Gap | Before | After |
+|---|---|---|
+| 2 s | **exit 139** at 74.05 s, the first frame without IMU; libc `pthread_mutex_lock` at 0x1110; gdb: the backtrace above | exit 0; 3 frames withheld (`too_few_imu`); `lost` 74.15 s (no stereo pair for 0.50 s) → new map with a `reset` event (`lost`) at 76.22 s (IMU hole 2.204 s) → `tracking` 76.95 s. Session 1: 456 samples, resolved. Session 2: 583 samples, unresolved |
+| 5 s | **exit 139** at 74.05 s | exit 0; 3 withheld; `lost` 74.15 s → `reset` (`lost`) 79.22 s → `tracking` 79.30 s. Session 2: 536 samples, unresolved |
+| 10 s | **exit 139** at 74.05 s | exit 0; 3 withheld; `lost` 74.15 s → `reset` (`lost`) 84.21 s → `tracking` 84.70 s. Session 2: 430 samples, unresolved |
 
-These used #99's shared install, unchanged.
+### Simultaneous copies: the grill's wording
+
+| Gap | Before | After (records from 74 s on) |
+|---|---|---|
+| 2 s | exit 0; ORB-SLAM3's native new map at 76.22 s; **`tracking` throughout the gap**, no loss reported | `lost` 74.20 s (no stereo pair for 0.53 s) → new map with a `reset` event (`lost`) at 76.22 s → `tracking` 76.95 s. Session 1: 459 samples, resolved. Session 2: 584 samples, unresolved (`session_reset`) |
+| 5 s | exit 0; native new map at 79.22 s; no loss reported | `lost` 74.20 s → `reset` (`lost`) 79.21 s → `tracking` 79.30 s. Session 2: 538 samples, unresolved |
+| 10 s | **exit 139 at 58.7 s, before the gap** (late replay IMU, the same mechanism) | `lost` 74.20 s → `reset` (`lost`) 84.22 s → `tracking` 84.70 s. Session 2: 432 samples, unresolved |
+| 0.4 s (IMU hole 0.404 s) | not run | `same_map`: no new session; all 1,091 samples resolved in one session. The 0.45 s pause stays under the 0.5 s report threshold, so no `lost` is reported. |
+| 0.7 s (IMU hole 0.704 s) | not run | `lost` 74.20 s → new map, `reset` (`lost`) 74.92 s → `tracking` 75.45 s. Session 2: 612 samples, unresolved |
+
+**The common contract (#91, docs/slam-interface.md):**
+- the first session stays resolved and keeps its evidence;
+- no first-session capture appears in a later session;
+- new sessions stay unresolved, because ORB-SLAM3 neither relocalized nor merged them;
+- loss and reset are explicit `SessionEvent`s.
+
+Kernel log for the after-runs: no segfault.
+
+## Nominal replays (accepted recordings, no fault)
+
+The comparison is with #100's three ORB-SLAM3 runs of each recording, which ran on `main`'s build. They were re-analyzed with `slm01.py analyze --out data/slam/slm02/evl01-compare/`, outside #100's folders.
+
+| Recording / run | Records | Pose samples | Session events (not rebases) | Native optimizations | Alignment RMS | Capture → pose median / p95 | Memory against native history |
+|---|---|---|---|---|---|---|---|
+| `perim5` **after** | 1,427 | 1,094 (all resolved) | tracking 51.25 s, degraded 100.96 s, landing new map 106.01 s, **lost 109.48 s** (input ended) | IMU init / inertial BA 1 at 54.03 / 56.38 s; inertial BA 2 at 66.32 s (300 captures, max 2.17 m) | 0.30 m | 16 / 20 ms | ≤ 1.0 mm / 0.034° |
+| `perim5` #100 r1–r3 | 1,424–1,433 | 1,092–1,097 (all resolved) | tracking 51.25 s, degraded 101.0–101.05 s, new map 106.11–106.16 s | IMU init 54.04 s; inertial BA 2 at 66.35–66.36 s (301–302, max 1.53–2.41 m) | 0.24–0.32 m | 20 / 20–28 ms | ≤ 1.0 mm / 0.031° |
+| `lawn5` **after** | 1,854 | 1,420 (all resolved) | tracking 53.80 s, degraded 119.75 s, new map 124.81 s, **lost 127.56 s** (input ended) | 56.53 / 58.94 s; inertial BA 2 at 68.88 s (302, max 3.76 m) | 0.27 m | 16 / 20 ms | ≤ 1.0 mm / 0.029° |
+| `lawn5` #100 r1–r3 | 1,853–1,857 | 1,417–1,419 (all resolved) | tracking 53.80 s, degraded 119.61–119.70 s, new map 124.66–124.77 s; also a 0.1 s degraded flicker at 89.15 s | 56.53–58.96 s; inertial BA 2 at 68.88–69.0 s (302–304, max 1.90–7.03 m) | 0.29–0.36 m | 20 / 24–28 ms | ≤ 1.0 mm / 0.049° |
+
+**Unchanged within #91's tolerances:**
+- every record is valid and the run is admitted;
+- every image is accounted for;
+- the same session sequence and native optimization stages, with counts and magnitudes inside #100's own run-to-run spread (ORB-SLAM3 is not deterministic);
+- the memory bound of 1 mm / 0.05° holds;
+- the guard withheld 0 frames and started 0 sessions.
+
+**The one intended change:** a `lost` status 0.5 s after the replay's input ends ("input gap: no stereo pair for 0.52 s"), before the node's own end record.
+
+## VINS-Fusion on the IMU-lead copies (report only)
+
+These ran on #99's shared install, unchanged, before the final build. VINS does not depend on this change.
 
 | Copy | Crash | Records | After the gap |
 |---|---|---|---|
-| `gap50s2-lead0.2` | no | 1,408, 0 invalid | `reset` at 76.21 s, new session tracking; its positions **diverge to 4.0 km** within 26 s, reported as `tracking` |
-| `gap50s5-lead0.2` | no | 1,349, 0 invalid | `reset` at 79.22 s; **diverges to 4.1 km** |
-| `gap50s10-lead0.2` | no | 1,241, 0 invalid | `reset` at 84.21 s; **diverges to 251 km** |
+| `gap50s2-lead0.2` | no | 1,408, 0 invalid | `reset` 76.21 s, then the new session tracks; its positions **diverge to 4.0 km** within 26 s, labelled `tracking` |
+| `gap50s5-lead0.2` | no | 1,349, 0 invalid | `reset` 79.22 s; **diverges to 4.1 km** |
+| `gap50s10-lead0.2` | no | 1,241, 0 invalid | `reset` 84.21 s; **diverges to 251 km** |
 
-On the same recording, #100's nominal VINS run stays within 12.9 m of the origin. **Finding for the owner:** VINS-Fusion does not crash on these gaps. It restarts, but its new session diverges and the adapter still labels it `tracking`. This is a possible follow-up issue, not this issue's scope.
+On the same recording, #100's nominal VINS run stays within 12.9 m of the origin.
 
-## Next steps
+**Finding for the owner:** VINS-Fusion has no crash, but after an input gap its restarted session diverges while the adapter labels it `tracking`. The new session is unresolved, so the divergence cannot reach mission positions, but its status is wrong. This could be a follow-up issue; it is not in #151's scope.
 
-1. Rebuild the node and adapter at the final commit into `~/argus-deps/orbslam3/node_ws_151` and `argus_install_151`.
-2. Rerun, under the lock, while no other job or `pytest` runs: `after-short-gap0.4`, `after-short-gap0.7`, `after-lead-gap{2,5,10}`, `after-gap{2,5,10}`, `after-nominal-perim5`, `after-nominal-lawn5`. This is the scratch `slot6.sh` recipe: `ORB_IDLE_S=20`, `ARGUS_ORB_NODE`, `ARGUS_SLAM_INSTALL`, `--diagnostic` for the copies. Move the `3323dc4` runs to `superseded-guard2/` first.
-3. Run `slm01.py analyze` on each, and compare the nominal runs with #100's (`--out` outside #100's folders).
-4. Update this file and run `bash scripts/check`.
-5. Then delete the fault copies `data/replay/slm02-perim5-gap50s*` (about 1.3 GB) and the bulky native batches.
+## Commands
 
-The `evl01` recordings stay.
+```bash
+python3 experiments/replay/raw_replay.py derive-fault data/replay/evl01-perim5-1 data/replay/slm02-perim5-gap50s2-lead0.2 --fault input-gap:50:2:0.2
+# the guarded node and adapter in their own installs (see docs/development.md for the colcon lines)
+ARGUS_ORB_NODE=~/argus-deps/orbslam3/node_ws_151/install/argus_orbslam3_probe/lib/argus_orbslam3_probe/history_probe \
+ARGUS_SLAM_INSTALL=~/argus-deps/orbslam3/argus_install_151 ORB_IDLE_S=20 ARGUS_SLM01_OUT=$PWD/data/slam/slm02 \
+  flock ~/.local/share/argus-watch/heavy.lock experiments/slam/orbslam3/scripts/run_adapter.sh \
+  replay data/replay/slm02-perim5-gap50s2-lead0.2 after-lead-gap2 --diagnostic
+uv run --frozen python experiments/slam/orbslam3/slm01.py analyze data/slam/slm02/after-lead-gap2 \
+  --archive data/replay/slm02-perim5-gap50s2-lead0.2
+```
+
+## Checks
+
+`bash scripts/check` at `2754368` plus this file, under the heavy lock, passed:
+- Ruff format and lint are clean.
+- pytest: **1,187 passed**.
+- The plan and decision checks pass.
+- The dashboard API types match `openapi.json`.
+- Dashboard lint, type check, 42 tests and build pass.
+
+The first attempt failed only because this worktree had no dashboard `node_modules` (`prettier: not found`). After `npm --prefix apps/dashboard ci`, it passed.
 
 ## Data (outside Git)
 
-- `data/replay/slm02-perim5-gap50s{2,5,10}[-lead0.2]`, `gap50s0.3-lead0.1`, `gap50s0.6-lead0.1` (FAULT TEST copies; delete when finished).
-- `data/slam/slm02/`: the runs (`before-*`, `after-*`, `vins-*`, `superseded-guard1/`), their `*.analyze.txt`, `orbslam3-mutex-offsets.txt` and the kernel segfault lines.
+- `data/slam/slm02/`: the runs (`before-*`, `after-*`, `vins-lead-gap*`, `superseded-guard{1,2}/`), their `*.analyze.txt`, `evl01-compare/`, `orbslam3-mutex-offsets.txt` and the kernel segfault lines.
+- **Disk:** the ten fault copies `data/replay/slm02-perim5-gap50s*` (85–99 MB each) are deleted. They are reproducible with `derive-fault`; their `derive.log` and `record-attempt.json` are kept.
+  - The replays' `deliveries.jsonl` and the superseded runs' native batches are deleted, and the final runs' native batches are gzipped.
+  - `data/slam/slm02` is 486 MB, and `/mnt/c` has 31 GB free.
+  - #100's `evl01` recordings are untouched.
