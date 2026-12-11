@@ -8,7 +8,7 @@ Compare complete configured ORB-SLAM3 stereo-inertial and VINS-Fusion stereo-ine
 
 Keep calibrated stereo/IMU, detector, independent stereo depth/projection, observation-selection policy, memory revision/association, VLM artifact/processor/precision/prompt, agent tools/context, coordination and written operator rules unchanged. Perception image selection is independent of native SLAM keyframes. Internal native estimation/loop/recovery differences belong to the pipeline treatment.
 
-PX4 flight localization is fixed. Initial mission-frame alignment uses a fixed startup motion/window and audited sensor-derived navigation, with valid common reference/altitude conventions; record its error and freeze external alignment. No Gazebo pose, spawn metadata, target IDs or evaluator fit enters operations. Disconnected reset sessions remain unresolved until native recovery. This studies memory/reconnaissance after assisted initialization, not GNSS-denied or SLAM-controlled flight.
+PX4 flight localization is fixed. Initial mission-frame alignment uses a fixed startup motion/window and audited sensor-derived navigation, with valid common reference/altitude conventions; record its error. The window and its references are then fixed; corrections inside the window re-fit the alignment from them as new linked versions, and nothing outside it is fitted to external references (ADR 0026, amended 2026-12-10). No Gazebo pose, spawn metadata, target IDs or evaluator fit enters operations. Disconnected reset sessions remain unresolved until native recovery. This studies memory/reconnaissance after assisted initialization, not GNSS-denied or SLAM-controlled flight.
 
 ## Staged evaluation
 

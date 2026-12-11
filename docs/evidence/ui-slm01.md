@@ -2,7 +2,7 @@
 
 Issue: [#167](https://github.com/Pandannnnn/ARGUS/issues/167). The contract is the issue's "Settled requirements" section (owner, 2026-12-11). It builds on #165 (a mission's flight windows) and reads what #95's live sync received.
 
-**Status: the controlled checks pass, and one real dashboard session over the recorded M2-QA01 run (`qa01-live-2`, ORB-SLAM3 with 8 map resets) passed.** A live flight with the page open is still to do; its steps are under [Live check](#live-check-machine-tab).
+**Status: the controlled checks pass, and one real dashboard session over the recorded M2-QA01 run (`qa01-live-2`, ORB-SLAM3 with 8 map resets) passed.** A live flight with the page open is still to do: one combined run, `combo-live-1`, with #162's live check; its steps are under [Live check](#live-check-machine-tab).
 
 ## What was built
 
@@ -71,14 +71,61 @@ CONSOLE_URL=http://127.0.0.1:5267 USERNAME=slm01 PASSWORD=… MISSION_ID=9d0491e
 
 ## Live check (machine tab)
 
-Still open: watch the section update during a real flight. It needs the M2 stack with live sync (as in [M2-QA01](m2-qa01.md)); only one SITL stack runs at a time.
+Still open: watch the section update during a real flight. One combined live run, `combo-live-1`, is the live evidence for both #162 (M2-VLM03 acceptance 4: the in-flight filter and the after-landing catch-up) and this issue (the live mission page). It is #101's script with #162's v2 stand-in settings. Prerequisites are those of [M2-VLM03's live steps](m2-vlm03.md#live-steps) and [M2-QA01's live steps](m2-qa01.md) 1: the builds, scene and Fuel cache, the model extra, the dashboard's modules, the OpenClaw gateway in another terminal, Playwright in `$HOME/folio`, about 8 GB free on `/mnt/c`, and the whole laptop. Only one SITL stack runs at a time. Run it from a checkout that holds #162, #165 and #167: this branch, or `main` once they are merged.
 
-1. Start the configured M2 stack and a run as in M2-QA01's "How it was run" (ORB-SLAM3, live sync on), then dispatch a lawnmower mission.
-2. Open the mission page. Within a few seconds of the first SLAM records: the SLAM section shows **Initializing**, then **Tracking**, "SLAM data updated N s ago" with N staying under 10, and map session 1 of 1, aligned once the alignment freezes. The dashed path appears on the route sketch after the alignment and follows the route.
-3. On a reset (load makes ORB-SLAM3 reset often): a warning appears with its time; its unplaced count grows as sightings arrive; the session line says "Not aligned"; the path stops at the last aligned pose (a break), and nothing is drawn for the new session.
-4. Stale check: pause the SLAM adapter for 15 s by its PID (`kill -STOP <pid>`, then `kill -CONT <pid>`; find the PID with `ps`, never a pattern kill). The section shows the stale alert with the age, and recovers when records arrive again. (`<run>/slam/stop` ends the adapter for good; do not use it here.)
-5. After landing: "Flight ended at t = …", no stale alert. Compare the placement line with the mission's sightings (`GET /api/v1/sightings?mission_id=<id>`), and take desktop screenshots of the section and the sketch.
-6. Record the mission and execution IDs, the reset count and times, and the placement numbers. Delete the bags and `.ulg` files once the numbers are taken.
+**Terminal 1: the run.** It holds the exclusive heavy lock for the whole run.
+
+```bash
+cd /home/pandan/ARGUS-worktrees/167-mission-slam   # or the main checkout after the merges
+QA01_VLM_SETTINGS=config/vlm/annotation-live-standin-v2.json QA01_CATCH_UP_S=1800 \
+QA01_APPROVE_CHECKED_ROUTE=1 \
+  flock /home/pandan/.local/share/argus-watch/heavy.lock bash experiments/memory/qa01_flight.sh combo-live-1
+```
+
+The script's backend is on port 8000 and its dashboard on 5173. They stay up through landing and the catch-up wait (up to 1800 s), and stop at the script's end.
+
+**Terminal 2: a sign-in for watching.** The script's own operator password is not printed. Once terminal 1 prints `configured run … started from the dashboard`, add a second operator to the run's principals store. The backend reads the store on every sign-in, so no restart is needed:
+
+```bash
+E=data/runs/combo-live-1
+export ARGUS_PRINCIPALS_FILE=$PWD/$E/backend/principals.json
+ID=$(uv run --frozen argus-admin principals add --kind operator | awk '/^principal_id:/{print $2}')
+uv run --frozen argus-admin principals set-password --name watch --principal-id "$ID"   # choose a password
+```
+
+**Browser: the mission page.** Once terminal 1 prints `report emitted; waiting for OpenClaw's proposal` and the proposal appears, open http://127.0.0.1:5173 and sign in as `watch`. Open the proposal's mission page; its ID is in `$E/review/proposal.json` under `mission.mission_id`. Keep the page open through the flight. The script approves and dispatches by itself; do not click anything.
+
+**#167 checks, during the flight:**
+1. After dispatch, the SLAM section appears. Within a few seconds of the first SLAM records it shows **Initializing**, then **Tracking**, with "SLAM data updated N s ago" and N staying under 10. Map session 1 of 1 becomes aligned once the alignment freezes, about 10 s after initialization. The dashed path then appears on the route sketch and follows the route.
+2. At each reset (on this laptop ORB-SLAM3 resets about every 50 s): a warning appears with its time; its unplaced count grows as sightings arrive; the session line says "Not aligned"; the path stops at the last aligned pose, and nothing is drawn for the new session.
+3. Screenshots in flight, read-only, as often as useful (for example after the first reset):
+   ```bash
+   MID=$(python3 -c "import json;print(json.load(open('$E/review/proposal.json'))['mission']['mission_id'])")
+   CONSOLE_URL=http://127.0.0.1:5173 USERNAME=watch PASSWORD=… MISSION_ID=$MID \
+     OUT=$E/slm01/in-flight-1 PLAYWRIGHT_DIR=$HOME/folio node apps/dashboard/evidence/mission-slam-real.mjs
+   ```
+4. Optional stale check, which may perturb ORB-SLAM3 timing, so do it at most once and late in the flight: pause the ORB-SLAM3 adapter for 15 s by its PID (`ps -o pid,args -u $USER`, then `kill -STOP <pid>`, wait, then `kill -CONT <pid>`; never a pattern kill). The section shows the stale alert with the age, and clears when records arrive again. Do not touch `$E/slam/stop`: it ends the adapter for good. The stale state is also covered by the controlled tests.
+
+**After landing, while terminal 1 waits for the catch-up:**
+5. The section says "Flight ended at t = …" and shows no stale alert. Take the post-landing screenshots (step 3 with `OUT=$E/slm01/after-landing`). `placement-check.json` must say `same: true`: the placement line equals the mission's `GET /api/v1/sightings?mission_id=`.
+6. In the same page's Sightings list (#165, #162): in-flight descriptions show "Described"; the catch-up adds "Description pending after landing", then "Described after landing".
+
+**#162 checks (M2-VLM03 acceptance 4), from the same run:**
+7. In flight, `$E/vlm/deferred.jsonl` grows with every first sighting below 0.3 (check its `confidence` and `threshold` fields), and `uv run --frozen argus-vlm annotations --run $E/vlm` shows `deferred_in_flight` and the in-flight states. No in-flight request has a detector confidence below 0.3.
+8. At landing, `$E/vlm.log` shows `flight ended: PX4 landed and disarmed …` and `after landing: N first sighting(s) …`, then `after landing: done` within 1800 s. Otherwise the rest end `skipped: run_ended`, which is the bound.
+9. The after-landing requests in `$E/vlm/annotations.jsonl` (`request.kind == "after_landing"`) are in descending detector confidence. Their candidates are exactly the deferred ones plus the in-flight ones without a completed description (`queue_full`, `stale`, …). The in-flight lines are a prefix of the file.
+10. The script's last lines print the requests by kind and state, the reasons, `deferred in flight` and the after-landing summary: these are the counts per state for the acceptance.
+
+**Record** in this file and in M2-VLM03, as one run `combo-live-1`:
+- the commit;
+- the mission and execution IDs;
+- the reset count with times and unplaced counts;
+- the placement numbers and `same`;
+- the path's drawn and total poses;
+- the screenshots;
+- #162's counts per kind and state, the deferred count with its confidence range, the order check and whether the catch-up finished within the bound.
+
+Then delete the recording's bag and `.ulg` files (`data/replay/combo-live-1`) once the numbers are taken.
 
 ## Limitations
 
