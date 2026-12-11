@@ -1,6 +1,6 @@
 # M2-VLM03 evidence: confident sightings in flight, the rest described after landing
 
-**Status (2026-12-11): implemented; controlled tests and one real-inference replay done; the one live run is prepared for the machine tab (*Live steps*) and not flown yet.** The ADR 0020 amendment ("Amended (2026-12-11, #162)") was approved by the owner as written at `c6d12e1` ([approval comment on #162](https://github.com/Pandannnnn/ARGUS/issues/162#issuecomment-7622656522), 2026-12-11).
+**Status (2026-12-11): implemented; controlled tests and one real-inference replay done; the one live run, `combo-live-1`, was flown on 2026-12-11 and ended in a PX4 failsafe** (*Live run `combo-live-1`*). The in-flight filter and the after-landing order held. The owner's wrap-up stopped the catch-up at about 20 min (101 of 225 done, 124 `run_ended`). Whether the run counts is the owner's decision. The run used #167's branch at `bdb870f`, which carries this branch; the mission-page (#167) checks are recorded in `ui-slm01.md` there. The ADR 0020 amendment ("Amended (2026-12-11, #162)") was approved by the owner as written at `c6d12e1` ([approval comment on #162](https://github.com/Pandannnnn/ARGUS/issues/162#issuecomment-7622656522), 2026-12-11).
 
 Issue #162 (M2-VLM03). On this laptop the stand-in VLM shares the 4 GB GPU with the simulator at half duty (`--gpu-duty 0.5`), so in flight most first sightings ended as `skipped: queue_full` or `stale` and were never described (live run `m2-demo-3`: 121 first sightings, 9 described). The owner's settled requirements of 2026-12-11:
 1. **In flight**, only first sightings with detector confidence ≥ 0.3 go to the VLM. The threshold lives in the annotation settings. Every detector candidate and sighting is still recorded exactly as before.
@@ -91,6 +91,69 @@ What to expect:
 - Afterwards: the recording `data/replay/vlm03-live-1` is only needed for depth; delete its bag once the evidence is written.
 
 The owner's interactive copy (`~/.local/share/argus-watch/m2_demo.sh`, outside Git) still passes the v1 settings; to use #162 there, give the worker `--settings config/vlm/annotation-live-standin-v2.json --flight-timeline "$R/timeline.jsonl"` and do not touch `$E/vlm/stop` right after landing.
+
+## Live run `combo-live-1` (2026-12-11): flown; PX4 failsafe; whether it counts is the owner's decision
+
+Machine tab, at `bdb870f` (#167 with #165 and #162; clean tree). The flight is the combined live evidence for #162 (M2-VLM03 acceptance 4) and #167. It ran the steps of *Live check (machine tab)* in `ui-slm01.md`.
+- The command was `QA01_VLM_SETTINGS=config/vlm/annotation-live-standin-v2.json QA01_CATCH_UP_S=1800 QA01_APPROVE_CHECKED_ROUTE=1 flock … qa01_flight.sh combo-live-1`, under the heavy lock, outside the loopback namespace, with the shared OpenClaw gateway.
+- **Setup:**
+  - the executor was built in the worktree;
+  - `flood-dev-a` was generated with the Harmonic render plugin;
+  - the pinned Fuel models were copied from the main checkout's `data/fuel`;
+  - the #151 ORB-SLAM3 builds are the script's defaults, and the adapter install equals this branch.
+- **Mission page:** a second operator, `watch`, kept it open. `mission-slam-real.mjs` took read-only screenshots at three points: in flight (75 s after dispatch), after landing, and after the catch-up was stopped. They are in `data/runs/combo-live-1/slm01/{in-flight-1,after-landing,after-catch-up}/`, desktop and phone. A second in-flight set failed: the backend answered HTTP 500, "database is locked" (see *Findings*).
+- **AFK decisions (logged):**
+  - the route was approved for the owner;
+  - the optional stale check (`kill -STOP`) was skipped;
+  - the owner's wrap-up stopped the after-landing catch-up at about 20 min;
+  - no re-fly (owner instruction).
+
+**The flight failed with a PX4 failsafe.**
+- Configured run `6d1350e1` was started from the dashboard. OpenClaw proposed mission `5dab0196` (`flood-dev-a`, `lawnmower/1`, 26 waypoints, all 12 m), with the route check `as expected`. It was approved at revision 1 (hash `sha256:bf9bfb86…`) and dispatched at 14:52:30 UTC.
+- At about 14:56:35 PX4 left offboard: **`offboard_control_signal_lost`**, nav_state 5 (AUTO_RTL). The executor reported `failed: PX4 left offboard (nav_state 5); PX4 failsafe landed it`. The vehicle landed and disarmed at (−0.10, 0.09) m at 14:57:08, about 4.5 min into the roughly 7 min route.
+- **Recording verdict: failed.**
+  - (a) the PX4 failsafe;
+  - (b) a **21.7 s IMU arrival gap**, a simulator stall;
+  - (b) mean real-time factor 0.696, under 0.9.
+- **#91's pass marks: all four FAIL.**
+  - failsafe;
+  - mean RTF 0.839 over the armed span;
+  - ORB-SLAM3 delay growth 135 ms, with 801 of 7,580 frames dropped;
+  - swap growth 1,618 MB (min MemAvailable 1,191 MB). ORB-SLAM3 and the adapter exited 0.
+- The journal synchronized: 24,085 entries, acknowledged through 24,085. Read-back: `observations verify` exit 0.
+
+**#167 checks (the mission page):**
+
+| # | Check | Result |
+|---|---|---|
+| 1 | Initializing → Tracking; "updated N s ago"; session aligned; dashed path | In flight (`in-flight-1`): **Tracking** since t = 178.3 s, map session 2 of 2 **aligned to the mission frame**, the path drawn (562 of 562 poses, 1 segment). "Updated 1 s ago" at capture. |
+| 2 | Resets: warning with time, unplaced count, "Not aligned", path stops | **10 map resets**, each a warning with its time and unplaced count: t = 176.9 (0), 220.7 (352), 270.9 (221), 296.4 (0), 296.4 (26), 307.9 (0), 308.7 (18), 313.6 (0), 313.7 (28), 326.0 s (0). The final session 11 of 11 was "Not aligned: its positions stay unresolved". The path stops at the aligned session: **814 of 2,263 SLAM poses drawn**, broken at `unaligned_session`. |
+| 3 | Screenshots in flight | `in-flight-1` (desktop and phone); a second set failed on the backend's 500 |
+| 4 | Stale alert | Not induced (skipped by decision). But `in-flight-1` shows a **real stale alert**: "No new SLAM data for 20 s: the SLAM adapter or the link may be silent. Last record at t = 207.4 s", during the run's 21.7 s simulator stall. |
+| 5 | "Flight ended at t = …", no stale alert; placement equals `GET /sightings?mission_id=` | "**Flight ended at t = 331.7 s**; final SLAM state at landing", no stale alert. `placement-check.json` is **`same: true`** at all three captures: 239/0 placed in flight, 1,182/0 after landing (`depth_pending`), and after the catch-up **1,182 sightings, 260 placed, 922 unplaced** (session reset 681, depth unavailable 204, pose not yet available 36, tracking lost 1). |
+| 6 | Sightings list: in flight "Described"; catch-up "Description pending after landing" then "Described after landing" | The after-catch-up page shows the descriptions made after landing beside the in-flight ones (screenshots `after-catch-up/*-page.png`). |
+
+**#162 checks (M2-VLM03 acceptance 4):**
+
+| # | Check | Result |
+|---|---|---|
+| 7 | Deferred below 0.3; no in-flight request below 0.3 | **73 first sightings deferred**, detector confidence 0.102–0.299 (`in_flight_min_confidence` 0.3). **0 of 332** in-flight first-sighting requests were below 0.3 (lowest 0.301). |
+| 8 | "flight ended …", "after landing: N …", then "done" within 1800 s | `flight ended: PX4 landed and disarmed …`; `after landing: 225 first sighting(s) without an in-flight description, highest detector confidence first`. The catch-up **did not finish**: the owner's wrap-up stopped it at about 20 min, before the 1800 s bound. 101 were completed, and **124 ended unstarted as `skipped: run_ended`**, the bound's state (`after_landing.done: false`, `planned` 225, `requested` 101). |
+| 9 | After-landing requests in descending confidence; exactly the deferred ones plus the in-flight ones without a description; the in-flight lines are a prefix | **Descending: yes** (0.921 → 0.102). **All 73 deferred** are among the 225. The rest are in-flight first sightings without a completed description (`queue_full`, `stale`, the timeout). **The in-flight lines are a prefix: yes.** |
+| 10 | Counts per kind and state | first sighting: 14 completed, 1 failed (`timeout`), 151 skipped; periodic: 6 skipped; after landing: **101 completed, 124 skipped**. Reasons over all kinds: `queue_full` 150, `stale` 7, `run_ended` 124, `failed: timeout` 1. |
+
+**Sightings:** 1,182, of which 260 resolved. Unresolved: `session_reset` 681, `depth_unavailable` 204, `pose_not_yet_available` 36, `tracking_lost` 1.
+
+**Findings:**
+- **The flight was not completed.** The PX4 offboard-loss failsafe and the 21.7 s simulator stall came under the heaviest load yet: live sync, detector, ORB-SLAM3, the stand-in VLM in flight, then the after-landing catch-up beside depth. This is the same pattern as `m2run01-live-1` and M2-QA01, so the reference laptop is at its edge. Whether `combo-live-1` counts for the two acceptance items is the owner's decision; it was not re-flown.
+- **SQLite contention under live sync.** The backend log has 66 `database is locked` errors and 9 HTTP 500 responses during the flight:
+  - fleet and mission reads;
+  - one `GET /sightings?mission_id=`;
+  - one executor `POST /sync`, which the journal retried. The final sync acknowledged every entry.
+
+  The report poller also failed to take the write lock once. The second in-flight screenshot set failed on one of these 500s.
+
+**Kept until the owner's decision:** `data/runs/combo-live-1/` (427 MB) and the recording `data/replay/combo-live-1/` (374 MB).
 
 ## Limits
 
