@@ -4002,6 +4002,184 @@
           }
         }
       }
+    },
+    "/api/v1/executors/{uav_id}/sync": {
+      "post": {
+        "tags": [
+          "spatial-memory"
+        ],
+        "summary": "Upload a batch of this executor's observation journal (#95)",
+        "operationId": "sync_batch_api_v1_executors__uav_id__sync_post",
+        "security": [
+          {
+            "ArgusBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "uav_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Uav Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncBatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncAck"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sync": {
+      "get": {
+        "tags": [
+          "spatial-memory"
+        ],
+        "summary": "Each executor journal stream of a run and how far it has been received",
+        "operationId": "list_sync_api_v1_sync_get",
+        "security": [
+          {
+            "ArgusBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A past run; default: the active run",
+              "title": "Run Id"
+            },
+            "description": "A past run; default: the active run"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SyncStreamView"
+                  },
+                  "title": "Response List Sync Api V1 Sync Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -8228,6 +8406,24 @@
             ],
             "title": "Unresolved Reason"
           },
+          "depth": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "joined",
+              "recorded",
+              "none"
+            ],
+            "title": "Depth"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "live-sync",
+              "ingest"
+            ],
+            "title": "Source"
+          },
           "memory_revision": {
             "anyOf": [
               {
@@ -8272,6 +8468,8 @@
           "estimate_status",
           "position_enu_m",
           "unresolved_reason",
+          "depth",
+          "source",
           "memory_revision",
           "picture",
           "annotation",
@@ -8647,6 +8845,336 @@
         ],
         "title": "SurveyRequest",
         "description": "A requested survey pattern and its settings, named from the zone's catalog.\n\nARGUS resolves the references, applies the catalog's defaults and bounds, and refuses\nanything else; the request itself never reaches a route. Omitted settings take the\ncatalog defaults. ``lawnmower`` takes no settings."
+      },
+      "SyncAck": {
+        "properties": {
+          "stream_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Stream Id"
+          },
+          "run_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Run Id"
+          },
+          "acked_through": {
+            "type": "integer",
+            "title": "Acked Through"
+          },
+          "highest_received": {
+            "type": "integer",
+            "title": "Highest Received"
+          },
+          "missing_files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing Files"
+          },
+          "received": {
+            "type": "integer",
+            "title": "Received"
+          },
+          "repeats": {
+            "type": "integer",
+            "title": "Repeats"
+          },
+          "files_stored": {
+            "type": "integer",
+            "title": "Files Stored"
+          },
+          "applied": {
+            "type": "integer",
+            "title": "Applied"
+          },
+          "waiting": {
+            "type": "integer",
+            "title": "Waiting"
+          },
+          "excluded": {
+            "type": "integer",
+            "title": "Excluded"
+          },
+          "refused": {
+            "type": "integer",
+            "title": "Refused"
+          },
+          "memory_revisions": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Memory Revisions"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "stream_id",
+          "run_id",
+          "acked_through",
+          "highest_received",
+          "missing_files",
+          "received",
+          "repeats",
+          "files_stored",
+          "applied",
+          "waiting",
+          "excluded",
+          "refused",
+          "memory_revisions"
+        ],
+        "title": "SyncAck"
+      },
+      "SyncBatch": {
+        "properties": {
+          "schema_version": {
+            "type": "integer",
+            "const": 1,
+            "title": "Schema Version"
+          },
+          "stream_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Stream Id"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/SyncEntryIn"
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "title": "Entries"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/SyncFile"
+            },
+            "type": "array",
+            "maxItems": 400,
+            "title": "Files"
+          },
+          "journal": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Journal"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schema_version",
+          "stream_id"
+        ],
+        "title": "SyncBatch"
+      },
+      "SyncEntryIn": {
+        "properties": {
+          "sequence": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Sequence"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "config",
+              "calibration",
+              "stage",
+              "source_end",
+              "sighting",
+              "depth",
+              "slam_record",
+              "alignment",
+              "reference",
+              "annotation_state",
+              "refusal"
+            ],
+            "title": "Kind"
+          },
+          "key": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Key"
+          },
+          "body": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Body"
+          },
+          "artifacts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 16,
+            "title": "Artifacts"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sequence",
+          "kind",
+          "key",
+          "body"
+        ],
+        "title": "SyncEntryIn"
+      },
+      "SyncFile": {
+        "properties": {
+          "sha256": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "title": "Sha256"
+          },
+          "media_type": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Media Type"
+          },
+          "suffix": {
+            "type": "string",
+            "pattern": "^(\\.[A-Za-z0-9]{1,8})?$",
+            "title": "Suffix"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Size Bytes"
+          },
+          "data_base64": {
+            "type": "string",
+            "title": "Data Base64"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sha256",
+          "media_type",
+          "suffix",
+          "size_bytes",
+          "data_base64"
+        ],
+        "title": "SyncFile",
+        "description": "A file one of the batch's entries needs, sent once."
+      },
+      "SyncStreamView": {
+        "properties": {
+          "stream_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Stream Id"
+          },
+          "uav_id": {
+            "type": "string",
+            "title": "Uav Id"
+          },
+          "acked_through": {
+            "type": "integer",
+            "title": "Acked Through"
+          },
+          "highest_received": {
+            "type": "integer",
+            "title": "Highest Received"
+          },
+          "entries": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Entries"
+          },
+          "kinds": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Kinds"
+          },
+          "waiting": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Waiting"
+          },
+          "excluded": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Excluded"
+          },
+          "refused": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Refused"
+          },
+          "vehicle_refusals": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Vehicle Refusals"
+          },
+          "journal": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Journal"
+          },
+          "stages": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Stages"
+          },
+          "last_contact_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Contact At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "stream_id",
+          "uav_id",
+          "acked_through",
+          "highest_received",
+          "entries",
+          "kinds",
+          "waiting",
+          "excluded",
+          "refused",
+          "vehicle_refusals",
+          "journal",
+          "stages",
+          "last_contact_at"
+        ],
+        "title": "SyncStreamView",
+        "description": "One executor journal stream of the run (#95) and how far it has arrived."
       },
       "TaskClass": {
         "type": "string",

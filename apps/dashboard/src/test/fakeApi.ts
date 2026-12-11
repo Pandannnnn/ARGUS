@@ -160,6 +160,7 @@ export function makeState() {
     ] as Json[],
     analyses: [] as Json[],
     sightings: [] as Json[],
+    syncStreams: [] as Json[],
     failNext: new Map<string, { status: number; body: Json }>(),
     offline: false,
     calls: [] as {
@@ -285,6 +286,8 @@ export function installFakeApi(state: FakeState) {
         return reply(200, []);
       case "GET /sightings":
         return reply(200, state.sightings);
+      case "GET /sync":
+        return reply(200, state.syncStreams);
       case "GET /zones":
         return reply(200, [
           {
@@ -459,6 +462,8 @@ export function sighting(overrides: Json = {}): Json {
     estimate_status: "resolved",
     position_enu_m: { east_m: 11.79, north_m: -10.08, up_m: 2.8 },
     unresolved_reason: null,
+    depth: "recorded",
+    source: "ingest",
     memory_revision: 1,
     picture: "crop",
     annotation: {

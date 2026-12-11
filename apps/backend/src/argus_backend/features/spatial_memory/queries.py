@@ -1,7 +1,8 @@
 """Read sightings and annotations back, and check every record against its stored files.
 
 Sightings and their trace are #92's; the annotation views (every request's states, the
-sightings list with their latest description and the picture) are #94's.
+sightings list with their latest description and the picture) are #94's. A depth joined after
+the sighting (#95) is part of its trace, its read-back and its check.
 """
 
 import json
@@ -19,10 +20,13 @@ from argus_backend.features.spatial_memory.models import (
     MemoryCapturePose,
     MemoryFrameLink,
     MemoryRevision,
+    ObservationDepthUpdate,
     ObservationEstimateRecord,
     ObservationRecord,
     SemanticAnnotationRecord,
+    SyncArtifact,
 )
+from argus_backend.features.spatial_memory.sources import NO_DEPTH, PENDING_DEPTH
 from argus_contracts.observations import Observation, ObservationEstimate
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -43,12 +47,15 @@ def list_observations(session: Session, run_id: UUID) -> list[dict]:
             .order_by(ObservationEstimateRecord.memory_revision.desc())
         ).first()
         observation = Observation.model_validate_json(row.observation_json)
+        depth, depth_m = depth_state(session, row, observation)
         out.append(
             {
                 "observation_id": str(row.observation_id),
                 "capture_time_ns": row.capture_time_ns,
                 "confidence": observation.detection.confidence,
-                "depth_m": observation.depth.depth_m,
+                "depth": depth,
+                "depth_m": depth_m,
+                "source": "live-sync" if "sync" in json.loads(row.evidence_json) else "ingest",
                 "status": latest.status if latest else None,
                 "unresolved_reason": latest.unresolved_reason if latest else None,
                 "all_reasons": json.loads(latest.provenance_json)["reasons"] if latest else None,
@@ -62,6 +69,30 @@ def list_observations(session: Session, run_id: UUID) -> list[dict]:
             }
         )
     return out
+
+
+def depth_state(session: Session, row, observation: Observation) -> tuple[str, float | None]:
+    """``pending``, ``joined`` (a later depth update, #95), ``recorded`` or ``none``, and the
+    depth in metres when there is one."""
+
+    method = observation.depth.method_version
+    if method == PENDING_DEPTH:
+        update = _update(session, row.observation_id)
+        if update is None:
+            return "pending", None
+        evidence = json.loads(update.depth_json)["identity"]["depth_evidence"]
+        return "joined", evidence.get("depth_m")
+    if method == NO_DEPTH:
+        return "none", None
+    return "recorded", observation.depth.depth_m
+
+
+def _update(session: Session, observation_id: UUID) -> ObservationDepthUpdate | None:
+    return session.scalars(
+        select(ObservationDepthUpdate).where(
+            ObservationDepthUpdate.observation_id == observation_id
+        )
+    ).one_or_none()
 
 
 def show_observation(session: Session, observation_id: UUID) -> dict:
@@ -126,6 +157,7 @@ def show_observation(session: Session, observation_id: UUID) -> dict:
             select(CropCaptureRecord).where(CropCaptureRecord.observation_id == observation_id)
         )
     ]
+    update = _update(session, observation_id)
     return {
         "observation": json.loads(row.observation_json),
         "evidence": json.loads(row.evidence_json),
@@ -135,6 +167,16 @@ def show_observation(session: Session, observation_id: UUID) -> dict:
             "disparity": artifact(row.disparity_artifact_id),
             "calibration": artifact(row.calibration_artifact_id),
         },
+        "depth_update": {
+            "update_id": str(update.update_id),
+            "source": update.source,
+            "recorded_at": update.recorded_at.isoformat(),
+            "depth": json.loads(update.depth_json),
+            "right_image": artifact(update.right_artifact_id),
+            "disparity": artifact(update.disparity_artifact_id),
+        }
+        if update
+        else None,
         "capture_pose": json.loads(pose.record_json) if pose else None,
         "estimates": estimates,
         "crop_captures": crops,
@@ -147,7 +189,13 @@ def verify(session: Session, data_dir: Path, run_id: UUID) -> dict:
 
     problems: list[str] = []
     referenced: set[str] = set()
-    counts = {"observations": 0, "estimates": 0, "frame_captures": 0, "artifacts_checked": 0}
+    counts = {
+        "observations": 0,
+        "estimates": 0,
+        "depth_updates": 0,
+        "frame_captures": 0,
+        "artifacts_checked": 0,
+    }
     seen_artifacts: set[UUID] = set()
     for row in session.scalars(select(ObservationRecord).where(ObservationRecord.run_id == run_id)):
         counts["observations"] += 1
@@ -188,6 +236,20 @@ def verify(session: Session, data_dir: Path, run_id: UUID) -> dict:
         ):
             if artifact_id is not None:
                 seen_artifacts.add(artifact_id)
+        update = _update(session, row.observation_id)
+        if update is not None:
+            counts["depth_updates"] += 1
+            identity = json.loads(update.depth_json)["identity"]
+            for artifact_id, wanted in (
+                (update.right_artifact_id, identity["right_sha256"]),
+                (update.disparity_artifact_id, identity["disparity_sha256"]),
+            ):
+                if (artifact_id is None) != (wanted is None):
+                    problems.append(f"{row.observation_id}: depth update file missing")
+                elif artifact_id is not None:
+                    seen_artifacts.add(artifact_id)
+                    if "sha256:" + session.get(Artifact, artifact_id).sha256 != wanted:
+                        problems.append(f"{row.observation_id}: depth update file differs")
     for c in session.scalars(
         select(CropCaptureRecord).join(ObservationRecord).where(ObservationRecord.run_id == run_id)
     ):
@@ -212,12 +274,16 @@ def verify(session: Session, data_dir: Path, run_id: UUID) -> dict:
     if revisions != list(range(1, len(revisions) + 1)):
         problems.append(f"memory revisions are not contiguous: {revisions}")
     all_paths = {a.path for a in session.scalars(select(Artifact).where(Artifact.run_id == run_id))}
+    # Files received by live synchronization (#95) for regions that never became sightings
+    # (before takeoff, after landing): durably received evidence, not orphans.
+    received = set(session.scalars(select(SyncArtifact.path).where(SyncArtifact.run_id == run_id)))
+    counts["received_files_unreferenced"] = len(received - all_paths - referenced)
     return {
         "run_id": str(run_id),
         **counts,
         "memory_revisions": revisions,
         "problems": problems,
-        "orphan_files": store.orphans(data_dir, run_id, all_paths | referenced),
+        "orphan_files": store.orphans(data_dir, run_id, all_paths | referenced | received),
         "consistent": not problems,
     }
 
@@ -328,6 +394,8 @@ def sighting_views(session: Session, run_id: UUID) -> list[dict]:
                 if position
                 else None,
                 "unresolved_reason": estimate["unresolved_reason"],
+                "depth": estimate["depth"],
+                "source": estimate["source"],
                 "memory_revision": estimate["memory_revision"],
                 "picture": "crop" if picture_artifact(session, row.observation_id)[1] else "frame",
                 "annotation": mine[-1] if mine else None,

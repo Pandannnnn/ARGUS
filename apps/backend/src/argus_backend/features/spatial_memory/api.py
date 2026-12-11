@@ -1,9 +1,12 @@
-"""Read-only Spatial Memory routes (#94): a run's sightings, every annotation's states and a
-sighting's picture.
+"""Spatial Memory routes.
 
+Read-only (#94): a run's sightings, every annotation's states and a sighting's picture.
 Operator only (``run:manage``): the descriptions come from a development model that is not
 admitted, so they are for inspection and never reach OpenClaw's context or any decision.
-Nothing here writes; sightings and annotations enter through the ingest.
+
+Live synchronization (#95): ``POST /executors/{id}/sync`` is the one write, by that UAV's
+executor only: a batch of its observation journal, acknowledged contiguously
+(:mod:`live_sync`). ``GET /sync`` shows each stream's progress to the operator.
 """
 
 import base64
@@ -12,13 +15,14 @@ from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from argus_backend.features.runs.recording import active_run
+from argus_backend.features.spatial_memory.live_sync import SyncAck, SyncBatch, receive, sync_status
 from argus_backend.features.spatial_memory.models import ObservationRecord
 from argus_backend.features.spatial_memory.queries import (
     annotation_views,
     picture_artifact,
     sighting_views,
 )
-from argus_backend.infrastructure.auth import require_scope
+from argus_backend.infrastructure.auth import require_executor_for, require_scope
 from argus_backend.infrastructure.database import DbSession
 from argus_backend.infrastructure.rejections import RejectionError
 from argus_contracts import Principal, RejectionReason, RejectionResult, Scope
@@ -28,9 +32,13 @@ from sqlalchemy.orm import Session
 
 router = APIRouter(prefix="/api/v1", tags=["spatial-memory"])
 Operator = Annotated[Principal, Depends(require_scope(Scope.RUN_MANAGE))]
+Executor = Annotated[Principal, Depends(require_scope(Scope.EXECUTION_REPORT))]
 RunFilter = Annotated[UUID | None, Query(description="A past run; default: the active run")]
 REFUSALS: dict[int | str, dict[str, Any]] = {
     status: {"model": RejectionResult} for status in (401, 403, 404)
+}
+SYNC_REFUSALS: dict[int | str, dict[str, Any]] = {
+    status: {"model": RejectionResult} for status in (401, 403, 409)
 }
 AnnotationState = Literal["pending", "completed", "failed", "skipped"]
 AnnotationKind = Literal["first_sighting", "reinspection", "periodic"]
@@ -79,6 +87,29 @@ class PositionView(_Model):
     up_m: float
 
 
+class SyncStreamView(_Model):
+    """One executor journal stream of the run (#95) and how far it has arrived."""
+
+    stream_id: UUID
+    uav_id: str
+    acked_through: int
+    """Every entry up to here is durably received with its files."""
+    highest_received: int
+    entries: dict[str, int]
+    """Received entries by state: applied, repeat, waiting, excluded, refused."""
+    kinds: dict[str, int]
+    waiting: dict[str, int]
+    """Staged entries by what they wait for (pose, airborne window, sighting...)."""
+    excluded: dict[str, int]
+    refused: list[dict[str, Any]]
+    vehicle_refusals: dict[str, int]
+    """What the vehicle's journal refused to record, by reason (``buffer_full``)."""
+    journal: dict[str, Any] | None
+    """The executor's latest buffer report: bytes used and limit, paused sources."""
+    stages: dict[str, Any]
+    last_contact_at: datetime
+
+
 class SightingView(_Model):
     observation_id: UUID
     uav_id: str
@@ -88,6 +119,11 @@ class SightingView(_Model):
     position_enu_m: PositionView | None
     """In the mission frame, when resolved."""
     unresolved_reason: str | None
+    """``depth_pending`` while a live sighting's depth has not joined yet (#95)."""
+    depth: Literal["pending", "joined", "recorded", "none"]
+    """Pending: not judged yet; joined: arrived later as an update; recorded: with the
+    sighting (after-flight ingest); none: the depth stage never judged the region."""
+    source: Literal["live-sync", "ingest"]
     memory_revision: int | None
     picture: Literal["crop", "frame"]
     """What ``/sightings/{id}/picture`` returns: the annotation crop, or the left image."""
@@ -163,3 +199,26 @@ def sighting_picture(
         sha256="sha256:" + artifact.sha256,
         data_base64=base64.b64encode(path.read_bytes()).decode("ascii"),
     )
+
+
+@router.post(
+    "/executors/{uav_id}/sync",
+    response_model=SyncAck,
+    responses=SYNC_REFUSALS,
+    summary="Upload a batch of this executor's observation journal (#95)",
+)
+def sync_batch(uav_id: str, batch: SyncBatch, request: Request, executor: Executor) -> SyncAck:
+    require_executor_for(executor, uav_id)
+    state = request.app.state
+    return receive(state.database, state.settings.data_dir, uav_id, batch, state.clock())
+
+
+@router.get(
+    "/sync",
+    response_model=list[SyncStreamView],
+    responses=REFUSALS,
+    summary="Each executor journal stream of a run and how far it has been received",
+)
+def list_sync(session: DbSession, _: Operator, run_id: RunFilter = None) -> list[dict]:
+    selected = _run_id(session, run_id)
+    return [] if selected is None else sync_status(session, selected)
