@@ -8762,6 +8762,55 @@
         "type": "object",
         "title": "StartRunRequest"
       },
+      "SurveyChoiceView": {
+        "properties": {
+          "pattern": {
+            "$ref": "#/components/schemas/RoutePattern"
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "landmark",
+                  "corridor"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference"
+          },
+          "settings": {
+            "items": {
+              "$ref": "#/components/schemas/SurveySettingView"
+            },
+            "type": "array",
+            "title": "Settings"
+          },
+          "laps": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Laps"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "pattern",
+          "reference",
+          "settings"
+        ],
+        "title": "SurveyChoiceView",
+        "description": "A survey pattern the zone permits, as the Modify and manual-mission forms offer it."
+      },
       "SurveyRequest": {
         "properties": {
           "pattern": {
@@ -8864,6 +8913,48 @@
         ],
         "title": "SurveyRequest",
         "description": "A requested survey pattern and its settings, named from the zone's catalog.\n\nARGUS resolves the references, applies the catalog's defaults and bounds, and refuses\nanything else; the request itself never reaches a route. Omitted settings take the\ncatalog defaults. ``lawnmower`` takes no settings."
+      },
+      "SurveySettingView": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": [
+              "track_spacing_m",
+              "max_legs",
+              "inset_m",
+              "radius_m",
+              "width_m"
+            ],
+            "title": "Name"
+          },
+          "default": {
+            "type": "number",
+            "title": "Default"
+          },
+          "min": {
+            "type": "number",
+            "title": "Min"
+          },
+          "max": {
+            "type": "number",
+            "title": "Max"
+          },
+          "integer": {
+            "type": "boolean",
+            "title": "Integer"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "default",
+          "min",
+          "max",
+          "integer"
+        ],
+        "title": "SurveySettingView",
+        "description": "One setting an operator may choose for a pattern, with the zone catalog's bounds."
       },
       "SyncAck": {
         "properties": {
@@ -9928,6 +10019,27 @@
               }
             ],
             "title": "Note"
+          },
+          "survey_patterns": {
+            "items": {
+              "$ref": "#/components/schemas/SurveyChoiceView"
+            },
+            "type": "array",
+            "title": "Survey Patterns"
+          },
+          "landmarks": {
+            "items": {
+              "$ref": "#/components/schemas/Landmark"
+            },
+            "type": "array",
+            "title": "Landmarks"
+          },
+          "corridors": {
+            "items": {
+              "$ref": "#/components/schemas/Corridor"
+            },
+            "type": "array",
+            "title": "Corridors"
           }
         },
         "additionalProperties": false,
@@ -9941,7 +10053,10 @@
           "route_altitude_m",
           "route_cruise_speed_m_s",
           "scenario_verified",
-          "note"
+          "note",
+          "survey_patterns",
+          "landmarks",
+          "corridors"
         ],
         "title": "ZoneView",
         "description": "A catalog zone as the operator and the manual-mission form see it."

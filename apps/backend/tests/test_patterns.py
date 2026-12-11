@@ -364,7 +364,7 @@ def test_a_pattern_the_zone_does_not_permit_is_refused():
         (
             {"pattern": "sector_search", "landmark_id": "school-side", "radius_m": 6},
             "a sector search of radius 6 m around school-side leaves demo-zone-a's 2 m edge "
-            "margin; at most 4 m fits there",
+            "margin; at most 4 m fits there: choose a smaller radius_m",
         ),
     ],
 )
@@ -386,7 +386,7 @@ def test_a_corridor_scan_wider_than_the_zone_is_refused_with_what_fits():
     # 8 m wide put the outer lanes 2 m off; three lanes 9 m wide put them 3 m off.
     assert reason == "out_of_envelope"
     assert "corridor scan 12 m wide along edge leaves demo-zone-a's 2 m edge margin" in message
-    assert message.endswith("at most 9 m fits there")
+    assert message.endswith("at most 9 m fits there: choose a smaller width_m")
     assert compiled({"pattern": "corridor_scan", "corridor_id": "edge", "width_m": 9}, zone)
 
 
@@ -646,6 +646,130 @@ def test_operators_can_choose_a_pattern_for_a_manual_mission(client, tokens):
         mission_spec({"pattern": "perimeter_sweep", "inset_m": 30}),
     )
     assert refused.status_code == 422 and "inset_m 30 m is outside" in refused.json()["detail"]
+
+
+# --- MIS-PAT02: the operator chooses any permitted pattern on Modify -----------------------------
+
+
+def test_the_zone_view_lists_each_permitted_pattern_with_its_references_and_bounds(client, tokens):
+    reply = client.get("/api/v1/zones", headers={"Authorization": f"Bearer {tokens['operator']}"})
+    (zone,) = reply.json()
+    assert zone["survey_patterns"] == [
+        {"pattern": "lawnmower", "reference": None, "settings": [], "laps": None},
+        {
+            "pattern": "expanding_square",
+            "reference": "landmark",
+            "settings": [
+                {"name": "track_spacing_m", "default": 2, "min": 1.5, "max": 4, "integer": False},
+                {"name": "max_legs", "default": 8, "min": 4, "max": 16, "integer": True},
+            ],
+            "laps": None,
+        },
+        {
+            "pattern": "perimeter_sweep",
+            "reference": None,
+            "settings": [{"name": "inset_m", "default": 2, "min": 2, "max": 6, "integer": False}],
+            "laps": None,
+        },
+        {
+            "pattern": "sector_search",
+            "reference": "landmark",
+            "settings": [{"name": "radius_m", "default": 4, "min": 2, "max": 8, "integer": False}],
+            "laps": None,
+        },
+        {
+            "pattern": "corridor_scan",
+            "reference": "corridor",
+            "settings": [{"name": "width_m", "default": 4, "min": 2, "max": 12, "integer": False}],
+            "laps": None,
+        },
+    ]
+    assert [m["landmark_id"] for m in zone["landmarks"]] == ["staging-pad", "school-side"]
+    assert zone["landmarks"][1]["position_m"] == [0, 4]
+    assert [c["corridor_id"] for c in zone["corridors"]] == ["school-axis"]
+
+
+def test_the_zone_view_offers_only_what_the_catalog_permits_and_shows_laps():
+    from argus_backend.features.missions.queries import survey_choices
+
+    bare = CatalogZone.model_validate(DEMO.model_dump(mode="json") | {"survey_patterns": None})
+    assert [c.pattern.value for c in survey_choices(bare)] == ["lawnmower"]
+    two_laps = patterns(
+        expanding_square=None,
+        sector_search=None,
+        corridor_scan=None,
+        perimeter_sweep={"inset_m": {"default": 2, "min": 2, "max": 6}, "laps": 2},
+    )
+    (lawnmower, perimeter) = survey_choices(entry(patterns=two_laps))
+    assert (lawnmower.pattern.value, perimeter.pattern.value) == ("lawnmower", "perimeter_sweep")
+    assert perimeter.laps == 2 and [s.name for s in perimeter.settings] == ["inset_m"]
+
+
+def _defaults(choice: dict, zone: dict) -> dict:
+    """The request the Modify form sends for ``choice`` with its catalog defaults."""
+
+    request = {"pattern": choice["pattern"]}
+    if choice["reference"] == "landmark":
+        request["landmark_id"] = zone["landmarks"][0]["landmark_id"]
+    if choice["reference"] == "corridor":
+        request["corridor_id"] = zone["corridors"][0]["corridor_id"]
+    return request | {s["name"]: s["default"] for s in choice["settings"]}
+
+
+def test_modify_turns_a_lawnmower_mission_into_each_permitted_pattern_and_back(client, tokens):
+    operator = {"Authorization": f"Bearer {tokens['operator']}"}
+    (zone,) = client.get("/api/v1/zones", headers=operator).json()
+    mission = call(client, tokens, "agent", "/api/v1/missions/proposals", proposal(), 201).json()
+    base = f"/api/v1/missions/{mission['mission_id']}"
+    assert "survey" not in mission["revisions"][0]["envelope"]
+    revision = 1
+    hashes = {mission["revisions"][0]["route_hash"]}
+    for choice in zone["survey_patterns"][1:]:
+        request = _defaults(choice, zone)
+        body = {"action": "modify", "expected_revision": revision, "mission": mission_spec(request)}
+        view = call(client, tokens, "operator", f"{base}/review", body, 200).json()
+        revision += 1
+        current = view["revisions"][-1]
+        assert view["current_revision"] == revision and view["status"] == "pending_review"
+        assert current["envelope"]["survey"]["pattern"] == choice["pattern"]
+        assert current["route"]["pattern"] == choice["pattern"]
+        assert current["route"]["generator_version"] == f"{choice['pattern']}/1"
+        assert (
+            current["route"]["waypoints"]
+            == json.loads(compiled(request).model_dump_json())["waypoints"]
+        )
+        hashes.add(current["route_hash"])
+    assert len(hashes) == len(zone["survey_patterns"])  # every pattern is a different route
+
+    # Choosing the lawnmower again clears the survey.
+    body = {"action": "modify", "expected_revision": revision, "mission": mission_spec()}
+    view = call(client, tokens, "operator", f"{base}/review", body, 200).json()
+    assert "survey" not in view["revisions"][-1]["envelope"]
+    assert view["revisions"][-1]["route"]["pattern"] == "lawnmower"
+    assert view["revisions"][-1]["route_hash"] == mission["revisions"][0]["route_hash"]
+
+
+@pytest.mark.parametrize(
+    ("survey", "field"),
+    [
+        ({"pattern": "sector_search", "landmark_id": "school-side", "radius_m": 9}, "radius_m"),
+        ({"pattern": "sector_search", "landmark_id": "school-side", "radius_m": 6}, "radius_m"),
+        ({"pattern": "expanding_square", "landmark_id": "school-side", "max_legs": 12}, "max_legs"),
+        ({"pattern": "perimeter_sweep", "inset_m": 1}, "inset_m"),
+        ({"pattern": "corridor_scan", "corridor_id": "school-axis", "width_m": 13}, "width_m"),
+        ({"pattern": "sector_search", "landmark_id": "bridge"}, "landmark"),
+        ({"pattern": "corridor_scan", "corridor_id": "river"}, "corridor"),
+    ],
+)
+def test_a_refused_modify_names_the_field_and_creates_no_revision(client, tokens, survey, field):
+    mission = call(client, tokens, "agent", "/api/v1/missions/proposals", proposal(), 201).json()
+    base = f"/api/v1/missions/{mission['mission_id']}"
+    body = {"action": "modify", "expected_revision": 1, "mission": mission_spec(survey)}
+    reply = call(client, tokens, "operator", f"{base}/review", body, 422)
+    assert reply.json()["reason"] == "out_of_envelope"
+    assert field in reply.json()["detail"]
+    after = client.get(base, headers={"Authorization": f"Bearer {tokens['operator']}"}).json()
+    assert after["current_revision"] == 1 and len(after["revisions"]) == 1
 
 
 def test_the_envelope_survey_round_trips_through_the_contract():
