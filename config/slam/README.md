@@ -16,4 +16,4 @@ A profile resolves a configuration only when every pinned file exists with its p
 
 | Configuration | Admission |
 |---|---|
-| `orbslam3-stereo-inertial-v1` | `admitted` by #91 (ORB-SLAM3 SLAM integration): `"evidence": "docs/evidence/m2-slm01.md"`. |
+| `orbslam3-stereo-inertial-v1` | `admitted` by #91 (ORB-SLAM3 SLAM integration): `"evidence": "docs/evidence/m2-slm01.md"`. Version 2 since #161 (20 m vision cones): the rig and calibration files were re-pinned; no SLAM input changed. |
