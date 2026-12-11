@@ -4199,6 +4199,89 @@
           }
         }
       }
+    },
+    "/api/v1/missions/{mission_id}/slam": {
+      "get": {
+        "tags": [
+          "spatial-memory"
+        ],
+        "summary": "Each flight of a mission: its drone's SLAM state, resets, placement and path",
+        "description": "Newest flight first; empty until the mission's drone acknowledges a dispatch.",
+        "operationId": "mission_slam_api_v1_missions__mission_id__slam_get",
+        "security": [
+          {
+            "ArgusBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "mission_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Mission Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SlamView"
+                  },
+                  "title": "Response Mission Slam Api V1 Missions  Mission Id  Slam Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6816,6 +6899,103 @@
         ],
         "title": "OperatingLimits"
       },
+      "PathBreakView": {
+        "properties": {
+          "from_ns": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Ns"
+          },
+          "to_ns": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Ns"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "awaiting_alignment",
+              "alignment_missing",
+              "unaligned_session",
+              "initializing",
+              "no_poses"
+            ],
+            "title": "Reason"
+          },
+          "first_pose_ns": {
+            "type": "integer",
+            "title": "First Pose Ns"
+          },
+          "poses": {
+            "type": "integer",
+            "title": "Poses"
+          },
+          "map_session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Map Session Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "from_ns",
+          "to_ns",
+          "reason",
+          "first_pose_ns",
+          "poses",
+          "map_session_id"
+        ],
+        "title": "PathBreakView",
+        "description": "Where SLAM's path is not drawn, and why."
+      },
+      "PathPointView": {
+        "properties": {
+          "t_ns": {
+            "type": "integer",
+            "title": "T Ns"
+          },
+          "east_m": {
+            "type": "number",
+            "title": "East M"
+          },
+          "north_m": {
+            "type": "number",
+            "title": "North M"
+          },
+          "up_m": {
+            "type": "number",
+            "title": "Up M"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "t_ns",
+          "east_m",
+          "north_m",
+          "up_m"
+        ],
+        "title": "PathPointView"
+      },
       "PerimeterSweep": {
         "properties": {
           "pattern": {
@@ -6876,6 +7056,39 @@
           "data_base64"
         ],
         "title": "PictureView"
+      },
+      "PlacementView": {
+        "properties": {
+          "sightings": {
+            "type": "integer",
+            "title": "Sightings"
+          },
+          "placed": {
+            "type": "integer",
+            "title": "Placed"
+          },
+          "unplaced": {
+            "type": "integer",
+            "title": "Unplaced"
+          },
+          "reasons": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Reasons"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sightings",
+          "placed",
+          "unplaced",
+          "reasons"
+        ],
+        "title": "PlacementView",
+        "description": "The flight's sightings by their latest estimate, as ``GET /sightings`` shows them."
       },
       "Position": {
         "properties": {
@@ -8496,6 +8709,62 @@
         ],
         "title": "SightingView"
       },
+      "SlamAlignmentView": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "aligned",
+              "alignment_missing",
+              "none",
+              "unusable"
+            ],
+            "title": "Status"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
+          "map_session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Map Session Id"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status",
+          "version",
+          "map_session_id",
+          "detail"
+        ],
+        "title": "SlamAlignmentView"
+      },
       "SlamChoice": {
         "properties": {
           "available": {
@@ -8554,6 +8823,148 @@
           "admission"
         ],
         "title": "SlamChoice"
+      },
+      "SlamEstimatorView": {
+        "properties": {
+          "estimator_instance_id": {
+            "type": "string",
+            "title": "Estimator Instance Id"
+          },
+          "pipeline": {
+            "type": "string",
+            "title": "Pipeline"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "estimator_instance_id",
+          "pipeline"
+        ],
+        "title": "SlamEstimatorView"
+      },
+      "SlamPathView": {
+        "properties": {
+          "poses": {
+            "type": "integer",
+            "title": "Poses"
+          },
+          "drawn_poses": {
+            "type": "integer",
+            "title": "Drawn Poses"
+          },
+          "points": {
+            "type": "integer",
+            "title": "Points"
+          },
+          "downsampled": {
+            "type": "boolean",
+            "title": "Downsampled"
+          },
+          "segments": {
+            "items": {
+              "items": {
+                "$ref": "#/components/schemas/PathPointView"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Segments"
+          },
+          "breaks": {
+            "items": {
+              "$ref": "#/components/schemas/PathBreakView"
+            },
+            "type": "array",
+            "title": "Breaks"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "poses",
+          "drawn_poses",
+          "points",
+          "downsampled",
+          "segments",
+          "breaks"
+        ],
+        "title": "SlamPathView",
+        "description": "SLAM's estimated path in the mission frame: aligned poses only, downsampled."
+      },
+      "SlamResetView": {
+        "properties": {
+          "time_ns": {
+            "type": "integer",
+            "title": "Time Ns"
+          },
+          "received_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received At"
+          },
+          "map_session_id": {
+            "type": "string",
+            "title": "Map Session Id"
+          },
+          "previous_session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Session Id"
+          },
+          "tracking": {
+            "type": "string",
+            "enum": [
+              "initializing",
+              "tracking",
+              "degraded",
+              "lost",
+              "unavailable"
+            ],
+            "title": "Tracking"
+          },
+          "native_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Native Reason"
+          },
+          "unplaced_sightings": {
+            "type": "integer",
+            "title": "Unplaced Sightings"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "time_ns",
+          "received_at",
+          "map_session_id",
+          "previous_session_id",
+          "tracking",
+          "native_reason",
+          "unplaced_sightings"
+        ],
+        "title": "SlamResetView",
+        "description": "A reset: the estimator started a new, disconnected map session."
       },
       "SlamRuntimeReading": {
         "properties": {
@@ -8701,6 +9112,260 @@
           "configuration_id"
         ],
         "title": "SlamSelection"
+      },
+      "SlamSessionView": {
+        "properties": {
+          "map_session_id": {
+            "type": "string",
+            "title": "Map Session Id"
+          },
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "started_ns": {
+            "type": "integer",
+            "title": "Started Ns"
+          },
+          "started_by": {
+            "type": "string",
+            "enum": [
+              "start",
+              "reset"
+            ],
+            "title": "Started By"
+          },
+          "aligned": {
+            "type": "boolean",
+            "title": "Aligned"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "map_session_id",
+          "index",
+          "started_ns",
+          "started_by",
+          "aligned"
+        ],
+        "title": "SlamSessionView",
+        "description": "A map session current during the flight; the first one may have started before it."
+      },
+      "SlamView": {
+        "properties": {
+          "uav_id": {
+            "type": "string",
+            "title": "Uav Id"
+          },
+          "execution_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Execution Id"
+          },
+          "window": {
+            "$ref": "#/components/schemas/SlamWindowView"
+          },
+          "estimator": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SlamEstimatorView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "freshness": {
+            "type": "string",
+            "enum": [
+              "live",
+              "stale",
+              "ended",
+              "no_data"
+            ],
+            "title": "Freshness"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "age_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age S"
+          },
+          "stale_after_s": {
+            "type": "number",
+            "title": "Stale After S"
+          },
+          "latest_record_ns": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Record Ns"
+          },
+          "tracking": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "initializing",
+                  "tracking",
+                  "degraded",
+                  "lost",
+                  "unavailable"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tracking"
+          },
+          "tracking_since_ns": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tracking Since Ns"
+          },
+          "native_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Native Reason"
+          },
+          "session": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SlamSessionView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sessions": {
+            "items": {
+              "$ref": "#/components/schemas/SlamSessionView"
+            },
+            "type": "array",
+            "title": "Sessions"
+          },
+          "alignment": {
+            "$ref": "#/components/schemas/SlamAlignmentView"
+          },
+          "resets": {
+            "items": {
+              "$ref": "#/components/schemas/SlamResetView"
+            },
+            "type": "array",
+            "title": "Resets"
+          },
+          "placement": {
+            "$ref": "#/components/schemas/PlacementView"
+          },
+          "path": {
+            "$ref": "#/components/schemas/SlamPathView"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "uav_id",
+          "window",
+          "estimator",
+          "freshness",
+          "updated_at",
+          "age_s",
+          "stale_after_s",
+          "latest_record_ns",
+          "tracking",
+          "tracking_since_ns",
+          "native_reason",
+          "session",
+          "sessions",
+          "alignment",
+          "resets",
+          "placement",
+          "path"
+        ],
+        "title": "SlamView",
+        "description": "One flight's SLAM, from the records the live sync received (#95, #167)."
+      },
+      "SlamWindowView": {
+        "properties": {
+          "start_ns": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Ns"
+          },
+          "end_ns": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Ns"
+          },
+          "ended": {
+            "type": "boolean",
+            "title": "Ended"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "start_ns",
+          "end_ns",
+          "ended"
+        ],
+        "title": "SlamWindowView"
       },
       "StartRunRequest": {
         "properties": {

@@ -9,14 +9,17 @@ import builtins
 import json
 import math
 import shutil
+import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
+from argus_backend.features.missions.flight_windows import FlightWindow as MissionWindow
 from argus_backend.features.runs.models import RunEvent
+from argus_backend.features.spatial_memory import api as api_module
 from argus_backend.features.spatial_memory import slam_view as view_module
 from argus_backend.features.spatial_memory.models import SyncEntry
-from argus_backend.features.spatial_memory.slam_view import FlightWindow, slam_view
+from argus_backend.features.spatial_memory.slam_view import TimeWindow, slam_view
 from argus_executor.observations import Sources
 from memory_support import (
     CALIBRATION,
@@ -120,7 +123,7 @@ def flown(tmp_path, ground):  # noqa: F811
     return flight, vehicle, ground
 
 
-def view(ground, window: FlightWindow, *, after_s: float = 1.0) -> dict:  # noqa: F811
+def view(ground, window: TimeWindow, *, after_s: float = 1.0) -> dict:  # noqa: F811
     with database(ground).unit_of_work() as session:
         last = session.scalar(
             select(func.max(SyncEntry.received_at)).where(SyncEntry.kind == "slam_record")
@@ -134,11 +137,11 @@ def test_state_session_and_reset_warnings_follow_the_estimators_records(flown):
     for _ in range(3):
         vehicle.step()
     # The window ends while the estimator is degraded: that is the state shown.
-    during = view(link, FlightWindow(8 * S, 14 * S))
+    during = view(link, TimeWindow(8 * S, 14 * S))
     assert during["tracking"] == "degraded" and during["tracking_since_ns"] == 13 * S + S // 2
     assert during["session"]["map_session_id"] == SESSION and during["session"]["aligned"]
     assert during["resets"] == []
-    after = view(link, FlightWindow(8 * S, 31 * S, ended=True))
+    after = view(link, TimeWindow(8 * S, 31 * S, ended=True))
     assert after["tracking"] == "tracking" and after["tracking_since_ns"] == 21 * S
     assert after["estimator"] == {
         "estimator_instance_id": "est-a",
@@ -163,20 +166,20 @@ def test_state_session_and_reset_warnings_follow_the_estimators_records(flown):
 
 def test_freshness_shows_live_stale_ended_and_no_data(flown):
     _, _, link = flown
-    flying = FlightWindow(8 * S)
+    flying = TimeWindow(8 * S)
     assert view(link, flying)["freshness"] == "live"
     stale = view(link, flying, after_s=30)
     assert stale["freshness"] == "stale" and stale["age_s"] == pytest.approx(30.0)
-    assert view(link, FlightWindow(8 * S, 31 * S, ended=True), after_s=30)["freshness"] == "ended"
+    assert view(link, TimeWindow(8 * S, 31 * S, ended=True), after_s=30)["freshness"] == "ended"
     # A flight after the estimator's last record: nothing of it is shown as current.
-    later = view(link, FlightWindow(100 * S))
+    later = view(link, TimeWindow(100 * S))
     assert later["freshness"] == "no_data" and later["tracking"] is None
     assert later["path"]["segments"] == [] and later["resets"] == []
 
 
 def test_no_slam_data_at_all(ground):  # noqa: F811
     with database(ground).unit_of_work() as session:
-        result = slam_view(session, ground.run_id, "uav-1", FlightWindow(0), datetime.now(UTC))
+        result = slam_view(session, ground.run_id, "uav-1", TimeWindow(0), datetime.now(UTC))
     assert result["freshness"] == "no_data" and result["updated_at"] is None
     assert result["alignment"]["status"] == "none"
     assert result["placement"] == {"sightings": 0, "placed": 0, "unplaced": 0, "reasons": {}}
@@ -186,7 +189,7 @@ def test_the_path_is_aligned_mission_positions_with_breaks(flown):
     flight, vehicle, link = flown
     flight.land()
     vehicle.step()
-    path = view(link, FlightWindow(None, 31 * S, ended=True))["path"]
+    path = view(link, TimeWindow(None, 31 * S, ended=True))["path"]
     assert path["poses"] == 8 and path["drawn_poses"] == 5
     [segment] = path["segments"]
     expected = [(9, (0, 0, 10)), (10, (2, 0, 10)), (11, (4, 0, 10)), (12, (6, 0, 10))]
@@ -204,13 +207,13 @@ def test_the_path_is_aligned_mission_positions_with_breaks(flown):
 def test_a_gap_in_poses_breaks_the_line_and_the_path_is_downsampled(flown, monkeypatch):
     _, _, link = flown
     monkeypatch.setattr(view_module, "GAP_NS", int(1.5 * S))
-    path = view(link, FlightWindow(8 * S))["path"]
+    path = view(link, TimeWindow(8 * S))["path"]
     assert [len(s) for s in path["segments"]] == [4, 1]
     assert path["breaks"][0]["reason"] == "no_poses"
     assert (path["breaks"][0]["from_ns"], path["breaks"][0]["to_ns"]) == (12 * S, 14 * S)
     monkeypatch.setattr(view_module, "GAP_NS", 3 * S)
     monkeypatch.setattr(view_module, "MAX_PATH_POINTS", 3)
-    path = view(link, FlightWindow(8 * S))["path"]
+    path = view(link, TimeWindow(8 * S))["path"]
     [segment] = path["segments"]
     assert path["downsampled"] and len(segment) <= 3
     assert (segment[0]["t_ns"], segment[-1]["t_ns"]) == (9 * S, 14 * S)
@@ -221,7 +224,7 @@ def test_placement_counts_match_the_sightings_api(flown):
     flight.land()
     for _ in range(3):
         vehicle.step()
-    window = FlightWindow(8 * S, 31 * S, ended=True)
+    window = TimeWindow(8 * S, 31 * S, ended=True)
     placement = view(link, window)["placement"]
     listed = [
         s
@@ -244,7 +247,7 @@ def test_placement_counts_match_the_sightings_api(flown):
         }
     )
     # The window bounds the sightings like the SLAM records.
-    assert view(link, FlightWindow(15 * S, 21 * S, ended=True))["placement"]["sightings"] == 1
+    assert view(link, TimeWindow(15 * S, 21 * S, ended=True))["placement"]["sightings"] == 1
 
 
 def test_the_view_reads_no_file_and_changes_nothing(flown, monkeypatch):
@@ -263,7 +266,7 @@ def test_the_view_reads_no_file_and_changes_nothing(flown, monkeypatch):
     for name in ("open", "read_text", "read_bytes"):
         monkeypatch.setattr(Path, name, refuse)
     with database(link).unit_of_work() as session:
-        result = slam_view(session, link.run_id, "uav-1", FlightWindow(8 * S), datetime.now(UTC))
+        result = slam_view(session, link.run_id, "uav-1", TimeWindow(8 * S), datetime.now(UTC))
         assert not (session.new or session.dirty or session.deleted)
     monkeypatch.undo()
     assert result["path"]["drawn_poses"] == 5
@@ -278,3 +281,31 @@ def test_the_slam_view_names_no_truth_or_simulator_source_and_no_decision():
         assert word not in source.lower(), word
     for word in ("dispatch(", "approve(", "record_event", "session.add", "_mark("):
         assert word not in source, word
+
+
+def test_the_mission_route_shows_each_flight_newest_first(flown, monkeypatch):
+    flight, vehicle, link = flown
+    flight.land()
+    vehicle.step()
+    mission_id, first, second = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    windows = [
+        MissionWindow(first, mission_id, "uav-1", 8 * S, 14 * S),
+        MissionWindow(second, mission_id, "uav-1", 18 * S, None),
+    ]
+    monkeypatch.setattr(api_module, "mission_flight_windows", lambda _s, _m: (link.run_id, windows))
+    flights = get(link, f"/missions/{mission_id}/slam")
+    assert [f["execution_id"] for f in flights] == [str(second), str(first)]
+    flying, landed = flights
+    assert flying["window"] == {"start_ns": 18 * S, "end_ns": None, "ended": False}
+    assert flying["tracking"] == "tracking" and len(flying["resets"]) == 1
+    assert flying["path"]["segments"] == [] and flying["path"]["breaks"][0]["poses"] == 2
+    assert landed["freshness"] == "ended" and landed["tracking"] == "degraded"
+    assert landed["path"]["drawn_poses"] == 5
+
+
+def test_an_unknown_mission_is_not_found(ground):  # noqa: F811
+    reply = ground.client.get(
+        f"/api/v1/missions/{uuid.uuid4()}/slam",
+        headers={"Authorization": f"Bearer {ground.tokens['operator']}"},
+    )
+    assert reply.status_code == 404

@@ -126,7 +126,7 @@ def _build(reader: _Reader) -> tuple[SlamRun | None, str | None]:
 
 
 @dataclass(frozen=True)
-class FlightWindow:
+class TimeWindow:
     """The mission's flight on the simulation clock: dispatch to landing (``end_ns`` None while
     it flies). ``ended``: the flight is over, so old data is final rather than stale."""
 
@@ -144,7 +144,7 @@ class FlightWindow:
 
 
 def slam_view(
-    session: Session, run_id: UUID, uav_id: str, window: FlightWindow, now: datetime
+    session: Session, run_id: UUID, uav_id: str, window: TimeWindow, now: datetime
 ) -> dict:
     """The UAV's SLAM over the window; see the module docstring."""
 
@@ -260,7 +260,7 @@ def _alignment_summary(run: SlamRun | None, error: str | None) -> dict:
 
 def _state(
     events: list[tuple[int, int, SessionEvent, datetime | None]],
-    window: FlightWindow,
+    window: TimeWindow,
     aligned_session: str | None,
 ) -> dict | None:
     """The tracking state and session at the window's end (or now), carried in from before
@@ -303,7 +303,7 @@ def _state(
 
 def _resets(
     events: list[tuple[int, int, SessionEvent, datetime | None]],
-    window: FlightWindow,
+    window: TimeWindow,
     sightings: list[tuple[int, str | None, str | None]],
 ) -> list[dict]:
     """Each reset in the window and the sightings captured in its session (until the next
@@ -342,7 +342,7 @@ def _resets(
 
 
 def _sightings(
-    session: Session, run_id: UUID, uav_id: str, window: FlightWindow
+    session: Session, run_id: UUID, uav_id: str, window: TimeWindow
 ) -> list[tuple[int, str | None, str | None]]:
     """(capture time, status, reason) of the UAV's sightings captured in the window, from each
     one's latest estimate: the same estimate the sightings API shows."""
