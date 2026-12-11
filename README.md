@@ -6,58 +6,106 @@ ARGUS is an undergraduate thesis project for human-supervised multi-UAV disaster
 
 ## Current status
 
-**M1, the supervised single-UAV workflow, runs end to end in simulation.** A synthetic report is ingested automatically, OpenClaw proposes a mission through ARGUS's narrow tools, the operator reviews, approves and dispatches it in the console, and one PX4/Gazebo SITL UAV flies it under the ROS 2 executor while every step is recorded in an exportable run. The owner's acceptance of that workflow is recorded in [the M1-QA01 evidence](docs/evidence/m1-qa01.md). ARGUS does not yet connect to cameras, perception or SLAM; those start in M2.
+**M1, the supervised single-UAV workflow, is accepted.** A synthetic report is ingested automatically, OpenClaw proposes a mission through ARGUS's narrow tools, the operator reviews, approves and dispatches it in the console, and one PX4/Gazebo SITL UAV flies it under the ROS 2 executor while every step is recorded in an exportable run. The owner's acceptance is recorded in [the M1-QA01 evidence](docs/evidence/m1-qa01.md).
 
-| Available now | Planned through the issues |
-|---|---|
-| FastAPI health endpoint and OpenAPI | Chat-style AI mission revision (idea, after M1) |
-| Separate operator, agent and executor credentials (hashed keys, scope checks, `whoami`) | |
-| Operator console: password sign-in, review with route sketch and evidence, approve/modify/defer/reject/dispatch, live flight supervision with abort, manual missions, runs and exports (light/dark, desktop/phone) | Visual design pass (#70) |
-| Versioned event metadata plus mission, execution and principal contracts | Three-UAV operation |
-| SQLite persistence with Alembic migrations; run recording (manifest, events, model exchanges, artifacts, export) | Spatial-memory tables |
-| Mission proposals and manual missions with operator review (modify/defer/reopen/reject, immutable revisions, zone catalog caps), deterministic routes with live readiness | |
-| Operator approval bound to the revision and hash; dispatch that persists one execution; executor claim/events; expiry, explicit uncertainty and guarded reconciliation (tested with a controlled executor) | |
-| Real OpenClaw proposals from new reports: automatic batched analysis through narrow ARGUS tools, a locked-down OpenClaw agent, recorded model exchanges, non-executable failures | |
-| Automatic polling of a controlled synthetic report feed: allowlisted sources, watched zones, rolling time window, per-run deduplication, provenance and recorded rejections | Approved real disaster-information source (M4) |
-| UAV registry, executor telemetry summaries and a fleet board with explicit freshness, availability and one execution slot per UAV | |
-| ROS 2 executor flying authorized missions with one PX4 SITL UAV: local journal, approved-speed route following, local checks, operator abort, ground-link and restart recovery | |
-| Verified one-UAV PX4/Gazebo SITL smoke flight (developer tool, no mission authority) and an optional flood scene for the demo zone | |
-| Python/frontend checks and lockfiles | Stereo/IMU perception, SLAM and spatial-memory revisions |
-| Architecture and dependency-ordered issue contracts | Three-UAV coordination, interruption recovery and experiments |
+**M2's tasks are merged, and its first perception and SLAM pipeline has been flown end to end once** ([#101], [the M2-QA01 evidence](docs/evidence/m2-qa01.md)). In one configured run started from Run setup, OpenClaw proposed a lawnmower survey of the generated `flood-dev-a` scene at 12 m. The operator approved and dispatched it, and one SITL UAV with the calibrated stereo/IMU rig flew it with no PX4 failsafe. The person detector, ORB-SLAM3, the observation journal and a non-admitted VLM stand-in ran alongside it, and every sighting reached the backend with its evidence; depth came from the recorded stereo bag after landing. A replay of the recording reproduced the same detections and depth.
+
+The same run recorded the limits of the full stack on the 8 GB reference laptop (RTX 3050 4 GB, 8 GB WSL2):
+- ORB-SLAM3 did not keep up live, and swap grew by 2.8 GB;
+- ORB-SLAM3 started a new map about every 50 s, in the unloaded replay as well, so most sightings stayed unresolved;
+- ORB-SLAM3's positions do not reproduce between runs;
+- the simulator stalled briefly, and the recording failed its IMU-gap check, so its replay is diagnostic only.
+
+No VLM is admitted, VINS-Fusion is not admitted as primary history, and neither SLAM pipeline closed a loop in these scenes. The M2 milestone index ([#79]) is still open. One UAV only: three-UAV operation, spatial-memory revisions, a qualified VLM and the study trials are M3–M5.
+
+### Available since M1
+
+| Capability |
+|---|
+| FastAPI health endpoint and OpenAPI |
+| Separate operator, agent and executor credentials (hashed keys, scope checks, `whoami`) |
+| Operator console: password sign-in, review with route sketch and evidence, approve/modify/defer/reject/dispatch, live flight supervision with abort, manual missions, runs and exports (light/dark, desktop/phone) |
+| Versioned event metadata plus mission, execution and principal contracts |
+| SQLite persistence with Alembic migrations; run recording (manifest, events, model exchanges, artifacts, export) |
+| Mission proposals and manual missions with operator review (modify/defer/reopen/reject, immutable revisions, zone catalog caps), deterministic routes with live readiness |
+| Operator approval bound to the revision and hash; dispatch that persists one execution; executor claim/events; expiry, explicit uncertainty and guarded reconciliation (tested with a controlled executor) |
+| Real OpenClaw proposals from new reports: automatic batched analysis through narrow ARGUS tools, a locked-down OpenClaw agent, recorded model exchanges, non-executable failures |
+| Automatic polling of a controlled synthetic report feed: allowlisted sources, watched zones, rolling time window, per-run deduplication, provenance and recorded rejections |
+| UAV registry, executor telemetry summaries and a fleet board with explicit freshness, availability and one execution slot per UAV |
+| ROS 2 executor flying authorized missions with one PX4 SITL UAV: local journal, approved-speed route following, local checks, operator abort, ground-link and restart recovery |
+| Verified one-UAV PX4/Gazebo SITL smoke flight (developer tool, no mission authority), an optional flood scene for the demo zone, and a watchdog that restarts a stalled PX4 between flights ([#73]) |
+| Docker development and one-UAV demo stack ([ADR 0024](docs/adr/0024-containerized-development-and-demo-stack.md)); container flight acceptance on Windows and Mac is still open ([#75]) |
+| Python/frontend checks and lockfiles; architecture and dependency-ordered issue contracts |
+
+### Added in M2 (one UAV)
+
+| Capability | Issue | Evidence and limits |
+|---|---|---|
+| Calibrated stereo RGB + IMU rig on the x500 (`x500_stereo`: two 640 × 480 cameras at 20 Hz, 25 cm baseline, 200 Hz IMU), with vision cones on a GUI-only layer | [#86] | Calibration passed on real renders and synchronization in a SITL flight ([M2-CAM01](docs/evidence/m2-cam01.md)). PX4 still flies on its own IMU. |
+| Generated controlled flood scenes with people on roofs: two development layouts with paired variants (baseline, low texture, occluded, overcast) and one sealed evaluation layout, an evaluator-only answer key, and a per-scene minimum safe altitude that Missions enforces | [#83] | Static scenes; overcast replaces haze, which Gazebo Harmonic cannot render ([M2-FLD01](docs/evidence/m2-fld01.md)). People in the water are [#138]. |
+| Resource sampler and machine inventory with every SITL run; GPU rendering in WSL2; the reference-laptop baseline | [#85] | A provisional baseline, not formal limits ([M2-RES01](docs/evidence/m2-res01.md)). |
+| Observation and pose-history contracts with committed JSON Schemas | [#84] | The VLM contracts are provisional. |
+| Pretrained RT-DETR person detection (`argus-detect`) on the left camera | [#87] | Development scenes only. At the owner's 0.10 threshold, recall 0.52 on owner-checked frames, weakest on people under 20 px; in the first live run, 67 of 68 boxes were not people ([M2-DET01](docs/evidence/m2-det01.md), [M2-OBS02](docs/evidence/m2-obs02.md)). |
+| Common stereo depth (`argus-depth`), with matcher v2 (left-border padding, too-near ceiling guard) | [#88], [#147] | The live subscribers miss stereo pairs, so live runs take depth from the recorded stereo bag after landing ([M2-DPT01](docs/evidence/m2-dpt01.md), [M2-DPT02](docs/evidence/m2-dpt02.md)). |
+| VLM screening harness and bounded asynchronous annotations: per-UAV queues, timeouts and late binding to sightings (`argus-vlm`) | [#93], [#94] | **No VLM is admitted**: every screened checkpoint failed. Gemma 4 E2B is a development sample for offline and replay use; live flights use a SmolVLM-256M stand-in, most first sightings are skipped by the queue bound, and "never blocks SLAM and the simulator" is not met on this laptop ([M2-VLM01](docs/evidence/m2-vlm01.md), [M2-VLM02](docs/evidence/m2-vlm02.md)). The admitted VLM comes from M3 ([#108]–[#110]). |
+| ORB-SLAM3 stereo-inertial adapter: pinned headless build, corrected history, alignment versions, live pass marks, and recovery from camera/IMU input gaps | [#90], [#91], [#151] | The one SLAM configuration admitted for configured runs. No loop closure in these scenes; positions differ between runs; in [#101] it did not keep up live and reset its map about every 50 s ([M3-ORB01](docs/evidence/m3-orb01.md), [M2-SLM01](docs/evidence/m2-slm01.md), [M2-SLM02](docs/evidence/m2-slm02.md)). |
+| VINS-Fusion stereo-inertial + `loop_fusion` adapter on recorded inputs | [#99] | **Not admitted as primary history**: `loop_fusion` closed no loop, so no history was corrected on real data. It diverges after input gaps ([#156]). Evidence: [M2-VIN01](docs/evidence/m2-vin01.md). |
+| SLAM comparison pilot: sealed true-path recordings and an estimator-neutral scorer; 24 replays of four recordings scored | [#100] | Developmental: no thresholds and no winner. Pipeline selection is [#111]; formal scoring is M5 ([M2-EVL01](docs/evidence/m2-evl01.md)). |
+| Raw stereo/IMU record, verify and replay | [#89] | Native live recordings and replays; in Docker, only the in-process replay consumer passed ([#136]). Evidence: [M5-REP01](docs/evidence/m5-rep01.md). |
+| Immutable person observations with their image/depth evidence, calibration and capture-time pose, projected into the mission frame with alignment versions, explicit unresolved reasons and an airborne gate (`argus-admin observations`) | [#92] | Reprojection after history corrections and person association are M3 ([#102], [#103]). Evidence: [M2-OBS02](docs/evidence/m2-obs02.md). |
+| Per-UAV observation journal with idempotent ground sync, depth joining later and link-cut recovery; the console's Sightings list | [#95] | The 60 s link cut was tested on a recording-based run; the 2 GB buffer limit by controlled checks only ([M2-SYN01](docs/evidence/m2-syn01.md)). |
+| Run setup: reusable run profiles (save, import, export) with immutable run snapshots, prepared launch configuration, runtime verification that blocks mismatched starts, and the guided Run setup page | [#96], [#97], [#98] | ARGUS starts no process; the stack is launched by hand from the page's instructions. One UAV, and ORB-SLAM3 is the only selectable SLAM ([M2-CFG01](docs/evidence/m2-cfg01.md), [M2-CFG02](docs/evidence/m2-cfg02.md), [M2-UI01](docs/evidence/m2-ui01.md)). |
+| Survey patterns chosen by OpenClaw within the zone catalog's bounds: lawnmower, expanding square, perimeter sweep, sector search and corridor scan | [#126] | Five live OpenClaw-to-PX4 flights in `argus_flood` passed ([MIS-PAT01](docs/evidence/mis-pat01.md)). |
+| Modify and manual missions choose any zone-permitted pattern and its settings; the backend recompiles the route as a new revision for approval, and refusals name the setting | [#163] | Controlled checks and one real dashboard session; a live flight of a modified mission is still open ([MIS-PAT02](docs/evidence/mis-pat02.md)). |
+
+### Planned through the issues
+
+- **M2 follow-ups:** the M2 run guide, preflight check and launcher ([#164]); the M2 pipeline in Docker ([#160]); sightings and SLAM state on the mission page ([#165], [#167]); VLM descriptions after landing ([#162]); longer vision cones ([#161]); the VLM worker beside the live stack ([#153]).
+- **M3:** spatial-memory revisions and person association ([#102], [#103]), memory-driven search and revisit proposals ([#105]), observation display ([#106]), VLM data, fine-tuning and final selection ([#107]–[#110]), one revision interface for both SLAM adapters ([#104]), SLAM selection for configured runs ([#111]) and conditional Kimera-VIO ([#112]).
+- **M4:** three UAVs with aligned frames and coordination, shared inference, ground-link interruption and recovery, and an approved real disaster-information source ([#113]–[#120]).
+- **M5:** the frozen protocol, isolated scoring, locked experiment profiles and repeated trials ([#121]–[#124]).
+- **Console:** a visual design pass ([#70]); chat-style AI mission revision (an idea after M1, not yet an issue).
 
 The dashboard's backend connection status does not indicate UAV flight readiness. Dispatch only queues a command; nothing flies until the UAV's ROS 2 executor claims it and passes its own local checks.
 
-## First implementation target — M1 only
+## First implementation target — M1 (accepted)
 
 Automatically ingest a synthetic disaster report → obtain a real OpenClaw mission proposal → obtain authenticated human approval → validate and dispatch → execute a route with one Gazebo/PX4 SITL UAV → display telemetry and preserve an inspectable run.
 
 Acceptance includes landing, rejection preventing dispatch, and duplicate delivery not creating another execution. SLAM, person detection, spatial memory, three-UAV operation and study trials belong to M2–M5. VLM image reasoning and fine-tuning/evaluation are required in M2–M5. M1 requires no image-training-dataset preprocessing or model training.
 
+M2 then added calibrated stereo/IMU sensing, person detection and depth, two SLAM adapters, immutable observations, their synchronization and Run setup for one UAV (see [Current status](#current-status)). Spatial-memory revisions, a qualified VLM, three UAVs and the study trials remain M3–M5.
+
 ## Architecture
 
-One monorepo contains a FastAPI application organized by vertical slices, a React dashboard and future per-UAV ROS 2 runtimes. The backend capabilities are **Reports, Missions, Fleet, Spatial Memory and Runs**. Use cases stay with their request validation, orchestration, storage operations and tests.
+One monorepo contains a FastAPI application organized by vertical slices, a React dashboard and a ROS 2 runtime per UAV (one UAV so far: the executor with its observation journal, and the SLAM adapters). The backend capabilities are **Reports, Missions, Fleet, Spatial Memory and Runs**. Use cases stay with their request validation, orchestration, storage operations and tests.
 
 OpenClaw proposes objectives through narrowly permitted tools. Missions owns authorization and dispatch. PX4 owns flight control/failsafes. The compared SLAM output supplies observation/memory/planning poses while PX4 flight localization remains fixed across comparisons.
 
-Immutable person observations retain their image/depth evidence, calibration and capture-time pose references. Historical pose corrections create versioned revised locations and tentative associations. Evaluator ground truth remains outside online decisions.
+Immutable person observations retain their image/depth evidence, calibration and capture-time pose references. Historical pose corrections create versioned revised locations and tentative associations. Evaluator ground truth remains outside online decisions. Since M2, observations are stored this way for one UAV ([#92]), SLAM history corrections reach the backend ([#91], [#95]), and estimates are superseded, never overwritten, when an alignment becomes available; reprojecting dependent observations after pose corrections ([#102]) and tentative associations ([#103]) are M3.
 
-See [the approved architecture and full diagram](docs/architecture.md), [interfaces](docs/interfaces.md), and [spatial-memory contract](docs/spatial-memory.md). The [ADRs](docs/adr/README.md) record the decisions and their tradeoffs; the [recovered interview](docs/decisions/grilling-record.md) maps all 42 questions and open validation gates. Project terms are defined in [GLOSSARY.md](GLOSSARY.md).
+See [the approved architecture and full diagram](docs/architecture.md), [interfaces](docs/interfaces.md), [spatial-memory contract](docs/spatial-memory.md) and [SLAM interface](docs/slam-interface.md). The [ADRs](docs/adr/README.md) record the decisions and their tradeoffs; the [recovered interview](docs/decisions/grilling-record.md) maps all 42 questions and open validation gates. Project terms are defined in [GLOSSARY.md](GLOSSARY.md).
 
 ## Layout
 
 ```text
 apps/backend/              FastAPI composition and feature/use-case slices
-apps/dashboard/            React/TypeScript/Vite shell
-packages/contracts/        Small versioned shared Python/JSON contracts
-packages/depth/            Common stereo-depth procedure (M2-DPT01): camera-frame person points
-packages/detection/        Pretrained person detector pilot (M2-DET01); model is an optional extra
-runtime/ros2_ws/src/        Planned executor, perception, SLAM and bringup packages
-simulation/                SITL scripts, the argus_flood world, planned models and scenarios
-experiments/               Raw stereo/IMU record/replay tool (M5-REP01); planned evaluation
+apps/dashboard/            React/TypeScript/Vite operator console
+packages/contracts/        Small versioned shared Python/JSON contracts and their JSON Schemas
+packages/detection/        Pretrained person detector (M2-DET01); model is an optional extra
+packages/depth/            Common stereo-depth procedure (M2-DPT01/DPT02): camera-frame person points
+packages/vlm/              VLM screening and bounded annotations (M2-VLM01/VLM02); no admitted model
+config/                    OpenClaw setup, report monitors, zones, pinned detection/depth/SLAM/VLM configs
+runtime/ros2_ws/src/       Executor and observation journal, SLAM adapters and messages, bringup;
+                           argus_perception and argus_slam_adapters are directory contracts only
+simulation/                SITL scripts, worlds, the stereo rig and its model, generated flood scenes
+experiments/               Raw record/replay, SLAM builds, pipeline checks and developmental scoring
+docker/                    Container images and helpers (ADR 0024)
+dependencies/              Simulator dependency pins
 fixtures/                  Controlled report, zone and contract examples
 planning/                  Original plan, approved ADR amendment and live issue links
-docs/                      Architecture, ADRs, recovered interview and study scope
-data/                      Ignored generated run artifacts and databases
+docs/                      Architecture, ADRs, evidence, recovered interview and study scope
+data/                      Ignored generated runs, recordings, scenes and databases
 ```
 
 Planned feature/runtime directories contain README contracts rather than pretend implementations. Upstream PX4/SLAM source and model weights are not vendored into Git.
@@ -80,7 +128,8 @@ Data persists under the ignored `data/runs/docker-default/`. See the
 browser Gazebo view, fresh environments, development reload and acceptance checks.
 Container flight acceptance on Windows and Mac is tracked separately in
 [DEV-DOCKER01 evidence](docs/evidence/dev-docker01.md); native acceptance does not
-establish container behavior.
+establish container behavior. The containers cover the M1 stack and the offline raw
+replay; the M2 perception and SLAM pipeline in Docker is planned in [#160].
 
 ## Local setup
 
@@ -92,6 +141,8 @@ Use Python **3.12**, [uv](https://docs.astral.sh/uv/), and Node **24** with npm.
 uv sync --frozen --all-packages
 npm --prefix apps/dashboard ci
 ```
+
+The person detector and the VLM need the optional model extra (torch and Transformers), which a plain sync removes again: `uv sync --frozen --all-packages --extra model`. Their weights stay outside Git; see [development commands](docs/development.md#person-detection-m2-det01-manual).
 
 Create or upgrade the local SQLite database (git-ignored `data/argus.db`; override with `ARGUS_DATABASE_URL`), then start the backend in one terminal. The backend refuses to start unless the database is at the current migration head; it never migrates automatically.
 
@@ -212,53 +263,113 @@ Each console session reads reports from a feed of its own (`<run>/feed.jsonl`), 
 
 **A stalled PX4 is restarted automatically between flights.** Under the full console load, PX4's timer-driven tasks can stall inside SITL ([#73](https://github.com/Pandannnnn/ARGUS/issues/73)): `battery_status` stops and PX4 refuses to arm (`Preflight Fail: Battery unhealthy`). The console stack runs a watchdog (`simulation/scripts/px4_watchdog.py`). Once the UAV is landed and disarmed and the executor is idle, it restarts PX4 and Gazebo, then the executor, in about 15 s. The backend, the run and the dashboard stay up. During that time the console briefly shows uav-1 as unavailable. A stall in flight is left to PX4's own failsafe and is restarted after landing. Each restart is recorded under `<run>/px4-restarts/`. `ARGUS_PX4_WATCHDOG=0` turns the watchdog off. The cause is a lost wake-up in PX4 v1.17's lockstep scheduler, fixed upstream in v1.18.0 ([evidence](docs/evidence/px4-stall-73.md)).
 
+## Run M2 in simulation
+
+A step-by-step guide, a preflight check and a launcher are planned in [#164]. Until then, the one M2 pipeline run is described for developers under [the M2 pipeline check](docs/development.md#the-m2-pipeline-check-m2-qa01-manual) and recorded in [the M2-QA01 evidence](docs/evidence/m2-qa01.md). It needs the ORB-SLAM3 build, the detector and VLM weights and a generated flood scene, and it uses the whole reference laptop.
+
 ## Checks
 
 ```bash
 bash scripts/check
 ```
 
-This runs Ruff formatting/lint, pytest, issue-plan validation, TypeScript/format checks and a dashboard build. GitHub Actions runs the same foundation checks without model credentials, ROS or a GPU. No passing foundation check constitutes real flight, model or perception acceptance.
+This runs Ruff formatting/lint, pytest, issue-plan validation and decision sync, then the dashboard's generated-API check, lint, TypeScript/format checks, tests and build. GitHub Actions runs the same foundation checks without model credentials, ROS or a GPU. No passing foundation check constitutes real flight, model, perception or SLAM acceptance; the evidence records under `docs/evidence/` say what was actually run.
 
 See [development commands and verification limits](docs/development.md). The manual one-UAV SITL smoke test and its verified pins are in [the M1-SIM01 evidence](docs/evidence/m1-sim01.md).
 
 ## Simulation baseline
 
-The accepted native baseline uses Ubuntu 24.04 in WSL2, ROS 2 Jazzy, Gazebo Harmonic, PX4 v1.17.0 SITL, Micro-XRCE-DDS-Agent v2.4.3 and matching pinned `px4_msgs`. `ros_gz_bridge` handles supported sensors/clock. Container verification has separate platform evidence; neither baseline establishes the planned stereo/SLAM/perception or fleet behavior.
+The accepted native baseline uses Ubuntu 24.04 in WSL2, ROS 2 Jazzy, Gazebo Harmonic, PX4 v1.17.0 SITL, Micro-XRCE-DDS-Agent v2.4.3 and matching pinned `px4_msgs`. `ros_gz_bridge` handles the stereo cameras, the rig's IMU and the clock. Container verification has separate platform evidence; neither baseline establishes fleet behavior.
 
-The accepted M1 simulation evidence records one-UAV route execution and working dependency revisions. Stereo/IMU calibration and three-UAV resource use have separate acceptance gates. See [dependency pins and outstanding checks](dependencies/README.md).
+The accepted M1 simulation evidence records one-UAV route execution and working dependency revisions. The stereo rig has its own calibration and synchronization evidence ([M2-CAM01](docs/evidence/m2-cam01.md)), the 8 GB reference laptop its resource baseline ([M2-RES01](docs/evidence/m2-res01.md)), and the ORB-SLAM3 and VINS-Fusion builds their own pins (`experiments/slam/*/pins.json`). Three-UAV resource use has a separate acceptance gate in M4. See [dependency pins and outstanding checks](dependencies/README.md).
 
 ## Active backlog
 
-M1 has accepted integration evidence. The owner-approved [RRL-grounded revision](docs/decisions/slam-plan-revision.md) authorizes republishing the revised M2–M5 planning backlog with new issue numbers. [The current index](planning/issue-index.md) records publication status. Each future runtime task still requires explicit issue-specific owner approval; publication starts no workers.
+M1 has accepted integration evidence. Every M2 task ([#83]–[#101]) is merged and closed, and the M2 index ([#79]) stays open for milestone acceptance; the open M2 follow-ups are listed under [Planned through the issues](#planned-through-the-issues). M3 ([index #80][#80]) is next. The owner-approved [RRL-grounded revision](docs/decisions/slam-plan-revision.md) authorized republishing the revised M2–M5 planning backlog with new issue numbers. [The current index](planning/issue-index.md) records publication status. Each future runtime task still requires explicit issue-specific owner approval; publication starts no workers.
 
 ## Issue workflow
 
 Use the milestone index issues and [published issue links](planning/README.md). Each task has a planning ID, scope/non-goals, acceptance criteria, verification, explicit blockers and an expandable `ticket-spec/v1` JSON contract. Priorities and areas are labels; native dependency/sub-issue links supplement the readable index where supported.
 
-The [M1 supervised single-UAV index](https://github.com/Pandannnnn/ARGUS/issues/2) links accepted work. Next planned work begins with shared-resource inventory, calibrated sensing, raw replay and actual SLAM feasibility; select a bounded approved issue from the [complete implementation index](planning/issue-index.md).
+The [M1 supervised single-UAV index](https://github.com/Pandannnnn/ARGUS/issues/2) links accepted work, and the [M2 index][#79] links the merged sensing, perception, SLAM and Run setup tasks. Next planned work is M3: spatial-memory revisions and association, VLM data, fine-tuning and selection, and SLAM selection for configured runs ([M3 index][#80]). Select a bounded approved issue from the [complete implementation index](planning/issue-index.md).
+
+A PR that changes something this README describes updates the README in the same PR, so the README is current when it merges (owner rule, 2026-12-11, [#169]).
 
 The GitHub issue is the current work contract. `planning/issues.json` preserves the original publication specification; [decision-amendment.json](planning/decision-amendment.json) records the approved ADR supplement and scope clarifications. The current approved plan is [slam-revision.json](planning/slam-revision.json); older snapshots never automatically overwrite later human edits. Select a bounded issue scope before implementation. Publishing issues or setting planning labels does not launch coding agents or authorize automatic merges.
 
 ## Roadmap
 
-- **M0:** repository foundation, documentation, tooling and issues.
-- **M1:** real OpenClaw → approval → one real SITL UAV workflow.
-- **M2:** calibrated stereo/IMU, early raw replay, ORB-SLAM3 stereo-inertial and VINS-Fusion with loop_fusion, paired RQ1 pilots, plus one-UAV pretrained perception/depth/storage/sync/setup.
-- **M3:** common spatial-memory/association revisions, cached-evidence RQ2 replay, memory-driven survey/revisits, VLM fine-tuning/qualification and conditional Kimera admission.
+- **M0 (done):** repository foundation, documentation, tooling and issues.
+- **M1 (accepted):** real OpenClaw → approval → one real SITL UAV workflow.
+- **M2 (tasks merged; pipeline flown once in [#101]; index [#79] open):** calibrated stereo/IMU, early raw replay, ORB-SLAM3 stereo-inertial and VINS-Fusion with loop_fusion, paired RQ1 pilots, plus one-UAV pretrained perception/depth/storage/sync/setup. No VLM was admitted and VINS-Fusion was not admitted as primary history; see [Current status](#current-status).
+- **M3 (next):** common spatial-memory/association revisions, cached-evidence RQ2 replay, memory-driven survey/revisits, VLM fine-tuning/qualification and conditional Kimera admission.
 - **M4:** measured shared-compute capacity, three-UAV frames/coordination, shared inference and interruption/restart recovery.
 - **M5:** frozen hardware/perception/memory/agent/operator policies, full scoring and repeated paired replay/interactive trials with traceable results.
 
 M1 alone is the initial solo AI-assisted implementation target. Later dates and trial counts remain unset. Completing M5 requires actual comparison evidence; thesis writing, defense and physical UAV validation remain separate. See [the experiment plan](docs/experiment-plan.md).
 
-The [approved Run setup revision](docs/decisions/run-setup-plan-revision.md) adds future dashboard configuration starting in M2, with M1 unchanged. Operators will select supported report filters, admitted SLAM, participating UAVs and scenarios; save/import/export profiles; prepare launch configuration; manually launch the runtime; and verify its configuration before starting a recorded run. M3 adds admitted-method selection, M4 validated fleet/source choices, and M5 locked experiment profiles. Mission limits stay in mission proposal/review. These remain planned dashboard capabilities, governed by the revised task contracts and actual admission gates.
+The [approved Run setup revision](docs/decisions/run-setup-plan-revision.md) adds dashboard configuration starting in M2, with M1 unchanged. M2 built its single-UAV part ([#96], [#97], [#98]): operators select report filters, the admitted SLAM (ORB-SLAM3 only so far), the UAV and the scenario; save, import and export profiles; prepare the launch configuration; launch the runtime by hand; and verify it before starting a recorded run. M3 adds admitted-method selection ([#111]), M4 validated fleet/source choices, and M5 locked experiment profiles; these remain planned, governed by the revised task contracts and actual admission gates. Mission limits stay in mission proposal/review.
 
 ## License
 
-A license has not been selected. No third-party datasets, model weights or simulation assets are included in this scaffold.
+A license has not been selected. No third-party datasets, model weights or simulation assets are included in this repository: detector and VLM weights, SLAM sources and Gazebo Fuel scene assets are fetched locally from their pins and stay outside Git.
 
-See [the current approved SLAM revision](docs/decisions/slam-plan-revision.md), [planned adapter contract](docs/slam-interface.md) and [source assessment](docs/research/slam-selection.md). VLM/data qualification requirements from the earlier revision remain in force.
+See [the current approved SLAM revision](docs/decisions/slam-plan-revision.md), [adapter contract](docs/slam-interface.md) and [source assessment](docs/research/slam-selection.md). VLM/data qualification requirements from the earlier revision remain in force.
 
 Before implementing an issue, follow [grill-first planning and owner approval](docs/workflows/grill.md). GitHub Actions checks code and contracts; it does not conduct an interview or establish human approval.
 
-The initial SLAM comparison targets two admitted pipelines; this is a starting scope, not a permanent limit. Additional methods may be planned later through the same sensor, historical-pose and evaluation admission gates, with the same fixed external components. Kimera-VIO with LCD/RPGO is a conditional third task; no required task depends on it and selection is not admission.
+The initial SLAM comparison targets two admitted pipelines; this is a starting scope, not a permanent limit. So far only ORB-SLAM3 is admitted for configured runs; VINS-Fusion is not admitted as primary history ([M2-VIN01](docs/evidence/m2-vin01.md)). Additional methods may be planned later through the same sensor, historical-pose and evaluation admission gates, with the same fixed external components. Kimera-VIO with LCD/RPGO is a conditional third task; no required task depends on it and selection is not admission.
+
+[#70]: https://github.com/Pandannnnn/ARGUS/issues/70
+[#73]: https://github.com/Pandannnnn/ARGUS/issues/73
+[#75]: https://github.com/Pandannnnn/ARGUS/issues/75
+[#79]: https://github.com/Pandannnnn/ARGUS/issues/79
+[#80]: https://github.com/Pandannnnn/ARGUS/issues/80
+[#83]: https://github.com/Pandannnnn/ARGUS/issues/83
+[#84]: https://github.com/Pandannnnn/ARGUS/issues/84
+[#85]: https://github.com/Pandannnnn/ARGUS/issues/85
+[#86]: https://github.com/Pandannnnn/ARGUS/issues/86
+[#87]: https://github.com/Pandannnnn/ARGUS/issues/87
+[#88]: https://github.com/Pandannnnn/ARGUS/issues/88
+[#89]: https://github.com/Pandannnnn/ARGUS/issues/89
+[#90]: https://github.com/Pandannnnn/ARGUS/issues/90
+[#91]: https://github.com/Pandannnnn/ARGUS/issues/91
+[#92]: https://github.com/Pandannnnn/ARGUS/issues/92
+[#93]: https://github.com/Pandannnnn/ARGUS/issues/93
+[#94]: https://github.com/Pandannnnn/ARGUS/issues/94
+[#95]: https://github.com/Pandannnnn/ARGUS/issues/95
+[#96]: https://github.com/Pandannnnn/ARGUS/issues/96
+[#97]: https://github.com/Pandannnnn/ARGUS/issues/97
+[#98]: https://github.com/Pandannnnn/ARGUS/issues/98
+[#99]: https://github.com/Pandannnnn/ARGUS/issues/99
+[#100]: https://github.com/Pandannnnn/ARGUS/issues/100
+[#101]: https://github.com/Pandannnnn/ARGUS/issues/101
+[#102]: https://github.com/Pandannnnn/ARGUS/issues/102
+[#103]: https://github.com/Pandannnnn/ARGUS/issues/103
+[#104]: https://github.com/Pandannnnn/ARGUS/issues/104
+[#105]: https://github.com/Pandannnnn/ARGUS/issues/105
+[#106]: https://github.com/Pandannnnn/ARGUS/issues/106
+[#107]: https://github.com/Pandannnnn/ARGUS/issues/107
+[#108]: https://github.com/Pandannnnn/ARGUS/issues/108
+[#110]: https://github.com/Pandannnnn/ARGUS/issues/110
+[#111]: https://github.com/Pandannnnn/ARGUS/issues/111
+[#112]: https://github.com/Pandannnnn/ARGUS/issues/112
+[#113]: https://github.com/Pandannnnn/ARGUS/issues/113
+[#120]: https://github.com/Pandannnnn/ARGUS/issues/120
+[#121]: https://github.com/Pandannnnn/ARGUS/issues/121
+[#124]: https://github.com/Pandannnnn/ARGUS/issues/124
+[#126]: https://github.com/Pandannnnn/ARGUS/issues/126
+[#136]: https://github.com/Pandannnnn/ARGUS/issues/136
+[#138]: https://github.com/Pandannnnn/ARGUS/issues/138
+[#147]: https://github.com/Pandannnnn/ARGUS/issues/147
+[#151]: https://github.com/Pandannnnn/ARGUS/issues/151
+[#153]: https://github.com/Pandannnnn/ARGUS/issues/153
+[#156]: https://github.com/Pandannnnn/ARGUS/issues/156
+[#160]: https://github.com/Pandannnnn/ARGUS/issues/160
+[#161]: https://github.com/Pandannnnn/ARGUS/issues/161
+[#162]: https://github.com/Pandannnnn/ARGUS/issues/162
+[#163]: https://github.com/Pandannnnn/ARGUS/issues/163
+[#164]: https://github.com/Pandannnnn/ARGUS/issues/164
+[#165]: https://github.com/Pandannnnn/ARGUS/issues/165
+[#167]: https://github.com/Pandannnnn/ARGUS/issues/167
+[#169]: https://github.com/Pandannnnn/ARGUS/issues/169
