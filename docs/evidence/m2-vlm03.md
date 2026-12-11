@@ -1,6 +1,6 @@
 # M2-VLM03 evidence: confident sightings in flight, the rest described after landing
 
-**Status (2026-12-11): implemented; controlled tests and one real-inference replay done; the one live run is prepared for the machine tab (*Live steps*) and not flown yet.** The ADR 0020 amendment ("Amended (2026-12-11, #162)") awaits the owner's explicit approval on the PR.
+**Status (2026-12-11): implemented; controlled tests and one real-inference replay done; the one live run is prepared for the machine tab (*Live steps*) and not flown yet.** The ADR 0020 amendment ("Amended (2026-12-11, #162)") was approved by the owner as written at `c6d12e1` ([approval comment on #162](https://github.com/Pandannnnn/ARGUS/issues/162#issuecomment-7622656522), 2026-12-11).
 
 Issue #162 (M2-VLM03). On this laptop the stand-in VLM shares the 4 GB GPU with the simulator at half duty (`--gpu-duty 0.5`), so in flight most first sightings ended as `skipped: queue_full` or `stale` and were never described (live run `m2-demo-3`: 121 first sightings, 9 described). The owner's settled requirements of 2026-12-11:
 1. **In flight**, only first sightings with detector confidence ≥ 0.3 go to the VLM. The threshold lives in the annotation settings. Every detector candidate and sighting is still recorded exactly as before.
