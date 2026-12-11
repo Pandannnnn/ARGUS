@@ -832,7 +832,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** List a run's sightings with their position and latest description */
+    /** List a run's or one mission's sightings with their position and latest description */
     get: operations["list_sightings_api_v1_sightings_get"];
     put?: never;
     post?: never;
@@ -5972,6 +5972,8 @@ export interface operations {
       query?: {
         /** @description A past run; default: the active run */
         run_id?: string | null;
+        /** @description Only this mission's sightings: by its UAVs, between each execution's dispatch and landing (#165); the run defaults to the mission's */
+        mission_id?: string | null;
       };
       header?: never;
       path?: never;

@@ -6,6 +6,7 @@ the sighting (#95) is part of its trace, its read-back and its check.
 """
 
 import json
+from collections.abc import Callable
 from pathlib import Path
 from uuid import UUID
 
@@ -364,9 +365,12 @@ def annotation_views(
     return sorted(out, key=lambda v: (v["capture_time_ns"], v["kind"], v["annotation_id"]))
 
 
-def sighting_views(session: Session, run_id: UUID) -> list[dict]:
+def sighting_views(
+    session: Session, run_id: UUID, keep: Callable[[str, int], bool] | None = None
+) -> list[dict]:
     """The run's sightings, newest capture first: where they are (or why that is unresolved),
-    their picture and their latest description."""
+    their picture and their latest description. ``keep(uav_id, capture_time_ns)`` selects
+    some of them (a mission's flight windows, #165)."""
 
     estimates = {e["observation_id"]: e for e in list_observations(session, run_id)}
     annotations: dict[str, list[dict]] = {}
@@ -379,6 +383,8 @@ def sighting_views(session: Session, run_id: UUID) -> list[dict]:
         .where(ObservationRecord.run_id == run_id)
         .order_by(ObservationRecord.capture_time_ns.desc(), ObservationRecord.observation_id)
     ):
+        if keep is not None and not keep(row.uav_id, row.capture_time_ns):
+            continue
         observation = Observation.model_validate_json(row.observation_json)
         estimate = estimates[str(row.observation_id)]
         mine = sorted(annotations.get(str(row.observation_id), []), key=lambda v: v["requested_at"])
