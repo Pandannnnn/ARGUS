@@ -41,4 +41,5 @@ pythonpath = [
   "experiments/slam/orbslam3",
   "runtime/ros2_ws/src/argus_slam",
   "experiments/slam/vins_fusion",
+  "runtime/ros2_ws/src/argus_executor",
 ]

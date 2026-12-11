@@ -631,4 +631,53 @@ describe("operator tools", () => {
       state.calls.filter((c) => c.method !== "GET" && c.path.includes("sight")),
     ).toHaveLength(0);
   });
+
+  it("shows live-synchronized sightings with depth and description pending, and the vehicle's refusals", async () => {
+    signedIn();
+    const state = makeState();
+    state.sightings = [
+      sighting({
+        estimate_status: "unresolved",
+        position_enu_m: null,
+        unresolved_reason: "depth_pending",
+        depth: "pending",
+        source: "live-sync",
+        picture: "frame",
+        annotation: {
+          ...sighting().annotation,
+          status: "pending",
+          answer: null,
+          finished_at: null,
+        },
+      }),
+    ];
+    state.syncStreams = [
+      {
+        stream_id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        uav_id: "uav-1",
+        acked_through: 412,
+        highest_received: 412,
+        entries: { applied: 400, waiting: 3 },
+        kinds: { sighting: 20 },
+        waiting: { awaiting_pose: 3 },
+        excluded: {},
+        refused: [],
+        vehicle_refusals: { buffer_full: 2 },
+        journal: { used_bytes: 107374182, limit_bytes: 2147483648 },
+        stages: {},
+        last_contact_at: "2026-12-11T09:00:00Z",
+      },
+    ];
+    setup(state);
+    const panel = await screen.findByRole("region", {
+      name: /Sightings \(1\)/,
+    });
+    expect(await within(panel).findByText("Depth pending")).toBeInTheDocument();
+    expect(within(panel).getByText("Description pending")).toBeInTheDocument();
+    const line = await within(panel).findByTestId("sync-line");
+    expect(line).toHaveTextContent(/received through entry 412/);
+    expect(line).toHaveTextContent(/3 waiting/);
+    expect(line).toHaveTextContent(/vehicle buffer 5.0 % of 2.0 GB/);
+    expect(line).toHaveTextContent(/2 refused: buffer full/);
+  });
 });

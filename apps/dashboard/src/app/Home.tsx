@@ -96,7 +96,7 @@ export function Home({
 
       <AnalysesPanel runId={run?.run_id} activeRun={activeRun} agent={agent} />
       <ReportsPanel runId={run?.run_id} />
-      <SightingsPanel runId={run?.run_id} />
+      <SightingsPanel runId={run?.run_id} active={activeRun} />
 
       <Panel
         id="missions"

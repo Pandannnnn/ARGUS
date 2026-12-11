@@ -56,3 +56,15 @@ def test_default_journal_and_trace_live_in_the_ignored_data_folder():
     assert parameters["journal_path"].startswith("data/executor/")
     assert parameters["run_dir"] == "data/executor"
     assert parameters["use_sim_time"] is True
+
+
+def test_observation_journal_is_off_by_default_and_typed():
+    parameters = executor_parameters()
+    for name in ("detector_run", "depth_run", "slam_run", "annotation_run", "calibration"):
+        assert parameters.get(name, "") == "", name
+    assert parameters["observation_journal_path"].startswith("data/executor/")
+    assert parameters["observation_buffer_gb"] == 2.0
+    assert parameters["airborne_gate"] is True
+    parameters = executor_parameters(detector_run="/tmp/det", observation_buffer_gb="1")
+    assert parameters["detector_run"] == "/tmp/det"
+    assert parameters["observation_buffer_gb"] == 1.0

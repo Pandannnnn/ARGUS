@@ -50,7 +50,7 @@ CREATE TABLE IF NOT EXISTS entries (
     key TEXT NOT NULL UNIQUE,
     body TEXT NOT NULL,           -- dropped ('') once acknowledged
     files TEXT NOT NULL,          -- JSON list of sha256 references
-    bytes INTEGER NOT NULL,
+    bytes INTEGER NOT NULL,       -- the body's (files are counted in ``files``)
     created_at REAL NOT NULL
 );
 CREATE TABLE IF NOT EXISTS files (
@@ -307,11 +307,13 @@ class ObservationJournal:
                 if draft.admit == "sighting" and over > self.limit_bytes:
                     self._refuse(draft)
                     self._db.execute("COMMIT")
+                    self._drop(new_files)
                     return "refused"
                 if draft.admit == "update" and over > self.limit_bytes + self.reserve_bytes:
                     self._db.execute("ROLLBACK")
+                    self._drop(new_files)
                     return "paused"
-                seq = self._insert(draft.kind, draft.key, body, [s[1] for s in stored], needed)
+                seq = self._insert(draft.kind, draft.key, body, [s[1] for s in stored], len(body))
                 for item, sha, relative, size in stored:
                     self._db.execute(
                         "INSERT INTO files (sha256, path, suffix, media_type, size, last_seq) "
@@ -325,6 +327,12 @@ class ObservationJournal:
                 raise
             self._usage += needed
         return "recorded"
+
+    def _drop(self, stored: list) -> None:
+        """Buffer copies made for an entry that was not journaled."""
+
+        for _item, _sha, relative, _size in stored:
+            (self.buffer / relative).unlink(missing_ok=True)
 
     def _insert(self, kind: str, key: str, body: str, files: list[str], size: int) -> int:
         cursor = self._db.execute(

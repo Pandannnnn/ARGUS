@@ -876,6 +876,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/executors/{uav_id}/sync": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Upload a batch of this executor's observation journal (#95) */
+    post: operations["sync_batch_api_v1_executors__uav_id__sync_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/sync": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Each executor journal stream of a run and how far it has been received */
+    get: operations["list_sync_api_v1_sync_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2537,6 +2571,16 @@ export interface components {
       position_enu_m: components["schemas"]["PositionView"] | null;
       /** Unresolved Reason */
       unresolved_reason: string | null;
+      /**
+       * Depth
+       * @enum {string}
+       */
+      depth: "pending" | "joined" | "recorded" | "none";
+      /**
+       * Source
+       * @enum {string}
+       */
+      source: "live-sync" | "ingest";
       /** Memory Revision */
       memory_revision: number | null;
       /**
@@ -2706,6 +2750,161 @@ export interface components {
       radius_m?: number | null;
       /** Width M */
       width_m?: number | null;
+    };
+    /** SyncAck */
+    SyncAck: {
+      /**
+       * Stream Id
+       * Format: uuid
+       */
+      stream_id: string;
+      /**
+       * Run Id
+       * Format: uuid
+       */
+      run_id: string;
+      /** Acked Through */
+      acked_through: number;
+      /** Highest Received */
+      highest_received: number;
+      /** Missing Files */
+      missing_files: string[];
+      /** Received */
+      received: number;
+      /** Repeats */
+      repeats: number;
+      /** Files Stored */
+      files_stored: number;
+      /** Applied */
+      applied: number;
+      /** Waiting */
+      waiting: number;
+      /** Excluded */
+      excluded: number;
+      /** Refused */
+      refused: number;
+      /** Memory Revisions */
+      memory_revisions: number[];
+    };
+    /** SyncBatch */
+    SyncBatch: {
+      /**
+       * Schema Version
+       * @constant
+       */
+      schema_version: 1;
+      /**
+       * Stream Id
+       * Format: uuid
+       */
+      stream_id: string;
+      /** Entries */
+      entries?: components["schemas"]["SyncEntryIn"][];
+      /** Files */
+      files?: components["schemas"]["SyncFile"][];
+      /** Journal */
+      journal?: {
+        [key: string]: unknown;
+      } | null;
+    };
+    /** SyncEntryIn */
+    SyncEntryIn: {
+      /** Sequence */
+      sequence: number;
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind:
+        | "config"
+        | "calibration"
+        | "stage"
+        | "source_end"
+        | "sighting"
+        | "depth"
+        | "slam_record"
+        | "alignment"
+        | "reference"
+        | "annotation_state"
+        | "refusal";
+      /** Key */
+      key: string;
+      /** Body */
+      body: {
+        [key: string]: unknown;
+      };
+      /** Artifacts */
+      artifacts?: string[];
+    };
+    /**
+     * SyncFile
+     * @description A file one of the batch's entries needs, sent once.
+     */
+    SyncFile: {
+      /** Sha256 */
+      sha256: string;
+      /** Media Type */
+      media_type: string;
+      /** Suffix */
+      suffix: string;
+      /** Size Bytes */
+      size_bytes: number;
+      /** Data Base64 */
+      data_base64: string;
+    };
+    /**
+     * SyncStreamView
+     * @description One executor journal stream of the run (#95) and how far it has arrived.
+     */
+    SyncStreamView: {
+      /**
+       * Stream Id
+       * Format: uuid
+       */
+      stream_id: string;
+      /** Uav Id */
+      uav_id: string;
+      /** Acked Through */
+      acked_through: number;
+      /** Highest Received */
+      highest_received: number;
+      /** Entries */
+      entries: {
+        [key: string]: number;
+      };
+      /** Kinds */
+      kinds: {
+        [key: string]: number;
+      };
+      /** Waiting */
+      waiting: {
+        [key: string]: number;
+      };
+      /** Excluded */
+      excluded: {
+        [key: string]: number;
+      };
+      /** Refused */
+      refused: {
+        [key: string]: unknown;
+      }[];
+      /** Vehicle Refusals */
+      vehicle_refusals: {
+        [key: string]: number;
+      };
+      /** Journal */
+      journal: {
+        [key: string]: unknown;
+      } | null;
+      /** Stages */
+      stages: {
+        [key: string]: unknown;
+      };
+      /**
+       * Last Contact At
+       * Format: date-time
+       */
+      last_contact_at: string;
     };
     /**
      * TaskClass
@@ -5906,6 +6105,127 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["PictureView"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  sync_batch_api_v1_executors__uav_id__sync_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        uav_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SyncBatch"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SyncAck"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_sync_api_v1_sync_get: {
+    parameters: {
+      query?: {
+        /** @description A past run; default: the active run */
+        run_id?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SyncStreamView"][];
         };
       };
       /** @description Unauthorized */

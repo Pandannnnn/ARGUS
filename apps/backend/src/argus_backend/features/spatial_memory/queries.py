@@ -24,6 +24,7 @@ from argus_backend.features.spatial_memory.models import (
     ObservationEstimateRecord,
     ObservationRecord,
     SemanticAnnotationRecord,
+    SyncArtifact,
 )
 from argus_backend.features.spatial_memory.sources import NO_DEPTH, PENDING_DEPTH
 from argus_contracts.observations import Observation, ObservationEstimate
@@ -273,12 +274,16 @@ def verify(session: Session, data_dir: Path, run_id: UUID) -> dict:
     if revisions != list(range(1, len(revisions) + 1)):
         problems.append(f"memory revisions are not contiguous: {revisions}")
     all_paths = {a.path for a in session.scalars(select(Artifact).where(Artifact.run_id == run_id))}
+    # Files received by live synchronization (#95) for regions that never became sightings
+    # (before takeoff, after landing): durably received evidence, not orphans.
+    received = set(session.scalars(select(SyncArtifact.path).where(SyncArtifact.run_id == run_id)))
+    counts["received_files_unreferenced"] = len(received - all_paths - referenced)
     return {
         "run_id": str(run_id),
         **counts,
         "memory_revisions": revisions,
         "problems": problems,
-        "orphan_files": store.orphans(data_dir, run_id, all_paths | referenced),
+        "orphan_files": store.orphans(data_dir, run_id, all_paths | referenced | received),
         "consistent": not problems,
     }
 
