@@ -23,6 +23,74 @@ const POLYGON = [
   [10, 10],
   [-10, 10],
 ];
+/** demo-zone-a's survey catalog, as `GET /zones` lists it (MIS-PAT02). */
+export const LANDMARKS = [
+  { landmark_id: "staging-pad", label: "Staging pad", position_m: [0, 0] },
+  { landmark_id: "school-side", label: "School side", position_m: [0, 4] },
+];
+export const CORRIDORS = [
+  {
+    corridor_id: "school-axis",
+    label: "School axis",
+    path_m: [
+      [0, -6],
+      [0, 6],
+    ],
+  },
+];
+const bound = (name: string, d: number, min: number, max: number) => ({
+  name,
+  default: d,
+  min,
+  max,
+  integer: name === "max_legs",
+});
+export const SURVEY_PATTERNS = [
+  { pattern: "lawnmower", reference: null, settings: [], laps: null },
+  {
+    pattern: "expanding_square",
+    reference: "landmark",
+    settings: [
+      bound("track_spacing_m", 2, 1.5, 4),
+      bound("max_legs", 8, 4, 16),
+    ],
+    laps: null,
+  },
+  {
+    pattern: "perimeter_sweep",
+    reference: null,
+    settings: [bound("inset_m", 2, 2, 6)],
+    laps: 2,
+  },
+  {
+    pattern: "sector_search",
+    reference: "landmark",
+    settings: [bound("radius_m", 4, 2, 8)],
+    laps: null,
+  },
+  {
+    pattern: "corridor_scan",
+    reference: "corridor",
+    settings: [bound("width_m", 4, 2, 12)],
+    laps: null,
+  },
+];
+
+/** A stand-in for the backend resolving a survey request (no geometry, no bounds). */
+function resolved(request: Json): Json {
+  if (!request || request.pattern === "lawnmower") return undefined;
+  const { landmark_id, corridor_id, ...settings } = request;
+  return {
+    ...settings,
+    ...(landmark_id
+      ? { landmark: LANDMARKS.find((m) => m.landmark_id === landmark_id) }
+      : {}),
+    ...(corridor_id
+      ? { corridor: CORRIDORS.find((c) => c.corridor_id === corridor_id) }
+      : {}),
+  };
+}
+
 const LIMITS = {
   min_altitude_m: 3,
   max_altitude_m: 10,
@@ -30,8 +98,15 @@ const LIMITS = {
   max_duration_sim_s: 600,
 };
 
-function revision(number: number, hash: string, limits = LIMITS): Json {
-  return {
+function revision(
+  number: number,
+  hash: string,
+  limits = LIMITS,
+  surveyRequest: Json = undefined,
+  routeHash = HASH_2,
+): Json {
+  const survey = resolved(surveyRequest);
+  const made: Json = {
     revision_id: `rev-${number}`,
     revision: number,
     envelope: {
@@ -69,10 +144,21 @@ function revision(number: number, hash: string, limits = LIMITS): Json {
       length_m: 118.6,
       estimated_duration_sim_s: 83.2,
     },
-    route_hash: HASH_2,
+    route_hash: routeHash,
     created_by: "55555555-5555-4555-8555-555555555555",
     created_at: T,
   };
+  if (survey) {
+    made.envelope.survey = survey;
+    made.route = {
+      ...made.route,
+      pattern: survey.pattern,
+      generator_version: `${survey.pattern}/1`,
+      survey,
+      track_spacing_m: undefined,
+    };
+  }
+  return made;
 }
 
 export function makeState() {
@@ -300,6 +386,9 @@ export function installFakeApi(state: FakeState) {
             route_cruise_speed_m_s: 2,
             scenario_verified: true,
             note: null,
+            survey_patterns: SURVEY_PATTERNS,
+            landmarks: LANDMARKS,
+            corridors: CORRIDORS,
           },
         ]);
       case "POST /missions/manual": {
@@ -310,7 +399,7 @@ export function installFakeApi(state: FakeState) {
           rationale: null,
           proposal_id: null,
           source_report_ids: body.source_report_ids ?? [],
-          revisions: [revision(1, HASH_2, body.limits)],
+          revisions: [revision(1, HASH_2, body.limits, body.survey)],
         };
         created.revisions[0].envelope.objective = body.objective;
         state.extraMissions.push(created);
@@ -385,7 +474,13 @@ export function installFakeApi(state: FakeState) {
         if (body.action === "modify") {
           target.current_revision += 1;
           target.revisions.push(
-            revision(target.current_revision, HASH_2, body.mission.limits),
+            revision(
+              target.current_revision,
+              HASH_2,
+              body.mission.limits,
+              body.mission.survey,
+              "sha256:" + String(target.current_revision).repeat(64),
+            ),
           );
           target.status = "pending_review";
         } else {
