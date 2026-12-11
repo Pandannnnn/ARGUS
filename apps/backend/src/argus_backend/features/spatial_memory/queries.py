@@ -336,7 +336,9 @@ def annotation_views(
     for chain in _chains(sighting_rows).values():
         capture = session.get(CropCaptureRecord, chain[0].capture_id)
         observation = session.get(ObservationRecord, chain[0].observation_id)
-        view = _annotation_view(chain, json.loads(capture.crop_capture_json)["selection"])
+        # The request's own kind (#162: after_landing shares its first sighting's capture).
+        request_kind = chain[0].request_kind or json.loads(capture.crop_capture_json)["selection"]
+        view = _annotation_view(chain, request_kind)
         view |= {
             "uav_id": observation.uav_id,
             "capture_time_ns": observation.capture_time_ns,
@@ -381,7 +383,10 @@ def sighting_views(session: Session, run_id: UUID) -> list[dict]:
     ):
         observation = Observation.model_validate_json(row.observation_json)
         estimate = estimates[str(row.observation_id)]
-        mine = sorted(annotations.get(str(row.observation_id), []), key=lambda v: v["requested_at"])
+        mine = sorted(
+            annotations.get(str(row.observation_id), []),
+            key=lambda v: (v["requested_at"], v["states"][0]["recorded_at"]),
+        )
         position = estimate["position_enu"]
         out.append(
             {

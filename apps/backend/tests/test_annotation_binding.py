@@ -290,6 +290,80 @@ def test_the_api_lists_sightings_with_their_picture_and_description(
     assert get(client, "/annotations", "agent").status_code == 403
 
 
+@pytest.fixture
+def caught_up(recorded):
+    """#162: after landing, the worker describes the first sightings without an in-flight
+    description: the queue-full one (on its in-flight capture), one deferred in flight (no
+    in-flight request) and one the run ended before."""
+
+    folder, requests = recorded
+    later = {
+        "queue_full": folder.after_landing(12 * S, requests["queue_full"]),
+        "deferred": folder.after_landing(16 * S),
+        "run_ended": folder.after_landing(14 * S),
+    }
+    for request in later.values():
+        folder.state(request, "pending")
+    folder.state(later["queue_full"], "completed", raw_output=json.dumps(ANSWER), structured=ANSWER)
+    folder.state(later["deferred"], "completed", raw_output=json.dumps(ANSWER), structured=ANSWER)
+    folder.state(later["run_ended"], "skipped", reason="run_ended")
+    return folder, requests, later
+
+
+def test_after_landing_results_bind_to_the_original_capture_and_in_flight_records_stay(
+    caught_up,
+    database,  # noqa: F811
+    data_dir,  # noqa: F811
+    client,
+):
+    annotation = pytest.importorskip("argus_vlm.annotation")
+    folder, requests, later = caught_up
+    for line in folder.lines:
+        annotation.AnnotationStateRecord.model_validate(line)
+    summary = bind_annotations(database, data_dir, folder.folder).summary()
+    assert summary["requests"] == 9 and summary["bound_to_sightings"] == 7
+    assert summary["states_appended"] == 9 + 6
+    assert bind_annotations(database, data_dir, folder.folder).summary()["states_appended"] == 0
+
+    queue_full = observation_at(database, 12 * S)
+    with database.unit_of_work() as session:
+        trace = show_observation(session, queue_full.observation_id)
+        views = annotation_views(session, queue_full.run_id)
+        assert verify(session, data_dir, queue_full.run_id)["consistent"]
+    # One capture, the in-flight one: the late description is of the picture taken in flight.
+    (crop,) = trace["crop_captures"]
+    assert crop["capture_id"] == requests["queue_full"]["capture_id"]
+    assert crop["selection"] == "first_sighting"
+    states = [(a["request_kind"], a["status"]) for a in trace["annotations"]]
+    assert states == [
+        ("first_sighting", "pending"),
+        ("first_sighting", "skipped"),  # the in-flight record, unchanged
+        ("after_landing", "pending"),
+        ("after_landing", "completed"),
+    ]
+    assert {a["capture_id"] for a in trace["annotations"]} == {crop["capture_id"]}
+    assert {a["capture_time_ns"] for a in trace["annotations"]} == {12 * S}
+    in_flight = next(
+        v for v in views if v["annotation_id"] == requests["queue_full"]["annotation_id"]
+    )
+    assert (in_flight["kind"], in_flight["reason"]) == ("first_sighting", "queue_full")
+
+    listed = get(client, "/sightings").json()
+    sightings = {s["capture_time_ns"] // S: s for s in listed}  # 12 s has two: by ID below
+    caught = next(s for s in listed if s["observation_id"] == str(queue_full.observation_id))
+    assert caught["annotation"]["kind"] == "after_landing"
+    assert caught["annotation"]["status"] == "completed"
+    assert caught["annotation_requests"] == 2
+    assert sightings[16]["annotation"]["kind"] == "after_landing"  # deferred in flight
+    assert sightings[16]["picture"] == "crop"
+    assert sightings[14]["annotation"]["reason"] == "run_ended"
+    assert sightings[10]["annotation"]["kind"] == "first_sighting"  # described in flight
+    after = get(client, "/annotations?kind=after_landing").json()
+    assert sorted(a["capture_time_ns"] // S for a in after) == [12, 14, 16]
+    assert all(a["model_label"] == "development model, not admitted" for a in after)
+    assert len(get(client, "/annotations?kind=first_sighting").json()) == 4
+
+
 def test_the_api_returns_nothing_without_a_run(client):
     assert get(client, "/sightings").json() == []
     assert get(client, "/annotations").json() == []

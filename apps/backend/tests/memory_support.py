@@ -433,6 +433,15 @@ class AnnotationRun:
             "images_sha256": sha(b"images section"),
         }
 
+    def after_landing(self, t_ns: int, in_flight: dict | None = None) -> dict:
+        """#162: an after-landing request on its first sighting's own capture: the in-flight
+        request's capture ID and images when there was one, else (deferred in flight) new."""
+
+        if in_flight is None:
+            return self.request("after_landing", t_ns)
+        assert in_flight["capture_time_ns"] == t_ns
+        return in_flight | {"annotation_id": str(uuid.uuid4()), "kind": "after_landing"}
+
     def state(self, request: dict, status: str, *, seconds: float = 4.0, **fields) -> dict:
         requested = datetime(2026, 12, 10, 6, 0, tzinfo=UTC)
         annotation = {

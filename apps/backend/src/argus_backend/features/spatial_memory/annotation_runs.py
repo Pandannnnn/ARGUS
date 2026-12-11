@@ -7,7 +7,10 @@ when Spatial Memory ingests the sightings (#92's ingest), the same command binds
 - a first sighting (or re-inspection) to the sighting of its detector candidate, as a
   ``CropCapture`` with the worker's own capture ID, crop window and images, so a late answer
   stays on the original image and capture time;
-- a periodic frame to a frame capture only: it never creates or touches a sighting.
+- a periodic frame to a frame capture only: it never creates or touches a sighting;
+- an after-landing request (#162) to its first sighting's own crop capture (the same capture
+  ID, crop and capture time as the in-flight request), labelled ``after_landing``: the late
+  description is of the picture taken in flight, and the in-flight states stay as they were.
 
 Binding is idempotent and append-only: states already recorded are checked, not rewritten,
 and a later bind appends only the states written since (a pending request that finished).
@@ -21,6 +24,7 @@ import json
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from uuid import UUID
 
@@ -49,7 +53,8 @@ from sqlalchemy.orm import Session
 
 RUN_KIND = "argus.vlm-annotation-run"
 STATE_KIND = "argus.vlm-annotation-state"
-SIGHTING_KINDS = ("first_sighting", "reinspection")
+SIGHTING_KINDS = ("first_sighting", "reinspection", "after_landing")
+AFTER_LANDING = "after_landing"
 KINDS = (*SIGHTING_KINDS, "periodic")
 
 
@@ -216,7 +221,8 @@ def bind_sighting(
             session,
             data_dir,
             observation.observation_id,
-            selection=request["kind"],
+            # An after-landing request's capture is its first sighting's (#162).
+            selection="first_sighting" if request["kind"] == AFTER_LANDING else request["kind"],
             crop_file=resolve(folder, request["crop"]),
             context_file=resolve(folder, request["context"]),
             capture_id=capture_id,
@@ -231,7 +237,8 @@ def bind_sighting(
             .order_by(SemanticAnnotationRecord.state_index)
         )
     )
-    _append(session, chain, recorded, append_annotation, result)
+    append = partial(append_annotation, request_kind=request["kind"])
+    _append(session, chain, recorded, append, result)
     return True
 
 
