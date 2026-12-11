@@ -108,7 +108,7 @@ class Procs:
         proc = subprocess.Popen(
             ["bash", "-c", command],
             cwd=ROOT,
-            env=os.environ | (env or {}),
+            env=os.environ | {"PYTHONUNBUFFERED": "1"} | (env or {}),
             stdout=handle,
             stderr=subprocess.STDOUT,
             start_new_session=True,
@@ -258,8 +258,8 @@ def run(args) -> int:
             f"--out {folders['det']} --condition source={archive.name} --condition m2-syn01=e2e",
             ros,
         )
-        procs.wait_log("detector", "subscribed", 120)
-        procs.wait_log("vlm", "following", 120)
+        procs.wait_log("detector", "subscribed", 400)
+        procs.wait_log("vlm", "following", 300)
         mark("detector subscribed; worker following")
         executor_args = {
             "use_sim_time": "true",
@@ -282,7 +282,7 @@ def run(args) -> int:
             f"exec python3 -m argus_executor.executor_node --ros-args {params}",
             ros | {"ARGUS_EXECUTOR_KEY": backend["executor"]},
         )
-        procs.wait_log("executor", "observation journal", 60)
+        procs.wait_log("executor", "observation journal", 120)
         mark("executor journal following")
         procs.start(
             "slam",
@@ -414,17 +414,31 @@ def readback(out, api, run_id, env, folders, cut_start, cut_end, timeline) -> di
         row[0]: datetime.fromisoformat(row[1]).replace(tzinfo=UTC)
         for row in db.execute("SELECT observation_id, recorded_at FROM observations")
     }
-    before_description = after_description = 0
+    # When each sighting's frame was written on the vehicle, and whether that was during the cut.
+    frame_wall = {}
+    for frame in lines(folders["det"] / "detections.jsonl"):
+        for region in frame.get("regions", []):
+            if region.get("candidate"):
+                frame_wall[region["candidate_id"]] = frame["timing"]["finished_wall_ns"] / 1e9
+    candidates = dict(db.execute("SELECT observation_id, detection_candidate_id FROM observations"))
+    lags = {"outside_cut": [], "during_cut": []}
+    for obs, rec in recorded_at.items():
+        written = frame_wall.get(str(uuid_of(candidates[obs])))
+        if written is not None:
+            during = cut_start <= written <= cut_end
+            lags["during_cut" if during else "outside_cut"].append(rec.timestamp() - written)
+    descriptions = Counter()
     for a in views["annotations"]:
         if a["observation_id"] and a["status"] == "completed" and a["finished_at"]:
             obs = a["observation_id"].replace("-", "")
-            rec = recorded_at.get(obs) or recorded_at.get(a["observation_id"])
+            rec = recorded_at.get(obs)
             if rec is None:
                 continue
-            if rec <= datetime.fromisoformat(a["finished_at"].replace("Z", "+00:00")):
-                before_description += 1
-            else:
-                after_description += 1
+            finished = datetime.fromisoformat(a["finished_at"].replace("Z", "+00:00"))
+            written = frame_wall.get(str(uuid_of(candidates[obs])), 0)
+            during = "during_cut" if cut_start <= written <= cut_end else "outside_cut"
+            order = "recorded_first" if rec <= finished else "described_first"
+            descriptions[f"{during}: {order}"] += 1
     verify_1 = json.loads(_admin(env, "verify", "--run-id", run_id)[1])
     list_1 = _admin(env, "list", "--run-id", run_id)[1]
     code, ingest = _admin(
@@ -479,8 +493,8 @@ def readback(out, api, run_id, env, folders, cut_start, cut_end, timeline) -> di
             "first_estimate": dict(first_versions),
             "latest_estimate": dict(last_versions),
             "depth": dict(Counter(s["depth"] for s in views["sightings"])),
-            "described_after_recorded": before_description,
-            "described_before_recorded": after_description,
+            "sync_lag_s": {k: summary(v) for k, v in lags.items()},
+            "completed_descriptions": dict(descriptions),
             "annotations": dict(
                 Counter(f"{a['kind']}: {a['status']}" for a in views["annotations"])
             ),
@@ -488,7 +502,76 @@ def readback(out, api, run_id, env, folders, cut_start, cut_end, timeline) -> di
         "verify": {"before_ingest": verify_1, "after_ingest": verify_2},
         "ingest_after_sync": json.loads(ingest) if code in (0, 1) and ingest.strip() else ingest,
         "list_unchanged_by_ingest": list_1 == list_2,
+        "same_as_after_flight_ingest_alone": ingest_only(env, folders, run_id),
         "uploads": dict(Counter(t["outcome"] for t in trace)),
+    }
+
+
+def uuid_of(value: str) -> str:
+    text = value.replace("-", "")
+    return f"{text[:8]}-{text[8:12]}-{text[12:16]}-{text[16:20]}-{text[20:]}"
+
+
+def summary(values: list[float]) -> dict | None:
+    if not values:
+        return None
+    ordered = sorted(values)
+    return {
+        "n": len(ordered),
+        "p50": round(ordered[len(ordered) // 2], 2),
+        "p95": round(ordered[min(len(ordered) - 1, int(0.95 * len(ordered)))], 2),
+        "max": round(ordered[-1], 2),
+    }
+
+
+def ingest_only(env: dict, folders: dict, run_id: str) -> dict:
+    """The same folders through #92's after-flight ingest alone, into a second (ended) run of the
+    same store: the locations must match the live-synchronized run's."""
+
+    import uuid as uuid_module
+
+    from argus_backend.features.runs.models import ClockKind
+    from argus_backend.features.runs.repository import add_run
+    from argus_backend.features.spatial_memory.ingest import IngestInputs, ingest
+    from argus_backend.features.spatial_memory.queries import list_observations
+    from argus_backend.infrastructure.database import Database
+
+    database = Database(env["ARGUS_DATABASE_URL"])
+    now = datetime.now(UTC)
+    with database.unit_of_work() as session:
+        other = add_run(
+            session,
+            run_id=uuid_module.uuid4(),
+            clock_kind=ClockKind.SIMULATION,
+            created_at=now,
+            ended_at=now,
+            label="m2-syn01: after-flight ingest only, for comparison",
+        ).run_id
+    inputs = IngestInputs(
+        detection_run=folders["det"], depth_run=folders["dpt"], slam_run=folders["slam"]
+    )
+    ingest(database, Path(env["ARGUS_DATA_DIR"]), inputs, run_id=other)
+
+    def located(rid) -> dict:
+        with database.unit_of_work() as session:
+            return {
+                (o["capture_time_ns"], round(o["confidence"], 6)): (
+                    o["status"],
+                    o["unresolved_reason"],
+                    [round(x, 6) for x in o["position_enu"]] if o["position_enu"] else None,
+                )
+                for o in list_observations(session, rid)
+            }
+
+    live, offline = located(uuid_module.UUID(run_id)), located(other)
+    database.dispose()
+    differing = sorted(str(k) for k in set(live) | set(offline) if live.get(k) != offline.get(k))
+    return {
+        "ingest_only_run_id": str(other),
+        "sightings_live": len(live),
+        "sightings_ingest_only": len(offline),
+        "identical": not differing,
+        "differing": differing[:20],
     }
 
 
