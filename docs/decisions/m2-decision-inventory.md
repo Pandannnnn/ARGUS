@@ -1,6 +1,6 @@
 # M2 owner-decision inventory
 
-Compiled on 2026-12-11 for [#170 (ADR reconciliation)](https://github.com/Pandannnnn/ARGUS/issues/170). It lists every owner decision recorded for the M2 work:
+Compiled on 2026-12-11 for [#170 (ADR reconciliation)](https://github.com/Pandannnnn/ARGUS/issues/170). It lists every owner decision recorded for the M2 work, and, kept distinct, the choices agents took under the owner's AFK rule (take the Recommended option and log it):
 - issues #83–#101, #126 (survey patterns), #147 (stereo matcher v2) and #151 (ORB-SLAM3 input gaps): grill outcomes, approvals, amendments and owner notes, in the issue bodies and comments;
 - their evidence files in [`docs/evidence/`](../evidence/);
 - the agents' AFK decision log, quoted in [AFK decision log](#afk-decision-log) below.
@@ -19,8 +19,9 @@ This records decisions; it re-decides none. Each decision has one row, under the
 | **Total** | **169** |
 | Architecture | 20 |
 | Implementation | 149 |
+| of which AFK choices (agents, under the owner's rule; not owner decisions) | 17: D134–D138, D158–D169 (all implementation) |
 
-The 169 count every settled grill item, amendment, owner note and AFK choice. #170's own description counted 43 decisions in the evidence files' *owner decisions* sections; all of them are included here. Rows marked "superseded" are kept to show the history.
+The 169 count every settled grill item, amendment, owner note and AFK choice. The 17 AFK choices were made by agents under the owner's rule, not by the owner; none is architecture-level, so every ADR change below rests on an owner decision. Rows that also cite the AFK log because the owner answered a logged question (D039, D040, D045, D107, D112, D117) are owner decisions. #170's own description counted 43 decisions in the evidence files' *owner decisions* sections; all of them are included here. Rows marked "superseded" are kept to show the history.
 
 ## ADR changes
 
