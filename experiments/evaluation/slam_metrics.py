@@ -250,7 +250,7 @@ def fit_rigid(est: np.ndarray, truth: np.ndarray) -> dict:
     d = np.sign(np.linalg.det(vt.T @ u.T)) or 1.0
     r = vt.T @ np.diag([1.0, 1.0, d]) @ u.T
     t = my - r @ mx
-    angle = math.degrees(math.acos(max(-1.0, min(1.0, (np.trace(r) - 1) / 2))))
+    angle = _angle_deg(r)
     tilt = math.degrees(math.acos(max(-1.0, min(1.0, float(r[2, 2])))))
     return {
         "rotation": r,
@@ -281,7 +281,11 @@ def _rot(q: Quat) -> np.ndarray:
 
 
 def _angle_deg(r: np.ndarray) -> float:
-    return math.degrees(math.acos(max(-1.0, min(1.0, (np.trace(r) - 1) / 2))))
+    """Rotation angle of ``r`` in degrees. ``atan2`` of the sine and cosine parts stays exact
+    for small angles, where ``acos((trace - 1) / 2)`` loses precision (about 1e-6 degrees)."""
+
+    axis = np.array([r[2, 1] - r[1, 2], r[0, 2] - r[2, 0], r[1, 0] - r[0, 1]])
+    return math.degrees(math.atan2(float(np.linalg.norm(axis)) / 2, (np.trace(r) - 1) / 2))
 
 
 def rpe(
