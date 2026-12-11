@@ -2,7 +2,7 @@
   "schema_version": 1,
   "configuration_id": "orbslam3-stereo-inertial-v1",
   "pipeline": "orbslam3_stereo_inertial",
-  "version": 1,
+  "version": 2,
   "upstream": {
     "orbslam3_commit": "4452a3c4ab75b1cde34e5505a36ec3f9edcdc4c4",
     "patched_tree": "f83934d12f3c9c269540a53e0779b22f8e66b723"
@@ -42,5 +42,5 @@
     "issue": 91,
     "evidence": "docs/evidence/m2-slm01.md"
   },
-  "note": "ORB-SLAM3 stereo-inertial on the stereo-v1 rig: upstream pins and patches, the settings generator with its tuning values, the rig and the vehicle calibration the settings are generated from. `runtime` is what the running adapter must report (#97). Admitted by #91 (M2-SLM01): the adapter's history admission and its evidence record. #161 re-pinned the rig, calibration and settings in place: only the GUI-only cone length changed; every ORB-SLAM3 value is the same."
+  "note": "ORB-SLAM3 stereo-inertial on the stereo-v1 rig: upstream pins and patches, the settings generator, the rig and the vehicle calibration. `runtime` is what the running adapter must report (#97). Admitted by #91 (M2-SLM01). Version 2 (#161): rig and calibration re-pinned for the GUI-only 20 m cones; no ORB-SLAM3 value changed."
 }
