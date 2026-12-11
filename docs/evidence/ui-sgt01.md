@@ -25,7 +25,7 @@ Issue: [#165](https://github.com/Pandannnnn/ARGUS/issues/165). The contract is t
     - It shows the newest 12 and a count of older ones, as the home panel did.
     - It refreshes every 5 s while the mission flies or its run is active (the home panel's rate), else every 15 s.
   - **Home page:** the Sightings panel is gone. One line replaces it (`SightingsSummary`): "N sightings in this run · each mission's page lists what its drone saw", with a link to **Flying now: <objective>** during a flight, else **Latest mission: <objective>** (the newest dispatched or completed mission of the run). It reads the count every 15 s and loads no pictures.
-- Docs: `apps/dashboard/src/features/spatial-memory/README.md`, `apps/dashboard/src/features/missions/README.md`, `apps/backend/.../missions/README.md`, `.../spatial_memory/README.md`, `docs/development.md`, and the README's console and VLM rows. The OpenAPI document and dashboard types are regenerated (the new query parameter).
+- Docs: `apps/dashboard/src/features/spatial-memory/README.md`, `apps/dashboard/src/features/missions/README.md`, `apps/backend/.../missions/README.md`, `.../spatial_memory/README.md`, `docs/development.md`, and the README: an "Added in M2" row for #165, the #95 row (the Sightings list is on each mission page) and the planned M2 follow-ups. The OpenAPI document and dashboard types are regenerated (the new query parameter).
 
 ## Requirements and acceptance criteria
 
