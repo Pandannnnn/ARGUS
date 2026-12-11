@@ -2,7 +2,11 @@
 
 Issue: [#164](https://github.com/Pandannnnn/ARGUS/issues/164). The contract is the issue's "Settled requirements", approved by the owner in session on 2026-12-11. The four drift problems in the issue come from the owner's main checkout that day, where two attempts failed before one flew.
 
-**Status:** built and checked in controlled tests and a dry check on the reference laptop. **The live run by the guide is still to be flown** (*Live run*).
+**Status:** built and checked in controlled tests and a dry check on the reference laptop. **The live run by the guide was flown on 2026-12-11** (*Live run results*). The run of record is `m2run01-live-3`:
+- no PX4 failsafe; 3 of #91's 4 pass marks pass (memory fails);
+- the alignment froze `aligned`;
+- 641 of 2,328 sightings resolved;
+- the recording verdict failed on a 1.96 s simulator stall.
 
 ## What was built
 
@@ -111,7 +115,7 @@ The dry sessions are kept in `/home/pandan/ARGUS/data/runs/doc-m2run01-dry-*` (g
 
 ## Live run (machine tab)
 
-**Not flown yet.** One live run by the guide, without the 3D view, on the reference laptop, outside the loopback-only namespace.
+One live run by the guide (flown 2026-12-11, *Live run results*), without the 3D view, on the reference laptop, outside the loopback-only namespace.
 
 1. **Setup.** From the checkout that will fly (the main checkout after merge, or this branch's worktree), `git pull`, then:
    - the README's M2 one-time setup, but **only what the preflight reports**;
@@ -135,14 +139,50 @@ The dry sessions are kept in `/home/pandan/ARGUS/data/runs/doc-m2run01-dry-*` (g
    - the recording verdict and the sightings count from terminal 5's final printout.
 4. **If the flight fails** (a PX4 failsafe, or no landing): fly once more as `m2run01-live-2` and record both.
 
+## Live run results (2026-12-11)
+
+Machine tab, at `7519bde` (this branch, clean tree), from this worktree, on the reference laptop.
+- It ran outside the loopback namespace, with **no 3D view**.
+- **Environment:** `ARGUS_DATA=/home/pandan/ARGUS/data`, `ARGUS_ROS_INSTALL=/home/pandan/ARGUS/runtime/ros2_ws/install` (main's executor build) and `ARGUS_VLM_WEIGHTS` (the SmolVLM-256M stand-in on D:), as *Live run* step 1 allows from a worktree.
+- **No ORB overrides:** main's default ORB-SLAM3 node and adapter were rebuilt first with #151's guard (machine tab, item 15). The preflight then ended **`preflight: ok`** with neither `ARGUS_ORB_NODE` nor `ARGUS_SLAM_INSTALL` set.
+- **Gateway:** an OpenClaw gateway was already answering on 18789 (another tab's, `openclaw --profile argus`), so terminal 1 reused it.
+
+**How the guide was followed:**
+- Terminals 2–6 ran in the guide's order. Each moved on at the guide's "wait for" line: `M2 session … is up`, `stack ready: uav-1 fresh`, `live: waiting for …`, `>>> NOW`, `report emitted for flood-dev-a`, `>>> DONE`.
+- Terminal 2 ran under `flock` on the heavy lock, so the launcher waited its turn.
+- **Every dashboard step was done in the real dashboard** by Playwright, as the operator for the AFK owner:
+  - **Run setup:** sign in as `operator`; **New profile** (uav-1, `flood-dev-a`/`baseline`, report source `m2-flood-dev-a`, `orbslam3-stereo-inertial-v1`); **Save profile**; **Prepare launch**; then **Start run** once **Ready to start** (`apps/dashboard/evidence/run-setup-real.mjs`).
+  - **Mission:** open it under **Needs your review**; check the route; **Approve** and confirm; **Dispatch** and confirm; then **End run** after `>>> DONE`. The script approved only after a read-API check that the proposal was OpenClaw's, over `flood-dev-a`, a lawnmower with every waypoint at 12 m.
+- Screenshots of each step are in `data/runs/m2run01-live-N/operator/`.
+
+| | `m2run01-live-1` | `m2run01-live-2` | **`m2run01-live-3` (run of record)** |
+|---|---|---|---|
+| Checklist green, run started | yes; start HTTP 201, run `8f3c579a` | yes; start HTTP 201 | **yes; start HTTP 201, run `44941873`** |
+| OpenClaw's proposal | `flood-dev-a`, `lawnmower/1`, 26 waypoints, all 12 m (mission `cc543e9a`, route `sha256:60e4f0da…`) | **none:** the analysis failed with "tool check failed: timeout: no response within 60 s". Nothing was approved or dispatched. | **`flood-dev-a`, `lawnmower/1`, 26 waypoints, all 12 m** (mission `3c4f7f1e`, the same route hash `sha256:60e4f0da…`) |
+| Flight | completed, landed and disarmed, but **PX4 failsafe** `offboard_control_signal_lost` (AUTO_RTL and AUTO_LAND, then back to OFFBOARD; 840 ms of log dropouts) | not flown | **completed, landed and disarmed at (0.49, −0.46) m, no PX4 failsafe.** `offboard_control_signal_lost` was raised once with a brief AUTO_LAND, but no failsafe became active. |
+| #91's pass marks | failsafe FAIL; RTF 0.979 PASS; ORB-SLAM3 keeps up PASS (12,060 processed, 897 dropped); memory FAIL (swap +2,296 MB) | — | **failsafe PASS; RTF 0.962 PASS; ORB-SLAM3 keeps up PASS** (12,801 = 11,744 processed + 1,050 dropped + 4 unpaired + 3 pending; delay growth −55 ms); **memory FAIL** (swap +2,027 MB, min MemAvailable 1,125 MB) |
+| Alignment | `alignment_missing` (1 paired sample in the window) | — | **aligned** (version 48 after re-fits, residual RMS 0.34 m; initialization 13.7 s after takeoff) |
+| Recording verdict | failed: (a) the failsafe; (b) IMU gap 1.26 s | — | **failed: (b) IMU arrival gap 1.96 s > 0.5 s** |
+| Sightings | 2,335, 0 resolved (no alignment) | — | **2,328, 641 resolved** |
+| Journal sync | acknowledged through entry 44,665 | — | acknowledged through entry 43,688; 43,599 applied, 86 excluded (34 before takeoff, 5 after landing, 47 without a sighting), 3 refused |
+| Read-back | consistent, 0 problems, 0 orphans | — | **consistent, 0 problems, 0 orphans** |
+
+**The re-fly.** `m2run01-live-1`'s PX4 failsafe triggered the guide's re-fly. The first re-fly, `m2run01-live-2`, stopped before dispatch: the shared gateway timed out on the tool check, so it never flew. After `argus-admin openclaw check-tools` passed again (13.5 s), `m2run01-live-3` flew as the single re-fly (AFK decision, 2026-12-11).
+
+**Findings:**
+- **The memory pass mark fails in every full live run.** Swap grew by 2.0–2.3 GB beside the detector, depth, ORB-SLAM3, the VLM stand-in, the recorder and the stack. The recording's simulator stalls (1.3–2.0 s) and the brief offboard-signal losses come with that pressure. The PX4 flight itself completed in both flown runs. As in M2-QA01, the full M2 pipeline is at the edge of the 8 GB reference laptop even without the 3D view.
+- **The shared OpenClaw gateway can time out under load.** One analysis failed its 60 s tool check, then passed 13.5 s later. The guide's terminal 1 runs it in the same session.
+
+**Kept:** `data/runs/m2run01-live-{1,2,3}` and the recordings `data/replay/m2run01-live-{1,3}`, with each run's screenshots, pass marks, read-back and logs.
+
 ## Acceptance
 
 | # | Criterion | Evidence | Status |
 |---|---|---|---|
 | 1 | README has an M2 section a person can follow from a fresh checkout to a flown configured run, with the dashboard steps done by the operator | [Run M2 in simulation](../../README.md#run-m2-in-simulation-manual): one-time setup, the terminal table with "wait for" lines, the dashboard steps; M1's section unchanged and labelled M1 | Written; proven by the live run |
 | 2 | The preflight catches each of the four drift problems (controlled fixtures) and passes on a correct setup | *Controlled checks* (drift 1–4 and the correct setup); *Dry check* A and B on this laptop | **Met** |
-| 3 | The launcher brings up the backend and dashboard for a generated scene; the guide's remaining terminals bring up the rest, and the checklist turns green | *Dry check* C: backend, dashboard, catalog, profile, prepare and verification for `flood-dev-a`. The stack, ORB-SLAM3 and a green checklist need the live run | Partly: launcher shown; the rest is the live run |
-| 4 | One live run by the guide (without the 3D view), with its result and #91's pass marks | *Live run* | **Open** |
+| 3 | The launcher brings up the backend and dashboard for a generated scene; the guide's remaining terminals bring up the rest, and the checklist turns green | *Dry check* C: backend, dashboard, catalog, profile, prepare and verification for `flood-dev-a`. The stack, ORB-SLAM3 and a green checklist need the live run | **Met**: in all three live sessions the stack and ORB-SLAM3 came up and the checklist turned green |
+| 4 | One live run by the guide (without the 3D view), with its result and #91's pass marks | *Live run results*: `m2run01-live-3`, with `-1` (failsafe) and `-2` (no dispatch) recorded | **Met**, with the limits recorded (memory pass mark, recording verdict) |
 
 ## Limits
 
