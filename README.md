@@ -12,7 +12,7 @@ ARGUS is an undergraduate thesis project for human-supervised multi-UAV disaster
 |---|---|
 | FastAPI health endpoint and OpenAPI | Chat-style AI mission revision (idea, after M1) |
 | Separate operator, agent and executor credentials (hashed keys, scope checks, `whoami`) | |
-| Operator console: password sign-in, review with route sketch and evidence, approve/modify/defer/reject/dispatch, live flight supervision with abort, manual missions, runs and exports (light/dark, desktop/phone) | Visual design pass (#70) |
+| Operator console: password sign-in, review with route sketch and evidence, approve/modify/defer/reject/dispatch, live flight supervision with abort, each mission's sightings on its mission page (picture, position, development-model description; the home page keeps a count and a link), manual missions, runs and exports (light/dark, desktop/phone) | Visual design pass (#70) |
 | Versioned event metadata plus mission, execution and principal contracts | Three-UAV operation |
 | SQLite persistence with Alembic migrations; run recording (manifest, events, model exchanges, artifacts, export) | Spatial-memory tables |
 | Mission proposals and manual missions with operator review (modify/defer/reopen/reject, immutable revisions, zone catalog caps), deterministic routes with live readiness | |
@@ -22,7 +22,7 @@ ARGUS is an undergraduate thesis project for human-supervised multi-UAV disaster
 | UAV registry, executor telemetry summaries and a fleet board with explicit freshness, availability and one execution slot per UAV | |
 | ROS 2 executor flying authorized missions with one PX4 SITL UAV: local journal, approved-speed route following, local checks, operator abort, ground-link and restart recovery | |
 | Verified one-UAV PX4/Gazebo SITL smoke flight (developer tool, no mission authority) and an optional flood scene for the demo zone | |
-| Asynchronous VLM descriptions of sightings with a development model (not admitted): in flight only first sightings with detector confidence ≥ 0.3 (`annotation-*-v2` settings), every other first sighting described after landing on its in-flight picture, labelled "after landing" in the API and the dashboard's Sightings list | M3 fine-tuned, qualified VLM |
+| Asynchronous VLM descriptions of sightings with a development model (not admitted): in flight only first sightings with detector confidence ≥ 0.3 (`annotation-*-v2` settings), every other first sighting described after landing on its in-flight picture, labelled "after landing" in the API and in each mission page's Sightings list | M3 fine-tuned, qualified VLM |
 | Python/frontend checks and lockfiles | Stereo/IMU perception, SLAM and spatial-memory revisions |
 | Architecture and dependency-ordered issue contracts | Three-UAV coordination, interruption recovery and experiments |
 
