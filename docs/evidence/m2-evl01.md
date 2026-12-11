@@ -4,11 +4,11 @@ Issue: [#100](https://github.com/Pandannnnn/ARGUS/issues/100). The contract is t
 
 **Every result here is DEVELOPMENTAL.** There are no pass/fail thresholds and no winner; pipeline selection is #111, and full RQ1–RQ3 scoring with a frozen protocol is M5 work.
 
-**Status (2026-12-11): IN PROGRESS. 14 of the 24 replays are done and scored; 10 remain.** The session was wrapped up by the owner's instruction before the rest ran.
-- **Done:** the truth sidecar option on #89's recorder, the guard tests, the estimator-neutral scorer with its known-error fixtures, the common resource sampler, and the scripts for the flights and the replays.
-- **Recorded (machine tab):** all four recordings, accepted, each with its sealed true path: `evl01-lawn5-1`, `evl01-perim5-1`, `evl01-loop5-1`, `evl01-perim8-1`. Two further attempts, `evl01-lawn5-1-rejected-imu-gap` and `evl01-perim8-1-rejected-imu-gap`, failed check (b) on IMU gaps and are kept as rejected; they are not scored.
-- **Replays done (14):** `evl01-lawn5-1` r1–r3 for both estimators, `evl01-perim5-1` r1–r3 for both, and `evl01-loop5-1` r1 for both.
-- **Remaining (10):** `evl01-loop5-1` r2–r3 for both estimators and `evl01-perim8-1` r1–r3 for both (*Next steps*).
+**Status (2026-12-11): complete. All 24 replays are done and scored, with the failures kept.**
+- **Built:** the truth sidecar option on #89's recorder, the guard tests, the estimator-neutral scorer with its known-error fixtures, the common resource sampler, and the scripts for the flights and the replays.
+- **Recorded (machine tab):** four accepted recordings, each with its sealed true path: `evl01-lawn5-1`, `evl01-perim5-1`, `evl01-loop5-1` and `evl01-perim8-1`. Two further attempts, `evl01-lawn5-1-rejected-imu-gap` and `evl01-perim8-1-rejected-imu-gap`, failed check (b) on IMU gaps and are kept as rejected; they are not scored.
+- **Replayed:** 3 replays per estimator per recording, 24 in all. 14 ran on 2026-12-10; the other 10 (`loop5` r2–r3, `perim8` r1–r3) ran on 2026-12-11 after a WSL restart, from the same commit and adapter install.
+- **Two real failures, kept:** ORB-SLAM3 crashed (SIGSEGV) in one `perim8` replay, and VINS-Fusion diverged on all three `perim8` replays (*Findings*).
 
 ## What exists
 
@@ -124,9 +124,9 @@ uv run --frozen python experiments/evaluation/slam_score.py summarize \
 
 VINS-Fusion runs as configured: upstream `multiple_thread: 1`, so every second 20 Hz frame is estimated, with `loop_fusion` on.
 
-## Results (partial: 14 of 24 replays)
+## Results
 
-Replays at `3f663c9` (this branch with main merged, clean tree), adapters built from that commit into `~/argus-deps/evl01/argus_install`. Each replay ran alone under the shared heavy-job lock after the `ps` check; several waited for other agents' jobs (#94's VLM and #151's ORB-SLAM3 runs). Scores: `data/evaluation/evl01/<recording>/`; summary: `data/evaluation/evl01/summary/`.
+Replays at `3f663c9` (this branch with main merged, clean tree), adapters built from that commit into `~/argus-deps/evl01/argus_install`. Each replay ran alone under the shared heavy-job lock after the `ps` check; several waited for other agents' jobs (#94's VLM, #95's detector and #151's ORB-SLAM3 runs). Scores: `data/evaluation/evl01/<recording>/`; summary: `data/evaluation/evl01/summary/`.
 
 _DEVELOPMENTAL pilot (M2-EVL01, #100): reported without pass/fail thresholds and without a winner; pipeline selection is #111, and formal RQ1-RQ3 scoring is M5 work._
 
@@ -196,77 +196,103 @@ _DEVELOPMENTAL pilot (M2-EVL01, #100): reported without pass/fail thresholds and
 
 #### evl01-loop5-1
 
-2 replays of recording `e7bd7932-06a7-4d0d-8738-3b80cef9a9f2`; every replay read the same sealed manifest: yes.
+6 replays of recording `e7bd7932-06a7-4d0d-8738-3b80cef9a9f2`; every replay read the same sealed manifest: yes.
 
-| Measure | orbslam3-a (n=1) | vins-fusion-a (n=1) | px4-reference (n=1) |
+| Measure | orbslam3-a (n=3) | vins-fusion-a (n=3) | px4-reference (n=1) |
 |---|---|---|---|
-| causal ATE RMSE (m) | 0.508 | 1.19 | 0.112 |
-| causal ATE p95 (m) | 0.732 | 1.88 | 0.151 |
-| causal coverage | 0.892 | 0.938 | 1 |
-| causal coverage after v1 | 1 | 1 | — |
-| failure periods after startup | 0 | 0 | 0 |
-| longest failure after startup (s) | 0 | 0 | 0 |
-| final ATE RMSE, best fit (m) | 0.113 | 0.426 | 0.0752 |
-| final ATE RMSE, latest alignment (m) | 0.482 | 1.16 | — |
-| final coverage | 0.971 | 1 | 1 |
-| RPE 1 m, final (m) | 0.0213 | 0.0269 | — |
-| RPE 5 m, final (m) | 0.0669 | 0.0802 | — |
-| RPE 5 m, final (deg) | 0.135 | 0.901 | — |
-| RPE 1 m, as published (m) | 0.0468 | 0.028 | 0.0476 |
-| RPE 5 m, as published (m) | 0.106 | 0.0813 | 0.151 |
-| alignment v1 residual vs PX4 (m) | 0.107 | 0.206 | — |
-| alignment v1 yaw error vs truth (deg) | -1.9 | -4.37 | — |
-| alignment versions | 40 | 2 | — |
-| capture to pose median (ms) | 20 | 32 | — |
-| capture to pose p95 (ms) | 24 | 80 | — |
-| correction delay median (ms) | 142 | — | — |
-| estimator CPU mean (% of a core) | 111 | 84.4 | — |
-| estimator RSS peak (MB) | 1.21e+03 | 1.37e+03 | — |
-| GPU memory used max (MB) | 0 | 0 | — |
-| replay achieved rate | 1 | 1 | — |
-| replay max lateness (s) | 0.192 | 0.134 | — |
+| causal ATE RMSE (m) | 0.5 [0.442–0.551] | 1.18 [1.15–1.19] | 0.112 |
+| causal ATE p95 (m) | 0.748 [0.69–0.822] | 1.84 [1.79–1.88] | 0.151 |
+| causal coverage | 0.892 [0.892–0.892] | 0.938 [0.938–0.938] | 1 |
+| causal coverage after v1 | 1 [1–1] | 1 [1–1] | — |
+| failure periods after startup | 0 [0–0] | 0 [0–0] | 0 |
+| longest failure after startup (s) | 0 [0–0] | 0 [0–0] | 0 |
+| final ATE RMSE, best fit (m) | 0.0844 [0.0528–0.113] | 0.417 [0.397–0.429] | 0.0752 |
+| final ATE RMSE, latest alignment (m) | 0.48 [0.432–0.526] | 1.14 [1.11–1.16] | — |
+| final coverage | 0.971 [0.971–0.971] | 1 [1–1] | 1 |
+| RPE 1 m, final (m) | 0.0227 [0.0183–0.0287] | 0.0265 [0.0261–0.0269] | — |
+| RPE 5 m, final (m) | 0.0608 [0.0431–0.0724] | 0.0797 [0.0793–0.0802] | — |
+| RPE 5 m, final (deg) | 0.101 [0.0623–0.135] | 0.877 [0.863–0.901] | — |
+| RPE 1 m, as published (m) | 0.0615 [0.0432–0.0945] | 0.0277 [0.0274–0.028] | 0.0476 |
+| RPE 5 m, as published (m) | 0.111 [0.0828–0.145] | 0.0807 [0.0803–0.0813] | 0.151 |
+| alignment v1 residual vs PX4 (m) | 0.117 [0.107–0.125] | 0.207 [0.206–0.208] | — |
+| alignment v1 yaw error vs truth (deg) | -1.88 [-1.9–-1.87] | -4.35 [-4.37–-4.35] | — |
+| alignment versions | 40 [39–41] | 2 [2–2] | — |
+| capture to pose median (ms) | 20 [20–20] | 29.3 [28–32] | — |
+| capture to pose p95 (ms) | 24 [20–28] | 50.7 [36–80] | — |
+| correction delay median (ms) | 142 [140–143] | — | — |
+| estimator CPU mean (% of a core) | 110 [108–111] | 81.8 [80.2–84.4] | — |
+| estimator RSS peak (MB) | 1.21e+03 [1.21e+03–1.21e+03] | 1.38e+03 [1.37e+03–1.38e+03] | — |
+| GPU memory used max (MB) | 0 [0–0] | 0 [0–0] | — |
+| replay achieved rate | 1 [1–1] | 1 [1–1] | — |
+| replay max lateness (s) | 0.0751 [0.00702–0.192] | 0.0495 [0.00467–0.134] | — |
+
+#### evl01-perim8-1
+
+6 replays of recording `1388ed18-98cb-416b-8d69-2f82914e0188`; every replay read the same sealed manifest: yes.
+
+| Measure | orbslam3-a (n=3) | vins-fusion-a (n=3) | px4-reference (n=1) |
+|---|---|---|---|
+| causal ATE RMSE (m) | 1.01 [0.937–1.09] | 9.47e+05 [9.17e+05–9.8e+05] | 0.197 |
+| causal ATE p95 (m) | 1.7 [1.52–1.88] | 1.52e+06 [1.46e+06–1.59e+06] | 0.304 |
+| causal coverage | 0.485 [0–0.727] | 0.822 [0.79–0.845] | 1 |
+| causal coverage after v1 | 0.667 [0–1] | 0.983 [0.949–1] | — |
+| failure periods after startup | 0 [0–0] | 0.333 [0–1] | 0 |
+| longest failure after startup (s) | 0 [0–0] | 0.833 [0–2.5] | 0 |
+| final ATE RMSE, best fit (m) | 0.0539 [0.0424–0.072] | 5.13e+05 [4.98e+05–5.35e+05] | 0.153 |
+| final ATE RMSE, latest alignment (m) | 0.725 [0.34–0.956] | 8.73e+05 [8.52e+05–9.04e+05] | — |
+| final coverage | 0.689 [0.185–0.941] | 1 [1–1] | 1 |
+| RPE 1 m, final (m) | 0.0392 [0.0322–0.0508] | 3.24e+04 [2.94e+04–3.76e+04] | — |
+| RPE 5 m, final (m) | 0.0794 [0.0547–0.124] | 9.51e+04 [8.85e+04–1.02e+05] | — |
+| RPE 5 m, final (deg) | 0.141 [0.0732–0.243] | 131 [130–131] | — |
+| RPE 1 m, as published (m) | 0.199 [0.0874–0.418] | 3.42e+04 [3.11e+04–3.99e+04] | 0.0691 |
+| RPE 5 m, as published (m) | 0.48 [0.21–0.97] | 9.62e+04 [8.99e+04–1.04e+05] | 0.255 |
+| alignment v1 residual vs PX4 (m) | 0.309 [0.291–0.319] | 4.13e+04 [3.91e+04–4.24e+04] | — |
+| alignment v1 yaw error vs truth (deg) | -1.7 [-1.79–-1.56] | 1.98 [-42.4–90.7] | — |
+| alignment versions | 10.7 [1–16] | 6.33 [2–15] | — |
+| capture to pose median (ms) | 20 [20–20] | 24 [24–24] | — |
+| capture to pose p95 (ms) | 41.3 [24–72] | 131 [28–200] | — |
+| correction delay median (ms) | 117 [112–124] | — | — |
+| estimator CPU mean (% of a core) | 72.8 [43.6–88.6] | 71.8 [70.1–73.5] | — |
+| estimator RSS peak (MB) | 803 [707–851] | 656 [652–661] | — |
+| GPU memory used max (MB) | 746 [0–1.12e+03] | 373 [0–1.12e+03] | — |
+| replay achieved rate | 1 [1–1] | 1 [1–1] | — |
+| replay max lateness (s) | 0.0097 [0.0055–0.0173] | 0.00934 [0.00503–0.0149] | — |
 
 Cells: mean [min–max] over the replays; — not applicable or not available.
 
-**Reading the tables (developmental, no winner):**
+### Findings (developmental, no winner)
+
 - **Identical input.** Every replay of a recording read the same sealed manifest (checked by the summary).
-- **Pacing.** All 14 replays completed at an achieved rate of 1.0. The largest lateness was 0.19 s (ORB-SLAM3 on `loop5` r1), below #89's 0.25 s failure limit; on `lawn5` 0.06–0.08 s and on `perim5` at most 17 ms. No replay failed on pacing.
-- **Causal against final.** Both estimators' final histories fit the true path to 0.08–0.43 m with a rigid fit, but their positions as available in flight, in the mission frame, are 0.5–1.5 m off. The gap is the startup alignment: it fits yaw and translation only (ADR 0026), and its v1 yaw is 0.6–1.9° (ORB-SLAM3) and 2.3–4.4° (VINS-Fusion) off the truth. ORB-SLAM3's final map is also tilted 1.8–3.6° from gravity on `lawn5` (the rigid fit's tilt), which shows up as vertical error under the yaw-only alignment.
-- **Coverage.** No failure period after startup in any of the 14 replays. The startup period (until the first alignment version) is 11–29 % of the flight for ORB-SLAM3 and 6–19 % for VINS-Fusion; ORB-SLAM3 also has no position for the first 2.5 s of the flight (it starts tracking then), so its final coverage is 0.95–0.97.
-- **Spread.** ORB-SLAM3 varies between replays of the same input (causal RMSE 0.92–1.49 m on `lawn5`); VINS-Fusion is nearly deterministic (0.842–0.856 m).
-- **RPE.** As published, ORB-SLAM3's RPE includes its corrections (inertial BAs move earlier samples), so it is larger than its final RPE. VINS-Fusion's final history mixes refined keyframes with raw samples, which shows as about 1–2° of rotation RPE.
-- **Loop closure: none.** Neither estimator closed a loop on `loop5` r1: ORB-SLAM3's corrections were its three inertial initialization stages; VINS-Fusion made only incremental keyframe revisions. The same finding as #91 and #99.
-- **Resources.** ORB-SLAM3 about 78–111 % of one core and 0.8–1.2 GB peak RSS; VINS-Fusion 62–84 % and 0.9–1.4 GB. The GPU numbers are machine-wide and come from other agents' jobs; neither estimator uses the GPU.
-- **PX4's estimate** (reference, not truth): 0.11–0.22 m.
+- **Pacing.** All 24 replays completed at an achieved rate of 1.0. The largest lateness was 0.19 s (ORB-SLAM3 on `loop5` r1), below #89's 0.25 s failure limit. No replay failed on pacing.
+- **ORB-SLAM3 crashed in `perim8` r3.** The node exited with SIGSEGV (139) at 66.7 s of simulation time, just after its first inertial BA and before its alignment window closed; the replay itself completed. The adapter reported the estimator `unavailable` ("node stopped without its end record"). Scored as it happened: causal coverage 0, final coverage 0.185, and one failure period from takeoff to landing, not recovered. Its causal ATE has no samples, so the `perim8` ORB-SLAM3 causal ATE cell averages r1 and r2 only. #91's `loop-1` also saw a SIGSEGV (in `Tracking::PredictStateIMU`); whether this is the same fault is not measured.
+- **VINS-Fusion diverged on all three `perim8` replays.** Its first pose after takeoff (50.9 s) is already about 75 km from the origin, and its positions reach about 1,650–1,830 km by landing, while it reports `tracking`/`degraded` with 11–17 tracked features. Upstream VINS-Fusion's failure detection is disabled, so it never resets. The errors (about 10⁶ m) are real and kept; nothing is dropped. The cause is not measured: its ground phase (initialized at 28.2 s, lost until takeoff at 52.0 s) is like that of the three 5 m recordings, where it did not diverge. The three replays diverge the same way (VINS-Fusion is nearly deterministic on replay).
+- **Causal against final.** Where both run, their final histories fit the true path to 0.04–0.43 m with a rigid fit, but their positions as available in flight are 0.4–1.5 m off in the mission frame. The gap is the startup alignment: it fits yaw and translation only (ADR 0026), and its v1 yaw is 0.6–1.9° (ORB-SLAM3) and 2.3–4.4° (VINS-Fusion, 5 m recordings) off the truth. ORB-SLAM3's final map is also tilted 1.8–3.6° from gravity on `lawn5`, which shows up as vertical error under the yaw-only alignment.
+- **Coverage.** Apart from the two failures above, no failure period after startup in any replay. The startup period (until the first alignment version) is 11–29 % of the flight for ORB-SLAM3 and 6–19 % for VINS-Fusion; ORB-SLAM3 has no position for the first 2–3 s of each flight, so its final coverage is 0.94–0.97 when it runs through.
+- **Spread.** ORB-SLAM3 varies between replays of the same input (causal RMSE 0.92–1.49 m on `lawn5`); VINS-Fusion is nearly deterministic.
+- **RPE.** As published, ORB-SLAM3's RPE includes its corrections (inertial BAs move earlier samples), so it is larger than its final RPE. VINS-Fusion's final history mixes refined keyframes with raw samples, which shows as about 1–2° of rotation RPE on the 5 m recordings.
+- **Loop closure: none** in any of the 24 replays, including the three `loop5` replays per estimator. ORB-SLAM3's global corrections were its inertial initialization stages; VINS-Fusion made only incremental keyframe revisions. The same finding as #91 and #99.
+- **Latency and resources.** Capture to pose: ORB-SLAM3 20 ms median, VINS-Fusion 24–32 ms. ORB-SLAM3 about 73–111 % of one core and 0.8–1.2 GB peak RSS; VINS-Fusion 62–84 % and 0.65–1.4 GB. The GPU numbers are machine-wide and come from other agents' jobs; neither estimator uses the GPU.
+- **PX4's estimate** (reference, not truth): 0.11–0.22 m on every recording.
 
 **Recording notes (machine tab, for the record):** 2 of the 6 recording attempts were rejected by check (b) for IMU gaps (machine stalls of about 2 s) with no VLM running. #94's live flights on the same machine also saw near-total simulator stalls (minimum RTF about 0). The four accepted recordings had no freeze in their capture windows (mean RTF 1.0).
-
-## Next steps
-
-1. With the machine free, from `/home/pandan/ARGUS-worktrees/100-slam-comparison` (the adapter install at `~/argus-deps/evl01/argus_install` matches this branch's `argus_slam`; rebuild with `evl01_build_adapters.sh` if that changes):
-   ```bash
-   experiments/evaluation/scripts/evl01_replays.sh /home/pandan/ARGUS/data/replay/evl01-loop5-1   # keeps r1, runs r2-r3, rescores
-   experiments/evaluation/scripts/evl01_replays.sh /home/pandan/ARGUS/data/replay/evl01-perim8-1  # r1-r3, scores
-   uv run --frozen python experiments/evaluation/slam_score.py summarize \
-     /home/pandan/ARGUS/data/evaluation/evl01/evl01-* --out /home/pandan/ARGUS/data/evaluation/evl01/summary
-   ```
-   The driver skips run folders that exist, so it resumes. It refuses a dirty tree: commit first.
-2. Replace the partial tables above with the full summary, and complete the acceptance table.
-3. Then delete the old recordings without a true path (*Clean-up*), and the new recordings' bags once the evidence is written.
 
 ## Acceptance (current)
 
 | Criterion | Status |
 |---|---|
-| Both configured primary pipelines process the identical checked recording; ATE/RPE conventions, tracking coverage/recovery and failure periods are explicit | **Met on 3 of 4 recordings so far** (14 of 24 replays): both pipelines replayed the identical sealed recording, checked by manifest hash. `loop5` r2–r3 and `perim8` remain. |
-| Latency, correction delay, CPU/RAM/GPU, pacing and initialization/alignment evidence traceable to source versions and clocks | **Met for the 14 replays done:** each score holds them with the run's commit, adapter install, upstream/config/wrapper hashes and clocks. |
+| Both configured primary pipelines process the identical checked recording; ATE/RPE conventions, tracking coverage/recovery and failure periods are explicit | **Met:** both pipelines replayed each of the four sealed recordings 3 times (24 replays), checked by manifest hash. Conventions above; coverage, recovery and every failure period are in each score, including ORB-SLAM3's crash and VINS-Fusion's divergence on `perim8`. |
+| Latency, correction delay, CPU/RAM/GPU, pacing and initialization/alignment evidence traceable to source versions and clocks | **Met:** each score holds them with the run's commit, adapter install, upstream/config/wrapper hashes and clocks. VINS-Fusion's adapter declares no correction delay (unavailable). |
 | Evaluator truth/IDs inaccessible to operational replay/SLAM inputs; known-error analytical fixtures verify the metric calculations | **Met (controlled):** sealed sidecar outside the archive, hash-only manifest, guard tests and the online guard extended; fixtures above. |
 | No detector/depth/person-storage/memory/VLM/training/fleet/full-M2-QA/final-protocol prerequisite | **Met by construction:** the scorer's import closure is checked by a test; the inputs are raw recordings and the SLAM records. |
 | Pilot thresholds/results labelled developmental; full scoring and the formal protocol remain M5 | **Met:** every score and summary carries the developmental label; there are no thresholds and no winner. |
 
 ## Clean-up (owner decision)
 
-The old recordings without a true path (`data/replay/rep05-dev-1`, `slm01-perim-1`, `slm01-loop-1`) and their SITL run folders (`data/runs/rep05-dev-1`, `slm01-perim-rec-1`, `slm01-loop-rec-1`) are deleted once the four new recordings are accepted. #147 (stereo matcher v2) has finished its runs on `slm01-perim-1` and `rep05-dev-1` (coordinator, 2026-12-10), so acceptance is the only remaining condition.
+**Done on 2026-12-11**, after the four new recordings were accepted and #147 (stereo matcher v2) had finished its runs. Deleted the old recordings without a true path and their SITL run folders:
+- `data/replay/rep05-dev-1` (146 MB), `slm01-perim-1` (135 MB) and `slm01-loop-1` (354 MB);
+- `data/runs/rep05-dev-1` (55 MB), `slm01-perim-rec-1` (23 MB) and `slm01-loop-rec-1` (5.7 MB).
+
+Their logs (`*.log`, `*.out`) and the #91/#99 run folders and analyses stay. The four new recordings and their true paths are kept for now. After each replay, its delivery log was deleted and ORB-SLAM3's native batches were gzipped.
 
 ## Limits
 
