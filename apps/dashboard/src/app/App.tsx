@@ -189,7 +189,11 @@ function ConsoleBody({
       />
       <div id="main-content">
         {route.page === "mission" ? (
-          <MissionPage key={route.missionId} missionId={route.missionId} />
+          <MissionPage
+            key={route.missionId}
+            missionId={route.missionId}
+            activeRunId={activeRunId}
+          />
         ) : route.page === "new" ? (
           <ManualMissionPage runId={activeRun?.run_id} />
         ) : route.page === "setup" ? (

@@ -2,7 +2,7 @@
 
 Operator review and supervision (M1-UI01):
 
-- `MissionPage`: evidence, route sketch (with the pattern's landmark or corridor), survey pattern, limits, route generator and hash, readiness, history and the review actions (approve, modify, defer, reopen, reject, dispatch).
+- `MissionPage`: evidence, route sketch (with the pattern's landmark or corridor), survey pattern, limits, route generator and hash, readiness, the sightings its drone captured in flight (`SightingsPanel`, UI-SGT01), history and the review actions (approve, modify, defer, reopen, reject, dispatch).
 - `ActiveFlight`: the live flight card with abort and resolve.
 - `ManualMissionPage`: an operator-written mission for review.
 - `MissionFields`: the editable mission fields shared by Modify and the manual form.

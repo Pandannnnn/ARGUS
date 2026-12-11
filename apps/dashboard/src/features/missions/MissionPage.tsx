@@ -18,6 +18,7 @@ import {
   Status,
   labelled,
 } from "../../shared/ui/status";
+import { SightingsPanel } from "../spatial-memory/SightingsPanel";
 import { FlightCard, openExecution } from "./ActiveFlight";
 import {
   MissionFields,
@@ -44,7 +45,14 @@ const LABEL: Record<Action, string> = {
   modify: "Modify",
 };
 
-export function MissionPage({ missionId }: { missionId: string }) {
+export function MissionPage({
+  missionId,
+  activeRunId,
+}: {
+  missionId: string;
+  /** The active run: this mission's sightings refresh every 5 s while it is its run. */
+  activeRunId?: string;
+}) {
   const request = useApi();
   const [fast, setFast] = useState(false);
   const mission = usePoll(
@@ -208,6 +216,14 @@ export function MissionPage({ missionId }: { missionId: string }) {
       {current ? (
         <EnvelopePanel revision={current} updatedAt={mission.updatedAt} />
       ) : null}
+
+      <SightingsPanel
+        missionId={view.mission_id}
+        runId={view.run_id}
+        uavIds={[...new Set(view.executions.map((e) => e.uav_id))]}
+        dispatched={view.executions.length > 0}
+        active={Boolean(flying) || view.run_id === activeRunId}
+      />
 
       <Panel id="history" title="History" updatedAt={mission.updatedAt}>
         <h3>Executions</h3>
