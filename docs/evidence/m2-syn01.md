@@ -1,6 +1,6 @@
 # M2-SYN01 evidence: persist and synchronize single-UAV semantic observations
 
-**Status (2026-12-11): ready for review.** Built; controlled tests pass; `bash scripts/check` passes; two recording-based end-to-end runs, each with one 60 s upload cut:
+**Status (2026-12-11): implemented and replayed (PR #157).** Built; controlled tests pass; `bash scripts/check` passes; two recording-based end-to-end runs, each with one 60 s upload cut:
 - `syn01-e2e-2` (`evl01-perim5-1`), the main run: **25 of 50 sightings resolved**, the cut 35 s after the first detector frame, everything uploaded once and in order after reconnection, and the after-flight ingest found only repeats. ORB-SLAM3 node from #151 (PR #155, merged to `main` 10 minutes before the run; the run used the build of that same code, see below).
 - `syn01-e2e-1` (`evl01-perim8-1`), the first run: the sync chain held through the cut, but ORB-SLAM3 crashed (exit 139, the input-gap crash fixed by #151 (ORB-SLAM3 input gaps)), so no position resolved.
 
