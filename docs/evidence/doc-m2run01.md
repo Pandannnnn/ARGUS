@@ -2,8 +2,8 @@
 
 Issue: [#164](https://github.com/Pandannnnn/ARGUS/issues/164). The contract is the issue's "Settled requirements", approved by the owner in session on 2026-12-11. The four drift problems in the issue come from the owner's main checkout that day, where two attempts failed before one flew.
 
-**Status:** built and checked in controlled tests and a dry check on the reference laptop. **The live run by the guide was flown on 2026-12-11** (*Live run results*). The run of record is `m2run01-live-3`:
-- no PX4 failsafe; 3 of #91's 4 pass marks pass (memory fails);
+**Status:** built and checked in controlled tests and a dry check on the reference laptop. **The live run by the guide was flown on 2026-12-11** (*Live run results*). The first attempt, `m2run01-live-1`, completed its flight but **with a PX4 failsafe** (`offboard_control_signal_lost`; its failsafe and memory marks failed). `m2run01-live-2` never dispatched (OpenClaw's tool check timed out). The re-fly and run of record is `m2run01-live-3`:
+- no PX4 failsafe; 3 of #91's 4 pass marks pass. The one that fails is `no_memory_crisis` (swap +2,027 MB against a 1,024 MB limit);
 - the alignment froze `aligned`;
 - 641 of 2,328 sightings resolved;
 - the recording verdict failed on a 1.96 s simulator stall.
@@ -12,7 +12,7 @@ Issue: [#164](https://github.com/Pandannnnn/ARGUS/issues/164). The contract is t
 
 | Piece | What it does |
 |---|---|
-| README, [Run M2 in simulation](../../README.md#run-m2-in-simulation-manual) | Structured like the M1 section, which stays and keeps its M1 label. **One-time setup:** the model extra, the executor build, scene generation with the Harmonic environment, the Fuel cache, the ORB-SLAM3 build, the detector and VLM stand-in weights, then the preflight. **Each session:** a terminal table with "wait for" lines. **In the dashboard:** the operator does Run setup (profile, Prepare launch, the launch commands), Start run, the review, Approve and Dispatch. The Gazebo 3D view is optional, with its load warning. |
+| README, [Run M2 in simulation](../../README.md#run-m2-in-simulation) | Structured like the M1 section, which stays and keeps its M1 label. **One-time setup:** the model extra, the executor build, scene generation with the Harmonic environment, the Fuel cache, the ORB-SLAM3 build, the detector and VLM stand-in weights, then the preflight. **Each session:** a terminal table with "wait for" lines. **In the dashboard:** the operator does Run setup (profile, Prepare launch, the launch commands), Start run, the review, Approve and Dispatch. The Gazebo 3D view is optional, with its load warning. |
 | `simulation/scripts/m2_preflight.py` (`m2_run.sh preflight`) | Checks the machine and prints `ok` or `FAIL` for each check, with the command that fixes each problem. It exits 0 only when nothing is wrong. Standard library only; it starts and changes nothing. |
 | `simulation/scripts/m2_run.sh up <name>` (the launcher) | Runs the preflight and refuses to continue on any problem. Then it holds the heavy-job lock and starts, under `data/runs/<name>/`:<br>• a backend on :8000 with its own database and keys, OpenClaw's agent (after `argus-admin openclaw check-tools`) and uav-1 registered;<br>• the scene's zone added to the reviewed zone catalog, and a report monitor `m2-<zone>` watching that zone (the demo monitor's sources and window, its own feed);<br>• the operator login;<br>• the dashboard on :5173.<br>It prints the next steps to the terminal and to `next-steps.txt`. Ctrl-C stops both by PID. |
 | `m2_run.sh stack / slam / perception / report / view <name>` | The guide's other terminals, in #101's proven configuration (`experiments/memory/qa01_flight.sh`):<br>• `stack`: the dashboard's stack command with `<R>` and the token filled in, plus #95's observation journal following the detector, depth, SLAM and annotation folders, the Fuel cache, and the vehicle timeline;<br>• `slam`: the dashboard's ORB-SLAM3 command (`run_adapter.sh live`, #151's guard);<br>• `perception`: waits for the configured run; then the SmolVLM-256M stand-in (`annotation-live-standin-v1`, `--gpu-duty 0.5`), the detector, and the raw recorder (`--with-init-refs --with-truth`). After landing it stops ORB-SLAM3, the detector and the worker, runs depth from the recording's stereo bag while the executor still journals, then the journal sync, the read-back and #91's pass marks;<br>• `report`: the lawnmower report of #126 for the scene's zone;<br>• `view`: the optional 3D view, after the load warning and a y/N prompt. |
@@ -129,7 +129,7 @@ One live run by the guide (flown 2026-12-11, *Live run results*), without the 3D
    ```
 
    From a worktree, also export `ARGUS_DATA=/home/pandan/ARGUS/data` and `ARGUS_ROS_INSTALL=/home/pandan/ARGUS/runtime/ros2_ws/install`, unless the worktree has its own scene, Fuel cache and executor build.
-2. **Follow the README's [Run M2 in simulation](../../README.md#run-m2-in-simulation-manual)**, session `m2run01-live-1`. Do every dashboard step yourself, and do **not** open the 3D view. The launcher takes the heavy lock; nothing else may run.
+2. **Follow the README's [Run M2 in simulation](../../README.md#run-m2-in-simulation)**, session `m2run01-live-1`. Do every dashboard step yourself, and do **not** open the 3D view. The launcher takes the heavy lock; nothing else may run.
 3. **Record** here:
    - the commit;
    - whether the checklist turned green and the run started;
@@ -179,13 +179,13 @@ Machine tab, at `7519bde` (this branch, clean tree), from this worktree, on the 
 
 | # | Criterion | Evidence | Status |
 |---|---|---|---|
-| 1 | README has an M2 section a person can follow from a fresh checkout to a flown configured run, with the dashboard steps done by the operator | [Run M2 in simulation](../../README.md#run-m2-in-simulation-manual): one-time setup, the terminal table with "wait for" lines, the dashboard steps; M1's section unchanged and labelled M1 | Written; proven by the live run |
+| 1 | README has an M2 section a person can follow from a fresh checkout to a flown configured run, with the dashboard steps done by the operator | [Run M2 in simulation](../../README.md#run-m2-in-simulation): one-time setup, the terminal table with "wait for" lines, the dashboard steps; M1's section unchanged and labelled M1 | Written; proven by the live run |
 | 2 | The preflight catches each of the four drift problems (controlled fixtures) and passes on a correct setup | *Controlled checks* (drift 1–4 and the correct setup); *Dry check* A and B on this laptop | **Met** |
 | 3 | The launcher brings up the backend and dashboard for a generated scene; the guide's remaining terminals bring up the rest, and the checklist turns green | *Dry check* C: backend, dashboard, catalog, profile, prepare and verification for `flood-dev-a`. The stack, ORB-SLAM3 and a green checklist need the live run | **Met**: in all three live sessions the stack and ORB-SLAM3 came up and the checklist turned green |
 | 4 | One live run by the guide (without the 3D view), with its result and #91's pass marks | *Live run results*: `m2run01-live-3`, with `-1` (failsafe) and `-2` (no dispatch) recorded | **Met**, with the limits recorded (memory pass mark, recording verdict) |
 
 ## Limits
 
-- The full M2 pipeline is at the edge of the 8 GB reference laptop. M2-QA01 passed #91's flight mark but not all four marks. Its recording had an IMU gap, and ORB-SLAM3 fell behind. The guide does not change the pipeline stages (a non-goal).
+- The full M2 pipeline is at the edge of the 8 GB reference laptop. #91's flight mark passed in M2-QA01 and `m2run01-live-3` but failed in `m2run01-live-1` (a PX4 failsafe), and the memory mark failed in every full live run. The recordings failed their IMU-gap check on simulator stalls. The guide does not change the pipeline stages (a non-goal).
 - The 3D view is optional and warned: the owner's `m2-demo-3` run with it open ended in a PX4 failsafe, with all four pass marks failed.
 - The executor freshness check compares the installed Python modules and launch files with the source. The ORB-SLAM3 node check compares the binary's time with the last commit to its source; an uncommitted source change is not seen.

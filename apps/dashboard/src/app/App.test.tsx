@@ -254,16 +254,19 @@ describe("review and authorization", () => {
     );
   });
 
-  it("keeps the survey pattern on modify unless the operator drops it", async () => {
+  it("keeps the survey pattern on modify by default", async () => {
     signedIn();
     const { user, state } = setup(withSectorSearch());
     await openMission(user);
     await user.click(screen.getByRole("button", { name: "Modify" }));
     expect(
       await screen.findByText(
-        /Kept: sector search: landmark school-side, radius 4 m/,
+        /flies: sector search: landmark school-side, radius 4 m\. Kept unless/,
       ),
     ).toBeInTheDocument();
+    expect(screen.getByLabelText("Pattern")).toHaveValue("sector_search");
+    expect(screen.getByLabelText("Landmark")).toHaveValue("school-side");
+    expect(screen.getByLabelText("Radius (m)")).toHaveValue(4);
     await user.click(
       screen.getByRole("button", { name: "Save as a new revision" }),
     );
@@ -284,12 +287,13 @@ describe("review and authorization", () => {
     const { user, state } = setup(withSectorSearch());
     await openMission(user);
     await user.click(screen.getByRole("button", { name: "Modify" }));
-    await user.click(
-      await screen.findByRole("button", {
-        name: "Fly the zone's lawnmower instead",
-      }),
+    await user.selectOptions(
+      await screen.findByLabelText("Pattern"),
+      "Lawnmower over the whole zone",
     );
-    expect(screen.queryByText(/Kept: sector search/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Landmark")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Radius (m)")).not.toBeInTheDocument();
+    expect(screen.getByText(/Saving changes it/)).toBeInTheDocument();
     await user.click(
       screen.getByRole("button", { name: "Save as a new revision" }),
     );
@@ -299,6 +303,158 @@ describe("review and authorization", () => {
     expect(
       posts(state, `/missions/${MISSION_ID}/review`)[0].body.mission,
     ).not.toHaveProperty("survey");
+  });
+
+  it("offers a lawnmower mission every permitted pattern, with catalog references and bounded defaults", async () => {
+    signedIn();
+    const { user, state } = setup();
+    await openMission(user);
+    await user.click(screen.getByRole("button", { name: "Modify" }));
+    const picker = await screen.findByLabelText("Pattern");
+    expect(picker).toHaveValue("lawnmower");
+    expect(screen.getByText(/flies: the zone's lawnmower/)).toBeInTheDocument();
+    expect(
+      within(picker)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual([
+      "Lawnmower over the whole zone",
+      "Expanding square",
+      "Perimeter sweep",
+      "Sector search",
+      "Corridor scan",
+    ]);
+
+    await user.selectOptions(picker, "Expanding square");
+    const landmark = screen.getByLabelText("Landmark");
+    expect(
+      within(landmark)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["Staging pad (staging-pad)", "School side (school-side)"]);
+    const spacing = screen.getByLabelText("Track spacing (m)");
+    const legs = screen.getByLabelText("Legs");
+    expect(spacing).toHaveValue(2);
+    expect(spacing).toHaveAttribute("min", "1.5");
+    expect(spacing).toHaveAttribute("max", "4");
+    expect(spacing).toHaveAccessibleDescription("1.5–4 m, default 2 m");
+    expect(legs).toHaveValue(8);
+    expect(legs).toHaveAttribute("step", "1");
+    expect(legs).toHaveAccessibleDescription("4–16, default 8");
+
+    await user.selectOptions(landmark, "school-side");
+    await user.clear(legs);
+    await user.type(legs, "6");
+    await user.click(
+      screen.getByRole("button", { name: "Save as a new revision" }),
+    );
+    await waitFor(() =>
+      expect(posts(state, `/missions/${MISSION_ID}/review`)).toHaveLength(1),
+    );
+    expect(
+      posts(state, `/missions/${MISSION_ID}/review`)[0].body.mission.survey,
+    ).toEqual({
+      pattern: "expanding_square",
+      landmark_id: "school-side",
+      track_spacing_m: 2,
+      max_legs: 6,
+    });
+    // The new revision shows the backend's compiled route, its hash and the sketch's landmark.
+    expect(
+      await screen.findByText(/Route and limits \(revision 2\)/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Expanding square from School side (school-side): 6 legs, 2 m spacing",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/expanding_square\/1/)).toBeInTheDocument();
+    expect(screen.getByText("sha256:" + "2".repeat(64))).toBeInTheDocument();
+    expect(screen.getByText(/◆ landmark/)).toBeInTheDocument();
+  });
+
+  it("starts each pattern at its catalog defaults and can return to the kept one", async () => {
+    signedIn();
+    const { user, state } = setup(withSectorSearch());
+    await openMission(user);
+    await user.click(screen.getByRole("button", { name: "Modify" }));
+    const radius = await screen.findByLabelText("Radius (m)");
+    await user.clear(radius);
+    await user.type(radius, "3");
+    const picker = screen.getByLabelText("Pattern");
+    await user.selectOptions(picker, "Perimeter sweep");
+    expect(screen.getByLabelText("Inset from the boundary (m)")).toHaveValue(2);
+    expect(
+      screen.getByText("demo-zone-a's catalog flies this loop 2 times."),
+    ).toBeInTheDocument();
+    await user.selectOptions(picker, "Corridor scan");
+    expect(screen.getByLabelText("Corridor")).toHaveValue("school-axis");
+    expect(screen.getByLabelText("Width (m)")).toHaveValue(4);
+    // Back to the revision's own pattern: its reviewed settings, not the edit or the defaults.
+    await user.selectOptions(picker, "Sector search");
+    expect(screen.getByLabelText("Radius (m)")).toHaveValue(4);
+    expect(
+      screen.getByText(/Kept unless you choose another/),
+    ).toBeInTheDocument();
+    await user.selectOptions(picker, "Corridor scan");
+    await user.click(
+      screen.getByRole("button", { name: "Save as a new revision" }),
+    );
+    await waitFor(() =>
+      expect(posts(state, `/missions/${MISSION_ID}/review`)).toHaveLength(1),
+    );
+    expect(
+      posts(state, `/missions/${MISSION_ID}/review`)[0].body.mission.survey,
+    ).toEqual({
+      pattern: "corridor_scan",
+      corridor_id: "school-axis",
+      width_m: 4,
+    });
+  });
+
+  it("does not send a setting outside the catalog bounds", async () => {
+    signedIn();
+    const { user, state } = setup(withSectorSearch());
+    await openMission(user);
+    await user.click(screen.getByRole("button", { name: "Modify" }));
+    const radius = await screen.findByLabelText("Radius (m)");
+    await user.clear(radius);
+    await user.type(radius, "9");
+    expect(radius).toBeInvalid();
+    await user.click(
+      screen.getByRole("button", { name: "Save as a new revision" }),
+    );
+    expect(posts(state, `/missions/${MISSION_ID}/review`)).toHaveLength(0);
+  });
+
+  it("shows the backend's refusal beside the setting it names", async () => {
+    signedIn();
+    const state = withSectorSearch();
+    const detail =
+      "a sector search of radius 6 m around school-side leaves demo-zone-a's 2 m edge margin; at most 4 m fits there: choose a smaller radius_m";
+    state.failNext.set(`POST /missions/${MISSION_ID}/review`, {
+      status: 422,
+      body: { schema_version: 1, reason: "out_of_envelope", detail },
+    });
+    const { user } = setup(state);
+    await openMission(user);
+    await user.click(screen.getByRole("button", { name: "Modify" }));
+    const radius = await screen.findByLabelText("Radius (m)");
+    await user.clear(radius);
+    await user.type(radius, "6");
+    await user.click(
+      screen.getByRole("button", { name: "Save as a new revision" }),
+    );
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(detail);
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(radius).toHaveAttribute("aria-invalid", "true");
+    expect(radius).toHaveAccessibleDescription(`2–8 m, default 4 m ${detail}`);
+    // The form stays open with the operator's value, and no revision was made.
+    expect(radius).toHaveValue(6);
+    expect(
+      screen.getByText(/Route and limits \(revision 1\)/),
+    ).toBeInTheDocument();
   });
 
   it("defers and rejects through the review contract", async () => {
@@ -557,6 +713,29 @@ describe("operator tools", () => {
         name: "Check the clinic roof",
       }),
     ).toBeInTheDocument();
+  });
+
+  it("creates a manual mission with a chosen survey pattern", async () => {
+    signedIn();
+    const { user, state } = setup();
+    await user.click(
+      await screen.findByRole("link", { name: "New manual mission" }),
+    );
+    await user.type(await screen.findByLabelText("Objective"), "Scan the axis");
+    expect(screen.queryByText(/revision under review/)).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Pattern"), "Corridor scan");
+    const width = screen.getByLabelText("Width (m)");
+    await user.clear(width);
+    await user.type(width, "6");
+    await user.click(screen.getByRole("button", { name: "Create for review" }));
+    await waitFor(() =>
+      expect(posts(state, "/missions/manual")).toHaveLength(1),
+    );
+    expect(posts(state, "/missions/manual")[0].body.survey).toEqual({
+      pattern: "corridor_scan",
+      corridor_id: "school-axis",
+      width_m: 6,
+    });
   });
 
   it("starts a run and asks OpenClaw to analyze now", async () => {
