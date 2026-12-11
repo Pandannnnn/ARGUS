@@ -11,18 +11,19 @@
 # terminal (`openclaw --profile argus gateway --port 18789`).
 #
 # The run, in order (each piece is an existing tool; this script only combines them):
-#  1. a backend started by hand (#96/#97) with the OpenClaw agent (#126), the demo report
-#     monitor and a flight-only zone copy (demo-zone-a's route at 8 m, owner decision); the
-#     dashboard on Vite;
+#  1. a backend started by hand (#96/#97) with the OpenClaw agent (#126), the generated
+#     flood-dev-a zone (lawnmower at its 12 m minimum safe altitude, owner decision of
+#     2026-12-11) and a flight-only report monitor watching that zone; the dashboard on Vite;
 #  2. M2 Run setup driven in the dashboard by run-setup-real.mjs (#98): profile "qa01 dev A"
-#     (flood-dev-a/baseline, demo monitor, ORB-SLAM3, uav-1) created, saved and prepared;
+#     (flood-dev-a/baseline, monitor qa01-flood-dev-a, ORB-SLAM3, uav-1) created, saved and
+#     prepared;
 #  3. the native stack launched by hand from the dashboard's instructions
 #     (sitl_executor.sh external, x500_stereo in flood_dev_a_baseline) with the executor's
 #     observation journal (#95) following the detector, depth, SLAM and annotation folders;
 #     ORB-SLAM3 live with #151's guard (run_adapter.sh live); the checklist turns green and
 #     the dashboard starts the configured run;
 #  4. a report emitted to the monitor's feed; OpenClaw proposes; the proposal is shown and its
-#     route checked (lawnmower, every waypoint at 8 m);
+#     route checked (flood-dev-a, lawnmower, every waypoint at 12 m);
 #  5. the SmolVLM-256M stand-in (#94, annotation-live-standin-v1, --gpu-duty 0.5) loads, then
 #     the detector (#87) subscribes, then the raw recorder (#89/#100, --with-init-refs
 #     --with-truth) starts;
@@ -64,7 +65,7 @@ done
 BUSY="$(ps -eo pid,args | grep -E "bin/px4 |gz sim|colcon|cmake|cc1plus|vins|orbslam|argus-detect|argus-depth|argus-vlm" | grep -v grep)"
 [ -n "$BUSY" ] && { echo "error: another heavy job runs:"; echo "$BUSY"; exit 2; }
 ip -o link | grep -qv " lo:" || { echo "error: OpenClaw needs the network: run outside the loopback-only namespace" >&2; exit 2; }
-for f in "$SCENE/flood_dev_a_baseline.sdf" "data/fuel/fuel.gazebosim.org" "$ORB_NODE" \
+for f in "$SCENE/flood_dev_a_baseline.sdf" "$SCENE/zones/flood-dev-a.json" "data/fuel/fuel.gazebosim.org" "$ORB_NODE" \
   "$SLAM_INSTALL/setup.bash" "$G/config.json" "runtime/ros2_ws/install/setup.bash" \
   "$HOME/.openclaw-argus/argus-gateway.token" "$PW_DIR/node_modules/playwright" \
   "apps/dashboard/node_modules/.bin/vite"; do
@@ -129,23 +130,26 @@ until_log() { # until_log <file> <regex> <timeout s> <pid>
 }
 
 # ---------------------------------------------------------------- 1. backend and dashboard
-# The flight-only zone catalog: demo-zone-a's lawnmower at 8 m (person-search height, owner
-# decision on #101). Inside the zone the tallest flood-dev-a object is the school's corner,
-# 6.7 m high (people stand outside it); the generated flood-dev-a zone itself has a minimum
-# safe altitude of 12 m, which an 8 m route may not fly.
-Z="$E/zones"
-mkdir -p "$Z" && cp config/zones/*.json "$Z/"
-python3 - "$Z/demo-zone-a.json" <<'PY'
+# Owner decision (#101, 2026-12-11): the lawnmower over flood-dev-a's OWN zone at 12 m, its
+# minimum safe altitude (a person on the school roof reaches about 8.5 m). The zone catalog is
+# the reviewed one plus the generator's flood-dev-a entry (route: lawnmower at 12 m). The
+# demo monitor watches only demo-zone-a, so a flight-only monitor with the demo monitor's
+# sources and limits watches flood-dev-a instead, with its own feed; Run setup selects it.
+Z="$E/zones" M="$E/monitors"
+mkdir -p "$Z" "$M" && cp config/zones/*.json "$Z/" && cp "$SCENE/zones/flood-dev-a.json" "$Z/"
+python3 - "$M/qa01-flood-dev-a.json" "$E/feed.jsonl" <<'PY'
 import json, sys
-p = sys.argv[1]; z = json.load(open(p))
-z["route"]["altitude_m"] = 8.0
-z["note"] = "M2-QA01 (#101) live run only: the route at 8 m (owner decision for person-search flights)."
-json.dump(z, open(p, "w"), indent=2)
+path, feed = sys.argv[1], sys.argv[2]
+m = json.load(open("config/monitors/demo.json"))
+m |= {"feed_path": feed, "zone_ids": ["flood-dev-a"],
+      "note": "M2-QA01 (#101) live run only: the demo monitor's sources and window, watching "
+              "the flood-dev-a zone (owner decision of 2026-12-11)."}
+json.dump(m, open(path, "w"), indent=2)
 PY
-export ARGUS_ZONES_DIR="$Z"
+touch "$E/feed.jsonl"
+export ARGUS_ZONES_DIR="$Z" ARGUS_MONITORS_DIR="$M"
 export ARGUS_DATABASE_URL="sqlite:///$E/backend/argus.db" ARGUS_PRINCIPALS_FILE="$E/backend/principals.json"
-export ARGUS_DATA_DIR="$E/backend/data" ARGUS_REPORT_MONITOR="$ROOT/config/monitors/demo.json"
-mkdir -p data/feeds && touch data/feeds/demo.jsonl
+export ARGUS_DATA_DIR="$E/backend/data" ARGUS_REPORT_MONITOR="$M/qa01-flood-dev-a.json"
 "$BIN/alembic" -c apps/backend/alembic.ini upgrade head > "$E/backend/migrate.log" 2>&1 || fail "migration"
 read -r OPID OP < <("$BIN/argus-admin" principals add --kind operator \
   | awk '/^principal_id:/{id=$2} /^token:/{t=$2} END{print id, t}')
@@ -171,7 +175,8 @@ say "backend and dashboard up"
 
 # ---------------------------------------------------------------- 2. Run setup in the dashboard
 PLAYWRIGHT_DIR="$PW_DIR" CONSOLE_URL=http://127.0.0.1:5173 USERNAME=qa01 PASSWORD="$PW" \
-  PROFILE_NAME="qa01 dev A" RUN_LABEL="m2-qa01 live configured run" OUT="$E/ui" READY_TIMEOUT_S=1200 \
+  PROFILE_NAME="qa01 dev A" RUN_LABEL="m2-qa01 live configured run" MONITOR_ID=qa01-flood-dev-a \
+  OUT="$E/ui" READY_TIMEOUT_S=1200 \
   node apps/dashboard/evidence/run-setup-real.mjs > "$E/ui.log" 2>&1 &
 UI=$!
 until [ -f "$E/ui/prepared" ]; do alive "$UI" || fail "dashboard script: $E/ui.log"; sleep 1; done
@@ -210,10 +215,10 @@ say "configured run $RUN_ID started from the dashboard"
 grep -q "observation journal" "$R/executor.log" || fail "the executor's observation journal is not running: $R/executor.log"
 
 # ---------------------------------------------------------------- 4. the report and OpenClaw's proposal
-"$BIN/argus-admin" reports emit demo-zone-a "$REPORT"
+"$BIN/argus-admin" reports emit flood-dev-a "$REPORT"
 say "report emitted; waiting for OpenClaw's proposal"
-QA await-proposal --api "$API" --out "$E/review/proposal.json" --expect-pattern lawnmower \
-  --expect-altitude-m 8 --wait-s 600
+QA await-proposal --api "$API" --out "$E/review/proposal.json" --expect-zone flood-dev-a \
+  --expect-pattern lawnmower --expect-altitude-m 12 --wait-s 600
 REVIEW_RC=$?
 [ "$REVIEW_RC" = 0 ] || fail "no reviewable lawnmower proposal (exit $REVIEW_RC): $E/review/proposal.json"
 
@@ -226,7 +231,7 @@ grep -E "model (ready|unavailable)" "$E/vlm.log"
 grep -q "model unavailable" "$E/vlm.log" && fail "the stand-in did not load (not the contract's evidence)"
 # SIGINT stops the detector cleanly; a background job would otherwise ignore it.
 env --default-signal=INT "$BIN/argus-detect" live --device cuda --duration-s 1500 --out "$E/det" \
-  --condition scene=flood-dev-a/baseline --condition route=lawnmower --condition altitude=8m \
+  --condition scene=flood-dev-a/baseline --condition route=lawnmower --condition altitude=12m \
   --condition m2-qa01=live > "$E/det.log" 2>&1 &
 DET=$!
 until_log "$E/det.log" "subscribed" 400 "$DET"
@@ -234,9 +239,9 @@ until_log "$E/vlm.log" "following" 300 "$VLM"
 say "worker following the detector"
 python3 experiments/replay/raw_replay.py record --px4-run "$R" --out "$A" --flight dispatched \
   --kind development \
-  --label "M2-QA01 (#101) live configured run: OpenClaw's lawnmower at 8 m over demo-zone-a in flood-dev-a baseline, with init refs and the sealed true path" \
+  --label "M2-QA01 (#101) live configured run: OpenClaw's lawnmower at 12 m over the flood-dev-a zone (baseline), with init refs and the sealed true path" \
   --with-init-refs --with-truth --stop-after-landing --after-landing-s 3 --wait-for-topics-s 120 \
-  --post-stop-observe-s 40 > "$D/replay/$NAME.log" 2>&1 &
+  --post-stop-observe-s 40 --max-seconds 1500 > "$D/replay/$NAME.log" 2>&1 &
 REC=$!
 sleep 20
 alive "$REC" || fail "the recorder exited: $D/replay/$NAME.log"
@@ -249,9 +254,9 @@ QA approve --api "$API" --mission "$E/review/proposal.json" "${APPROVE[@]}" \
 DEADLINE=$((SECONDS + 300))
 until last 'r.get("armed")'; do [ $SECONDS -ge $DEADLINE ] && fail "not armed within 300 s"; sleep 2; done
 say "armed"
-DEADLINE=$((SECONDS + 900))
+DEADLINE=$((SECONDS + 1200))  # the route's estimate is about 425 s
 until last 'r.get("landed") and r.get("armed") is False and r.get("state") in ("completed","failed","aborted")'; do
-  [ $SECONDS -ge $DEADLINE ] && fail "not landed within 900 s"; sleep 2
+  [ $SECONDS -ge $DEADLINE ] && fail "not landed within 1200 s"; sleep 2
 done
 say "landed and disarmed: $(tail -1 "$R/timeline.jsonl")"
 

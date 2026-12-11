@@ -6,9 +6,10 @@ The live run (``qa01_flight.sh``, machine tab) calls:
         PX4 vehicle state and the execution state, about 2 Hz, into ``R/timeline.jsonl`` (the
         format ``executor_scenario.py`` writes). The raw recorder (#89) reads it to stop after
         landing; ``sitl_executor.sh external`` has no scenario script to write it.
-    qa01.py await-proposal --api URL --out F [--expect-pattern lawnmower --expect-altitude-m 8]
+    qa01.py await-proposal --api URL --out F [--expect-zone flood-dev-a --expect-pattern lawnmower
+            --expect-altitude-m 12]
         Waits for OpenClaw's proposal in the active run, prints it for review (report, rationale,
-        survey, compiled route) and checks the route; the mission view goes to F.
+        survey, compiled route) and checks the zone and route; the mission view goes to F.
     qa01.py approve --api URL --mission F [--checked]
         The operator's approval of exactly the reviewed revision and authorization hash, then
         dispatch. Asks y/N on the terminal unless ``--checked`` (the route check of
@@ -210,7 +211,7 @@ def latest_execution(api: Api) -> dict | None:
 # ---------------------------------------------------------------- live: review and approval
 
 
-def route_check(view: dict, pattern: str, altitude_m: float) -> dict:
+def route_check(view: dict, pattern: str, altitude_m: float, zone_id: str | None = None) -> dict:
     """The reviewed revision's compiled route against what this run must fly."""
 
     revision = view["revisions"][-1]
@@ -222,6 +223,9 @@ def route_check(view: dict, pattern: str, altitude_m: float) -> dict:
         problems.append(f"origin {view['origin']}, not an OpenClaw proposal")
     if view["status"] != "pending_review":
         problems.append(f"status {view['status']}, not pending_review")
+    zone = (revision.get("envelope") or {}).get("zone_id")
+    if zone_id is not None and zone != zone_id:
+        problems.append(f"zone {zone}, expected {zone_id}")
     if route.get("pattern") != pattern:
         problems.append(f"pattern {route.get('pattern')}, expected {pattern}")
     if route.get("altitude_m") is None or abs(route["altitude_m"] - altitude_m) > 1e-9:
@@ -239,6 +243,7 @@ def route_check(view: dict, pattern: str, altitude_m: float) -> dict:
         "waypoints": len(waypoints),
         "length_m": route.get("length_m"),
         "estimated_duration_sim_s": route.get("estimated_duration_sim_s"),
+        "zone_id": zone,
         "survey": (revision.get("envelope") or {}).get("survey"),
         "ok": not problems,
         "problems": problems,
@@ -287,7 +292,7 @@ def cmd_await_proposal(args) -> int:
                 if isinstance(r, dict) and r.get("report_id") in set(view["source_report_ids"])
             ]
             analyses = api.try_call("GET", f"/agent/analyses?run_id={run_id}")
-            check = route_check(view, args.expect_pattern, args.expect_altitude_m)
+            check = route_check(view, args.expect_pattern, args.expect_altitude_m, args.expect_zone)
             write_json(
                 args.out,
                 {"mission": view, "check": check, "reports": reports, "analyses": analyses},
@@ -1430,8 +1435,9 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("await-proposal", help="wait for and review OpenClaw's proposal")
     p.add_argument("--api", required=True)
     p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--expect-zone", default="flood-dev-a")
     p.add_argument("--expect-pattern", default="lawnmower")
-    p.add_argument("--expect-altitude-m", type=float, default=8.0)
+    p.add_argument("--expect-altitude-m", type=float, default=12.0)
     p.add_argument("--wait-s", type=float, default=600.0)
     p.set_defaults(func=cmd_await_proposal)
     p = sub.add_parser("approve", help="approve the reviewed revision and dispatch it")

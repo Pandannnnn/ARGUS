@@ -590,7 +590,7 @@ The scorer, its known-error fixtures and the truth-isolation guards run in `bash
 [M2-QA01](evidence/m2-qa01.md) is one live configured run with everything:
 - Run setup in the dashboard;
 - an OpenClaw proposal reviewed and approved by the operator;
-- the 8 m lawnmower in `flood-dev-a` baseline;
+- the lawnmower over `flood-dev-a`'s own zone at 12 m (baseline), selected through a flight-only report monitor;
 - the detector, ORB-SLAM3, #95's live journal, the SmolVLM stand-in, a raw recording with its sealed true path, and depth from the recording's bag.
 
 It runs outside the loopback-only namespace, because OpenClaw needs the internet; Gazebo stays on loopback. The run holds the heavy-job lock throughout:

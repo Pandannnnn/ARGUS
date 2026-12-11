@@ -12,8 +12,8 @@
 //   PLAYWRIGHT_DIR=/path/with/node_modules node apps/dashboard/evidence/run-setup-real.mjs
 //
 // Sequence: sign in → Run setup → create the profile in the editor (flood-dev-a/baseline,
-// demo monitor, ORB-SLAM3) → save → prepare → write OUT/prepared (the operator now launches
-// the stack by hand) → wait until the checklist is green (READY_TIMEOUT_S, default 1200) →
+// the demo monitor or MONITOR_ID, ORB-SLAM3) → save → prepare → write OUT/prepared (the
+// operator now launches the stack by hand) → wait until the checklist is green (READY_TIMEOUT_S, default 1200) →
 // the same on a phone-size page → Start run → the mission screen with the frozen settings →
 // Download export. Screenshots and every relevant API answer go to OUT.
 
@@ -32,6 +32,8 @@ const URL = process.env.CONSOLE_URL ?? "http://127.0.0.1:5173";
 const OUT = resolve(ROOT, process.env.OUT ?? "data/ui01/real");
 const PROFILE = process.env.PROFILE_NAME ?? "ui01 dev A";
 const LABEL = process.env.RUN_LABEL ?? "m2-ui01 dashboard session";
+// M2-QA01 (#101) selects a flight-only monitor that names the flood-dev-a zone.
+const MONITOR = process.env.MONITOR_ID ?? "demo";
 const READY_TIMEOUT_MS = Number(process.env.READY_TIMEOUT_S ?? 1200) * 1000;
 const HEADED = process.env.HEADED === "1";
 mkdirSync(OUT, { recursive: true });
@@ -124,7 +126,7 @@ try {
   await desktop.getByLabel("Profile name").fill(PROFILE);
   await desktop.getByLabel("Flood scene").selectOption("flood-dev-a");
   await desktop.getByLabel("Scene variant").selectOption("baseline");
-  await desktop.getByLabel("Report source (monitor)").selectOption("demo");
+  await desktop.getByLabel("Report source (monitor)").selectOption(MONITOR);
   await desktop
     .getByLabel("SLAM configuration")
     .selectOption("orbslam3-stereo-inertial-v1");

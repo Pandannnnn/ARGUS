@@ -31,8 +31,8 @@ S = 1_000_000_000
 # ---------------------------------------------------------------- live glue
 
 
-def proposal(pattern="lawnmower", altitude=8.0, heights=None, origin="agent"):
-    heights = heights or [altitude] * 12
+def proposal(pattern="lawnmower", altitude=12.0, heights=None, origin="agent", zone="flood-dev-a"):
+    heights = heights or [altitude] * 26
     return {
         "mission_id": "m-1",
         "origin": origin,
@@ -42,7 +42,7 @@ def proposal(pattern="lawnmower", altitude=8.0, heights=None, origin="agent"):
                 "revision": 1,
                 "authorization_hash": "sha256:auth",
                 "route_hash": "sha256:route",
-                "envelope": {"survey": None},
+                "envelope": {"zone_id": zone, "survey": None},
                 "route": {
                     "pattern": pattern,
                     "generator_version": f"{pattern}/1",
@@ -58,14 +58,19 @@ def proposal(pattern="lawnmower", altitude=8.0, heights=None, origin="agent"):
     }
 
 
-def test_the_review_accepts_only_openclaws_lawnmower_at_8_m():
-    ok = qa01.route_check(proposal(), "lawnmower", 8.0)
+def test_the_review_accepts_only_openclaws_lawnmower_over_flood_dev_a_at_12_m():
+    ok = qa01.route_check(proposal(), "lawnmower", 12.0, "flood-dev-a")
     assert ok["ok"] and ok["revision"] == 1 and ok["authorization_hash"] == "sha256:auth"
-    assert ok["waypoints"] == 12 and ok["route_hash"] == "sha256:route"
-    assert not qa01.route_check(proposal(altitude=5.0), "lawnmower", 8.0)["ok"]
-    assert not qa01.route_check(proposal(pattern="perimeter_sweep"), "lawnmower", 8.0)["ok"]
-    assert not qa01.route_check(proposal(heights=[8.0, 5.0]), "lawnmower", 8.0)["ok"]
-    manual = qa01.route_check(proposal(origin="manual"), "lawnmower", 8.0)
+    assert ok["waypoints"] == 26 and ok["route_hash"] == "sha256:route"
+    assert ok["zone_id"] == "flood-dev-a"
+    assert not qa01.route_check(proposal(altitude=8.0), "lawnmower", 12.0, "flood-dev-a")["ok"]
+    assert not qa01.route_check(
+        proposal(pattern="perimeter_sweep"), "lawnmower", 12.0, "flood-dev-a"
+    )["ok"]
+    assert not qa01.route_check(proposal(heights=[12.0, 8.0]), "lawnmower", 12.0)["ok"]
+    other = qa01.route_check(proposal(zone="demo-zone-a"), "lawnmower", 12.0, "flood-dev-a")
+    assert other["problems"] == ["zone demo-zone-a, expected flood-dev-a"]
+    manual = qa01.route_check(proposal(origin="manual"), "lawnmower", 12.0, "flood-dev-a")
     assert manual["problems"] == ["origin manual, not an OpenClaw proposal"]
 
 
