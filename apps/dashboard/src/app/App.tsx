@@ -17,6 +17,7 @@ import {
 import { ManualMissionPage } from "../features/missions/ManualMissionPage";
 import { MissionPage } from "../features/missions/MissionPage";
 import { RunBar } from "../features/runs/RunBar";
+import { RunSetupPage } from "../features/runs/RunSetupPage";
 import { AttentionContext, useAttentionState } from "./attention";
 import { Home } from "./Home";
 import { href, useRoute } from "./route";
@@ -140,6 +141,20 @@ function ConsoleBody({
         <a className="wordmark" href={href.home} aria-label="ARGUS home">
           ARGUS
         </a>
+        <nav className="console-nav" aria-label="Console">
+          <a
+            href={href.home}
+            aria-current={route.page === "setup" ? undefined : "page"}
+          >
+            Missions
+          </a>
+          <a
+            href={href.setup}
+            aria-current={route.page === "setup" ? "page" : undefined}
+          >
+            Run setup
+          </a>
+        </nav>
         <div className="header-tools">
           {attention.permission === "default" ? (
             <button
@@ -177,6 +192,14 @@ function ConsoleBody({
           <MissionPage key={route.missionId} missionId={route.missionId} />
         ) : route.page === "new" ? (
           <ManualMissionPage runId={activeRun?.run_id} />
+        ) : route.page === "setup" ? (
+          <RunSetupPage
+            activeRun={activeRun}
+            onRunStarted={() => {
+              setSelectedRunId(null);
+              void runs.refresh();
+            }}
+          />
         ) : (
           <Home
             run={run}

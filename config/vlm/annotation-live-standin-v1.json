@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "settings_id": "annotation-live-standin-v1",
+  "status": "M2-VLM02 (#94) live never-blocks check (owner decision 2026-12-10, re-fly): annotation-dev-v1's contract with SmolVLM-256M as a tiny stand-in that fits the GPU budget; not admitted. Gemma (annotation-dev-v1) stays the development sample for offline and replay use",
+  "model_config_file": "smolvlm-256m-forced-v3.json",
+  "model_config_sha256": "sha256:9916c645e7e1e1fa66d439111d410300700591442960709e2e9896585f427c2f",
+  "admitted": false,
+  "model_label": "development stand-in, not admitted",
+  "first_sighting": "top-candidate-per-frame",
+  "periodic": {
+    "every_s": 30,
+    "frame": "newest",
+    "crop": "centre_square",
+    "crop_side_px": 240
+  },
+  "queue": {
+    "max_waiting_per_uav": 4,
+    "priority": [
+      "first_sighting",
+      "reinspection",
+      "periodic"
+    ],
+    "overflow": "skip_oldest_lowest_priority"
+  },
+  "stale_after_s": 30,
+  "timeout_s": 60,
+  "abandon_grace_s": 30
+}

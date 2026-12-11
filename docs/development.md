@@ -98,6 +98,8 @@ curl -X POST -H "Authorization: Bearer $OPERATOR" -H "Content-Type: application/
 
 Since #97 (launch configuration) the last call also needs `launch_sha256`. The flow is: prepare (`POST /api/v1/run-profiles/<id>/launch-configuration`), launch the runtime by hand from its `instructions`, verify (`.../launch-verification`), then start with `launch_sha256`. The start checks again and refuses missing, stale, unavailable or mismatched runtime evidence with the component and reason. The executor reports its runtime identity every 2 s; the ORB-SLAM3 adapter publishes its own on `/<uav>/slam/runtime`. `sitl_executor.sh external` with `ARGUS_EXTERNAL_BACKEND`, `ARGUS_EXECUTOR_KEY` and `ARGUS_EXECUTOR_DIR` runs PX4, Gazebo and the executor against a backend you started yourself. The record is [M2-CFG02](evidence/m2-cfg02.md).
 
+The console's **Run setup** page (`#/setup`, #98) drives the same flow: choose, create, edit, rename, duplicate, import or export a profile with dropdowns filled from `GET /api/v1/run-profiles/catalog`, prepare, copy the launch commands, watch the readiness checklist (refreshed every 5 s, or **Check now**), then **Start run**, which is enabled only when the backend reports every component OK. It approves no mission and never takes off. The component tests are `apps/dashboard/src/features/runs/RunSetup.test.tsx`; `apps/dashboard/evidence/run-setup-browser.mjs` drives the flow by keyboard at a desktop and a phone size against a controlled backend (Playwright outside the repo, as below). The real session is [M2-UI01](evidence/m2-ui01.md).
+
 The shipped ORB-SLAM3 configuration is `admitted` by #91 (ORB-SLAM3 SLAM integration, [M2-SLM01](evidence/m2-slm01.md)), so this example resolves once `uav-1` is registered. `ARGUS_MONITORS_DIR`, `ARGUS_SCENES_DIR` and `ARGUS_SLAM_CONFIGS_DIR` select other catalogs. The endpoints and refusals are listed in [interfaces](interfaces.md#run-profiles-and-configured-runs-m2-cfg01); the controlled tests are `apps/backend/tests/test_run_profiles.py` and the record is [M2-CFG01](evidence/m2-cfg01.md).
 
 ## Reports (controlled feed)
@@ -380,7 +382,31 @@ uv run --frozen python experiments/memory/obs02.py replay-check --detections …
   --out data/runs/obs02-replay-<name>      # scratch database: ingest, late annotation, read-back
 ```
 
-`crop` and `annotate --file` append provisional semantic annotations (`pending`, then one final state) without touching the evidence. Real inference is #94. The controlled tests are `apps/backend/tests/test_memory_projection.py` (analytical transforms) and `test_spatial_memory.py` (store, restart, failures, annotations). See [the M2-OBS02 evidence](evidence/m2-obs02.md).
+`crop` and `annotate --file` append provisional semantic annotations (`pending`, then one final state) without touching the evidence. The controlled tests are `apps/backend/tests/test_memory_projection.py` (analytical transforms) and `test_spatial_memory.py` (store, restart, failures, annotations). See [the M2-OBS02 evidence](evidence/m2-obs02.md).
+
+## Bounded asynchronous annotations (M2-VLM02)
+
+`argus-vlm annotate` is the one shared annotation worker (`packages/vlm/src/argus_vlm/annotation.py`). It follows live detector run folders and asks the model to describe:
+- each frame's highest-confidence candidate (a first sighting);
+- every 30 s of capture time, the newest frame's centre and whole view (a periodic frame, stored against the frame only).
+
+Each UAV has a queue of at most 4 requests, served by priority (first sighting, re-inspection, periodic). Every request is written to the worker's run folder as `pending`, then once as `completed`, `failed` (`timeout` after 60 s, `model_unavailable`, `malformed_output`) or `skipped` (`queue_full`, `stale` after 30 s waiting, `run_ended`). The model loads before anything is followed; start the worker before mission approval. It is never restarted during a run. The settings are `config/vlm/annotation-dev-v1.json`: the Gemma 4 E2B development sample, **not admitted**, so every result is labelled "development model, not admitted" and is never evidence of VLM quality. Gemma does not fit beside the simulator on the 4 GB reference GPU, so the live check uses `--settings config/vlm/annotation-live-standin-v1.json` (SmolVLM-256M, "development stand-in, not admitted"). `--gpu-duty F` keeps the worker on the GPU at most that fraction of the time (it pauses between forward passes), so Gazebo's camera rendering keeps its share; `--cpu-threads N` and `--nice N` cap its CPU use (see the M2-VLM02 stall diagnosis).
+
+```bash
+uv run --frozen argus-vlm annotate --weights <gemma folder> --detector-run data/runs/<det> \
+  --out data/runs/<name>-vlm                    # live: stops when <out>/stop appears or --duration-s
+uv run --frozen argus-vlm annotate --weights <gemma folder> --detector-run data/runs/<det> \
+  --out data/runs/<name>-vlm --replay-speed 1   # a finished detector run at its capture-time pace
+uv run --frozen argus-vlm annotations --run data/runs/<name>-vlm   # states so far, while it runs
+uv run --frozen argus-admin observations ingest --detections … --depth … --slam … \
+  --annotations data/runs/<name>-vlm            # sightings, then their annotations (idempotent)
+uv run --frozen argus-admin observations bind-annotations --annotations data/runs/<name>-vlm
+uv run --frozen argus-admin observations annotations [--kind periodic] [--status skipped]
+uv run --frozen python experiments/memory/vlm02.py replay-bind --detections … --depth … --slam … \
+  --annotations data/runs/<name>-vlm --out data/runs/vlm02-bind-<name>   # scratch database
+```
+
+Binding attaches each first-sighting result to its sighting as a crop capture with the worker's own capture ID, crop and capture time (late answers stay on the original image), and each periodic result to a frame capture (migration `0014_frame_annotations`); it never creates or changes a sighting or an estimate. Live binding during the flight is #95. The backend serves `GET /api/v1/sightings`, `/api/v1/sightings/{id}/picture` and `/api/v1/annotations` to operators only, and the dashboard shows a read-only "Sightings" list per run. The controlled tests are `packages/vlm/tests/test_vlm_annotation.py` (queues, scheduling, faults) and `apps/backend/tests/test_annotation_binding.py` (binding, API, CLI). See [the M2-VLM02 evidence](evidence/m2-vlm02.md).
 
 ## Raw stereo/IMU record and replay (M5-REP01, manual)
 

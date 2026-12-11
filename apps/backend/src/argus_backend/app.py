@@ -29,9 +29,10 @@ from argus_backend.features.reports import api as reports_api
 from argus_backend.features.reports.monitor import Monitor
 from argus_backend.features.reports.poller import run_poller
 from argus_backend.features.runs import api as runs_api
+from argus_backend.features.runs import catalog as run_catalog
 from argus_backend.features.runs import launch as run_launch
 from argus_backend.features.runs import profiles as run_profiles
-from argus_backend.features.spatial_memory import models as _memory_models  # noqa: F401  (tables; no routes yet)
+from argus_backend.features.spatial_memory import api as spatial_memory_api
 from argus_backend.infrastructure.auth import Authenticator, PrincipalStore
 from argus_backend.infrastructure.database import Database
 from argus_backend.infrastructure.migrations import require_head
@@ -95,6 +96,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(whoami.router)
     app.include_router(auth_sessions.router)
     app.include_router(runs_api.router)
+    app.include_router(run_catalog.router)  # before /{profile_id}, which would match it
     app.include_router(run_profiles.router)
     app.include_router(run_launch.router)
     app.include_router(run_launch.runs_router)
@@ -104,6 +106,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(fleet_api.router)
     app.include_router(reports_api.router)
     app.include_router(agent_api.router)
+    app.include_router(spatial_memory_api.router)
     _publish_contract_schemas(app)
     return app
 
