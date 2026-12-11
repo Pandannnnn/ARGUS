@@ -140,6 +140,9 @@ FORBIDDEN = (
     "evaluation/scenes",
     "targets.json",
     "evaluator_only",
+    # The sealed true path of a recording (M2-EVL01, #100): only its scorer reads it.
+    "evaluation/truth",
+    "true-path",
     # Gazebo's ground-truth entity pose topics would hand online code every person's pose.
     "/pose/info",
     "dynamic_pose",

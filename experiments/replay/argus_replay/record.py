@@ -28,7 +28,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from . import archive as arc
-from . import checks, report
+from . import checks, report, truth_sidecar
 from .inputs import Inputs, check_against_calibration
 from .mcap import McapError, McapReader
 from .ulog import ULogError, assess_ulog
@@ -118,6 +118,10 @@ class Options:
     poll_s: float = 0.25
     thresholds: dict = field(default_factory=lambda: dict(checks.THRESHOLDS))
     calibration: Path | None = None
+    with_truth: bool = False
+    """Also write the evaluator-only true path beside the archive (M2-EVL01, #100)."""
+    truth_root: Path | None = None
+    """Its root; by default the evaluation folder beside the archive's replay folder."""
 
 
 def _default_sigint() -> None:
@@ -357,6 +361,9 @@ def assess(archive: Path, attempt: dict, run: Path, thresholds: dict) -> dict:
         if not check["passed"]:
             detail = check.get("reasons") or [check.get("reason", "failed")]
             reasons += [f"({name}) {d}" for d in detail]
+    side = attempt.get("truth_sidecar")
+    if side is not None and side.get("status") != "written":
+        reasons.append(f"(truth) the requested true path was not written: {side.get('reason')}")
     return attempt | {
         "thresholds": thresholds,
         "checks": {
@@ -391,6 +398,15 @@ def record(
         raise ValueError("--stop-after-landing needs --flight dispatched")
     if not opts.stop_after_landing and opts.seconds is None:
         raise ValueError("give --seconds or --stop-after-landing")
+    if opts.with_truth:
+        if opts.flight != "dispatched":
+            raise ValueError("--with-truth needs --flight dispatched (it reads the flight log)")
+        try:
+            side = truth_sidecar.sidecar_dir(archive, opts.truth_root)
+        except truth_sidecar.TruthError as error:
+            raise ValueError(str(error)) from error
+        if side.exists():
+            raise FileExistsError(f"{side} exists; a sidecar is never overwritten")
     calibration_path = opts.calibration or opts.run / "calibration.json"
     if not calibration_path.exists():
         raise arc.Refused([arc.refusal("calibration_missing", f"{calibration_path} not found")])
@@ -535,8 +551,18 @@ def record(
     }
     if not (archive / "bag").exists():
         (archive / "bag").mkdir()
+    truth_sha = None
+    if opts.with_truth:
+        try:
+            side = truth_sidecar.write(
+                archive, recording_id, find_ulogs(opts.run, launch_ns), opts.truth_root
+            )
+            truth_sha = side["sha256"]
+        except (truth_sidecar.TruthError, OSError, ValueError) as error:
+            side = {"status": "failed", "reason": str(error)}
+        attempt["truth_sidecar"] = side
     try:
-        arc.seal(archive, recording, inputs)
+        arc.seal(archive, recording, inputs, evaluator_truth_sha256=truth_sha)
         sealed = {"refusals": []}
     except arc.Refused as error:
         sealed = {"refusals": error.refusals}

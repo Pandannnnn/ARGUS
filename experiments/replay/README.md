@@ -37,6 +37,15 @@ Everything except recording and ROS publishing uses only the standard library. T
   - The ROS sinks publish the recorded serialized bytes unchanged, in ROS domain 89 by default.
   - Domain 0, the live stack's domain, is refused unless `--allow-domain-0` is given.
 
+## Evaluator-only true path (`--with-truth`, M2-EVL01 #100)
+
+`record --with-truth` (a dispatched flight only) also seals the simulator's true path of the vehicle **beside** the archive, never inside it: `<data>/evaluation/truth/<name>/` for an archive in `<data>/replay/<name>` (or `--truth-root`).
+- **Source:** the PX4 flight log of the recorded run. PX4 v1.17's Gazebo bridge republishes the vehicle model's world pose there as `vehicle_local_position_groundtruth` and `vehicle_attitude_groundtruth` (~50 Hz, PX4 lockstep time = simulation time). Nothing extra subscribes during the flight, and the truth never reaches ROS, DDS or the bag.
+- **Files:** `true-path.jsonl` (world NED position, FRD-in-NED attitude), `px4-reference.jsonl` (PX4's own estimate, labelled reference, not truth) and `true-path.json` (sources, frames, both geodetic references, file hashes). All read-only.
+- **Seal:** the archive manifest keeps only the SHA-256 of `true-path.json` (`evaluator_truth.sidecar_sha256`); the attempt result keeps its status and hash, never its path.
+- **Isolation:** `argus_replay/truth_sidecar.py` is the only replay module that names it, and only the recorder calls it. Replay, verify, the SLAM adapters and every runtime package never read it; only the #100 scorer (`experiments/evaluation/slam_score.py`) does. Static guard tests check all of this.
+- A requested true path that could not be written fails the recording, with the reason.
+
 ## Archive layout (outside Git, e.g. `data/replay/<name>`)
 
 | Path | Contents |

@@ -25,6 +25,8 @@ for a in "$@"; do
   esac
 done
 DEPS="${ARGUS_DEPS:-$HOME/argus-deps}/vins-fusion"
+# The ARGUS adapter install (colcon of argus_slam_msgs + argus_slam); #100 builds its own.
+ADAPTER_INSTALL="${ARGUS_SLAM_INSTALL:-$DEPS/argus_install}"
 OUT="${ARGUS_VIN01_OUT:-$ROOT/data/slam/vin01}/$RUN"
 [ -e "$OUT" ] && { echo "error: $OUT exists" >&2; exit 2; }
 mkdir -p "$OUT/config" "$OUT/native/pose_graph" "$OUT/logs"
@@ -43,7 +45,7 @@ UPSTREAM="zinuok/VINS-Fusion-ROS2@${PIN:0:12}+${NPATCH} ARGUS patches; ceres 2.1
 set +u
 source /opt/ros/jazzy/setup.bash
 source "$DEPS/install/setup.bash"
-source "$DEPS/argus_install/setup.bash"
+source "$ADAPTER_INSTALL/setup.bash"
 # Recordings made with --with-init-refs carry px4_msgs types that the replay must publish.
 PX4_WS="${ARGUS_PX4_MSGS_WS:-$HOME/argus-deps/ws_px4/install}"
 [ -f "$PX4_WS/setup.bash" ] && source "$PX4_WS/setup.bash"
@@ -53,7 +55,7 @@ export LD_LIBRARY_PATH="$DEPS/ceres-install/lib:${LD_LIBRARY_PATH:-}"
   echo "{\"run\": \"$RUN\", \"archive\": \"$ARCHIVE\", \"loop_fusion\": $LOOP,"
   echo " \"argus_commit\": \"$(git -C "$ROOT" rev-parse HEAD)\", \"argus_dirty\": $([ -z "$(git -C "$ROOT" status --porcelain)" ] && echo false || echo true),"
   echo " \"vins_source_head\": \"$(git -C "$DEPS/src/VINS-Fusion-ROS2" rev-parse HEAD)\", \"upstream_ref\": \"$UPSTREAM\","
-  echo " \"config_sha256\": \"$CONFIG_SHA\", \"wrapper_sha256\": \"$WRAPPER_SHA\","
+  echo " \"config_sha256\": \"$CONFIG_SHA\", \"wrapper_sha256\": \"$WRAPPER_SHA\", \"adapter_install\": \"$ADAPTER_INSTALL\","
   echo " \"started_utc\": \"$(date -u +%FT%TZ)\", \"ros_domain_id\": 89, \"host\": \"$(uname -r) cpus=$(nproc)\"}"
 } > "$OUT/run.json"
 
@@ -73,7 +75,7 @@ if [ "$LOOP" = 1 ]; then
     < /dev/null > "$OUT/logs/loop_fusion.log" 2>&1 &
   LOOPPID=$!; PIDS+=("$LOOPPID"); WATCH="$VINS,$LOOPPID"
 fi
-"$DEPS/argus_install/argus_slam/lib/argus_slam/vins_adapter" --ros-args \
+"$ADAPTER_INSTALL/argus_slam/lib/argus_slam/vins_adapter" --ros-args \
   -p use_sim_time:=true -p output_dir:="$OUT" -p loop_fusion:="$([ "$LOOP" = 1 ] && echo true || echo false)" \
   -p upstream_ref:="$UPSTREAM" -p config_sha256:="$CONFIG_SHA" -p wrapper_sha256:="$WRAPPER_SHA" \
   -p "watch_pids:=[${WATCH}]" \
