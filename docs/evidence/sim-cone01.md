@@ -22,7 +22,7 @@ Issue: [#161](https://github.com/Pandannnnn/ARGUS/issues/161). Requested directl
 
 - `uv run --frozen pytest -q simulation/tests/test_stereo_rig.py`: 12 passed. The committed model, calibration, mesh and bridge config match the rig file, and the cones stay on the layer the cameras exclude.
 - Regenerating with `python3 simulation/scripts/generate_stereo_rig.py` leaves the tree clean.
-- `bash scripts/check`: see the PR.
+- `bash scripts/check` at `22add2b`: passed (Ruff, 1,245 Python tests, dashboard lint, tests and build). The first run, before the ORB-SLAM3 re-pin, failed 37 backend tests and errored in 8.
 
 These are controlled checks. Only the visual check below shows the cones in a live run.
 
