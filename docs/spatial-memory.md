@@ -1,6 +1,6 @@
 # Spatial memory — planned contract
 
-Status: M2-OBS02 (#92) implements the evidence store and first estimates ([evidence](evidence/m2-obs02.md)); M2-VLM02 (#94) binds the annotation worker's results to sightings and periodic frames after the flight ([evidence](evidence/m2-vlm02.md)); revision, association and synchronization (#102, #95) are still planned. Follow [the approved revision](decisions/slam-plan-revision.md), [SLAM interface](slam-interface.md), ADRs 0010–0012/0020 and [ADR 0026](adr/0026-causal-pose-history-and-initialization.md). One common worker handles both primary pipelines without method-name branches in projection or association.
+Status: M2-OBS02 (#92) implements the evidence store and first estimates ([evidence](evidence/m2-obs02.md)); M2-VLM02 (#94) binds the annotation worker's results to sightings and periodic frames after the flight ([evidence](evidence/m2-vlm02.md)); M2-SYN01 (#95) synchronizes sightings, depth, pose records and annotations live from each UAV's observation journal ([evidence](evidence/m2-syn01.md)); revision and association (#102, #103) are still planned. Follow [the approved revision](decisions/slam-plan-revision.md), [SLAM interface](slam-interface.md), ADRs 0010–0012/0020 and [ADR 0026](adr/0026-causal-pose-history-and-initialization.md). One common worker handles both primary pipelines without method-name branches in projection or association.
 
 ## Evidence and successive estimates
 
@@ -12,12 +12,12 @@ The common geometry is:
 
 ```text
 camera_point = common_stereo_projection(pixel/depth evidence, calibration)
-mission_point(revision) = initial_mission_alignment
+mission_point(revision) = mission_alignment(version)
                           × corrected_capture_camera_pose(revision)
                           × camera_point
 ```
 
-The initial alignment can change by an exact recorded native coordinate rebase, without adding external measurements or cancelling genuine corrections. A latest map-to-odom transform alone cannot reconstruct arbitrary historical corrections. Capture-pose reconstruction from corrected anchors is permitted only with retained relative evidence and validated error limits.
+The alignment comes from the startup window only. It can change by an exact recorded native coordinate rebase, without adding external measurements or cancelling genuine corrections, and by a re-fit when a revision batch corrects poses inside the window: the same window and references against the corrected poses give a new alignment version, linked to that revision. Each estimate records the version it used, and earlier versions stay ([ADR 0026](adr/0026-causal-pose-history-and-initialization.md), amended 2026-12-10). A latest map-to-odom transform alone cannot reconstruct arbitrary historical corrections. Capture-pose reconstruction from corrected anchors is permitted only with retained relative evidence and validated error limits.
 
 Before acceptance/evaluation, pilots define the physical person reference point and matching depth/evaluator rule. Retain 3D geometry and height; horizontal location supports revisits. Reject or mark ambiguous depth unresolved; roofs/raised surfaces cannot be projected onto a single water/ground plane.
 
