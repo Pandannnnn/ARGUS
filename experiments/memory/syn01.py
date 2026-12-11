@@ -371,7 +371,7 @@ def _admin(env: dict, *args: str) -> tuple[int, str]:
 
 def readback(out, api, run_id, env, folders, cut_start, cut_end, timeline) -> dict:
     rb = out / "readback"
-    rb.mkdir()
+    rb.mkdir(exist_ok=True)
     views = {
         "sync": api.call("GET", f"/sync?run_id={run_id}"),
         "sightings": api.call("GET", f"/sightings?run_id={run_id}"),
@@ -427,8 +427,8 @@ def readback(out, api, run_id, env, folders, cut_start, cut_end, timeline) -> di
     for obs, rec in recorded_at.items():
         written = frame_wall.get(str(uuid_of(candidates[obs])))
         if written is not None:
-            during = cut_start <= written <= cut_end
-            lags["during_cut" if during else "outside_cut"].append(rec.timestamp() - written)
+            in_cut = cut_start <= written <= cut_end
+            lags["during_cut" if in_cut else "outside_cut"].append(rec.timestamp() - written)
     descriptions = Counter()
     for a in views["annotations"]:
         if a["observation_id"] and a["status"] == "completed" and a["finished_at"]:
@@ -438,9 +438,9 @@ def readback(out, api, run_id, env, folders, cut_start, cut_end, timeline) -> di
                 continue
             finished = datetime.fromisoformat(a["finished_at"].replace("Z", "+00:00"))
             written = frame_wall.get(str(uuid_of(candidates[obs])), 0)
-            during = "during_cut" if cut_start <= written <= cut_end else "outside_cut"
+            when = "during_cut" if cut_start <= written <= cut_end else "outside_cut"
             order = "recorded_first" if rec <= finished else "described_first"
-            descriptions[f"{during}: {order}"] += 1
+            descriptions[f"{when}: {order}"] += 1
     verify_1 = json.loads(_admin(env, "verify", "--run-id", run_id)[1])
     list_1 = _admin(env, "list", "--run-id", run_id)[1]
     code, ingest = _admin(
@@ -582,6 +582,55 @@ def timeline_value(timeline: list[dict], event: str):
     return found[0] if found else None
 
 
+class SavedViews:
+    """The API views ``run`` saved, for ``report`` after the backend has stopped."""
+
+    def __init__(self, folder: Path) -> None:
+        self.folder = folder
+
+    def call(self, _method: str, path: str):
+        name = path.split("?")[0].strip("/").split("/")[0]
+        return json.loads((self.folder / f"{name}.json").read_text())
+
+
+def report(args) -> int:
+    """Rebuild ``report.json`` from a finished run's folders (the read-back step again: #92's
+    ingest finds only repeats a second time)."""
+
+    out = args.out.resolve()
+    timeline = json.loads((out / "timeline.json").read_text())
+    wall = {t["event"]: t["wall"] for t in timeline}
+    run_id = next(t["run_id"] for t in timeline if t["event"] == "run started")
+    backend = out / "backend"
+    env = {
+        "ARGUS_DATABASE_URL": f"sqlite:///{backend / 'argus.db'}",
+        "ARGUS_DATA_DIR": str(backend / "data"),
+        "ARGUS_PRINCIPALS_FILE": str(backend / "principals.json"),
+    }
+    folders = {
+        "det": out / "det",
+        "vlm": out / "vlm",
+        "slam": out / "slam" / "orb",
+        "dpt": out / "dpt",
+        "executor": out / "executor",
+    }
+    result = readback(
+        out,
+        SavedViews(out / "readback"),
+        run_id,
+        env,
+        folders,
+        wall["ground link CUT"],
+        wall["ground link restored"],
+        timeline,
+    )
+    result["exits"] = {e["event"]: e.get("exit") for e in timeline if "exit" in e}
+    result["slam_run_end"] = json.loads((folders["slam"] / "run-end.json").read_text())
+    (out / "report.json").write_text(json.dumps(result, indent=1, sort_keys=True, default=str))
+    log(f"report: {out / 'report.json'}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -596,8 +645,10 @@ def main(argv: list[str] | None = None) -> int:
         "--orb-node", type=Path, help="ORB-SLAM3 node binary (run_adapter's ARGUS_ORB_NODE)"
     )
     p.add_argument("--slam-install", type=Path, help="adapter install (ARGUS_SLAM_INSTALL)")
+    p = sub.add_parser("report", help="rebuild report.json of a finished run")
+    p.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
-    return run(args)
+    return run(args) if args.command == "run" else report(args)
 
 
 if __name__ == "__main__":
