@@ -832,7 +832,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** List a run's sightings with their position and latest description */
+    /** List a run's or one mission's sightings with their position and latest description */
     get: operations["list_sightings_api_v1_sightings_get"];
     put?: never;
     post?: never;
@@ -2727,6 +2727,19 @@ export interface components {
       launch_sha256?: string | null;
     };
     /**
+     * SurveyChoiceView
+     * @description A survey pattern the zone permits, as the Modify and manual-mission forms offer it.
+     */
+    SurveyChoiceView: {
+      pattern: components["schemas"]["RoutePattern"];
+      /** Reference */
+      reference: ("landmark" | "corridor") | null;
+      /** Settings */
+      settings: components["schemas"]["SurveySettingView"][];
+      /** Laps */
+      laps?: number | null;
+    };
+    /**
      * SurveyRequest
      * @description A requested survey pattern and its settings, named from the zone's catalog.
      *
@@ -2750,6 +2763,25 @@ export interface components {
       radius_m?: number | null;
       /** Width M */
       width_m?: number | null;
+    };
+    /**
+     * SurveySettingView
+     * @description One setting an operator may choose for a pattern, with the zone catalog's bounds.
+     */
+    SurveySettingView: {
+      /**
+       * Name
+       * @enum {string}
+       */
+      name: "track_spacing_m" | "max_legs" | "inset_m" | "radius_m" | "width_m";
+      /** Default */
+      default: number;
+      /** Min */
+      min: number;
+      /** Max */
+      max: number;
+      /** Integer */
+      integer: boolean;
     };
     /** SyncAck */
     SyncAck: {
@@ -3132,6 +3164,12 @@ export interface components {
       scenario_verified: boolean;
       /** Note */
       note: string | null;
+      /** Survey Patterns */
+      survey_patterns: components["schemas"]["SurveyChoiceView"][];
+      /** Landmarks */
+      landmarks: components["schemas"]["Landmark"][];
+      /** Corridors */
+      corridors: components["schemas"]["Corridor"][];
     };
     /** MissionRevision */
     MissionRevision: {
@@ -5972,6 +6010,8 @@ export interface operations {
       query?: {
         /** @description A past run; default: the active run */
         run_id?: string | null;
+        /** @description Only this mission's sightings: by its UAVs, between each execution's dispatch and landing (#165); the run defaults to the mission's */
+        mission_id?: string | null;
       };
       header?: never;
       path?: never;

@@ -3,7 +3,8 @@ import type {
   SurveyRequest,
   ZoneView,
 } from "../../shared/api/types";
-import { describeRequest } from "./survey";
+import { SurveyFields } from "./SurveyFields";
+import { requestOf, surveyDraftOf, type SurveyDraft } from "./survey";
 
 export type Draft = {
   objective: string;
@@ -16,8 +17,11 @@ export type Draft = {
     max_duration_sim_s: string;
   };
   interruption_policy: "complete_approved_route" | "return_to_launch";
-  /** The survey pattern to keep (OpenClaw's or an earlier revision's); null: the lawnmower. */
-  survey: SurveyRequest | null;
+  /** The survey pattern to fly; null: the zone's lawnmower. */
+  survey: SurveyDraft | null;
+  /** On Modify, the pattern of the revision under review (null: its lawnmower), kept by
+   * default; undefined for a new mission or after the zone changes. */
+  kept?: SurveyRequest | null;
 };
 
 export function draftFrom(
@@ -37,7 +41,7 @@ export function draftFrom(
       max_duration_sim_s: String(limits?.max_duration_sim_s ?? ""),
     },
     interruption_policy: spec?.interruption_policy ?? "complete_approved_route",
-    survey: spec?.survey ?? null,
+    survey: surveyDraftOf(spec?.survey),
   };
 }
 
@@ -54,7 +58,7 @@ export function specFrom(draft: Draft): MissionSpec {
       max_duration_sim_s: Number(draft.limits.max_duration_sim_s),
     },
     interruption_policy: draft.interruption_policy,
-    ...(draft.survey ? { survey: draft.survey } : {}),
+    ...(draft.survey ? { survey: requestOf(draft.survey) } : {}),
   };
 }
 
@@ -69,10 +73,13 @@ const LIMIT_FIELDS: [keyof Draft["limits"], string, string][] = [
 export function MissionFields({
   draft,
   zones,
+  refusal,
   onChange,
 }: {
   draft: Draft;
   zones: ZoneView[];
+  /** The backend's last refusal; the survey picker shows it when it names a survey field. */
+  refusal?: string;
   onChange: (draft: Draft) => void;
 }) {
   const zone = zones.find((z) => z.zone_id === draft.zone_id);
@@ -160,22 +167,14 @@ export function MissionFields({
           ))}
         </div>
       </fieldset>
-      {draft.survey ? (
-        <fieldset>
-          <legend>Survey pattern</legend>
-          <p>
-            Kept: {describeRequest(draft.survey)}.{" "}
-            <span className="supporting">
-              The backend compiles it again for this revision.
-            </span>
-          </p>
-          <button
-            type="button"
-            onClick={() => onChange({ ...draft, survey: null })}
-          >
-            Fly the zone&apos;s lawnmower instead
-          </button>
-        </fieldset>
+      {zone ? (
+        <SurveyFields
+          zone={zone}
+          survey={draft.survey}
+          kept={draft.kept}
+          refusal={refusal}
+          onChange={(survey) => onChange({ ...draft, survey })}
+        />
       ) : null}
       <fieldset>
         <legend>If the ground link is lost</legend>

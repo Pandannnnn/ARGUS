@@ -26,7 +26,7 @@ import {
   type Draft,
 } from "./MissionFields";
 import { RouteSketch } from "./RouteSketch";
-import { describeSurvey, requestFor } from "./survey";
+import { describeSurvey, refusedSurveyField, requestFor } from "./survey";
 
 type Action = "approve" | "dispatch" | "defer" | "reject" | "reopen" | "modify";
 
@@ -438,7 +438,12 @@ function ReviewActions({
             void run("modify");
           }}
         >
-          <MissionFields draft={draft} zones={zones} onChange={setDraft} />
+          <MissionFields
+            draft={draft}
+            zones={zones}
+            refusal={error}
+            onChange={setDraft}
+          />
           <label>
             Note (optional)
             <input
@@ -472,18 +477,20 @@ function ReviewActions({
               }
               onClick={() => {
                 snapshot();
-                return action === "modify"
-                  ? setDraft(
-                      draftFrom(
-                        {
-                          ...current.envelope,
-                          zone_id: current.envelope.zone.zone_id,
-                          survey: requestFor(current.envelope.survey),
-                        },
-                        zones,
-                      ),
-                    )
-                  : setPending(action);
+                if (action !== "modify") return setPending(action);
+                const kept = requestFor(current.envelope.survey);
+                setError(undefined);
+                return setDraft({
+                  ...draftFrom(
+                    {
+                      ...current.envelope,
+                      zone_id: current.envelope.zone.zone_id,
+                      survey: kept,
+                    },
+                    zones,
+                  ),
+                  kept,
+                });
               }}
             >
               {LABEL[action]}
@@ -491,7 +498,7 @@ function ReviewActions({
           ))}
         </div>
       )}
-      {error ? (
+      {error && !(draft && refusedSurveyField(error)) ? (
         <p className="error" role="alert">
           {error}
         </p>

@@ -8,11 +8,19 @@ from uuid import UUID
 from argus_backend.features.missions.executions import refresh_open
 from argus_backend.features.missions.lifecycle import existing_mission, mission_view, view_context
 from argus_backend.features.missions.models import Mission, MissionRevisionRecord
-from argus_backend.features.missions.schemas import MissionSummary, MissionView, ZoneView
+from argus_backend.features.missions.patterns import SETTINGS
+from argus_backend.features.missions.schemas import (
+    MissionSummary,
+    MissionView,
+    SurveyChoiceView,
+    SurveySettingView,
+    ZoneView,
+)
+from argus_backend.features.missions.zones import CatalogZone, LegBound
 from argus_backend.infrastructure.auth import require_scope
 from argus_backend.infrastructure.database import DbSession, lock_for_write
 from argus_backend.infrastructure.settings import Settings
-from argus_contracts import Principal, Scope
+from argus_contracts import Principal, RoutePattern, Scope
 from fastapi import Depends, Query, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -87,6 +95,54 @@ def list_zones(request: Request, _: Reader) -> list[ZoneView]:
             route_cruise_speed_m_s=entry.route.cruise_speed_m_s,
             scenario_verified=entry.scenario_verification is not None,
             note=entry.note,
+            survey_patterns=survey_choices(entry),
+            landmarks=list(entry.survey_patterns.landmarks if entry.survey_patterns else ()),
+            corridors=list(entry.survey_patterns.corridors if entry.survey_patterns else ()),
         )
         for zone_id, entry in sorted(request.app.state.zones.zones.items())
     ]
+
+
+def survey_choices(entry: CatalogZone) -> list[SurveyChoiceView]:
+    """The patterns ``entry`` permits with their references and bounded settings.
+
+    The same catalog blocks ``resolve_survey`` checks a request against, so the form offers
+    exactly what the backend would accept (MIS-PAT02).
+    """
+
+    patterns = entry.survey_patterns
+    permitted = patterns.permitted() if patterns is not None else [RoutePattern.LAWNMOWER]
+    choices = []
+    for pattern in permitted:
+        block = getattr(patterns, pattern.value, None) if patterns is not None else None
+        fields = SETTINGS[pattern]
+        reference = (
+            "landmark"
+            if "landmark_id" in fields
+            else "corridor"
+            if "corridor_id" in fields
+            else None
+        )
+        settings = []
+        for name in fields:
+            if name in ("landmark_id", "corridor_id"):
+                continue
+            bound = getattr(block, name)
+            settings.append(
+                SurveySettingView(
+                    name=name,
+                    default=bound.default,
+                    min=bound.min,
+                    max=bound.max,
+                    integer=isinstance(bound, LegBound),
+                )
+            )
+        choices.append(
+            SurveyChoiceView(
+                pattern=pattern,
+                reference=reference,
+                settings=settings,
+                laps=getattr(block, "laps", None),
+            )
+        )
+    return choices

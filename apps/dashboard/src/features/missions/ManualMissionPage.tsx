@@ -11,6 +11,7 @@ import {
   specFrom,
   type Draft,
 } from "./MissionFields";
+import { refusedSurveyField } from "./survey";
 
 /** An operator-written mission. It still goes to review and must be approved like any other. */
 export function ManualMissionPage({ runId }: { runId: string | undefined }) {
@@ -86,6 +87,7 @@ export function ManualMissionPage({ runId }: { runId: string | undefined }) {
             <MissionFields
               draft={current}
               zones={zones.data}
+              refusal={error}
               onChange={setDraft}
             />
             <fieldset>
@@ -120,7 +122,7 @@ export function ManualMissionPage({ runId }: { runId: string | undefined }) {
                 onChange={(event) => setNote(event.target.value)}
               />
             </label>
-            {error ? (
+            {error && !refusedSurveyField(error) ? (
               <p className="error" role="alert">
                 {error}
               </p>

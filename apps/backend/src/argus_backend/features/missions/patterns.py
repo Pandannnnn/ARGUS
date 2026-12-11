@@ -306,7 +306,8 @@ def _sector(
         fits = min(reach(planes, centre, unit) for unit in SECTOR_BEARINGS.values())
         raise _out_of_envelope(
             f"a sector search of radius {radius:g} m around {landmark.landmark_id} leaves "
-            f"{zone_id}'s {margin:g} m edge margin; at most {_floor_cm(fits):g} m fits there"
+            f"{zone_id}'s {margin:g} m edge margin; at most {_floor_cm(fits):g} m fits there: "
+            "choose a smaller radius_m"
         )
     return points
 
@@ -332,7 +333,8 @@ def _corridor(
         raise _out_of_envelope(
             f"a corridor scan {width:g} m wide along {corridor.corridor_id} leaves"
             f" {entry.zone.zone_id}'s {entry.route.edge_margin_m:g} m edge margin; at "
-            f"most {_widest_corridor(corridor.path_m, miters, planes, spacing):g} m fits there"
+            f"most {_widest_corridor(corridor.path_m, miters, planes, spacing):g} m fits there: "
+            "choose a smaller width_m"
         )
     return points, round(lane_width, 3)
 
