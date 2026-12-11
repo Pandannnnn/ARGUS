@@ -26,6 +26,8 @@
 # and, once the UAV is landed, disarmed and idle, writes control/px4-restart; this script then
 # restarts PX4 (and with it Gazebo) and asks executor_scenario.py to restart the executor.
 # ARGUS_PX4_WATCHDOG=0 turns it off.
+# In external mode, ARGUS_EXECUTOR_LAUNCH_ARGS adds name:=value executor launch arguments, e.g. #95's
+# observation journal folders (M2-QA01, #101).
 set -euo pipefail
 
 SCENARIO="${1:?usage: sitl_executor.sh happy|duplicate|restart|backend|abort|console|external}"

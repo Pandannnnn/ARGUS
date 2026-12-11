@@ -7,10 +7,29 @@ launcher has no mission/approval API client and cannot dispatch a flight.
 import argparse
 import json
 import os
+import re
+import shlex
 import signal
 import subprocess
 import time
 from pathlib import Path
+
+LAUNCH_ARGUMENT = re.compile(r"[a-z][a-z0-9_]*:=\S*")
+
+
+def extra_launch_arguments(text: str) -> list[str]:
+    """``ARGUS_EXECUTOR_LAUNCH_ARGS``: further ``name:=value`` executor launch arguments.
+
+    A native external run (#101) passes #95's observation journal folders this way, e.g.
+    ``detector_run:=<folder> slam_run:=<folder> observation_journal_path:=<file>``. Anything
+    that is not ``name:=value`` is refused, so the variable can only set launch arguments.
+    """
+
+    words = shlex.split(text)
+    bad = [w for w in words if not LAUNCH_ARGUMENT.fullmatch(w)]
+    if bad:
+        raise ValueError(f"ARGUS_EXECUTOR_LAUNCH_ARGS: not name:=value: {bad}")
+    return words
 
 
 def main() -> None:
@@ -18,6 +37,7 @@ def main() -> None:
     parser.add_argument("--run", type=Path, required=True)
     args = parser.parse_args()
     run = args.run
+    extra = extra_launch_arguments(os.environ.get("ARGUS_EXECUTOR_LAUNCH_ARGS", ""))
     status_dir = Path("/tmp/argus")
     status_dir.mkdir(exist_ok=True)
     (status_dir / "viewer-error").unlink(missing_ok=True)
@@ -58,6 +78,7 @@ def main() -> None:
                 f"api_url:={os.environ['ARGUS_EXTERNAL_BACKEND']}",
                 f"journal_path:={executor_dir / 'journal.sqlite'}",
                 f"run_dir:={executor_dir}",
+                *extra,
             ],
         )
         if os.environ.get("ARGUS_VIEWER") == "1":
