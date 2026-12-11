@@ -318,16 +318,40 @@ fieldset {
 }
 .missions,
 .reports,
-.analyses {
+.analyses,
+.sightings {
   list-style: none;
   padding: 0;
   margin: 0;
 }
 .missions li,
 .reports li,
-.analyses li {
+.analyses li,
+.sightings li {
   padding: 0.6rem 0;
   border-bottom: 1px solid var(--divider);
+}
+.sightings li {
+  display: grid;
+  grid-template-columns: 6rem 1fr;
+  gap: 0.75rem;
+  align-items: start;
+}
+.sightings p {
+  margin: 0 0 0.25rem;
+}
+.sighting-picture {
+  width: 6rem;
+  height: 6rem;
+  object-fit: cover;
+  border: 1px solid var(--divider);
+  border-radius: 0.4rem;
+  background: var(--surface);
+}
+.model-label {
+  font-size: 0.8rem;
+  color: var(--supporting);
+  font-style: italic;
 }
 .missions li {
   display: flex;
@@ -419,4 +443,126 @@ footer {
   .header-tools {
     width: 100%;
   }
+}
+/* Run setup (M2-UI01) */
+.console-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin-right: auto;
+}
+.console-nav a {
+  padding: 0.35rem 0.1rem;
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+}
+.console-nav a[aria-current="page"] {
+  border-bottom-color: var(--primary);
+  font-weight: 600;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.field > label {
+  font-weight: 500;
+}
+.field select,
+.field input:not([type="checkbox"]) {
+  width: 100%;
+}
+.hint {
+  font-size: 0.85rem;
+  color: var(--supporting);
+  margin: 0;
+}
+.unavailable,
+.field-problems {
+  list-style: none;
+  padding: 0;
+  margin: 0.2rem 0 0;
+  font-size: 0.85rem;
+}
+.unavailable {
+  color: var(--supporting);
+}
+.unavailable-name {
+  font-weight: 600;
+}
+.field-problems {
+  color: var(--bad);
+}
+fieldset.checkboxes {
+  margin: 0.5rem 0 0;
+}
+form.inline.wrap {
+  flex-wrap: wrap;
+}
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  list-style: none;
+  padding: 0;
+  margin: 0 0 1rem;
+  color: var(--supporting);
+}
+.steps li.done {
+  color: var(--ok);
+}
+.steps li.done::before {
+  content: "✓ ";
+}
+.steps li.current {
+  color: var(--text);
+  font-weight: 700;
+  border-bottom: 2px solid var(--primary);
+}
+.instructions {
+  padding-left: 1.25rem;
+}
+.instructions li {
+  margin-bottom: 1rem;
+}
+.instructions h4 {
+  margin: 0.5rem 0 0.2rem;
+  font-size: 1rem;
+}
+.copy-block pre {
+  margin: 0.4rem 0;
+  padding: 0.6rem 0.75rem;
+  background: var(--surface);
+  border: 1px solid var(--divider);
+  border-radius: 0.4rem;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.checklist {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0 0;
+}
+.checklist li {
+  padding: 0.55rem 0;
+  border-bottom: 1px solid var(--divider);
+}
+.checklist-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+}
+.checklist-name code {
+  margin-left: 0.25rem;
+}
+.checklist-fix {
+  margin: 0.2rem 0 0;
+  font-size: 0.9rem;
+}
+/* The run bar's long "No active run" status wraps on a phone instead of widening the page. */
+.run-current .status {
+  white-space: normal;
 }

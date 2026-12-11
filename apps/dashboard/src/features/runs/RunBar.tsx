@@ -124,7 +124,7 @@ export function RunBar({
               />
             </label>
             <button type="submit" className="primary" disabled={busy}>
-              Start run
+              Quick run (unconfigured)
             </button>
           </form>
         )}

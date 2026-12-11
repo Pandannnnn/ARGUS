@@ -40,10 +40,21 @@ FAULTS = (
     "drop-stream",
     "camera-blackout",
     "camera-dropout",
+    "input-gap",
 )
-CAMERA_FAULTS = ("camera-blackout", "camera-dropout")
 CAMERA_FAULT_RANGE_S = (3.0, 5.0)
 """Owner decision for #91/#99 (2026-12-06): a 3–5 s camera blackout for tracking loss/reset."""
+INPUT_GAP_RANGE_S = (0.1, 10.0)
+"""Owner decision for #151 (2026-12-10): camera and IMU both stopped for 2, 5 and 10 s, the
+input gap of a machine stall; shorter gaps exercise the node's 0.5 s same-map rule."""
+IMU_LEAD_MAX_S = 1.0
+"""#151: an input gap's IMU may stop up to this long before the camera (the optional third
+value): in a stall the two streams need not stop in the same instant."""
+WINDOW_FAULTS = {
+    "camera-blackout": CAMERA_FAULT_RANGE_S,
+    "camera-dropout": CAMERA_FAULT_RANGE_S,
+    "input-gap": INPUT_GAP_RANGE_S,
+}
 
 
 def _print(doc: dict) -> None:
@@ -254,19 +265,22 @@ def cmd_derive_fault(args: argparse.Namespace) -> int:
         _print({"status": "refused", "refusals": [arc.refusal("request_refused", f"{dst} exists")]})
         return 2
     fault, _, stream = args.fault.partition(":")
-    needs_argument = fault in ("drop-stream", *CAMERA_FAULTS)
+    needs_argument = fault in ("drop-stream", *WINDOW_FAULTS)
     if fault not in FAULTS or needs_argument != bool(stream):
         _print({"status": "refused", "refusals": [arc.refusal("request_refused", args.fault)]})
         return 2
     window = None
-    if fault in CAMERA_FAULTS:
-        window = _camera_window(stream)
+    if fault in WINDOW_FAULTS:
+        window = _fault_window(stream, WINDOW_FAULTS[fault], lead=fault == "input-gap")
         if window is None:
-            lo, hi = CAMERA_FAULT_RANGE_S
-            detail = f"{args.fault}: want {fault}:<start_s>:<duration_s>, duration {lo:g}-{hi:g} s"
+            lo, hi = WINDOW_FAULTS[fault]
+            lead = f"[:<imu_lead_s> 0-{IMU_LEAD_MAX_S:g}]" if fault == "input-gap" else ""
+            detail = (
+                f"{args.fault}: want {fault}:<start_s>:<duration_s>{lead}, duration {lo:g}-{hi:g} s"
+            )
             _print({"status": "refused", "refusals": [arc.refusal("request_refused", detail)]})
             return 2
-    rewrite = fault in ("truncate-bag", "flip-byte", "drop-stream", *CAMERA_FAULTS)
+    rewrite = fault in ("truncate-bag", "flip-byte", "drop-stream", *WINDOW_FAULTS)
     shutil.copytree(
         src,
         dst,
@@ -319,8 +333,8 @@ def cmd_derive_fault(args: argparse.Namespace) -> int:
         except arc.Refused:
             pass  # expected: the dropped stream is a missing required input
     derived = {"from": str(src), "fault": args.fault}
-    if fault in CAMERA_FAULTS:
-        derived |= _camera_fault(dst, bag, fault, window)
+    if fault in WINDOW_FAULTS:
+        derived |= _window_fault(dst, bag, fault, window)
     attempt = dst / "record-attempt.json"
     if attempt.exists() or fault == "drop-stream":
         doc = json.loads(attempt.read_text()) if attempt.exists() else {}
@@ -335,24 +349,36 @@ def cmd_derive_fault(args: argparse.Namespace) -> int:
     return 0
 
 
-def _camera_window(arg: str) -> tuple[float, float] | None:
-    start, _, duration = arg.partition(":")
+def _fault_window(
+    arg: str, bounds: tuple[float, float], lead: bool = False
+) -> tuple[float, float, float] | None:
+    """``<start_s>:<duration_s>``, and for an input gap an optional ``:<imu_lead_s>``."""
+
+    parts = arg.split(":")
+    if len(parts) not in ((2, 3) if lead else (2,)):
+        return None
     try:
-        start_s, duration_s = float(start), float(duration)
+        start_s, duration_s, imu_lead_s = (float(v) for v in [*parts, "0"][:3])
     except ValueError:
         return None
-    lo, hi = CAMERA_FAULT_RANGE_S
-    if start_s < 0 or not lo <= duration_s <= hi:
+    lo, hi = bounds
+    if start_s < 0 or not lo <= duration_s <= hi or not 0 <= imu_lead_s <= IMU_LEAD_MAX_S:
         return None
-    return start_s, duration_s
+    return start_s, duration_s, imu_lead_s
 
 
-def _camera_fault(dst: Path, bag: Path, fault: str, window: tuple[float, float]) -> dict:
-    """Black out (zero pixels) or drop (images and camera_info) both cameras in a window.
+def _window_fault(dst: Path, bag: Path, fault: str, window: tuple[float, float, float]) -> dict:
+    """A fault in a window of the recording, from ``start_s`` after the first left image.
 
-    The window starts ``start_s`` after the first left image. The copy gets a new recording
-    ID and a FAULT TEST label, is resealed (so its integrity verifies) and keeps the
-    source's compression. Its attempt verdict is ``failed``: replay needs ``--diagnostic``.
+    - ``camera-blackout``: both cameras' images are black (zero pixels);
+    - ``camera-dropout``: no image or camera_info message from either camera;
+    - ``input-gap`` (#151): no image, camera_info or IMU message: the camera and IMU both stop,
+      as in a machine stall. With ``imu_lead_s`` the IMU stops that long before the camera.
+      The clock and any initialization references keep running.
+
+    The copy gets a new recording ID and a FAULT TEST label, is resealed (so its integrity
+    verifies) and keeps the source's compression. Its attempt verdict is ``failed``: replay
+    needs ``--diagnostic``.
     """
 
     from . import cdr
@@ -361,21 +387,25 @@ def _camera_fault(dst: Path, bag: Path, fault: str, window: tuple[float, float])
     streams = {s["stream"]: s["topic"] for s in manifest["inputs"]["streams"]}
     images = {streams["left_image"], streams["right_image"]}
     infos = {streams["left_camera_info"], streams["right_camera_info"]}
-    start_s, duration_s = window
+    imu = {streams["imu"]} if fault == "input-gap" else set()
+    start_s, duration_s, imu_lead_s = window
     first = manifest["streams"]["left_image"]["first_stamp_ns"]
     lo = first + round(start_s * 1e9)
     hi = lo + round(duration_s * 1e9)
+    imu_lo = lo - round(imu_lead_s * 1e9)
     tmp = bag.with_suffix(".rewrite")
     first_msg = next(iter(McapReader(bag).messages()), None)
     compressed = first_msg is not None and first_msg.chunk is not None
-    affected = {"images": 0, "camera_info": 0}
+    affected = {"images": 0, "camera_info": 0} | ({"imu": 0} if imu else {})
     with McapWriter(tmp, compression="zstd" if compressed else "") as w:
         for msg in McapReader(bag).messages():
             data = msg.data
             topic = msg.channel.topic
-            if topic in images | infos and lo <= cdr.stamp_ns(data, "header") < hi:
-                if fault == "camera-dropout":
-                    affected["images" if topic in images else "camera_info"] += 1
+            start = imu_lo if topic in imu else lo
+            if topic in images | infos | imu and start <= cdr.stamp_ns(data, "header") < hi:
+                if fault != "camera-blackout":
+                    key = "images" if topic in images else "imu" if topic in imu else "camera_info"
+                    affected[key] += 1
                     continue
                 if topic in images:
                     size = cdr.image_info(data)["data_bytes"]
@@ -384,7 +414,13 @@ def _camera_fault(dst: Path, bag: Path, fault: str, window: tuple[float, float])
             cid = w.channel(topic, msg.channel.schema_name)
             w.message(cid, msg.log_time, data, msg.publish_time)
     tmp.replace(bag)
-    what = "black frames" if fault == "camera-blackout" else "no camera messages"
+    what = {
+        "camera-blackout": "black frames",
+        "camera-dropout": "no camera messages",
+        "input-gap": "no camera or IMU messages (the clock keeps running)",
+    }[fault]
+    if imu_lead_s:
+        what += f", the IMU stopping {imu_lead_s:g} s before the camera"
     recording = {
         k: manifest[k] for k in ("created_utc", "source", "recorder", "storage", "capture_window")
     } | {
@@ -401,6 +437,7 @@ def _camera_fault(dst: Path, bag: Path, fault: str, window: tuple[float, float])
         "window_stamp_ns": [lo, hi],
         "start_s": start_s,
         "duration_s": duration_s,
+        **({"imu_lead_s": imu_lead_s, "imu_window_stamp_ns": [imu_lo, hi]} if imu else {}),
         "affected": affected,
     }
 
@@ -520,7 +557,8 @@ def parser() -> argparse.ArgumentParser:
         required=True,
         help=", ".join(FAULTS)
         + " (drop-stream:<stream>; camera-blackout|camera-dropout:<start_s>:<duration_s>,"
-        " duration 3-5 s)",
+        " duration 3-5 s; input-gap:<start_s>:<duration_s>[:<imu_lead_s>], camera and IMU,"
+        " 0.1-10 s, the IMU stopping up to 1 s earlier)",
     )
     d.set_defaults(func=cmd_derive_fault)
     pr = sub.add_parser(

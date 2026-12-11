@@ -12,8 +12,13 @@
     }
   },
   "additionalProperties": false,
-  "description": "**Provisional** (#93/#94): an asynchronous VLM description bound to its capture.\n\nAnnotations never move coordinates, change detector confidence or merge identities\n(ADR 0020). ``structured`` stays an open object until real model output is known.",
+  "description": "**Provisional** (#93/#94): an asynchronous VLM description bound to its capture.\n\nAnnotations never move coordinates, change detector confidence or merge identities\n(ADR 0020). ``structured`` stays an open object until real model output is known.\n``raw_output`` is the model's reply: required when completed, and kept when a reply was\nrefused as malformed (``failed``).",
   "properties": {
+    "admitted": {
+      "default": false,
+      "title": "Admitted",
+      "type": "boolean"
+    },
     "annotation_id": {
       "format": "uuid4",
       "title": "Annotation Id",

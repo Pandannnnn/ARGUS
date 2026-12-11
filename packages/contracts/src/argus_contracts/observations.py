@@ -519,6 +519,8 @@ class SemanticAnnotation(ContractModel):
 
     Annotations never move coordinates, change detector confidence or merge identities
     (ADR 0020). ``structured`` stays an open object until real model output is known.
+    ``raw_output`` is the model's reply: required when completed, and kept when a reply was
+    refused as malformed (``failed``).
     """
 
     annotation_id: UUID4
@@ -534,6 +536,10 @@ class SemanticAnnotation(ContractModel):
     raw_output: Annotated[str, Field(max_length=20000)] | None = None
     structured: dict[str, Any] | None = None
     reason: Annotated[str, Field(min_length=1, max_length=500)] | None = None
+    admitted: bool = False
+    """Whether the model is an admitted ARGUS VLM. False for screening candidates (#93) and the
+    development sample (#94): such output is never evidence of VLM quality or used for
+    decisions. Nothing is admitted before M3's selection (#110)."""
 
     @model_validator(mode="after")
     def _state(self) -> Self:
@@ -543,8 +549,13 @@ class SemanticAnnotation(ContractModel):
         if self.finished_at is not None and self.finished_at < self.requested_at:
             raise ValueError("finished_at cannot precede requested_at")
         completed = self.status is AnnotationStatus.COMPLETED
-        if completed != (self.raw_output is not None):
-            raise ValueError("raw_output is kept for, and only for, completed annotations")
+        if completed and self.raw_output is None:
+            raise ValueError("a completed annotation keeps its raw_output")
+        if self.raw_output is not None and self.status not in (
+            AnnotationStatus.COMPLETED,
+            AnnotationStatus.FAILED,
+        ):
+            raise ValueError("only completed or failed annotations carry raw_output")
         if self.structured is not None and not completed:
             raise ValueError("only completed annotations carry structured output")
         needs_reason = self.status in (AnnotationStatus.FAILED, AnnotationStatus.SKIPPED)

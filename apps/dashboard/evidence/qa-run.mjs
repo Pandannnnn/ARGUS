@@ -97,7 +97,7 @@ try {
   await page.getByText(`Signed in as ${stack.username}`).waitFor();
 
   await page.getByLabel("Run label").fill("m1-qa01 automated (Playwright)");
-  await page.getByRole("button", { name: "Start run" }).click();
+  await page.getByRole("button", { name: "Quick run (unconfigured)" }).click();
   await page.getByText("Run active").waitFor();
   note("run started from the console");
   await shot("run-started");

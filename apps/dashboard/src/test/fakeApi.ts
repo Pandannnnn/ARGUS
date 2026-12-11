@@ -4,6 +4,7 @@
  * that the real backend behaves this way; the backend's own tests and the real run are.
  */
 import { vi } from "vitest";
+import { makeSetupState, runSetupRoute } from "./fakeRunSetup";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Json = any;
@@ -158,6 +159,7 @@ export function makeState() {
       },
     ] as Json[],
     analyses: [] as Json[],
+    sightings: [] as Json[],
     failNext: new Map<string, { status: number; body: Json }>(),
     offline: false,
     calls: [] as {
@@ -168,6 +170,7 @@ export function makeState() {
     }[],
     extraMissions: [] as Json[],
     pastRun: null as Json | null,
+    setup: makeSetupState(),
   };
 }
 
@@ -233,6 +236,8 @@ export function installFakeApi(state: FakeState) {
       return refuse(401, "malformed", "a bearer credential is required");
     if (token === "argus_s_revoked")
       return refuse(401, "wrong_principal", "unknown or revoked credential");
+    const setupReply = runSetupRoute(state, method, path, body, reply, refuse);
+    if (setupReply) return setupReply;
     const m = state.mission;
     const key = `${method} ${path}`;
     switch (key) {
@@ -278,6 +283,8 @@ export function installFakeApi(state: FakeState) {
         return reply(200, state.reports);
       case "GET /reports/rejections":
         return reply(200, []);
+      case "GET /sightings":
+        return reply(200, state.sightings);
       case "GET /zones":
         return reply(200, [
           {
@@ -306,6 +313,20 @@ export function installFakeApi(state: FakeState) {
         state.extraMissions.push(created);
         return reply(201, created);
       }
+    }
+    const picture = /^\/sightings\/([0-9a-f-]+)\/picture$/.exec(path);
+    if (picture && method === "GET") {
+      const found = state.sightings.find(
+        (x) => x.observation_id === picture[1],
+      );
+      if (!found) return refuse(404, "not_found", "no such sighting");
+      return reply(200, {
+        observation_id: picture[1],
+        view: found.picture,
+        media_type: "image/png",
+        sha256: HASH_1,
+        data_base64: "iVBORw0KGgo=",
+      });
     }
     const missionPath = /^\/missions\/([0-9a-f-]+)(\/\w+)?$/.exec(path);
     if (missionPath) {
@@ -425,6 +446,53 @@ export function execution(state: string, extra: Json = {}): Json {
     updated_at: T,
     abort: null,
     ...extra,
+  };
+}
+
+/** A sighting as the backend lists it (#94); `overrides` replace any field. */
+export function sighting(overrides: Json = {}): Json {
+  return {
+    observation_id: "99999999-9999-4999-8999-999999999999",
+    uav_id: "uav-1",
+    capture_time_ns: 55_500_000_000,
+    confidence: 0.62,
+    estimate_status: "resolved",
+    position_enu_m: { east_m: 11.79, north_m: -10.08, up_m: 2.8 },
+    unresolved_reason: null,
+    memory_revision: 1,
+    picture: "crop",
+    annotation: {
+      annotation_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      capture_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      kind: "first_sighting",
+      uav_id: "uav-1",
+      capture_time_ns: 55_500_000_000,
+      observation_id: "99999999-9999-4999-8999-999999999999",
+      image_id: "uav-1/left_camera_optical/55500000000",
+      status: "completed",
+      reason: null,
+      answer: {
+        person: "yes",
+        support: "roof",
+        landmarks: ["building"],
+        conditions: ["flooding"],
+        uncertain: [],
+        description: "A person on a roof.",
+      },
+      raw_output: "{}",
+      model: "google/gemma-4-E2B-it",
+      model_revision: "4adf15748de9e1a0097b6274cee9c15836c41c37",
+      admitted: false,
+      model_label: "development model, not admitted",
+      requested_at: T,
+      finished_at: T,
+      states: [
+        { status: "pending", recorded_at: T },
+        { status: "completed", recorded_at: T },
+      ],
+    },
+    annotation_requests: 1,
+    ...overrides,
   };
 }
 

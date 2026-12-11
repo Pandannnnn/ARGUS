@@ -19,7 +19,7 @@ python3 experiments/replay/raw_replay.py --help
 | `replay` | only for `--sink ros*` | Replays at 1× to a controlled consumer, through a bounded queue |
 | `compare` | no | Compares identities, payload hashes and source stamps across replay attempts |
 | `check-ulog` | no | Runs check (a) on PX4 ulogs: the flight outcome and failsafes |
-| `derive-fault` | no | Makes a labelled faulty copy (truncated, flipped byte, no calibration, no manifest, dropped stream) to exercise the refusals |
+| `derive-fault` | no | Makes a labelled faulty copy (truncated, flipped byte, no calibration, no manifest, dropped stream) to exercise the refusals, or a FAULT TEST copy for the estimators: `camera-blackout`/`camera-dropout` (3–5 s) and `input-gap` (camera and IMU stopped, 0.1–10 s, #151), each `<start_s>:<duration_s>` and replayable only with `--diagnostic` |
 
 Everything except recording and ROS publishing uses only the standard library. That includes the MCAP, CDR and ULog readers, so verification and in-process replay also run in CI and in a plain container. Run the tool with the system Python (`PYTHONNOUSERSITE=1 python3 …`) and source ROS 2 for `record` and the ROS sinks.
 

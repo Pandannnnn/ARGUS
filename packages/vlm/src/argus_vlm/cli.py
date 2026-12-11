@@ -8,7 +8,13 @@ Subcommands:
   development frames) of crop/context pairs from detector runs;
 - ``screen``: describe every pair of a set with one checkpoint. A review set needs the owner's
   checked references first; a pilot set is for prompt and runtime pilots only;
-- ``live``: describe the newest candidates of a live detector run during a simulation.
+- ``live``: describe the newest candidates of a live detector run during a simulation (#93's
+  coexistence gate);
+- ``annotate``: the bounded asynchronous annotation worker (M2-VLM02, #94): first sightings
+  and periodic frames of live detector runs (or a paced replay of finished ones) through
+  per-UAV queues, written to an annotation run folder;
+- ``annotations``: what an annotation run folder holds so far (pending, completed, failed and
+  skipped), while the worker runs or afterwards.
 
 Runs and pair sets go under the git-ignored ``data/``. Development scenes only: the sealed
 evaluation layout is refused. A CPU run is debugging evidence only.
@@ -207,6 +213,95 @@ def cmd_live(args) -> int:
     return 0
 
 
+def limit_worker(cpu_threads: int | None, niceness: int, gpu_duty: float) -> dict:
+    """Keep the annotation worker from starving the live stack (#94, vlm02-live-2 diagnosis).
+
+    ``cpu_threads`` caps torch's CPU thread pools (and OpenMP/MKL); ``niceness`` lowers the
+    worker's CPU priority; ``gpu_duty`` is passed to the model adapter, which pauses between
+    forward passes so the worker uses the GPU at most that fraction of the time. Returns what
+    was applied, for the run manifest."""
+
+    applied: dict = {"niceness": os.nice(niceness) if niceness else os.nice(0)}
+    if cpu_threads:
+        for name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
+            os.environ[name] = str(cpu_threads)
+        import torch
+
+        torch.set_num_threads(cpu_threads)
+        try:
+            torch.set_num_interop_threads(cpu_threads)
+        except RuntimeError:  # already set once in this process
+            pass
+        applied["torch_threads"] = torch.get_num_threads()
+        applied["torch_interop_threads"] = torch.get_num_interop_threads()
+    applied["gpu_duty"] = gpu_duty
+    return applied
+
+
+def cmd_annotate(args) -> int:
+    from argus_vlm.annotation import AnnotationLog, load_settings, run_annotation
+
+    if not 0 < args.gpu_duty <= 1:
+        raise SystemExit("--gpu-duty must be in (0, 1]")
+    limits = limit_worker(args.cpu_threads, args.nice, args.gpu_duty)
+    settings, config, config_path = load_settings(args.settings)
+    _refuse_sealed(args.out, *args.detector_run)
+    if Path(args.out).exists() and any(Path(args.out).iterdir()):
+        raise SystemExit(f"{args.out} already holds a run; choose a new folder")
+    args.config = config_path
+    weights = Path(args.weights or default_weights(config))
+    log = AnnotationLog(
+        args.out,
+        settings,
+        args.settings,
+        config,
+        {
+            "command": sys.argv,
+            "mode": "replay" if args.replay_speed else "live",
+            "detector_runs": [str(d) for d in args.detector_run],
+            "weights": str(weights),
+            "worker_limits": limits,
+        },
+    )
+    holder: dict = {}
+
+    def load():
+        holder["model"] = load_model(config, args)
+        holder["model"].gpu_duty = args.gpu_duty
+        return holder["model"]
+
+    stats, annotator = run_annotation(
+        settings,
+        config,
+        load,
+        log,
+        args.detector_run,
+        duration_s=args.duration_s,
+        stop_file=Path(args.out) / "stop",
+        replay_speed=args.replay_speed,
+        wait_for_run_s=args.wait_for_run_s,
+    )
+    model = holder.get("model")
+    facts = {"status": annotator.model_status}
+    if model is not None:
+        try:
+            facts |= model.describe()
+        except Exception as error:  # noqa: BLE001 - a crashed model may not describe itself
+            facts["describe_error"] = f"{type(error).__name__}: {error}"[:300]
+    summary = log.close({"run": stats}, facts)
+    keys = ("requests", "status", "reasons", "by_kind", "completed_request_ms", "queue_wait_ms")
+    print(json.dumps({k: summary[k] for k in keys} | {"run": stats}, indent=2))
+    print(f"[vlm] wrote {log.out_dir}")
+    return 0
+
+
+def cmd_annotations(args) -> int:
+    from argus_vlm.annotation import status_report
+
+    print(json.dumps(status_report(args.run, args.limit), indent=2))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="argus-vlm", description=__doc__.split("\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -254,6 +349,61 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--duration-s", type=float, default=100.0, help="wall-clock duration")
     p.add_argument("--wait-for-run-s", type=float, default=120.0)
     p.set_defaults(func=cmd_live)
+
+    p = sub.add_parser(
+        "annotate",
+        help="the bounded asynchronous annotation worker (#94): first sightings and periodic "
+        "frames through per-UAV queues",
+    )
+    p.add_argument(
+        "--settings",
+        type=Path,
+        default=CONFIG_DIR / "annotation-dev-v1.json",
+        help="annotation settings (they pin the model config)",
+    )
+    p.add_argument(
+        "--weights",
+        type=Path,
+        help="pinned checkpoint folder (default $ARGUS_VLM_WEIGHTS or "
+        "~/argus-deps/models/<repo>/<revision>)",
+    )
+    p.add_argument("--device", choices=("cuda", "cpu"), help="override runtime.device")
+    p.add_argument(
+        "--detector-run",
+        type=Path,
+        action="append",
+        required=True,
+        help="argus-detect live --out (repeat for several UAVs)",
+    )
+    p.add_argument("--out", type=Path, required=True, help="new run folder under data/runs/")
+    p.add_argument(
+        "--duration-s",
+        type=float,
+        help="wall-clock limit; the worker also stops when <out>/stop appears",
+    )
+    p.add_argument(
+        "--replay-speed",
+        type=float,
+        help="replay finished detector runs at this multiple of their capture-time pace, "
+        "then stop once nothing is left to do",
+    )
+    p.add_argument("--wait-for-run-s", type=float, default=600.0)
+    p.add_argument(
+        "--cpu-threads", type=int, help="cap torch/OpenMP/MKL CPU threads (default: torch's own)"
+    )
+    p.add_argument("--nice", type=int, default=0, help="lower the worker's CPU priority by this")
+    p.add_argument(
+        "--gpu-duty",
+        type=float,
+        default=1.0,
+        help="fraction of the time the worker may use the GPU; it pauses between forward passes",
+    )
+    p.set_defaults(func=cmd_annotate)
+
+    p = sub.add_parser("annotations", help="the states an annotation run folder holds so far")
+    p.add_argument("--run", type=Path, required=True, help="the annotation run folder")
+    p.add_argument("--limit", type=int, default=20, help="newest annotations listed")
+    p.set_defaults(func=cmd_annotations)
     return parser
 
 

@@ -28,6 +28,7 @@ EXPECTED_PATHS = {
     "/api/v1/run-profiles": {"get", "post"},
     "/api/v1/run-profiles/import": {"post"},
     "/api/v1/run-profiles/check": {"post"},
+    "/api/v1/run-profiles/catalog": {"get"},
     "/api/v1/run-profiles/{profile_id}": {"get"},
     "/api/v1/run-profiles/{profile_id}/settings": {"put"},
     "/api/v1/run-profiles/{profile_id}/rename": {"post"},
@@ -60,6 +61,9 @@ EXPECTED_PATHS = {
     "/api/v1/agent/analyses": {"get"},
     "/api/v1/reports": {"get"},
     "/api/v1/reports/rejections": {"get"},
+    "/api/v1/sightings": {"get"},
+    "/api/v1/sightings/{observation_id}/picture": {"get"},
+    "/api/v1/annotations": {"get"},
 }
 
 
