@@ -20,6 +20,10 @@ Mapping (native where ORB-SLAM3 has it; adapter-derived where not, declared as s
 - **Tracking.** ``OK``/``OK_KLT`` → tracking, ``RECENTLY_LOST`` (IMU-only prediction) →
   degraded, ``LOST`` → lost, ``NOT_INITIALIZED``/``NO_IMAGES_YET`` → initializing. A pose
   sample is the camera pose ORB-SLAM3 returned for that frame, when it stored one.
+- **Input gaps (#151).** The node reports ``LOST`` with its reason while its camera/IMU input
+  is missing, and withholds frames ORB-SLAM3 cannot integrate (dropped captures). A gap of
+  the IMU longer than 0.5 s starts a new map session through ORB-SLAM3 (a ``reset`` here);
+  the node's ``input_gap`` lines are counted in the stats.
 - **History.** Every native batch is a complete, coherent history of the session read under
   ORB-SLAM3's map lock. A keyframe's own capture is a ``native`` corrected pose; every other
   capture is ``reconstructed`` by ORB-SLAM3's own rule (:data:`RULE`): its reference keyframe's
@@ -206,6 +210,7 @@ class OrbNormalizer:
             "resets": 0,
             "merges": 0,
             "loop_events": 0,
+            "input_gaps": {},
             "native_kinds": {},
         }
 
@@ -257,6 +262,7 @@ class OrbNormalizer:
             "batch": self._batch,
             "resources": self._resource,
             "probe_end": self._end,
+            "input_gap": self._input_gap,
         }.get(kind)
         if handler is not None:
             out += handler(line)
@@ -390,7 +396,14 @@ class OrbNormalizer:
         if s is None or tracking == self.tracking:
             return []
         self.tracking = tracking
+        if ev.get("reason"):  # reported by the node's input-gap guard (#151), not by Tracking
+            return [self._status_record(s, f"ARGUS node: {ev['reason']}")]
         return [self._status_record(s, f"ORB-SLAM3 Tracking::{ev['from']} -> {ev['to']}")]
+
+    def _input_gap(self, ev: dict) -> Out:
+        gaps = self.stats["input_gaps"]
+        gaps[ev["action"]] = gaps.get(ev["action"], 0) + 1
+        return []
 
     def _pose(self, p: dict) -> Out:
         self.stats["frames_received"] += 1

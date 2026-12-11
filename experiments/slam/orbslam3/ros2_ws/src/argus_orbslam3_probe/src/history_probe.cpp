@@ -24,6 +24,25 @@
 // contains its capture, and a rebase event before any pose in the new basis. The normalizing
 // adapter argus_slam.orbslam3 turns this stream into the common SLAM records. The JSONL files
 // stay the native audit copy. The probe itself still emits raw, estimator-specific records.
+//
+// #151, the input-gap guard. ORB-SLAM3's stereo-inertial tracking needs at least two IMU
+// samples from the previous frame's time on: with fewer, Tracking::PreintegrateIMU returns
+// early and leaves the frame's preintegration and last-keyframe links null, and tracking then
+// dereferences them (Tracking::PredictStateIMU, or KeyFrame::GetImuPosition on a null keyframe
+// from Optimizer::PoseInertialOptimizationLastKeyFrame: the pthread_mutex_lock segfault at
+// 0x1110). Across a multi-second hole it integrates one interpolated sample over the whole hole.
+// So, before a frame is given to ORB-SLAM3:
+//   - a frame whose IMU has not arrived after a long hole, or that would bring fewer than two
+//     IMU samples since the previous frame, is withheld (a dropped capture with a "withheld"
+//     reason); its IMU stays queued for the next frame;
+//   - an IMU hole of at most max_imu_gap_s (0.5 s) is passed through: same map;
+//   - a longer hole starts a new session before the frame, with ORB-SLAM3's own rule for a
+//     timestamp jump: a new map (Tracking::CreateMapInAtlas) once the map has its second
+//     inertial BA, else System::ResetActiveMap(). Only the IMU after the hole is passed.
+//     System::Reset() is never used (it crashes in stereo-inertial mode, M3-ORB01).
+// While no stereo pair has arrived for gap_report_s of wall time, when a frame is withheld for
+// an open IMU hole, and before a new session, the node reports the tracking state LOST (a status
+// line with a reason), once per gap.
 
 #include <atomic>
 #include <chrono>
@@ -189,6 +208,15 @@ struct Capture
   Sophus::SE3f Tcr;                     // capture camera relative to its reference keyframe
 };
 
+// #151: what the input-gap guard measured for a frame, and whether it starts a new session.
+struct Gap
+{
+  double imu_gap_s = 0;     // largest IMU hole since the last sample given to ORB-SLAM3
+  double camera_gap_s = 0;  // since the last frame given to ORB-SLAM3
+  bool new_session = false;
+  long imu_skipped = 0;     // samples before a long hole, not given to ORB-SLAM3
+};
+
 struct Basis
 {
   int epoch = 0;
@@ -263,6 +291,10 @@ public:
     // reconstructing the captures) so that concurrent pose writes, if any, overlap the read.
     snapshot_stretch_ms_ = declare_parameter<int>("snapshot_stretch_ms", 0);
     idle_stop_s_ = declare_parameter<double>("idle_stop_s", 5.0);
+    // #151: the longest IMU hole that continues in the same map (owner decision, 0.5 s), and
+    // the wall time without a stereo pair after which the gap is reported as lost.
+    max_imu_gap_s_ = declare_parameter<double>("max_imu_gap_s", 0.5);
+    gap_report_s_ = declare_parameter<double>("gap_report_s", 0.5);
     const auto native_topic = declare_parameter<std::string>("native_topic", "/orbslam3/argus_native");
     // System::Reset() (full Atlas reset) segfaults in stereo-inertial mode (M3-ORB01 reset-full-1).
     // It is refused unless explicitly requested as that diagnostic.
@@ -298,7 +330,8 @@ public:
         << "\",\"export_period_ms\":" << export_period_ms_
         << ",\"min_batch_interval_ms\":" << min_batch_interval_ms_
         << ",\"max_pending_pairs\":" << max_pending_pairs_
-        << ",\"snapshot_stretch_ms\":" << snapshot_stretch_ms_ << ",\"uav_id\":\"" << uav_id_
+        << ",\"snapshot_stretch_ms\":" << snapshot_stretch_ms_ << ",\"max_imu_gap_s\":"
+        << max_imu_gap_s_ << ",\"gap_report_s\":" << gap_report_s_ << ",\"uav_id\":\"" << uav_id_
         << "\",\"estimator_instance_id\":\"" << instance_ << "\"}";
       events_->Write(o.str());
     }
@@ -375,6 +408,8 @@ private:
       int64_t t = 0;
       int pending = 0;
       double imu_wait_ms = 0;
+      Gap gap;
+      std::string withhold, silent_report;
       {
         std::unique_lock<std::mutex> lock(in_);
         cv_.wait_for(lock, std::chrono::milliseconds(100));
@@ -383,50 +418,128 @@ private:
         std::vector<int64_t> pairs;
         for (const auto & kv : left_) {if (right_.count(kv.first)) {pairs.push_back(kv.first);}}
         if (pairs.empty()) {
-          if (got_input_ && std::chrono::duration<double>(Clock::now() - last_input_steady_).count() > idle_stop_s_) {
-            idle_ = true;
+          if (got_input_) {
+            const auto now = Clock::now();
+            if (std::chrono::duration<double>(now - last_input_steady_).count() > idle_stop_s_) {
+              idle_ = true;
+            }
+            const double silent = std::chrono::duration<double>(now - last_pair_steady_).count();
+            if (silent > gap_report_s_ && fed_ns_ >= 0 && !gap_reported_) {
+              std::ostringstream o;
+              o << "input gap: no stereo pair for " << std::setprecision(3) << silent << " s (wall)";
+              silent_report = o.str();
+            }
           }
-          continue;
-        }
-        // Keep up in real time: drop the oldest complete pairs beyond the bound (recorded).
-        while (static_cast<int>(pairs.size()) > max_pending_pairs_) {
-          const int64_t d = pairs.front();
-          pairs.erase(pairs.begin());
-          left_.erase(d);
-          right_.erase(d);
-          dropped_.push_back(d);
-        }
-        t = pairs.front();
-        pending = static_cast<int>(pairs.size()) - 1;
-        // Wait (bounded) until the IMU has caught up with the image.
-        const auto w0 = Clock::now();
-        while (imu_latest_ns_ < t && running_ && MsSince(w0) < 200.0) {
-          cv_.wait_for(lock, std::chrono::milliseconds(5));
-        }
-        imu_wait_ms = MsSince(w0);
-        if (imu_latest_ns_ < t) {imu_late_++;}
-        l = left_[t];
-        r = right_[t];
-        // Older images without a partner are discarded here: counted, so that every received
-        // image is accounted for (tracked, dropped as a pair, or unpaired).
-        unpaired_left_ += std::distance(left_.begin(), left_.upper_bound(t)) - 1;
-        unpaired_right_ += std::distance(right_.begin(), right_.upper_bound(t)) - 1;
-        left_.erase(left_.begin(), left_.upper_bound(t));
-        right_.erase(right_.begin(), right_.upper_bound(t));
-        while (!imu_.empty() && StampNs(imu_.front()->header.stamp) <= t) {
-          const auto & m = imu_.front();
-          const int64_t ti = StampNs(m->header.stamp);
-          if (ti > last_imu_used_ns_) {
-            imu.emplace_back(
-              m->linear_acceleration.x, m->linear_acceleration.y, m->linear_acceleration.z,
-              m->angular_velocity.x, m->angular_velocity.y, m->angular_velocity.z, ti * 1e-9);
-            last_imu_used_ns_ = ti;
+          if (silent_report.empty()) {continue;}
+        } else {
+          last_pair_steady_ = Clock::now();
+          // Keep up in real time: drop the oldest complete pairs beyond the bound (recorded).
+          while (static_cast<int>(pairs.size()) > max_pending_pairs_) {
+            const int64_t d = pairs.front();
+            pairs.erase(pairs.begin());
+            left_.erase(d);
+            right_.erase(d);
+            dropped_.push_back(d);
           }
-          imu_.pop_front();
+          t = pairs.front();
+          pending = static_cast<int>(pairs.size()) - 1;
+          // Wait (bounded) until the IMU has caught up with the image.
+          const auto w0 = Clock::now();
+          while (imu_latest_ns_ < t && running_ && MsSince(w0) < 200.0) {
+            cv_.wait_for(lock, std::chrono::milliseconds(5));
+          }
+          imu_wait_ms = MsSince(w0);
+          const bool caught_up = imu_latest_ns_ >= t;
+          if (!caught_up) {imu_late_++;}
+          l = left_[t];
+          r = right_[t];
+          // Older images without a partner are discarded here: counted, so that every received
+          // image is accounted for (tracked, dropped as a pair, or unpaired).
+          unpaired_left_ += std::distance(left_.begin(), left_.upper_bound(t)) - 1;
+          unpaired_right_ += std::distance(right_.begin(), right_.upper_bound(t)) - 1;
+          left_.erase(left_.begin(), left_.upper_bound(t));
+          right_.erase(right_.begin(), right_.upper_bound(t));
+          // #151: the largest hole in the IMU from the last sample given to ORB-SLAM3 through
+          // this frame (to the first sample after it, or to the frame while none has arrived).
+          std::vector<int64_t> stamps;
+          for (const auto & m : imu_) {
+            const int64_t ti = StampNs(m->header.stamp);
+            if (ti > t) {break;}
+            if (ti > last_imu_used_ns_) {stamps.push_back(ti);}
+          }
+          int64_t after = t;
+          for (const auto & m : imu_) {
+            const int64_t ti = StampNs(m->header.stamp);
+            if (ti > t) {after = ti; break;}
+          }
+          int64_t prev = last_imu_used_ns_, hole = 0;
+          size_t hole_end = 0;  // index of the first sample after the largest hole
+          // ORB-SLAM3 integrates the samples from 1 ms (Tracking::mImuPer) before the previous
+          // frame on, and needs two of them (Tracking::PreintegrateIMU).
+          long usable = 0;
+          for (const int64_t ti : stamps) {usable += ti >= fed_ns_ - 1000000;}
+          if (prev >= 0) {
+            for (size_t i = 0; i < stamps.size(); i++) {
+              if (stamps[i] - prev > hole) {hole = stamps[i] - prev; hole_end = i;}
+              prev = stamps[i];
+            }
+            if (after - prev > hole) {hole = after - prev; hole_end = stamps.size();}
+          }
+          gap.imu_gap_s = hole * 1e-9;
+          gap.camera_gap_s = fed_ns_ >= 0 ? (t - fed_ns_) * 1e-9 : 0.0;
+          const bool long_hole = fed_ns_ >= 0 && gap.imu_gap_s > max_imu_gap_s_;
+          if (long_hole && !caught_up) {
+            withhold = "imu_gap_open";  // the IMU is still missing: wait for it to resume
+          } else if (!long_hole && fed_ns_ >= 0 && usable < 2) {
+            withhold = "too_few_imu";  // ORB-SLAM3 would dereference a null preintegration
+          } else {
+            const size_t first = long_hole ? hole_end : 0;  // only the IMU after a long hole
+            if (long_hole) {gap.new_session = true;}
+            size_t i = 0;
+            while (!imu_.empty() && StampNs(imu_.front()->header.stamp) <= t) {
+              const auto & m = imu_.front();
+              const int64_t ti = StampNs(m->header.stamp);
+              if (ti > last_imu_used_ns_) {
+                if (i >= first) {
+                  imu.emplace_back(
+                    m->linear_acceleration.x, m->linear_acceleration.y, m->linear_acceleration.z,
+                    m->angular_velocity.x, m->angular_velocity.y, m->angular_velocity.z, ti * 1e-9);
+                } else {
+                  gap.imu_skipped++;
+                }
+                i++;
+                last_imu_used_ns_ = ti;
+              }
+              imu_.pop_front();
+            }
+            fed_ns_ = t;
+          }
         }
       }
       for (int64_t d : TakeDropped()) {WriteDropped(d);}
-      Track(l, r, t, imu, pending, imu_wait_ms);
+      if (!silent_report.empty()) {
+        ReportGap(silent_report);
+        continue;
+      }
+      if (!withhold.empty()) {
+        WriteDropped(t, withhold, gap);
+        if (withhold == "imu_gap_open") {
+          std::ostringstream o;
+          o << "input gap: IMU missing for " << std::setprecision(3) << gap.imu_gap_s
+            << " s before a stereo pair";
+          ReportGap(o.str());
+        }
+        continue;
+      }
+      if (gap.new_session) {
+        // The loss is reported before the new session even when the gap was too short (or the
+        // node too far behind) for the wall-time report.
+        std::ostringstream o;
+        o << "input gap: IMU missing for " << std::setprecision(3) << gap.imu_gap_s
+          << " s, camera " << gap.camera_gap_s << " s";
+        ReportGap(o.str());
+      }
+      Track(l, r, t, imu, pending, imu_wait_ms, gap);
     }
   }
 
@@ -438,20 +551,45 @@ private:
     return out;
   }
 
-  void WriteDropped(int64_t t)
+  // A capture not given to ORB-SLAM3: dropped by the bounded queue, or withheld by the
+  // input-gap guard (#151, with its reason and the gap it measured).
+  void WriteDropped(int64_t t, const std::string & withheld = "", const Gap & gap = Gap())
   {
     const long seq = next_seq_++;
     dropped_total_++;
     std::ostringstream o;
     o << "{\"type\":\"pose\",\"seq\":" << seq << ",\"stamp_ns\":" << t
-      << ",\"dropped\":true,\"has_pose\":false,\"avail_wall_ns\":" << WallNs()
-      << ",\"avail_sim_ns\":" << LatestInputNs() << "}";
+      << ",\"dropped\":true,\"has_pose\":false";
+    if (!withheld.empty()) {
+      withheld_++;
+      o << ",\"withheld\":\"" << withheld << "\",\"imu_gap_s\":" << gap.imu_gap_s
+        << ",\"camera_gap_s\":" << gap.camera_gap_s;
+    }
+    o << ",\"avail_wall_ns\":" << WallNs() << ",\"avail_sim_ns\":" << LatestInputNs() << "}";
     poses_->Write(o.str());
+  }
+
+  // #151: report the tracking state LOST while the input is missing (once per gap). The next
+  // tracked frame then reports ORB-SLAM3's own state again.
+  void ReportGap(const std::string & reason)
+  {
+    std::lock_guard<std::mutex> lock(state_);
+    if (gap_reported_ || sessions_.empty()) {return;}
+    gap_reported_ = true;
+    gaps_reported_++;
+    std::ostringstream e;
+    e << "{\"type\":\"status\",\"seq\":" << next_seq_ << ",\"stamp_ns\":" << LatestInputNs()
+      << ",\"from\":\"" << StateName(last_state_) << "\",\"to\":\"LOST\",\"reason\":\"" << reason
+      << "\",\"session\":\"" << sessions_[current_session_].uuid << "\",\"wall_ns\":" << WallNs()
+      << ",\"avail_sim_ns\":" << LatestInputNs() << "}";
+    events_->Write(e.str());
+    last_state_ = 4;  // LOST: the next tracked frame reports its state as a change
   }
 
   void Track(
     const sensor_msgs::msg::Image::ConstSharedPtr & l, const sensor_msgs::msg::Image::ConstSharedPtr & r,
-    int64_t t, const std::vector<ORB_SLAM3::IMU::Point> & imu, int pending, double imu_wait_ms)
+    int64_t t, const std::vector<ORB_SLAM3::IMU::Point> & imu, int pending, double imu_wait_ms,
+    const Gap & gap)
   {
     cv::Mat im_l = cv_bridge::toCvCopy(l, "rgb8")->image;
     cv::Mat im_r = cv_bridge::toCvCopy(r, "rgb8")->image;
@@ -467,8 +605,21 @@ private:
     Sophus::SE3f Tcw;
     double track_ms = 0;
     bool reset_now = false;
+    std::string gap_action;
     {
       std::lock_guard<std::mutex> track_lock(track_);
+      if (gap.new_session) {
+        // #151: ORB-SLAM3's own choice on a timestamp jump (Tracking::Track): keep a map that
+        // has its second inertial BA and start a new one, else reset the active map.
+        ORB_SLAM3::Map * map = slam_->GetAtlas()->GetCurrentMap();
+        if (map && map->isImuInitialized() && map->GetIniertialBA2()) {
+          slam_->GetTracker()->CreateMapInAtlas();
+          gap_action = "new_map";
+        } else {
+          slam_->ResetActiveMap();  // applied by TrackStereo before this frame
+          gap_action = "reset_active_map";
+        }
+      }
       if (reset_after_s_ >= 0 && !reset_done_ && (t - first_stamp_ns_) * 1e-9 >= reset_after_s_) {
         reset_now = true;
         reset_done_ = true;
@@ -506,6 +657,18 @@ private:
       // published before any batch that contains this capture (#91 ordering).
       std::lock_guard<std::mutex> lock(state_);
       IngestLocked();
+      if (gap.imu_gap_s > 0.1 || gap.new_session || gap_reported_) {
+        // #151: every input gap the guard saw, and what it did.
+        std::ostringstream e;
+        e << "{\"type\":\"input_gap\",\"seq\":" << seq << ",\"stamp_ns\":" << t
+          << ",\"imu_gap_s\":" << gap.imu_gap_s << ",\"camera_gap_s\":" << gap.camera_gap_s
+          << ",\"imu_skipped\":" << gap.imu_skipped << ",\"action\":\""
+          << (gap_action.empty() ? "same_map" : gap_action) << "\",\"max_imu_gap_s\":"
+          << max_imu_gap_s_ << ",\"wall_ns\":" << WallNs() << "}";
+        events_->Write(e.str());
+        if (gap_action.empty()) {gaps_same_map_++;} else {gaps_new_session_++;}
+      }
+      gap_reported_ = false;
       if (reset_now) {
         std::ostringstream e;
         e << "{\"type\":\"probe_reset_request\",\"kind\":\"" << reset_kind_ << "\",\"seq\":" << seq
@@ -845,6 +1008,7 @@ private:
         << ",\"cpu_s\":" << cpu_s << ",\"rss_mb\":" << rss_kb / 1024.0 << ",\"hwm_mb\":"
         << hwm_kb / 1024.0 << ",\"threads\":" << threads << ",\"processed\":" << processed_.load()
         << ",\"dropped_pairs\":" << dropped_total_.load() << ",\"imu_late\":" << imu_late_.load()
+        << ",\"withheld\":" << withheld_.load()
         << ",\"batches\":" << batches_total_.load() << ",\"snapshot_attempts\":"
         << snapshot_attempts_.load() << ",\"snapshots_rejected\":" << rejected_.load()
         << ",\"queue_imu\":" << imu_q << ",\"queue_left\":" << img_l << ",\"queue_right\":" << img_r
@@ -913,6 +1077,9 @@ private:
       << unpaired_right_.load() << ",\"pending_left\":" << pending_left
       << ",\"pending_right\":" << pending_right
       << ",\"processed\":" << processed_.load() << ",\"dropped_pairs\":" << dropped_total_.load()
+      << ",\"withheld\":" << withheld_.load() << ",\"gaps_reported\":" << gaps_reported_.load()
+      << ",\"gaps_same_map\":" << gaps_same_map_.load() << ",\"gaps_new_session\":"
+      << gaps_new_session_.load()
       << ",\"batches\":" << batches_total_.load() << ",\"snapshot_attempts\":"
       << snapshot_attempts_.load() << ",\"snapshots_rejected\":" << rejected_.load()
       << ",\"final_online_batch\":" << (last_online ? "true" : "false")
@@ -923,7 +1090,7 @@ private:
 
   // parameters
   std::string vocabulary_, settings_, out_, uav_id_, instance_, reset_kind_;
-  double reset_after_s_ = -1, idle_stop_s_ = 5;
+  double reset_after_s_ = -1, idle_stop_s_ = 5, max_imu_gap_s_ = 0.5, gap_report_s_ = 0.5;
   bool snapshot_lock_ = true;
   int export_period_ms_ = 50, min_batch_interval_ms_ = 200, max_pending_pairs_ = 4;
   int snapshot_stretch_ms_ = 0;
@@ -942,6 +1109,8 @@ private:
   std::vector<int64_t> dropped_;
   int64_t imu_latest_ns_ = -1, latest_input_ns_ = 0, last_imu_used_ns_ = -1, first_stamp_ns_ = -1;
   Clock::time_point last_input_steady_ = Clock::now();
+  Clock::time_point last_pair_steady_ = Clock::now();
+  int64_t fed_ns_ = -1;  // stamp of the last frame given to ORB-SLAM3 (#151)
   bool got_input_ = false;
 
   // tracking/export state
@@ -953,11 +1122,13 @@ private:
   long next_seq_ = 0;
   int last_state_ = -2;
   bool reset_done_ = false, finish_done_ = false;
+  bool gap_reported_ = false;  // a LOST report is standing for the current input gap (#151)
 
   std::atomic<bool> running_{true}, idle_{false}, finished_{false}, monitor_stop_{false};
   std::atomic<long> processed_{0}, dropped_total_{0}, imu_late_{0}, batches_total_{0};
   std::atomic<long> snapshot_attempts_{0}, rejected_{0};
   std::atomic<long> left_in_{0}, right_in_{0}, unpaired_left_{0}, unpaired_right_{0};
+  std::atomic<long> withheld_{0}, gaps_reported_{0}, gaps_same_map_{0}, gaps_new_session_{0};
   std::thread worker_, exporter_, monitor_;
 };
 
