@@ -212,6 +212,138 @@ Each console session reads reports from a feed of its own (`<run>/feed.jsonl`), 
 
 **A stalled PX4 is restarted automatically between flights.** Under the full console load, PX4's timer-driven tasks can stall inside SITL ([#73](https://github.com/Pandannnnn/ARGUS/issues/73)): `battery_status` stops and PX4 refuses to arm (`Preflight Fail: Battery unhealthy`). The console stack runs a watchdog (`simulation/scripts/px4_watchdog.py`). Once the UAV is landed and disarmed and the executor is idle, it restarts PX4 and Gazebo, then the executor, in about 15 s. The backend, the run and the dashboard stay up. During that time the console briefly shows uav-1 as unavailable. A stall in flight is left to PX4's own failsafe and is restarted after landing. Each restart is recorded under `<run>/px4-restarts/`. `ARGUS_PX4_WATCHDOG=0` turns the watchdog off. The cause is a lost wake-up in PX4 v1.17's lockstep scheduler, fixed upstream in v1.18.0 ([evidence](docs/evidence/px4-stall-73.md)).
 
+## Run M2 in simulation (manual)
+
+This runs the M2 pipeline on one machine:
+- a configured run set up and started in the dashboard: flood scene `flood-dev-a`, uav-1 with the stereo camera rig, ORB-SLAM3;
+- a synthetic report, then a real OpenClaw proposal over the scene's own zone (a lawnmower at 12 m, the zone's minimum safe altitude);
+- operator approval and dispatch in the dashboard;
+- the person detector, stereo depth, ORB-SLAM3 and the VLM stand-in, feeding sightings through the executor's journal.
+
+It follows the configuration of the first M2 pipeline check ([M2-QA01](docs/evidence/m2-qa01.md)). It needs everything the M1 demo needs, plus an NVIDIA GPU visible to WSL2. The reference machine is an 8 GB laptop with a 4 GB RTX 3050, so the run needs the machine to itself. Run every command from the repository root.
+
+### One-time setup
+
+Do the [M1 one-time setup](#one-time-setup) first. Then:
+
+1. **Model extra** (torch and Transformers, for the detector and the VLM). A plain `uv sync` removes it again, so repeat this after every plain sync:
+
+   ```bash
+   uv sync --frozen --all-packages --extra model
+   ```
+
+2. **Executor build.** Rebuild it after every pull that changes `runtime/ros2_ws/src`. An older build cannot report its runtime, and the readiness checklist then stays at `uav-1.runtime=missing`:
+
+   ```bash
+   (cd runtime/ros2_ws && source /opt/ros/jazzy/setup.bash && source ~/argus-deps/ws_px4/install/setup.bash \
+     && colcon build --packages-select argus_bringup argus_executor)
+   ```
+
+3. **The flood scene**, generated with the Harmonic environment. Without it the world names Gazebo Jetty's render plugin, and the camera sensors crash with `Found no render engine plugins`:
+
+   ```bash
+   (source simulation/scripts/gz_harmonic_env.sh && source simulation/scripts/gpu_render_env.sh \
+     && python3 simulation/scripts/generate_flood_scene.py simulation/scenes/flood-dev-a.json)
+   ```
+
+4. **The people models' Fuel cache** (`data/fuel`, pinned in `simulation/scenes/assets.json`):
+
+   ```bash
+   (source simulation/scripts/gz_harmonic_env.sh \
+     && python3 docker/cache-scene-assets.py --assets simulation/scenes/assets.json --cache-dir data/fuel)
+   ```
+
+5. **ORB-SLAM3** and the ARGUS adapter, under `~/argus-deps/orbslam3`. This takes about 8 minutes; one compile job needs up to 3.5 GB, so use `JOBS=2` on an 8 GB machine if memory runs short. Rebuild after every pull that changes `experiments/slam/orbslam3` or `runtime/ros2_ws/src/argus_slam`:
+
+   ```bash
+   experiments/slam/orbslam3/scripts/build.sh
+   ```
+
+6. **Model weights:**
+   - the pinned person detector;
+   - the VLM stand-in (SmolVLM-256M, not admitted; the Gemma development sample does not fit beside the simulator on 4 GB).
+
+   They go under `~/argus-deps/models/`. Point `ARGUS_DETECTOR_WEIGHTS` or `ARGUS_VLM_WEIGHTS` at another folder if they live elsewhere.
+
+   ```bash
+   get() { repo=$1 rev=$2; shift 2; d=~/argus-deps/models/${repo/\//--}/$rev; mkdir -p "$d"
+     for f in "$@"; do curl -sSfL -o "$d/$f" "https://huggingface.co/$repo/resolve/$rev/$f"; done; }
+   get PekingU/rtdetr_r18vd ac77a11ff0170a41b771c03264987f8ce2b0d753 \
+     config.json preprocessor_config.json model.safetensors
+   get HuggingFaceTB/SmolVLM-256M-Instruct d039ab0d4b9311b617e8ffec1d06c8464364aeb3 \
+     added_tokens.json chat_template.json config.json generation_config.json merges.txt model.safetensors \
+     preprocessor_config.json processor_config.json special_tokens_map.json tokenizer.json tokenizer_config.json vocab.json
+   uv run --frozen argus-detect verify --no-load
+   uv run --frozen argus-vlm verify --no-load --config config/vlm/smolvlm-256m-forced-v3.json
+   ```
+
+7. **Check the machine:**
+
+   ```bash
+   bash simulation/scripts/m2_run.sh preflight
+   ```
+
+   It ends with `preflight: ok`, or lists each problem and the command that fixes it. The launcher runs the same check and refuses to start until it passes. It checks:
+   - the installed executor and ORB-SLAM3 adapter against this checkout's source;
+   - that the scene names the Harmonic render plugin and matches its config;
+   - the model extra, the people models, the ORB-SLAM3 build and both sets of weights;
+   - the simulator builds;
+   - that the OpenClaw gateway answers;
+   - that ports 8000 and 5173 are free;
+   - that no other heavy job is running and the heavy-job lock is free;
+   - that there is enough free disk space.
+
+### Each session: one terminal per part
+
+Give each session a new name (here `m2-1`). Everything is recorded under the git-ignored `data/runs/m2-1/`, and the raw recording under `data/replay/m2-1/`.
+
+| Terminal | Command | Wait for |
+|---|---|---|
+| 1. OpenClaw | `openclaw --profile argus gateway --port 18789` | `[gateway] ready` |
+| 2. Backend + dashboard (the launcher) | `bash simulation/scripts/m2_run.sh up m2-1` | `M2 session m2-1 is up` and the next steps |
+| 3. Simulator + executor | `bash simulation/scripts/m2_run.sh stack m2-1` | `stack ready: uav-1 fresh` (about a minute) |
+| 4. ORB-SLAM3 | `bash simulation/scripts/m2_run.sh slam m2-1` | `live: waiting for …` |
+| 5. Perception | `bash simulation/scripts/m2_run.sh perception m2-1` | `>>> NOW: review the proposal in the dashboard` |
+| 6. Report | `bash simulation/scripts/m2_run.sh report m2-1` | `report emitted for flood-dev-a` |
+
+**Terminal 2, the launcher.** It runs the preflight, then holds the machine's heavy-job lock (`~/.local/share/argus-watch/heavy.lock`) for the session. It then starts:
+- a backend on port 8000 with its own database and keys under `data/runs/m2-1/backend/`, OpenClaw's agent and uav-1 registered;
+- the scene's zone `flood-dev-a`, added to the reviewed zone catalog;
+- a report monitor `m2-flood-dev-a` watching that zone, with its own feed;
+- the operator login `operator` / `operator` (set `ARGUS_CONSOLE_PASSWORD` to change it);
+- the dashboard on port 5173.
+
+It prints the next steps and keeps running; Ctrl-C stops both. `--scene flood-dev-b/baseline` (or another generated development scene and variant) selects another scene.
+
+**Terminals 3 and 4** run the two launch commands the dashboard shows under **Launch by hand**. The script fills in `<R>`, `<name>` and the executor token, and keeps the token hidden. Terminal 3 also starts the executor's observation journal, which follows the detector, depth, ORB-SLAM3 and VLM folders. It also writes the vehicle timeline that the recorder and the pass marks read.
+
+**Terminal 5** waits for the configured run to start. Then it loads the VLM stand-in, starts the detector, and starts a raw recording with the evaluator-only true path. After landing it:
+- stops ORB-SLAM3, the detector and the VLM;
+- computes depth from the recording's stereo bag;
+- waits until the journal is synchronized;
+- reads the run back and prints [#91's pass marks](docs/evidence/m2-slm01.md).
+
+Terminal 6 appends a synthetic report to the monitor's feed. Pass another text as the last argument.
+
+### In the dashboard (http://127.0.0.1:5173)
+
+1. Sign in as `operator` / `operator` and open **Run setup**.
+2. Click **New profile** and choose:
+   - UAV `uav-1`;
+   - flood scene `flood-dev-a`, variant `baseline`;
+   - report source `m2-flood-dev-a`;
+   - SLAM configuration `orbslam3-stereo-inertial-v1`.
+
+   Click **Save profile**, then **Prepare launch**.
+3. Start terminals 3 and 4. The commands they print match **Launch by hand**. Wait until **Readiness** shows **Ready to start**, then click **Start run**.
+4. Start terminal 5, wait for its `>>> NOW` line, then start terminal 6. The OpenClaw tile shows the analysis, which should end in a proposed mission about 30 s later.
+5. Open the mission and check the route: zone `flood-dev-a`, a lawnmower at 12 m. Click **Approve** (and confirm), then **Dispatch**. The drone arms, flies the zone for about 7 minutes and lands.
+6. When terminal 5 prints `>>> DONE`, look at **Sightings**, then click **End run**. Stop terminal 3, then terminal 2, with Ctrl-C.
+
+**The Gazebo 3D view is optional and adds load.** On the 8 GB reference laptop, the owner's run with it open ended in a PX4 failsafe (`m2-demo-3`, 2026-12-11), and all four of #91's pass marks failed. Fly without it. To look anyway, `bash simulation/scripts/m2_run.sh view m2-1` prints this warning and asks before it opens the view. Close the view before **Dispatch**.
+
+Even without the 3D view, the full M2 pipeline is at the edge of the reference laptop. [M2-QA01](docs/evidence/m2-qa01.md#findings-and-limits) records an IMU gap and ORB-SLAM3 falling behind; the PX4 flight itself completed without a failsafe. The live run of this guide is recorded in [DOC-M2RUN01](docs/evidence/doc-m2run01.md).
+
 ## Checks
 
 ```bash
