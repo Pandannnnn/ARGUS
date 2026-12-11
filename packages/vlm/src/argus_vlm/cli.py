@@ -12,7 +12,8 @@ Subcommands:
   coexistence gate);
 - ``annotate``: the bounded asynchronous annotation worker (M2-VLM02, #94): first sightings
   and periodic frames of live detector runs (or a paced replay of finished ones) through
-  per-UAV queues, written to an annotation run folder;
+  per-UAV queues, written to an annotation run folder; with v2 settings (#162) only confident
+  first sightings in flight, and every undescribed one after landing;
 - ``annotations``: what an annotation run folder holds so far (pending, completed, failed and
   skipped), while the worker runs or afterwards.
 
@@ -259,6 +260,7 @@ def cmd_annotate(args) -> int:
             "command": sys.argv,
             "mode": "replay" if args.replay_speed else "live",
             "detector_runs": [str(d) for d in args.detector_run],
+            "flight_timeline": str(args.flight_timeline) if args.flight_timeline else None,
             "weights": str(weights),
             "worker_limits": limits,
         },
@@ -279,6 +281,7 @@ def cmd_annotate(args) -> int:
         duration_s=args.duration_s,
         stop_file=Path(args.out) / "stop",
         replay_speed=args.replay_speed,
+        flight_timeline=args.flight_timeline,
         wait_for_run_s=args.wait_for_run_s,
     )
     model = holder.get("model")
@@ -289,7 +292,15 @@ def cmd_annotate(args) -> int:
         except Exception as error:  # noqa: BLE001 - a crashed model may not describe itself
             facts["describe_error"] = f"{type(error).__name__}: {error}"[:300]
     summary = log.close({"run": stats}, facts)
-    keys = ("requests", "status", "reasons", "by_kind", "completed_request_ms", "queue_wait_ms")
+    keys = (
+        "requests",
+        "status",
+        "reasons",
+        "by_kind",
+        "deferred_in_flight",
+        "completed_request_ms",
+        "queue_wait_ms",
+    )
     print(json.dumps({k: summary[k] for k in keys} | {"run": stats}, indent=2))
     print(f"[vlm] wrote {log.out_dir}")
     return 0
@@ -358,8 +369,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--settings",
         type=Path,
-        default=CONFIG_DIR / "annotation-dev-v1.json",
-        help="annotation settings (they pin the model config)",
+        default=CONFIG_DIR / "annotation-dev-v2.json",
+        help="annotation settings (they pin the model config); v2 adds #162's in-flight "
+        "filter and after-landing catch-up",
     )
     p.add_argument(
         "--weights",
@@ -386,6 +398,13 @@ def build_parser() -> argparse.ArgumentParser:
         type=float,
         help="replay finished detector runs at this multiple of their capture-time pace, "
         "then stop once nothing is left to do",
+    )
+    p.add_argument(
+        "--flight-timeline",
+        type=Path,
+        help="the run's timeline.jsonl (PX4 armed/landed samples): the flight has ended once "
+        "it reports landed and disarmed after being armed (#162); without it, once every "
+        "detector run has ended",
     )
     p.add_argument("--wait-for-run-s", type=float, default=600.0)
     p.add_argument(

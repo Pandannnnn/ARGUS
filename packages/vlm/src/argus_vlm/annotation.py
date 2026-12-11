@@ -37,6 +37,22 @@ capture ID and capture time, the detector candidate or the frame, the crop and c
 and the observation contract's ``SemanticAnnotation``, labelled with the model's admission
 (``admitted: false`` and the settings' ``model_label``). Spatial Memory binds them to their
 sightings when it ingests the run after the flight (#92's ingest); live binding is #95.
+
+**After landing** (M2-VLM03, #162; settings with an ``after_landing`` section). In flight, a
+first sighting whose detector confidence is below ``after_landing.in_flight_min_confidence``
+creates no request: it is written to ``deferred.jsonl`` instead. Every detector record is read
+and every sighting recorded exactly as before; the filter only decides what the model spends
+its in-flight time on. The flight has ended when the run's own inputs say so, never simulator
+truth: PX4's landed and disarmed state in the run's timeline (``--flight-timeline``) after it
+was armed, or every followed detector run having ended (its ``summary.json``), or, in a replay,
+every record released. The worker then reads what the detector has written so far, lets the
+in-flight queues finish, and describes every first sighting that has no completed in-flight
+description (deferred, ``queue_full``, ``stale``, ``timeout``...), highest detector
+confidence first, one at a time, until all are done or the run ends. Each is a new
+``after_landing`` request with its own annotation ID on the first sighting's own capture (the
+same capture ID, crop and capture time as the in-flight request, which stays as it was), so
+Spatial Memory binds the late description to the picture taken in flight. Those not started
+when the run ends are ``skipped: run_ended``. With every one done, a live worker exits.
 """
 
 import hashlib
@@ -52,9 +68,16 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Annotated, Literal, Self
+from typing import Annotated, ClassVar, Literal, Self
 
-from argus_contracts.common import ContractModel, SchemaVersion, Sha256Digest, UavId, sha256_digest
+from argus_contracts.common import (
+    AddedFieldsModel,
+    ContractModel,
+    SchemaVersion,
+    Sha256Digest,
+    UavId,
+    sha256_digest,
+)
 from argus_contracts.observations import (
     AnnotationStatus,
     ArtifactRef,
@@ -68,16 +91,19 @@ from argus_detection.records import FrameRecord, Region
 from PIL import Image
 from pydantic import UUID4, Field, FiniteFloat, StringConstraints, model_validator
 
-from argus_vlm.config import ConfigId, PinMismatch, VlmConfig, load_config
+from argus_vlm.config import ConfigId, PinMismatch, VlmConfig, file_sha256, load_config
 from argus_vlm.description import parse_reply
 from argus_vlm.live import RecordFollower, wait_for_run
 from argus_vlm.model import Generation, InferenceTimeout, VlmModel
 from argus_vlm.pairs import crop_window, load_frame, make_images, refuse_sealed, save_png
 from argus_vlm.screening import Tokens, _stats, now
 
-Kind = Literal["first_sighting", "reinspection", "periodic"]
+Kind = Literal["first_sighting", "reinspection", "periodic", "after_landing"]
 KINDS: tuple[str, ...] = Kind.__args__
+AFTER_LANDING = "after_landing"
+"""A first sighting described after the flight (#162), on the first sighting's own capture."""
 STATE_KIND = "argus.vlm-annotation-state"
+DEFERRED_KIND = "argus.vlm-deferred-first-sighting"
 PERIODIC_KEY = "periodic"
 """Stands in for a candidate ID in a periodic request's capture ID."""
 
@@ -113,7 +139,21 @@ class QueueLimits(ContractModel):
     overflow: Literal["skip_oldest_lowest_priority"]
 
 
-class AnnotationSettings(ContractModel):
+class AfterLandingSpec(ContractModel):
+    """M2-VLM03 (#162): what the model spends its in-flight time on, and the catch-up after."""
+
+    in_flight_min_confidence: FiniteFloat = Field(ge=0, le=1)
+    """In flight, a first sighting below this detector confidence creates no request: it is
+    recorded as deferred to after landing. At or above it, #94's rules apply unchanged."""
+    describe: Literal["first_sightings_without_in_flight_description"]
+    """After the flight: every first sighting without a completed in-flight description."""
+    order: Literal["detector_confidence_desc"]
+    """Highest detector confidence first (then capture time)."""
+
+
+class AnnotationSettings(AddedFieldsModel):
+    _omitted_when_none: ClassVar[frozenset[str]] = frozenset({"after_landing"})
+
     schema_version: SchemaVersion
     settings_id: ConfigId
     status: Annotated[str, Field(min_length=1, max_length=300)]
@@ -134,14 +174,19 @@ class AnnotationSettings(ContractModel):
     """Longest inference; longer ones end as ``failed: timeout``."""
     abandon_grace_s: FiniteFloat = Field(gt=0)
     """After a timeout, how long the model may take to return before it counts as unavailable."""
+    after_landing: AfterLandingSpec | None = None
+    """#162's in-flight filter and after-landing catch-up; none (the v1 settings): #94 alone.
+    Left out of the canonical form while absent, so #94's settings keep their hash."""
 
     @property
     def sha256(self) -> Sha256Digest:
         return sha256_digest(self)
 
     def priority(self, kind: str) -> int:
-        """0 is served first."""
+        """0 is served first. After-landing requests come after every in-flight kind."""
 
+        if kind == AFTER_LANDING:
+            return len(self.queue.priority)
         return self.queue.priority.index(kind)
 
 
@@ -171,7 +216,8 @@ class RequestRecord(ContractModel):
     uav_id: UavId
     capture_id: UUID4
     """Deterministic from the image, the candidate (or the periodic key), the image settings
-    and the kind; the ``SemanticAnnotation`` and Spatial Memory's crop capture share it."""
+    and the kind; the ``SemanticAnnotation`` and Spatial Memory's crop capture share it. An
+    after-landing request has its first sighting's capture ID: it describes the same picture."""
     capture_time_ns: int = Field(ge=0)
     image_id: Annotated[str, Field(min_length=1, max_length=200)]
     camera_frame: FrameName
@@ -259,6 +305,25 @@ class AnnotationStateRecord(ContractModel):
         return self
 
 
+class DeferredRecord(ContractModel):
+    """One line of ``deferred.jsonl`` (#162): a first sighting that created no request in
+    flight because its detector confidence was below the in-flight threshold. It is described
+    after landing (or ends there as ``skipped: run_ended``)."""
+
+    schema_version: SchemaVersion
+    kind: Literal["argus.vlm-deferred-first-sighting"]
+    run_id: UUID4
+    settings_id: ConfigId
+    uav_id: UavId
+    candidate_id: uuid.UUID
+    capture_time_ns: int = Field(ge=0)
+    image_id: Annotated[str, Field(min_length=1, max_length=200)]
+    source_run: Annotated[str, Field(min_length=1, max_length=500)]
+    confidence: FiniteFloat = Field(ge=0, le=1)
+    in_flight_min_confidence: FiniteFloat = Field(ge=0, le=1)
+    deferred_wall_ns: int = Field(ge=0)
+
+
 def capture_id(image_sha256: str, key: str, images_sha256: str, kind: str) -> uuid.UUID:
     """Deterministic and a valid UUID4, as the contracts require."""
 
@@ -275,6 +340,23 @@ def centre_window(config: VlmConfig, side_px: int) -> PixelBox:
         width_px=side,
         height_px=side,
     )
+
+
+def save_once(image: Image.Image, folder: Path, relative: str) -> ArtifactRef:
+    """Write a capture's image once. A later request on the same capture (after landing,
+    #162) finds the same pixels already written and leaves the file as it is: the executor's
+    journal (#95) may already hold it."""
+
+    path = Path(folder) / relative
+    if not path.is_file():
+        return save_png(image, folder, relative)
+    with Image.open(path) as existing:
+        same = (existing.mode, existing.size) == (image.mode, image.size) and (
+            existing.tobytes() == image.tobytes()
+        )
+    if not same:
+        raise ValueError(f"{path} already holds another image of this capture")
+    return ArtifactRef(path=relative, sha256=file_sha256(path), media_type="image/png")
 
 
 @dataclass(eq=False)
@@ -343,6 +425,8 @@ class AnnotationLog:
         }
         self.write_manifest()
         self._jsonl = open(self.out_dir / "annotations.jsonl", "a", encoding="utf-8")
+        self._deferred = None
+        self.deferred_count = 0
 
     def write_manifest(self, **updates) -> None:
         self.manifest.update(updates)
@@ -447,6 +531,35 @@ class AnnotationLog:
             self.finals.append(record)
         return record
 
+    def deferred(self, run_dir: Path, record: FrameRecord, region: Region, threshold: float):
+        """Record a first sighting deferred to after landing (#162): no request in flight."""
+
+        line = DeferredRecord(
+            schema_version=1,
+            kind=DEFERRED_KIND,
+            run_id=self.run_id,
+            settings_id=self.settings.settings_id,
+            uav_id=record.uav_id,
+            candidate_id=region.candidate_id,
+            capture_time_ns=record.capture_time_ns,
+            image_id=record.image_id,
+            source_run=str(run_dir),
+            confidence=region.detection.confidence,
+            in_flight_min_confidence=threshold,
+            deferred_wall_ns=time.time_ns(),
+        )
+        with self._lock:
+            if self._deferred is None:
+                self._deferred = open(self.out_dir / "deferred.jsonl", "a", encoding="utf-8")
+            self._deferred.write(line.model_dump_json() + "\n")
+            self._deferred.flush()
+            self.deferred_count += 1
+        return line
+
+    def final_states(self) -> list[AnnotationStateRecord]:
+        with self._lock:
+            return list(self.finals)
+
     @property
     def open_requests(self) -> int:
         with self._lock:
@@ -455,11 +568,14 @@ class AnnotationLog:
     def close(self, extra: dict, model_facts: dict) -> dict:
         with self._lock:
             self._jsonl.close()
+            if self._deferred is not None:
+                self._deferred.close()
         finished = time.time_ns()
         cpu_end = os.times()
         wall_s = (finished - self.started_wall_ns) / 1e9
         cpu_s = (cpu_end.user - self._cpu_start.user) + (cpu_end.system - self._cpu_start.system)
         summary = summarize(self.finals, self.requests)
+        summary["deferred_in_flight"] = self.deferred_count
         summary.update(extra)
         summary["model_label"] = self.settings.model_label
         summary["admitted"] = self.settings.admitted
@@ -568,6 +684,8 @@ class Annotator:
         self._turn: list[str] = []
         self._seq = 0
         self._closed = False
+        self.closed_reason = RUN_ENDED
+        """Why a request submitted after the run ended is skipped."""
         self._busy = False
         self._thread: threading.Thread | None = None
         self.model: VlmModel | None = None
@@ -629,7 +747,7 @@ class Annotator:
             if self.model_status == "unavailable":
                 ended = (AnnotationStatus.FAILED, self._unavailable_reason())
             elif self._closed:
-                ended = (AnnotationStatus.SKIPPED, RUN_ENDED)
+                ended = (AnnotationStatus.SKIPPED, self.closed_reason)
             else:
                 queue = self._queues.get(request.uav_id)
                 if queue is None:
@@ -806,9 +924,34 @@ class Annotator:
 
 
 @dataclass
+class FirstSighting:
+    """A frame's best candidate, kept for the after-landing catch-up (#162)."""
+
+    run_dir: Path
+    record: FrameRecord
+    region: Region
+    timing: dict
+    deferred: bool
+    """Below the in-flight threshold: no request in flight."""
+
+    @property
+    def order(self) -> tuple:
+        """Highest detector confidence first, then the earliest capture."""
+
+        return (
+            -self.region.detection.confidence,
+            self.record.capture_time_ns,
+            self.record.uav_id,
+            str(self.region.candidate_id),
+        )
+
+
+@dataclass
 class Scheduler:
     """Turns detector frames into requests: each frame's best candidate as a first sighting,
-    and the newest frame every ``periodic.every_s`` of capture time."""
+    and the newest frame every ``periodic.every_s`` of capture time. With an ``after_landing``
+    section (#162), a first sighting below its in-flight threshold is deferred instead, and
+    every first sighting is kept for the catch-up after landing."""
 
     settings: AnnotationSettings
     config: VlmConfig
@@ -817,6 +960,7 @@ class Scheduler:
     next_periodic_ns: dict[str, int] = field(default_factory=dict)
     stats: Counter = field(default_factory=Counter)
     errors: list[str] = field(default_factory=list)
+    first_sightings: list[FirstSighting] = field(default_factory=list)
 
     def frames(self, run_dir: Path, records: list[FrameRecord], timing: Callable) -> None:
         newest: dict[str, FrameRecord] = {}
@@ -832,13 +976,36 @@ class Scheduler:
                 continue
             self.stats["frames_with_candidates"] += 1
             best = max(candidates, key=lambda r: (r.detection.confidence, -r.rank))
-            self.request("first_sighting", run_dir, record, best, timing(record))
+            stamp = timing(record)
+            spec = self.settings.after_landing
+            if spec is None:
+                self.request("first_sighting", run_dir, record, best, stamp)
+                continue
+            deferred = best.detection.confidence < spec.in_flight_min_confidence
+            self.first_sightings.append(FirstSighting(run_dir, record, best, stamp, deferred))
+            if deferred:
+                self.stats["deferred_first_sighting"] += 1
+                self.annotator.log.deferred(run_dir, record, best, spec.in_flight_min_confidence)
+            else:
+                self.request("first_sighting", run_dir, record, best, stamp)
         for uav, record in newest.items():
             every_ns = round(self.settings.periodic.every_s * 1e9)
             due = self.next_periodic_ns.setdefault(uav, record.capture_time_ns + every_ns)
             if record.capture_time_ns >= due:
                 self.next_periodic_ns[uav] = record.capture_time_ns + every_ns
                 self.request("periodic", run_dir, record, None, timing(record))
+
+    def after_landing_plan(self, finals: list[AnnotationStateRecord]) -> list[FirstSighting]:
+        """Every first sighting without a completed in-flight description, in catch-up order."""
+
+        described = {
+            f.request.candidate_id
+            for f in finals
+            if f.request.kind == "first_sighting"
+            and f.annotation.status is AnnotationStatus.COMPLETED
+        }
+        owed = [f for f in self.first_sightings if f.region.candidate_id not in described]
+        return sorted(owed, key=lambda f: f.order)
 
     def reinspection(self, run_dir: Path, record: FrameRecord, region: Region, timing: dict):
         """A re-inspection request. Nothing triggers it in M2 (#103, #105)."""
@@ -875,7 +1042,9 @@ class Scheduler:
             window = crop_window(region.detection.box, images)
             key = str(region.candidate_id)
         crop, context = make_images(rgb, window, images)
-        cid = capture_id(record.image.sha256, key, images.sha256, kind)
+        # An after-landing request describes its first sighting's own capture (#162).
+        capture_kind = "first_sighting" if kind == AFTER_LANDING else kind
+        cid = capture_id(record.image.sha256, key, images.sha256, capture_kind)
         record_ = RequestRecord(
             annotation_id=uuid.uuid4(),
             kind=kind,
@@ -889,8 +1058,8 @@ class Scheduler:
             candidate_id=region.candidate_id if region else None,
             detection=region.detection if region else None,
             crop_box=window,
-            crop=save_png(crop, self.out_dir, f"images/{cid}-crop.png"),
-            context=save_png(context, self.out_dir, f"images/{cid}-context.png"),
+            crop=save_once(crop, self.out_dir, f"images/{cid}-crop.png"),
+            context=save_once(context, self.out_dir, f"images/{cid}-context.png"),
             images_sha256=images.sha256,
         )
         return Request(
@@ -938,6 +1107,57 @@ class ReplayFollower:
         return released
 
 
+class FlightEnd:
+    """Whether the flight has ended (#162), from the run's own inputs, never simulator truth:
+
+    - PX4's landed and disarmed state in the run's timeline (``timeline.jsonl``, written from
+      the backend's fleet view of PX4) after a sample in which it was armed;
+    - or every followed detector run having ended (its ``summary.json``): no frame can follow;
+    - in a replay, every record released.
+    """
+
+    def __init__(self, timeline: Path | None = None) -> None:
+        self.timeline = Path(timeline) if timeline else None
+        self._offset = 0
+        self._partial = b""
+        self.armed_seen = False
+        self.reason: str | None = None
+
+    def _landed(self) -> str | None:
+        if self.timeline is None or not self.timeline.is_file():
+            return None
+        with open(self.timeline, "rb") as handle:
+            handle.seek(self._offset)
+            data = handle.read()
+        self._offset += len(data)
+        lines = (self._partial + data).split(b"\n")
+        self._partial = lines.pop()
+        for line in lines:
+            try:
+                sample = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(sample, dict):
+                continue
+            if sample.get("armed") is True:
+                self.armed_seen = True
+            elif self.armed_seen and sample.get("landed") is True and sample.get("armed") is False:
+                return f"PX4 landed and disarmed (timeline sample at wall {sample.get('wall')})"
+        return None
+
+    def check(self, runs: list[Path], replay_done: bool | None = None) -> str | None:
+        """The reason the flight has ended, once it has; ``replay_done`` only in a replay."""
+
+        if self.reason is None:
+            if replay_done is not None:
+                self.reason = "every replayed detector record released" if replay_done else None
+            elif reason := self._landed():
+                self.reason = reason
+            elif runs and all((Path(r) / "summary.json").is_file() for r in runs):
+                self.reason = "every detector run ended"
+        return self.reason
+
+
 def live_timing(record: FrameRecord) -> dict:
     return {
         "source_received_wall_ns": record.timing.received_wall_ns,
@@ -960,16 +1180,20 @@ def run_annotation(
     duration_s: float | None = None,
     stop_file: Path | None = None,
     replay_speed: float | None = None,
+    flight_timeline: Path | None = None,
     wait_for_run_s: float = 120.0,
     poll_s: float = 0.05,
     clock: Callable[[], float] = time.monotonic,
     say: Callable[[str], None] = lambda text: print(text, file=sys.stderr, flush=True),
 ) -> tuple[dict, Annotator]:
     """Load the model, then follow the detector runs until the duration, the stop file or (a
-    replay) the end of the records with nothing left to do."""
+    replay) the end of the records with nothing left to do. With an ``after_landing`` section
+    (#162), once the flight has ended: the catch-up, then (live too) the end of the run."""
 
     runs = [Path(d) for d in detector_runs]
     refuse_sealed([str(d) for d in runs])
+    if flight_timeline is not None:
+        refuse_sealed([str(flight_timeline)])
     annotator = Annotator(settings, config, log, clock)
     annotator.load(load_model)
     log.write_manifest(
@@ -983,6 +1207,23 @@ def run_annotation(
         say(f"[vlm] model unavailable: {annotator.unavailable_reason}")
     annotator.start()
     scheduler = Scheduler(settings, config, log.out_dir, annotator)
+    spec = settings.after_landing
+    flight_end = FlightEnd(flight_timeline)
+    phase = "in_flight"
+    """``in_flight``, ``landing`` (the in-flight requests finish) or ``after_landing``."""
+    plan: list[FirstSighting] = []
+    cursor = 0
+    """The next planned first sighting to request after landing."""
+    after: dict = {
+        "in_flight_min_confidence": spec.in_flight_min_confidence if spec else None,
+        "flight_timeline": str(flight_timeline) if flight_timeline else None,
+        "flight_ended": None,
+        "flight_ended_wall_ns": None,
+        "planned": None,
+        "requested": 0,
+        "ended_unstarted": 0,
+        "done": False,
+    }
     started = clock()
     try:
         if replay_speed is None:
@@ -998,21 +1239,81 @@ def run_annotation(
             ]
         say(f"[vlm] following {', '.join(str(r) for r in runs)}")
         while True:
-            for run, follower, timing in followers:
-                records = follower.poll()
-                if records:
-                    scheduler.frames(run, records, timing)
+            if phase == "in_flight":
+                for run, follower, timing in followers:
+                    records = follower.poll()
+                    if records:
+                        scheduler.frames(run, records, timing)
+                replay_done = (
+                    all(f.done for _, f, _ in followers) if replay_speed is not None else None
+                )
+                if spec is not None and (why := flight_end.check(runs, replay_done)):
+                    # Everything the detector has written so far is still an in-flight frame.
+                    for run, follower, timing in followers:
+                        records = follower.poll()
+                        if records:
+                            scheduler.frames(run, records, timing)
+                    phase = "landing"
+                    after |= {"flight_ended": why, "flight_ended_wall_ns": time.time_ns()}
+                    log.write_manifest(flight_ended=why, flight_ended_wall_ns=time.time_ns())
+                    say(f"[vlm] flight ended: {why}; after landing once in-flight requests end")
+            elif phase == "landing":
+                if annotator.idle():
+                    plan = scheduler.after_landing_plan(log.final_states())
+                    after["planned"] = len(plan)
+                    phase = "after_landing"
+                    say(
+                        f"[vlm] after landing: {len(plan)} first sighting(s) without an in-flight "
+                        "description, highest detector confidence first"
+                    )
+            elif annotator.idle():  # after landing: one request at a time
+                if cursor < len(plan):
+                    sighting = plan[cursor]
+                    cursor += 1
+                    built = scheduler.request(
+                        AFTER_LANDING,
+                        sighting.run_dir,
+                        sighting.record,
+                        sighting.region,
+                        sighting.timing,
+                    )
+                    after["requested"] += built is not None
+                else:
+                    after["done"] = True
+                    say(f"[vlm] after landing: done ({len(plan)} requested)")
+                    break
             annotator.sweep()
             if duration_s is not None and clock() - started >= duration_s:
                 break
             if stop_file is not None and Path(stop_file).exists():
                 break
-            if replay_speed is not None and all(f.done for _, f, _ in followers):
+            if spec is None and replay_speed is not None and all(f.done for _, f, _ in followers):
                 if annotator.idle():
                     break
             time.sleep(poll_s)
     finally:
         left = annotator.close()
+        if spec is not None and not after["done"]:
+            # The run ended first: every first sighting still owed a description ends as an
+            # after-landing request skipped with that reason, so none is silently dropped.
+            if phase == "after_landing":
+                owed = plan[cursor:]
+            else:
+                owed = scheduler.after_landing_plan(log.final_states())
+                after["planned"] = len(owed)
+            annotator.closed_reason = {
+                "in_flight": f"{RUN_ENDED}: before the flight ended",
+                "landing": f"{RUN_ENDED}: before the in-flight requests ended",
+            }.get(phase, RUN_ENDED)
+            for sighting in owed:
+                built = scheduler.request(
+                    AFTER_LANDING,
+                    sighting.run_dir,
+                    sighting.record,
+                    sighting.region,
+                    sighting.timing,
+                )
+                after["ended_unstarted"] += built is not None
     return {
         "model_status": annotator.model_status,
         "model_unavailable_reason": annotator.unavailable_reason,
@@ -1024,6 +1325,7 @@ def run_annotation(
         "request_errors": scheduler.errors[:50],
         "detector_runs": [str(r) for r in runs],
         "replay_speed": replay_speed,
+        "after_landing": after if spec is not None else None,
     }, annotator
 
 
@@ -1079,6 +1381,10 @@ def status_report(out_dir: Path, limit: int = 20) -> dict:
         )
     manifest_path = Path(out_dir) / "run.json"
     manifest = json.loads(manifest_path.read_text()) if manifest_path.is_file() else {}
+    deferred_path = Path(out_dir) / "deferred.jsonl"
+    deferred = (
+        deferred_path.read_text().count("\n") if deferred_path.is_file() else 0
+    )  # complete lines only
     return {
         "run": str(out_dir),
         "model_status": manifest.get("model_status"),
@@ -1086,5 +1392,7 @@ def status_report(out_dir: Path, limit: int = 20) -> dict:
         "requests": len(latest),
         "states": dict(sorted(counts.items())),
         "by_kind": {k: dict(v) for k, v in by_kind.items()},
+        "deferred_in_flight": deferred,
+        "flight_ended": manifest.get("flight_ended"),
         "newest": newest,
     }
