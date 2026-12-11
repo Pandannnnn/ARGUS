@@ -286,7 +286,7 @@ The generator and the answer-key isolation rule are tested in `simulation/tests/
 `ARGUS_VEHICLE=x500_stereo bash simulation/scripts/sitl_executor.sh <scenario>` flies PX4's stock x500 with the ARGUS stereo rig:
 - two 640 × 480 cameras at 20 Hz, 25 cm apart and 45° down;
 - a 200 Hz IMU on the same mount;
-- vision cones in the 3D view only: each camera's view frustum, 20 m long so it reaches the ground from the 12 m search altitude (#161). The rig hash `rig_sha256` covers the cone length, so it changed with #161 while the optics did not.
+- vision cones in the 3D view only: each camera's view frustum, 20 m long so it reaches the ground from the 12 m search altitude (#161). The rig hash `rig_sha256` covers the cone length, so it changed with #161 while the optics did not. To view them, see [the SIM-CONE01 evidence](evidence/sim-cone01.md#visual-check-machine-tab).
 
 It bridges `/uav_1/stereo/{left,right}/image_raw`, `…/camera_info` and `/uav_1/stereo/imu` to ROS 2 with simulation-time stamps, and copies `calibration.json` into the run folder. `ARGUS_RECORD_STEREO=1` also bags those topics, with lossless `zstd_fast` chunk compression (about 37 MB/s before compression; #92 uses it for post-flight depth). The stack uses shared-memory DDS, so ROS tools outside it need `FASTDDS_BUILTIN_TRANSPORTS=SHM`.
 
