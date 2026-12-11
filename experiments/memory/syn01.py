@@ -287,7 +287,9 @@ def run(args) -> int:
         procs.start(
             "slam",
             f"exec bash experiments/slam/orbslam3/scripts/run_adapter.sh replay {archive} orb",
-            {"ARGUS_SLM01_OUT": str(out / "slam")},
+            {"ARGUS_SLM01_OUT": str(out / "slam")}
+            | ({"ARGUS_ORB_NODE": str(args.orb_node)} if args.orb_node else {})
+            | ({"ARGUS_SLAM_INSTALL": str(args.slam_install)} if args.slam_install else {}),
         )
         detections = folders["det"] / "detections.jsonl"
         while not (detections.is_file() and detections.stat().st_size > 0):
@@ -590,6 +592,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--cut-after-s", type=float, default=25.0)
     p.add_argument("--cut-for-s", type=float, default=60.0)
     p.add_argument("--detector-s", type=float, default=300.0)
+    p.add_argument(
+        "--orb-node", type=Path, help="ORB-SLAM3 node binary (run_adapter's ARGUS_ORB_NODE)"
+    )
+    p.add_argument("--slam-install", type=Path, help="adapter install (ARGUS_SLAM_INSTALL)")
     args = parser.parse_args(argv)
     return run(args)
 
