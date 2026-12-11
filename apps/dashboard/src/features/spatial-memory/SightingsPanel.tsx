@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { href } from "../../app/route";
 import { useApi } from "../../shared/api/context";
 import type {
   AnnotationView,
@@ -22,37 +23,42 @@ const ANNOTATION_STATE: Record<string, [Tone, string]> = {
 };
 
 /**
- * The run's sightings, newest first: read-only, with the VLM's description and its state.
- * Refreshed every 5 s while the run is active (live synchronization, #95), with the
- * executors' journal streams: how far they have arrived, what waits and what the vehicle
- * refused (buffer full).
+ * One mission's sightings, newest first (#165): those its drone captured between dispatch and
+ * landing, as the backend matches them (`/sightings?mission_id=`). Read-only, with the VLM's
+ * description and its state (in flight, or after landing for a sighting the model had no
+ * time for in flight, #162). Refreshed every 5 s while the mission's run is active (live
+ * synchronization, #95), with the journal stream of each of the mission's UAVs: how far it
+ * has arrived, what waits and what the vehicle refused (buffer full).
  */
 export function SightingsPanel({
+  missionId,
   runId,
+  uavIds,
+  dispatched,
   active = false,
 }: {
-  runId: string | undefined;
+  missionId: string;
+  runId: string;
+  /** The UAVs of the mission's executions: whose sync line is shown. */
+  uavIds: string[];
+  /** Whether the mission was ever dispatched. */
+  dispatched: boolean;
   active?: boolean;
 }) {
   const request = useApi();
   const interval = active ? LIVE_INTERVAL_MS : BACKGROUND_INTERVAL_MS;
   const sightings = usePoll(
-    () =>
-      runId
-        ? request<SightingView[]>("GET", `/sightings?run_id=${runId}`)
-        : Promise.resolve([]),
+    () => request<SightingView[]>("GET", `/sightings?mission_id=${missionId}`),
     interval,
-    `sightings-${runId ?? "none"}`,
+    `sightings-${missionId}`,
   );
   const streams = usePoll(
-    () =>
-      runId
-        ? request<SyncStreamView[]>("GET", `/sync?run_id=${runId}`)
-        : Promise.resolve([]),
+    () => request<SyncStreamView[]>("GET", `/sync?run_id=${runId}`),
     interval,
-    `sync-${runId ?? "none"}`,
+    `sync-${runId}`,
   );
   const list = sightings.data ?? [];
+  const mine = (streams.data ?? []).filter((s) => uavIds.includes(s.uav_id));
   return (
     <Panel
       id="sightings"
@@ -61,16 +67,18 @@ export function SightingsPanel({
       error={sightings.error}
     >
       <p className="supporting">
-        Descriptions come from a development model that is not admitted. They
-        are not evidence and are not used for any decision.
+        What this mission's drone saw between dispatch and landing. Descriptions
+        come from a development model that is not admitted. They are not
+        evidence and are not used for any decision.
       </p>
-      {(streams.data ?? []).map((stream) => (
+      {mine.map((stream) => (
         <SyncLine key={stream.stream_id} stream={stream} />
       ))}
       {sightings.data && list.length === 0 ? (
         <p className="supporting">
-          No sightings recorded in this run yet. They arrive during the flight
-          by live synchronization, or after it by the post-flight ingest.
+          {dispatched
+            ? "No sightings from this mission's flight yet. They arrive during the flight by live synchronization, or after it by the post-flight ingest."
+            : "Not flown yet. Sightings appear here once the mission is dispatched and its drone sees something."}
         </p>
       ) : (
         <ul className="sightings">
@@ -85,6 +93,49 @@ export function SightingsPanel({
         </p>
       ) : null}
     </Panel>
+  );
+}
+
+/**
+ * The home page's line for the selected run (#165): how many sightings it has, with a link
+ * to the mission page that lists them (the flying mission, else the latest flown one). Only
+ * the count is shown here, so the home page stays light during a flight.
+ */
+export function SightingsSummary({
+  runId,
+  mission,
+}: {
+  runId: string | undefined;
+  /** The active or latest flown mission of the run, if any. */
+  mission:
+    { mission_id: string; objective: string; flying: boolean } | undefined;
+}) {
+  const request = useApi();
+  const sightings = usePoll(
+    () =>
+      runId
+        ? request<SightingView[]>("GET", `/sightings?run_id=${runId}`)
+        : Promise.resolve([]),
+    BACKGROUND_INTERVAL_MS,
+    `sightings-count-${runId ?? "none"}`,
+  );
+  if (!runId || !sightings.data) return null;
+  const count = sightings.data.length;
+  return (
+    <p className="sightings-summary" data-testid="sightings-summary">
+      <strong>
+        {count} sighting{count === 1 ? "" : "s"}
+      </strong>{" "}
+      in this run · each mission's page lists what its drone saw.{" "}
+      {mission ? (
+        <a href={href.mission(mission.mission_id)}>
+          {mission.flying ? "Flying now" : "Latest mission"}:{" "}
+          {mission.objective}
+        </a>
+      ) : (
+        <span className="supporting">No mission has flown in it yet.</span>
+      )}
+    </p>
   );
 }
 
@@ -151,10 +202,14 @@ function Sighting({ sighting }: { sighting: SightingView }) {
 function Description({ annotation }: { annotation: AnnotationView | null }) {
   if (!annotation)
     return <p className="supporting">No description requested.</p>;
-  const [tone, text] = ANNOTATION_STATE[annotation.status] ?? [
+  const [tone, state] = ANNOTATION_STATE[annotation.status] ?? [
     "muted",
     annotation.status,
   ];
+  // #162: a first sighting without an in-flight description is described after landing,
+  // on the picture taken in flight.
+  const text =
+    annotation.kind === "after_landing" ? `${state} after landing` : state;
   const answer = annotation.answer as Record<string, unknown> | null;
   return (
     <p>

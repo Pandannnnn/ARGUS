@@ -3852,7 +3852,8 @@
                   "enum": [
                     "first_sighting",
                     "reinspection",
-                    "periodic"
+                    "periodic",
+                    "after_landing"
                   ],
                   "type": "string"
                 },
@@ -4614,7 +4615,8 @@
             "enum": [
               "first_sighting",
               "reinspection",
-              "periodic"
+              "periodic",
+              "after_landing"
             ],
             "title": "Kind"
           },

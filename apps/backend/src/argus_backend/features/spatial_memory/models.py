@@ -221,6 +221,10 @@ class SemanticAnnotationRecord(Base):
     model_label: Mapped[str | None] = mapped_column(String(100))
     """How the producing run labelled its model, e.g. "development stand-in, not admitted"
     (#94, migration 0014); null for states appended without one."""
+    request_kind: Mapped[str | None] = mapped_column(String(32))
+    """The worker's request kind: ``first_sighting``, ``reinspection`` or ``after_landing``
+    (#162, migration 0016). An after-landing request shares the first sighting's capture; null
+    for states appended without one (read as the capture's selection)."""
 
 
 class FrameCaptureRecord(Base):

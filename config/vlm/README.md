@@ -49,3 +49,9 @@ Rules:
 - **Time limits:** `skipped: stale` after 30 s waiting; `failed: timeout` after 60 s of inference; a model that has not returned 30 s after a timeout is treated as unavailable.
 
 `annotation-live-standin-v1.json` is the same contract for the **live never-blocks check only** (owner decision of 2026-12-10, after Gemma's live flight `vlm02-live-1` overflowed the 4 GB GPU and stalled the machine). It pins `smolvlm-256m-forced-v3.json`: SmolVLM-256M (bfloat16, no quantization) in the v3 forced-valid form, with the same task settings as the other v3 configs (`task_sha256` equal). It is labelled "development stand-in, not admitted"; its answers are never evidence of quality. Only the model and the label differ from `annotation-dev-v1`.
+
+`annotation-dev-v2.json` and `annotation-live-standin-v2.json` (M2-VLM03, #162, owner decisions of 2026-12-11) are the v1 files plus an `after_landing` section; nothing else differs:
+- **In flight:** only first sightings with detector confidence ≥ `in_flight_min_confidence` (0.3) are sent to the model. The others create no request and are written to the worker's `deferred.jsonl`.
+- **After landing:** every first sighting without a completed in-flight description (deferred, `queue_full`, `stale`, `timeout`...) gets a new `after_landing` request on its first sighting's own capture, highest detector confidence first (`detector_confidence_desc`), until all are done or the run ends.
+
+A settings file without the section (v1) keeps #94's behaviour, and its hash is unchanged: the section is left out of the canonical form while absent.

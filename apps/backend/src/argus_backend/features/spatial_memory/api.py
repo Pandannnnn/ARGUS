@@ -56,7 +56,8 @@ SYNC_REFUSALS: dict[int | str, dict[str, Any]] = {
     status: {"model": RejectionResult} for status in (401, 403, 409)
 }
 AnnotationState = Literal["pending", "completed", "failed", "skipped"]
-AnnotationKind = Literal["first_sighting", "reinspection", "periodic"]
+AnnotationKind = Literal["first_sighting", "reinspection", "periodic", "after_landing"]
+"""``after_landing``: described after the flight (#162), on the first sighting's own capture."""
 
 
 class _Model(BaseModel):
@@ -74,6 +75,8 @@ class AnnotationView(_Model):
     annotation_id: UUID
     capture_id: UUID
     kind: AnnotationKind
+    """In flight (``first_sighting``, ``reinspection``, ``periodic``) or ``after_landing``: a
+    first sighting without an in-flight description, described after the flight (#162)."""
     uav_id: str
     capture_time_ns: int
     observation_id: UUID | None
