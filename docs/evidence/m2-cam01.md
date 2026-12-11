@@ -161,7 +161,7 @@ Both flights passed. Added to the [M2-RES01 running table](m2-res01.md#running-t
 
 ## Vision cones
 
-- **Shape:** each camera's view frustum, a rectangular pyramid 3 m long, 45° wide, 36.9° tall and 51.3° to the corners. The generator writes it as `meshes/frustum.obj` from the intrinsics. It replaces the first version's circular cone, which overstated the vertical coverage. The mesh needs normals: without them Gazebo drew it opaque white.
+- **Shape** (length since changed to 20 m by #161, so the cones reach the ground at flight altitude; this record keeps the 3 m it was made with): each camera's view frustum, a rectangular pyramid 3 m long, 45° wide, 36.9° tall and 51.3° to the corners. The generator writes it as `meshes/frustum.obj` from the intrinsics. It replaces the first version's circular cone, which overstated the vertical coverage. The mesh needs normals: without them Gazebo drew it opaque white.
 - **Shown in the 3D view:** cyan, on visibility layer 2. The cameras render only layer 1 (`<visibility_mask>1</visibility_mask>`).
 - **Proven hidden from the cameras:**
   - In a test world, an observer camera that renders every layer shows the translucent cyan frustum on the drone. In the same render, the left stereo camera has **0** cyan pixels.

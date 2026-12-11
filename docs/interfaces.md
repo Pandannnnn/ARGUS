@@ -81,7 +81,7 @@ The run start repeats every check while holding the database write lock, which r
 | `POST /api/v1/missions/manual` | `mission:manual` (operator) | `ManualMissionRequest` → the same lifecycle (201) |
 | `POST /api/v1/missions/{id}/review` | `mission:review` (operator) | `ReviewRequest{action, expected_revision, mission?, note?}`; returns `MissionView` |
 | `GET /api/v1/missions`, `GET /api/v1/missions/{id}` | `context:read` | Summaries (each with its `run_id`; `?run_id=` filters to one run); full view with every revision, decision and source report |
-| `GET /api/v1/zones` | `context:read` | `ZoneView[]`: the zone catalog (polygon, allowed UAVs, caps, route altitude and speed, scene-verified flag) for the manual mission form |
+| `GET /api/v1/zones` | `context:read` | `ZoneView[]`: the zone catalog (polygon, allowed UAVs, caps, route altitude and speed, scene-verified flag) for the manual mission form and Modify. Since MIS-PAT02 also `survey_patterns` (every permitted pattern, the lawnmower first, with its `reference` kind, its `settings` as `{name, default, min, max, integer}`, and a perimeter sweep's catalog `laps`), `landmarks` and `corridors` |
 
 The backend resolves `zone_id` from the reviewed catalog in `config/zones/` and refuses (422 `out_of_envelope`) an unknown zone, a UAV the zone does not allow, or limits beyond the zone's caps. Agent proposals default to the `complete_approved_route` interruption policy; the operator can change it.
 
@@ -101,7 +101,7 @@ Every revision (proposal, manual mission or `modify`) compiles a deterministic r
 
 ## Survey patterns (MIS-PAT01)
 
-A zone's catalog entry may permit survey patterns besides the lawnmower in `survey_patterns` ([config/zones](../config/zones/README.md)). OpenClaw chooses one through `submit_proposal`; an operator can keep, change or drop it with `modify`. ARGUS resolves the request (`SurveyRequest{pattern, landmark_id?, corridor_id?, track_spacing_m?, max_legs?, inset_m?, radius_m?, width_m?}`) against the catalog and stores the result in the envelope as `MissionEnvelope.survey`: every setting explicit and each landmark or corridor with its geometry. The authorization hash therefore binds the pattern. A revised pattern is a new revision that needs a new approval. An envelope or route without a survey serializes exactly as before, so earlier hashes are unchanged.
+A zone's catalog entry may permit survey patterns besides the lawnmower in `survey_patterns` ([config/zones](../config/zones/README.md)). OpenClaw chooses one through `submit_proposal`; an operator can keep it, choose any other permitted pattern, landmark or corridor and settings, or drop it with `modify` (MIS-PAT02: the console's picker is filled from `GET /zones`). ARGUS resolves the request (`SurveyRequest{pattern, landmark_id?, corridor_id?, track_spacing_m?, max_legs?, inset_m?, radius_m?, width_m?}`) against the catalog and stores the result in the envelope as `MissionEnvelope.survey`: every setting explicit and each landmark or corridor with its geometry. The authorization hash therefore binds the pattern. A revised pattern is a new revision that needs a new approval. An envelope or route without a survey serializes exactly as before, so earlier hashes are unchanged.
 
 | Pattern (`generator_version`) | Settings | Route between take-off and landing at the origin |
 |---|---|---|
@@ -114,7 +114,7 @@ Every pattern flies at the zone's route altitude and speed, keeps every waypoint
 
 **Refusals (422), with an actionable `detail`:**
 - `malformed`: a reference the pattern needs is missing, or a setting it does not take is given (including any setting for `lawnmower`); an unknown pattern fails contract validation.
-- `out_of_envelope`: the zone does not permit the pattern, an unknown landmark or corridor (the detail lists the known ones), a setting outside the catalog's bounds (the detail gives them), a pattern that would leave the edge margin (the detail gives the most legs, radius or width that fits), a duration above the mission's limit, or a selection the zone's catalog no longer resolves to the same references.
+- `out_of_envelope`: the zone does not permit the pattern, an unknown landmark or corridor (the detail lists the known ones), a setting outside the catalog's bounds (the detail gives them), a pattern that would leave the edge margin (the detail gives the most legs, radius or width that fits, and names the setting to change), a duration above the mission's limit, or a selection the zone's catalog no longer resolves to the same references.
 
 Through OpenClaw, every refused `submit_proposal` is also recorded in the run as `AgentProposalRefused{reason, detail, zone_id, survey}`.
 

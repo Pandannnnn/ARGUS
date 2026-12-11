@@ -216,6 +216,17 @@ fieldset {
   flex-direction: column;
   gap: 0.9rem;
 }
+/* MIS-PAT02 picker: long landmark labels must not widen the form on a phone. */
+.survey-fields {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+.survey-fields select {
+  width: 100%;
+  text-overflow: ellipsis;
+}
 .field-row {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));

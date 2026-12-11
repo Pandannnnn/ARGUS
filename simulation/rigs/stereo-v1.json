@@ -37,7 +37,7 @@
     "accel_noise_stddev_m_s2": 0.00637
   },
   "vision_cones": {
-    "length_m": 3.0,
+    "length_m": 20.0,
     "rgba": [
       0.2,
       0.8,
