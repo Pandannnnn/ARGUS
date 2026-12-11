@@ -13,11 +13,14 @@ from argus_backend.features.missions.readiness import ReadinessCode
 from argus_contracts import (
     AuthorizationHash,
     CompiledRoute,
+    Corridor,
     ExecutionCommand,
     ExecutionState,
     InterruptionPolicy,
+    Landmark,
     MissionEnvelope,
     OperatingLimits,
+    RoutePattern,
     SurveyRequest,
     TaskClass,
     UavId,
@@ -210,6 +213,35 @@ class MissionView(_Model):
     """Every execution of this mission, newest first, refreshed when this view was generated."""
 
 
+SurveySetting = Literal["track_spacing_m", "max_legs", "inset_m", "radius_m", "width_m"]
+
+
+class SurveySettingView(_Model):
+    """One setting an operator may choose for a pattern, with the zone catalog's bounds."""
+
+    name: SurveySetting
+    default: float
+    """What the backend applies when the setting is omitted."""
+    min: float
+    max: float
+    """Inclusive bounds; the backend refuses a value outside them."""
+    integer: bool
+    """Whole numbers only (``max_legs``)."""
+
+
+class SurveyChoiceView(_Model):
+    """A survey pattern the zone permits, as the Modify and manual-mission forms offer it."""
+
+    pattern: RoutePattern
+    reference: Literal["landmark", "corridor"] | None
+    """The catalog reference the pattern needs (``landmark_id`` or ``corridor_id``), if any."""
+    settings: list[SurveySettingView]
+    """The pattern's bounded settings, in request order; empty for the lawnmower."""
+    laps: int | None = None
+    """``perimeter_sweep``: how many times the zone's catalog flies the loop. A reviewed
+    catalog value, shown for information; no request can change it."""
+
+
 class ZoneView(_Model):
     """A catalog zone as the operator and the manual-mission form see it."""
 
@@ -223,3 +255,9 @@ class ZoneView(_Model):
     route_cruise_speed_m_s: float
     scenario_verified: bool
     note: str | None
+    survey_patterns: list[SurveyChoiceView]
+    """Every pattern the zone permits, the lawnmower first (MIS-PAT02)."""
+    landmarks: list[Landmark]
+    """Where an expanding square or sector search may be centred."""
+    corridors: list[Corridor]
+    """What a corridor scan may follow."""
