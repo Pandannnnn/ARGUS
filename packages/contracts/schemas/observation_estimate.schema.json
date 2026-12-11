@@ -79,6 +79,7 @@
         "anchor_culled",
         "alignment_missing",
         "depth_unavailable",
+        "depth_pending",
         "tracking_lost"
       ],
       "title": "UnresolvedReason",

@@ -1,6 +1,6 @@
 # argus_executor
 
-Status: implemented for one PX4 SITL UAV (M1-EXE01). It claims backend-authorized commands, journals them locally and flies them through PX4 offboard control. SLAM, perception and observation buffers are later milestones.
+Status: implemented for one PX4 SITL UAV (M1-EXE01). It claims backend-authorized commands, journals them locally and flies them through PX4 offboard control. Since #95 (M2-SYN01) it also journals the vehicle's perception outputs and synchronizes them to Spatial Memory.
 
 | Module | Responsibility |
 |---|---|
@@ -9,9 +9,13 @@ Status: implemented for one PX4 SITL UAV (M1-EXE01). It claims backend-authorize
 | `carrot.py` | The moving setpoint paced at the approved cruise speed |
 | `journal.py` | SQLite journal: commands, phase, last reported state, ordered event outbox |
 | `sync.py` | HTTP thread: claim, event delivery, telemetry, runtime identity, link state; never touches PX4 |
+| `observations.py` | #95: the observation journal (SQLite, one stream per run, 2 GB buffer with visible `buffer_full` refusals) and the follower of the detector, depth, SLAM-adapter and annotation run folders |
+| `observation_sync.py` | #95: uploads journal batches to `POST /api/v1/executors/{id}/sync` on its own thread; contiguous acknowledgement frees the buffer |
 | `runtime.py` | #97: the runtime identity sent every 2 s: the SLAM adapter's `/<ns>/slam/runtime` and the Gazebo world read with `gz topic -l` every 10 s, off the flight thread |
 
 `ARGUS_EXECUTOR_KEY` supplies the executor token, from the environment and never as a ROS parameter. The other settings are launch arguments; see `launch/executor.launch.py`. Behavior and guarantees are described in [interfaces](../../../../docs/interfaces.md#executor-and-operator-abort-m1-exe01).
+
+The observation journal starts when any of `detector_run`, `depth_run`, `slam_run` or `annotation_run` is set (with `calibration`, `observation_journal_path`, `observation_buffer_gb`, `airborne_gate`). Use a new journal file per run. Evidence: [M2-SYN01](../../../../docs/evidence/m2-syn01.md).
 
 The [approved later-milestone VLM revision](../../../../docs/decisions/vlm-plan-revision.md) adds the following:
 - asynchronous crop/context descriptions;

@@ -10,8 +10,15 @@ crash or while a run is still producing output.
 Every candidate is recorded at once, before and independently of any semantic annotation.
 The estimate uses the capture-time pose sample as the estimator published it; later
 historical corrections are #102 (they add estimates under new memory revisions).
+
+Live synchronization (#95) records the same sightings during the flight under the same
+identities (:func:`observation_identity`), so this ingest recognises them as repeats. A live
+sighting recorded before its depth gets that depth here as a depth update and a new estimate
+version, exactly as if it had arrived live (:mod:`depth_updates`).
 """
 
+import dataclasses
+import hashlib
 import json
 from collections import Counter
 from dataclasses import dataclass, field
@@ -38,6 +45,7 @@ from argus_backend.features.spatial_memory.projection import (
     project,
 )
 from argus_backend.features.spatial_memory.sources import (
+    PENDING_DEPTH,
     REFERENCES_LOG,
     SlamRun,
     SourceError,
@@ -52,14 +60,28 @@ from argus_contracts.common import Position
 from argus_contracts.metadata import EventMetadata
 from argus_contracts.observations import (
     ArtifactRef,
+    CapturePoseRef,
     Observation,
     ObservationEstimate,
     PoseSample,
+    UnresolvedReason,
 )
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 PRODUCER = "spatial-memory-ingest"
+
+
+def observation_identity(run_id: UUID, candidate_id: UUID) -> UUID:
+    """The sighting ID of one detector region in one run, the same on every path (#95).
+
+    Live synchronization and the after-flight ingest both derive it, so whichever records a
+    region second finds the first one's sighting. Deterministic, in the version-4 layout the
+    contract requires.
+    """
+
+    digest = hashlib.sha256(f"argus-observation/v1/{run_id}/{candidate_id}".encode()).digest()
+    return UUID(bytes=digest[:16], version=4)
 
 
 @dataclass(frozen=True)
@@ -85,6 +107,9 @@ class IngestResult:
     resolved: int = 0
     unresolved: Counter = field(default_factory=Counter)
     observation_ids: list[UUID] = field(default_factory=list)
+    depth_joined: int = 0
+    """Live sightings recorded before their depth (#95) whose depth this ingest joined."""
+    depth_already_joined: int = 0
 
     def summary(self) -> dict:
         return {
@@ -92,6 +117,8 @@ class IngestResult:
             "memory_revision": self.memory_revision,
             "observations_added": self.observations_added,
             "already_recorded": self.already_recorded,
+            "depth_joined": self.depth_joined,
+            "depth_already_joined": self.depth_already_joined,
             "excluded_not_airborne": dict(self.excluded),
             "resolved": self.resolved,
             "unresolved": dict(self.unresolved),
@@ -160,19 +187,16 @@ def ingest(
 
     with database.unit_of_work() as session:
         run = _run(session, run_id)
-        known = set(
-            session.scalars(
-                select(ObservationRecord.detection_candidate_id).where(
-                    ObservationRecord.run_id == run.run_id
-                )
-            )
-        )
+        known = _recorded(session, run.run_id)
     result = IngestResult(run_id=run.run_id, memory_revision=None)
     result.excluded.update(e["reason"] for e in excluded_candidates)
     drafts = []
+    joins = []
     for sighting in sightings:
         if sighting.candidate_id in known:
             result.already_recorded += 1
+            if known[sighting.candidate_id] and sighting.depth_reason != "no_depth_record":
+                joins.append(sighting)  # a live sighting still waiting for this depth
             continue
         pose = slam.pose_at(sighting.capture_time_ns)
         # The alignment version in effect when the estimate could first exist.
@@ -193,7 +217,7 @@ def ingest(
         except ProjectionInputError as error:
             raise SourceError(f"region {sighting.candidate_id}: {error}") from error
         drafts.append(_Draft(sighting, pose, projection, alignment))
-    if not drafts:
+    if not drafts and not joins:
         return result
 
     # Files first (atomic, content-addressed), then one transaction that references them.
@@ -201,16 +225,8 @@ def ingest(
         calibration_file.path, calibration_file.sha256, data_dir, run.run_id
     )
     for draft in drafts:
-        s = draft.sighting
-        for name, source in (
-            ("left", s.left_image),
-            ("right", s.right_image),
-            ("disparity", s.disparity),
-        ):
-            if source is not None:
-                draft.stored[name] = store.store_copy(
-                    source.path, source.sha256, data_dir, run.run_id
-                )
+        draft.stored = _store_files(draft.sighting, data_dir, run.run_id)
+    join_files = {s.candidate_id: _store_files(s, data_dir, run.run_id) for s in joins}
 
     inputs_json = {
         **provenance,
@@ -225,26 +241,18 @@ def ingest(
         "projection_rule": RULE,
         "airborne_window": gate,
     }
+    from argus_backend.features.spatial_memory.depth_updates import join_depth
+
     with database.unit_of_work() as session:
         lock_for_write(session)
         run = _run(session, run.run_id)
-        recorded = set(
-            session.scalars(
-                select(ObservationRecord.detection_candidate_id).where(
-                    ObservationRecord.run_id == run.run_id
-                )
-            )
-        )
+        recorded = _recorded(session, run.run_id)
         drafts = [d for d in drafts if d.sighting.candidate_id not in recorded]
+        joins = [s for s in joins if recorded.get(s.candidate_id)]
         result.already_recorded = len(sightings) - len(drafts)
-        if not drafts:
+        if not drafts and not joins:
             return result
-        revision = (
-            session.scalar(
-                select(func.max(MemoryRevision.revision)).where(MemoryRevision.run_id == run.run_id)
-            )
-            or 0
-        ) + 1
+        revision = next_memory_revision(session, run.run_id)
         sequence = session.scalar(
             select(func.count())
             .select_from(ObservationRecord)
@@ -259,16 +267,18 @@ def ingest(
             media_type="application/json",
         )
         alignment_rows = {
-            a.revision: _alignment(session, run.run_id, slam, a, now) for a in slam.alignments
+            a.revision: record_alignment(session, run.run_id, slam, a, now) for a in slam.alignments
         }
         for draft in drafts:
-            pose_row = _pose(session, run.run_id, draft.pose)
+            pose_row = record_pose(session, run.run_id, draft.pose)
             for label in draft.projection.links_used:
                 if label in slam.link_records:
-                    _link(session, run.run_id, label, slam)
-            observation, row = _observation(
+                    record_link(session, run.run_id, label, slam)
+            observation, row = record_observation(
                 session,
-                draft,
+                draft.sighting,
+                draft.pose,
+                stored=draft.stored,
                 run_id=run.run_id,
                 data_dir=data_dir,
                 sequence=sequence,
@@ -279,15 +289,17 @@ def ingest(
                 now=now,
             )
             sequence += 1
-            estimate = _estimate(
+            estimate = write_estimate(
                 session,
-                draft,
-                observation,
-                revision,
-                pose_row,
-                alignment_rows[draft.alignment.revision],
-                slam,
-                now,
+                observation=observation,
+                projection=draft.projection,
+                pose=draft.pose,
+                alignment=draft.alignment,
+                revision=revision,
+                pose_row=pose_row,
+                alignment_row=alignment_rows[draft.alignment.revision],
+                slam=slam,
+                now=now,
             )
             record_event(
                 session,
@@ -301,6 +313,7 @@ def ingest(
                     "estimate_id": str(estimate.estimate_id),
                     "status": estimate.status,
                     "unresolved_reason": estimate.unresolved_reason,
+                    "source": "ingest",
                 },
             )
             result.observations_added += 1
@@ -309,14 +322,40 @@ def ingest(
                 result.resolved += 1
             else:
                 result.unresolved[estimate.unresolved_reason] += 1
+        for sighting in joins:
+            files = join_files[sighting.candidate_id]
+            outcome = join_depth(
+                session,
+                data_dir,
+                row=session.get(
+                    ObservationRecord, observation_identity(run.run_id, sighting.candidate_id)
+                ),
+                depth=_depth_record(sighting),
+                right=files.get("right"),
+                disparity=files.get("disparity"),
+                source="ingest",
+                revision=revision,
+                slam=slam,
+                calibration=calibration,
+                now=now,
+            )
+            if outcome.joined:
+                result.depth_joined += 1
+            else:
+                result.depth_already_joined += 1
+        estimates = result.observations_added + result.depth_joined
+        if not estimates:
+            return result
         session.add(
             MemoryRevision(
                 revision_id=uuid4(),
                 run_id=run.run_id,
                 revision=revision,
-                cause="observations recorded",
+                cause="observations recorded"
+                if result.observations_added
+                else "depth joined to live sightings",
                 observations_added=result.observations_added,
-                estimates_added=result.observations_added,
+                estimates_added=estimates,
                 published_at=now,
                 inputs_json=json.dumps(inputs_json, sort_keys=True, default=str),
             )
@@ -331,6 +370,81 @@ def ingest(
     return result
 
 
+def _recorded(session: Session, run_id: UUID) -> dict[UUID, bool]:
+    """The run's recorded detector regions, each with whether its depth is still pending."""
+
+    out = {}
+    for candidate, method in session.execute(
+        select(ObservationRecord.detection_candidate_id, ObservationRecord.observation_json).where(
+            ObservationRecord.run_id == run_id
+        )
+    ):
+        pending = Observation.model_validate_json(method).depth.method_version == PENDING_DEPTH
+        out[candidate] = pending and not _has_depth_update(session, run_id, candidate)
+    return out
+
+
+def _has_depth_update(session: Session, run_id: UUID, candidate_id: UUID) -> bool:
+    from argus_backend.features.spatial_memory.models import ObservationDepthUpdate
+
+    return (
+        session.scalar(
+            select(ObservationDepthUpdate.update_id).where(
+                ObservationDepthUpdate.observation_id == observation_identity(run_id, candidate_id)
+            )
+        )
+        is not None
+    )
+
+
+def _store_files(sighting, data_dir: Path, run_id: UUID) -> dict[str, Path]:
+    stored = {}
+    for name, source in (
+        ("left", sighting.left_image),
+        ("right", sighting.right_image),
+        ("disparity", sighting.disparity),
+    ):
+        if source is not None:
+            stored[name] = store.store_copy(source.path, source.sha256, data_dir, run_id)
+    return stored
+
+
+def _depth_record(sighting) -> dict:
+    """The depth stage's record of a sighting, as live synchronization carries it."""
+
+    evidence = sighting.evidence["depth"]
+    return {
+        "candidate_id": str(sighting.candidate_id),
+        "capture_time_ns": sighting.capture_time_ns,
+        "detection": sighting.detection.model_dump(mode="json"),
+        "left_image": {"sha256": sighting.left_image.sha256},
+        "right_image": _file_ref(sighting.right_image),
+        "disparity": _file_ref(sighting.disparity),
+        "calibration_sha256": sighting.calibration_sha256,
+        "depth_evidence": sighting.depth.model_dump(mode="json"),
+        "run_id": evidence["run_id"],
+        "config_id": evidence["config_id"],
+        "config_sha256": evidence["config_sha256"],
+        "sample": evidence["sample"],
+        "point_body": evidence.get("point_body"),
+    }
+
+
+def _file_ref(source: SourceFile | None) -> dict | None:
+    if source is None:
+        return None
+    return {"sha256": source.sha256, "media_type": source.media_type}
+
+
+def next_memory_revision(session: Session, run_id: UUID) -> int:
+    return (
+        session.scalar(
+            select(func.max(MemoryRevision.revision)).where(MemoryRevision.run_id == run_id)
+        )
+        or 0
+    ) + 1
+
+
 def _run(session: Session, run_id: UUID | None) -> Run:
     if run_id is None:
         return require_active_run(session)
@@ -340,7 +454,7 @@ def _run(session: Session, run_id: UUID | None) -> Run:
     return run
 
 
-def _alignment(
+def record_alignment(
     session: Session, run_id: UUID, slam: SlamRun, a: Alignment, now: datetime
 ) -> MemoryAlignment:
     """One alignment version's row; a recorded version is never replaced or edited."""
@@ -380,7 +494,9 @@ def _alignment(
     return row
 
 
-def _pose(session: Session, run_id: UUID, pose: PoseSample | None) -> MemoryCapturePose | None:
+def record_pose(
+    session: Session, run_id: UUID, pose: PoseSample | None
+) -> MemoryCapturePose | None:
     if pose is None:
         return None
     ref = pose.capture_pose
@@ -417,7 +533,7 @@ def _pose(session: Session, run_id: UUID, pose: PoseSample | None) -> MemoryCapt
     return row
 
 
-def _link(session: Session, run_id: UUID, label: str, slam: SlamRun) -> None:
+def record_link(session: Session, run_id: UUID, label: str, slam: SlamRun) -> None:
     event = slam.link_records[label]
     exists = session.scalar(
         select(MemoryFrameLink.link_id).where(
@@ -450,10 +566,12 @@ def _ref(artifact: Artifact) -> ArtifactRef:
     )
 
 
-def _observation(
+def record_observation(
     session: Session,
-    draft: _Draft,
+    s,
+    pose: PoseSample | None,
     *,
+    stored: dict[str, Path],
     run_id: UUID,
     data_dir: Path,
     sequence: int,
@@ -462,10 +580,13 @@ def _observation(
     pose_row: MemoryCapturePose | None,
     anchors: list[dict],
     now: datetime,
+    producer: str = PRODUCER,
+    extra_evidence: dict | None = None,
 ) -> tuple[Observation, ObservationRecord]:
-    s = draft.sighting
+    """One sighting's immutable evidence, under its shared identity."""
+
     refs: dict[str, Artifact] = {}
-    for name, path in draft.stored.items():
+    for name, path in stored.items():
         source: SourceFile = {
             "left": s.left_image,
             "right": s.right_image,
@@ -479,12 +600,12 @@ def _observation(
             schema_version=1,
             event_id=uuid4(),
             run_id=run_id,
-            producer_id=f"{s.uav_id}/{PRODUCER}",
+            producer_id=f"{s.uav_id}/{producer}",
             sequence=sequence,
             simulation_time_ns=s.capture_time_ns,
             recorded_at=now,
         ),
-        observation_id=uuid4(),
+        observation_id=observation_identity(run_id, s.candidate_id),
         uav_id=s.uav_id,
         capture_time_ns=s.capture_time_ns,
         left_image=_ref(refs["left"]),
@@ -495,14 +616,16 @@ def _observation(
         camera_frame=s.camera_frame,
         detection=s.detection,
         depth=s.depth,
-        capture_pose=draft.pose.capture_pose if draft.pose is not None else None,
+        capture_pose=pose.capture_pose if pose is not None else None,
     )
+    pixel_outcome = "resolved" if s.depth_pixel else (s.depth_reason or "unresolved")
     evidence = {
         **s.evidence,
         "capture_pose_anchors": anchors,
-        "depth_outcome": "resolved" if s.depth_pixel else (s.depth_reason or "unresolved"),
+        "depth_outcome": pixel_outcome,
         "disparity": _ref(refs["disparity"]).model_dump() if "disparity" in refs else None,
         "calibration": _ref(calibration_artifact).model_dump(),
+        **(extra_evidence or {}),
     }
     row = ObservationRecord(
         observation_id=observation.observation_id,
@@ -524,18 +647,28 @@ def _observation(
     return observation, row
 
 
-def _estimate(
+def write_estimate(
     session: Session,
-    draft: _Draft,
+    *,
     observation: Observation,
+    projection: Projection,
+    pose: PoseSample | None,
+    alignment: Alignment | None,
     revision: int,
     pose_row: MemoryCapturePose | None,
-    alignment_row: MemoryAlignment,
+    alignment_row: MemoryAlignment | None,
     slam: SlamRun,
     now: datetime,
+    supersedes: ObservationEstimateRecord | None = None,
+    supersession_reason: str | None = None,
+    extra_provenance: dict | None = None,
 ) -> ObservationEstimateRecord:
-    p = draft.projection
+    """One location estimate of a sighting under ``revision``. A later estimate names the one
+    it supersedes; nothing earlier is edited."""
+
+    p = projection
     resolved = p.status == "resolved"
+    capture_pose: CapturePoseRef | None = pose.capture_pose if pose is not None else None
     estimate = ObservationEstimate(
         estimate_id=uuid4(),
         observation_id=observation.observation_id,
@@ -550,10 +683,14 @@ def _estimate(
         if resolved
         else None,
         unresolved_reason=p.reason,
-        capture_pose=observation.capture_pose,
-        pose_revision=draft.pose.pose_revision if draft.pose is not None else None,
-        alignment_revision=draft.alignment.revision if draft.alignment.aligned else None,
+        capture_pose=capture_pose,
+        pose_revision=pose.pose_revision if pose is not None else None,
+        alignment_revision=alignment.revision
+        if alignment is not None and alignment.aligned
+        else None,
         availability_time_ns=p.availability_time_ns,
+        supersedes_estimate_id=supersedes.estimate_id if supersedes else None,
+        supersession_reason=supersession_reason if supersedes else None,
     )
     row = ObservationEstimateRecord(
         estimate_id=estimate.estimate_id,
@@ -566,9 +703,9 @@ def _estimate(
         up_m=estimate.position.up_m if estimate.position else None,
         unresolved_reason=estimate.unresolved_reason.value if estimate.unresolved_reason else None,
         capture_pose_id=pose_row.capture_pose_id if pose_row else None,
-        alignment_id=alignment_row.alignment_id,
+        alignment_id=alignment_row.alignment_id if alignment_row else None,
         availability_time_ns=estimate.availability_time_ns,
-        supersedes_estimate_id=None,
+        supersedes_estimate_id=estimate.supersedes_estimate_id,
         projection_rule=RULE,
         estimate_json=estimate.model_dump_json(),
         provenance_json=json.dumps(
@@ -580,15 +717,18 @@ def _estimate(
                     "pipeline": slam.declaration.pipeline,
                 },
                 "alignment": {
-                    "version": draft.alignment.revision,
-                    "caused_by_revision": draft.alignment.caused_by_revision,
-                    "caused_by_batch_id": draft.alignment.caused_by_batch_id,
-                    "content_sha256": draft.alignment.content_sha256,
-                    "status": draft.alignment.status,
-                    "map_session_id": draft.alignment.map_session_id,
-                    "map_frame": draft.alignment.map_frame,
-                    "frozen_at_ns": draft.alignment.frozen_at_ns,
-                },
+                    "version": alignment.revision,
+                    "caused_by_revision": alignment.caused_by_revision,
+                    "caused_by_batch_id": alignment.caused_by_batch_id,
+                    "content_sha256": alignment.content_sha256,
+                    "status": alignment.status,
+                    "map_session_id": alignment.map_session_id,
+                    "map_frame": alignment.map_frame,
+                    "frozen_at_ns": alignment.frozen_at_ns,
+                }
+                if alignment is not None
+                else None,
+                **(extra_provenance or {}),
             },
             sort_keys=True,
         ),
@@ -597,3 +737,14 @@ def _estimate(
     session.add(row)
     session.flush()
     return row
+
+
+def pending_depth(projection: Projection) -> Projection:
+    """The projection of a sighting whose depth has not been judged yet (#95): its depth is
+    pending, not unavailable."""
+
+    reasons = tuple(
+        UnresolvedReason.DEPTH_PENDING if r is UnresolvedReason.DEPTH_UNAVAILABLE else r
+        for r in projection.reasons
+    )
+    return dataclasses.replace(projection, reasons=reasons)

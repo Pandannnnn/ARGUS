@@ -14,6 +14,7 @@ from uuid import UUID
 from argus_backend.infrastructure.database import Base, UtcDateTime
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     Float,
     ForeignKey,
     Index,
@@ -36,6 +37,7 @@ IMMUTABLE_TABLES = (
     "semantic_annotations",
     "frame_captures",
     "frame_annotations",
+    "observation_depth_updates",
 )
 """Rows of these tables are written once (the migrations' triggers refuse UPDATE/DELETE)."""
 
@@ -256,3 +258,94 @@ class FrameAnnotationRecord(Base):
     annotation_json: Mapped[str] = mapped_column(Text)
     recorded_at: Mapped[datetime] = mapped_column(UtcDateTime)
     model_label: Mapped[str | None] = mapped_column(String(100))
+
+
+class ObservationDepthUpdate(Base):
+    """A sighting's stereo depth, joined after the sighting was recorded (#95).
+
+    Live synchronization records a sighting as soon as it arrives, with its depth pending; the
+    depth stage's judgement of the region joins later as this row, and the location is resolved
+    again as a new estimate version. At most one per sighting; never edited.
+    """
+
+    __tablename__ = "observation_depth_updates"
+    __table_args__ = (UniqueConstraint("observation_id"),)
+
+    update_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    observation_id: Mapped[UUID] = mapped_column(ForeignKey("observations.observation_id"))
+    run_id: Mapped[UUID] = mapped_column(ForeignKey("runs.run_id"))
+    source: Mapped[str] = mapped_column(String(32))
+    """``live-sync`` or ``ingest`` (the after-flight ingest joining a live sighting's depth)."""
+    calibration_sha256: Mapped[str] = mapped_column(String(71))
+    right_artifact_id: Mapped[UUID | None] = mapped_column(ForeignKey("artifacts.artifact_id"))
+    disparity_artifact_id: Mapped[UUID | None] = mapped_column(ForeignKey("artifacts.artifact_id"))
+    depth_json: Mapped[str] = mapped_column(Text)
+    """``DepthEvidence`` plus the depth stage's provenance (run, configuration, sample)."""
+    recorded_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
+class SyncStream(Base):
+    """One executor's observation journal stream (#95) and how far it has been received.
+
+    ``acked_through`` is the highest contiguous sequence durably received with every artifact
+    its entries need: the executor may forget everything up to it.
+    """
+
+    __tablename__ = "sync_streams"
+
+    stream_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    uav_id: Mapped[str] = mapped_column(String(16))
+    run_id: Mapped[UUID] = mapped_column(ForeignKey("runs.run_id"))
+    acked_through: Mapped[int] = mapped_column(BigInteger)
+    highest_received: Mapped[int] = mapped_column(BigInteger)
+    config_json: Mapped[str | None] = mapped_column(Text)
+    """The journal's configuration entry: sources, airborne gate, buffer limit."""
+    calibration_sha256: Mapped[str | None] = mapped_column(String(71))
+    calibration_artifact_sha256: Mapped[str | None] = mapped_column(String(71))
+    stages_json: Mapped[str] = mapped_column(Text)
+    """Per stage: its folder on the vehicle, its manifest and whether it has ended."""
+    alignment_applied: Mapped[bool] = mapped_column(Boolean)
+    """Whether the estimator's first alignment version has reached the projection."""
+    journal_json: Mapped[str | None] = mapped_column(Text)
+    """The executor's latest journal status: buffer use and limit, refusals, paused sources."""
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    last_contact_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
+class SyncEntry(Base):
+    """One received journal entry and what became of it (applied, waiting, excluded...)."""
+
+    __tablename__ = "sync_entries"
+    __table_args__ = (
+        Index("ix_sync_entries_stream_state", "stream_id", "state"),
+        Index("ix_sync_entries_stream_key", "stream_id", "key"),
+    )
+
+    stream_id: Mapped[UUID] = mapped_column(ForeignKey("sync_streams.stream_id"), primary_key=True)
+    sequence: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(32))
+    key: Mapped[str] = mapped_column(String(200))
+    body_json: Mapped[str] = mapped_column(Text)
+    artifacts_json: Mapped[str] = mapped_column(Text)
+    content_sha256: Mapped[str] = mapped_column(String(71))
+    """Of the entry as first received: a repeat with other content is refused."""
+    state: Mapped[str] = mapped_column(String(16))
+    """``received``, ``waiting``, ``applied``, ``repeat``, ``excluded`` or ``refused``."""
+    detail: Mapped[str | None] = mapped_column(String(500))
+    received_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    applied_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+
+
+class SyncArtifact(Base):
+    """A file received over synchronization, stored content-addressed for the run."""
+
+    __tablename__ = "sync_artifacts"
+
+    run_id: Mapped[UUID] = mapped_column(ForeignKey("runs.run_id"), primary_key=True)
+    sha256: Mapped[str] = mapped_column(String(71), primary_key=True)
+    path: Mapped[str] = mapped_column(String(500))
+    """Relative to the data directory (the same managed path #92's ingest uses)."""
+    size_bytes: Mapped[int] = mapped_column(BigInteger)
+    media_type: Mapped[str] = mapped_column(String(100))
+    stream_id: Mapped[UUID] = mapped_column(Uuid)
+    received_at: Mapped[datetime] = mapped_column(UtcDateTime)

@@ -4,12 +4,15 @@ import type {
   AnnotationView,
   PictureView,
   SightingView,
+  SyncStreamView,
 } from "../../shared/api/types";
-import { usePoll } from "../../shared/poll";
+import { BACKGROUND_INTERVAL_MS, usePoll } from "../../shared/poll";
 import { Panel } from "../../shared/ui/panel";
 import { Status, type Tone } from "../../shared/ui/status";
 
 const SHOWN = 12;
+/** While the run is active, sightings arrive by live synchronization (#95). */
+const LIVE_INTERVAL_MS = 5000;
 
 const ANNOTATION_STATE: Record<string, [Tone, string]> = {
   pending: ["info", "Description pending"],
@@ -18,16 +21,36 @@ const ANNOTATION_STATE: Record<string, [Tone, string]> = {
   skipped: ["muted", "Not described"],
 };
 
-/** The run's sightings, newest first: read-only, with the VLM's description and its state. */
-export function SightingsPanel({ runId }: { runId: string | undefined }) {
+/**
+ * The run's sightings, newest first: read-only, with the VLM's description and its state.
+ * Refreshed every 5 s while the run is active (live synchronization, #95), with the
+ * executors' journal streams: how far they have arrived, what waits and what the vehicle
+ * refused (buffer full).
+ */
+export function SightingsPanel({
+  runId,
+  active = false,
+}: {
+  runId: string | undefined;
+  active?: boolean;
+}) {
   const request = useApi();
+  const interval = active ? LIVE_INTERVAL_MS : BACKGROUND_INTERVAL_MS;
   const sightings = usePoll(
     () =>
       runId
         ? request<SightingView[]>("GET", `/sightings?run_id=${runId}`)
         : Promise.resolve([]),
-    5000,
+    interval,
     `sightings-${runId ?? "none"}`,
+  );
+  const streams = usePoll(
+    () =>
+      runId
+        ? request<SyncStreamView[]>("GET", `/sync?run_id=${runId}`)
+        : Promise.resolve([]),
+    interval,
+    `sync-${runId ?? "none"}`,
   );
   const list = sightings.data ?? [];
   return (
@@ -41,10 +64,13 @@ export function SightingsPanel({ runId }: { runId: string | undefined }) {
         Descriptions come from a development model that is not admitted. They
         are not evidence and are not used for any decision.
       </p>
+      {(streams.data ?? []).map((stream) => (
+        <SyncLine key={stream.stream_id} stream={stream} />
+      ))}
       {sightings.data && list.length === 0 ? (
         <p className="supporting">
-          No sightings recorded in this run yet. They appear after the
-          post-flight ingest.
+          No sightings recorded in this run yet. They arrive during the flight
+          by live synchronization, or after it by the post-flight ingest.
         </p>
       ) : (
         <ul className="sightings">
@@ -59,6 +85,33 @@ export function SightingsPanel({ runId }: { runId: string | undefined }) {
         </p>
       ) : null}
     </Panel>
+  );
+}
+
+function SyncLine({ stream }: { stream: SyncStreamView }) {
+  const waiting = Object.values(stream.waiting).reduce((a, b) => a + b, 0);
+  const refused = stream.vehicle_refusals.buffer_full ?? 0;
+  const journal = stream.journal as {
+    used_bytes?: number;
+    limit_bytes?: number;
+  } | null;
+  const used =
+    journal?.used_bytes !== undefined && journal.limit_bytes
+      ? ` · vehicle buffer ${((100 * journal.used_bytes) / journal.limit_bytes).toFixed(1)} % of ${(journal.limit_bytes / 1024 ** 3).toFixed(1)} GB`
+      : "";
+  return (
+    <p className="supporting" data-testid="sync-line">
+      Live sync from {stream.uav_id}: received through entry{" "}
+      {stream.acked_through}
+      {waiting ? ` · ${waiting} waiting` : ""}
+      {used}
+      {refused ? (
+        <>
+          {" "}
+          · <Status tone="bad">{`${refused} refused: buffer full`}</Status>
+        </>
+      ) : null}
+    </p>
   );
 }
 
@@ -81,9 +134,13 @@ function Sighting({ sighting }: { sighting: SightingView }) {
           </span>
         </p>
         <p>
-          {p
-            ? `Mission frame: E ${p.east_m.toFixed(1)} m, N ${p.north_m.toFixed(1)} m, U ${p.up_m.toFixed(1)} m`
-            : `Position unresolved: ${(sighting.unresolved_reason ?? "unknown").replaceAll("_", " ")}`}
+          {p ? (
+            `Mission frame: E ${p.east_m.toFixed(1)} m, N ${p.north_m.toFixed(1)} m, U ${p.up_m.toFixed(1)} m`
+          ) : sighting.depth === "pending" ? (
+            <Status tone="info">Depth pending</Status>
+          ) : (
+            `Position unresolved: ${(sighting.unresolved_reason ?? "unknown").replaceAll("_", " ")}`
+          )}
         </p>
         <Description annotation={sighting.annotation} />
       </div>

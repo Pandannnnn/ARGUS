@@ -26,6 +26,18 @@ ARGUMENTS = {
     "min_battery_pct": ("50.0", "minimum battery to start"),
     "origin_tolerance_m": ("3.0", "maximum distance from the launch origin to start"),
     "link_timeout_s": ("10.0", "ground link counts as lost after this long without contact"),
+    # #95: the observation journal (all folder arguments empty: not started).
+    "detector_run": ("", "argus-detect run folder the observation journal follows"),
+    "depth_run": ("", "argus-depth run folder (may appear after the flight)"),
+    "slam_run": ("", "SLAM adapter run folder (records, alignments, PX4 references)"),
+    "annotation_run": ("", "argus-vlm annotate run folder"),
+    "calibration": ("", "the rig calibration.json the sightings were captured with"),
+    "observation_journal_path": (
+        "data/executor/observation-journal.sqlite",
+        "observation journal (one per run; its buffer folder sits beside it)",
+    ),
+    "observation_buffer_gb": ("2.0", "observation buffer limit; new sightings refused beyond"),
+    "airborne_gate": ("true", "record only sightings captured airborne (#92's gate)"),
 }
 
 
@@ -37,6 +49,7 @@ def generate_launch_description() -> LaunchDescription:
         "min_battery_pct",
         "origin_tolerance_m",
         "link_timeout_s",
+        "observation_buffer_gb",
     )
     clock_bridge = Node(
         package="ros_gz_bridge",
@@ -54,8 +67,21 @@ def generate_launch_description() -> LaunchDescription:
             {"use_sim_time": True}
             | {
                 name: config[name]
-                for name in ("px4_namespace", "uav_id", "api_url", "journal_path", "run_dir")
+                for name in (
+                    "px4_namespace",
+                    "uav_id",
+                    "api_url",
+                    "journal_path",
+                    "run_dir",
+                    "detector_run",
+                    "depth_run",
+                    "slam_run",
+                    "annotation_run",
+                    "calibration",
+                    "observation_journal_path",
+                )
             }
+            | {"airborne_gate": ParameterValue(config["airborne_gate"], value_type=bool)}
             # Typed, so a whole number such as max_speed_m_s:=5 is not rejected as an INTEGER.
             | {name: ParameterValue(config[name], value_type=float) for name in numbers}
         ],

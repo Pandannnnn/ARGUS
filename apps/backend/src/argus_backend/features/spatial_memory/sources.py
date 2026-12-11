@@ -175,8 +175,49 @@ def read_sightings(detection_run: Path, depth_run: Path) -> tuple[list[Sighting]
 def _sighting(
     frame: dict, region: dict, depth: dict | None, detection_run: Path, depth_run: Path
 ) -> Sighting:
+    right = disparity = None
+    depth_paths = None
+    if depth is not None:
+        right = _artifact(depth_run, depth["right_image"])
+        disparity = _artifact(depth_run, depth["disparity"])
+        depth_paths = {
+            "right_path": str(depth_run / depth["right_image"]["path"])
+            if depth["right_image"]
+            else None,
+            "disparity_path": str(depth_run / depth["disparity"]["path"])
+            if depth["disparity"]
+            else None,
+        }
+    return make_sighting(
+        frame,
+        region,
+        depth,
+        left=_artifact(detection_run, frame["image"]),
+        right=right,
+        disparity=disparity,
+        depth_paths=depth_paths,
+    )
+
+
+def make_sighting(
+    frame: dict,
+    region: dict,
+    depth: dict | None,
+    *,
+    left: SourceFile,
+    right: SourceFile | None = None,
+    disparity: SourceFile | None = None,
+    depth_paths: dict | None = None,
+    pending_depth: bool = False,
+) -> Sighting:
+    """One candidate region as a sighting, its files already located.
+
+    Shared by the after-flight ingest (files in the stage folders) and live synchronization
+    (#95: files in the managed store). ``pending_depth``: live, the depth stage has not judged
+    the region yet; its depth joins later as an update.
+    """
+
     detection = Detection.model_validate(region["detection"])
-    left = _artifact(detection_run, frame["image"])
     evidence = {
         "detector": {
             "run_id": frame["run_id"],
@@ -193,7 +234,8 @@ def _sighting(
         "depth": None,
     }
     if depth is None:
-        # The depth stage never judged this region: the sighting is kept, depth unavailable.
+        # The depth stage never judged this region (or, live, has not judged it yet): the
+        # sighting is kept, its depth unavailable or pending.
         return Sighting(
             candidate_id=UUID(region["candidate_id"]),
             uav_id=frame["uav_id"],
@@ -206,44 +248,16 @@ def _sighting(
             right_image=None,
             disparity=None,
             depth=DepthEvidence(
-                method_version="none: no depth record for this region",
+                method_version=PENDING_DEPTH if pending_depth else NO_DEPTH,
                 valid_pixel_fraction=0.0,
             ),
             depth_pixel=None,
-            depth_reason="no_depth_record",
+            depth_reason="depth_pending" if pending_depth else "no_depth_record",
             calibration_sha256="",
             evidence=evidence,
         )
-    if (
-        depth["capture_time_ns"] != frame["capture_time_ns"]
-        or Detection.model_validate(depth["detection"]) != detection
-    ):
-        raise SourceError(f"depth record of {region['candidate_id']} disagrees with the detector")
-    if depth["left_image"]["sha256"] != frame["image"]["sha256"]:
-        raise SourceError(f"depth of {region['candidate_id']} was judged on another left image")
-    sample = depth["sample"]
-    pixel = None
-    if sample["status"] == "resolved":
-        c, p = sample["candidate"], sample["point_camera"]
-        pixel = DepthPixel(
-            u_px=int(c["u_px"]),
-            v_px=int(c["v_px"]),
-            disparity_px=float(c["disparity_px"]),
-            point_camera=(float(p["x_m"]), float(p["y_m"]), float(p["z_m"])),
-        )
-    evidence["depth"] = {
-        "run_id": depth["run_id"],
-        "config_id": depth["config_id"],
-        "config_sha256": depth["config_sha256"],
-        "sample": sample,
-        "point_body": depth.get("point_body"),
-        "right_path": str(depth_run / depth["right_image"]["path"])
-        if depth["right_image"]
-        else None,
-        "disparity_path": str(depth_run / depth["disparity"]["path"])
-        if depth["disparity"]
-        else None,
-    }
+    check_depth_record(depth, frame["capture_time_ns"], detection, frame["image"]["sha256"])
+    evidence["depth"] = depth_evidence(depth) | (depth_paths or {})
     return Sighting(
         candidate_id=UUID(region["candidate_id"]),
         uav_id=frame["uav_id"],
@@ -253,14 +267,59 @@ def _sighting(
         image_height_px=int(frame["image_height_px"]),
         detection=detection,
         left_image=left,
-        right_image=_artifact(depth_run, depth["right_image"]),
-        disparity=_artifact(depth_run, depth["disparity"]),
+        right_image=right,
+        disparity=disparity,
         depth=DepthEvidence.model_validate(depth["depth_evidence"]),
-        depth_pixel=pixel,
-        depth_reason=sample.get("reason"),
+        depth_pixel=depth_pixel(depth["sample"]),
+        depth_reason=depth["sample"].get("reason"),
         calibration_sha256=depth["calibration_sha256"],
         evidence=evidence,
     )
+
+
+NO_DEPTH = "none: no depth record for this region"
+PENDING_DEPTH = "pending: the depth joins later as an update"
+"""The ``method_version`` of a live sighting recorded before its depth (#95)."""
+
+
+def check_depth_record(
+    depth: dict, capture_time_ns: int, detection: Detection, left_sha256: str
+) -> None:
+    """A depth record must be of this very region: same capture, box and left image."""
+
+    if (
+        depth["capture_time_ns"] != capture_time_ns
+        or Detection.model_validate(depth["detection"]) != detection
+    ):
+        raise SourceError(f"depth record of {depth['candidate_id']} disagrees with the detector")
+    if depth["left_image"]["sha256"] != left_sha256:
+        raise SourceError(f"depth of {depth['candidate_id']} was judged on another left image")
+
+
+def depth_pixel(sample: dict) -> DepthPixel | None:
+    """The depth rule's selected pixel, when it resolved."""
+
+    if sample["status"] != "resolved":
+        return None
+    c, p = sample["candidate"], sample["point_camera"]
+    return DepthPixel(
+        u_px=int(c["u_px"]),
+        v_px=int(c["v_px"]),
+        disparity_px=float(c["disparity_px"]),
+        point_camera=(float(p["x_m"]), float(p["y_m"]), float(p["z_m"])),
+    )
+
+
+def depth_evidence(depth: dict) -> dict:
+    """The depth stage's provenance kept with a sighting or a depth update."""
+
+    return {
+        "run_id": depth["run_id"],
+        "config_id": depth["config_id"],
+        "config_sha256": depth["config_sha256"],
+        "sample": depth["sample"],
+        "point_body": depth.get("point_body"),
+    }
 
 
 @dataclass
@@ -336,37 +395,49 @@ class SlamRun:
         )
 
 
-def read_slam_run(slam_run: Path) -> SlamRun:
-    """``records.jsonl`` (contract records) and ``alignment.json`` of one estimator run."""
+class SlamBuilder:
+    """One estimator's records, added in order; :meth:`build` gives the :class:`SlamRun`.
 
-    slam_run = refuse_truth(slam_run)
-    declaration = None
-    poses: dict[int, list[PoseSample]] = defaultdict(list)
-    links: list[FrameLink] = []
-    link_records: dict[str, SessionEvent] = {}
-    timeline: list[tuple[int, SessionEvent]] = []
-    anchors: dict[tuple[str, int], list[dict]] = defaultdict(list)
-    reset_sessions: set[str] = set()
-    times: list[int] = []
-    last_sequence = -1
-    for line in _lines(slam_run / "records.jsonl"):
+    The after-flight ingest adds a whole ``records.jsonl`` at once; live synchronization (#95)
+    keeps one builder per UAV stream and adds each record as it arrives.
+    """
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self.declaration: EstimatorDeclaration | None = None
+        self.poses: dict[int, list[PoseSample]] = defaultdict(list)
+        self.links: list[FrameLink] = []
+        self.link_records: dict[str, SessionEvent] = {}
+        self.timeline: list[tuple[int, SessionEvent]] = []
+        self.anchors: dict[tuple[str, int], list[dict]] = defaultdict(list)
+        self.reset_sessions: set[str] = set()
+        self.first_time_ns: int | None = None
+        self.last_time_ns: int | None = None
+        self.last_sequence = -1
+        self.alignment_versions: list[dict] = []
+        """Raw alignment lines added so far (live: ``alignments.jsonl``), in order."""
+        self.references: list[tuple[int, float]] = []
+        """PX4 local-position samples (time, up), from ``init-references.jsonl``."""
+
+    def add(self, line: dict) -> None:
+        """One ``records.jsonl`` line; it is validated before anything changes."""
+
         if line.get("schema") != "argus-slam-record/v1":
-            raise SourceError(f"{slam_run}: unknown record schema {line.get('schema')!r}")
-        if line["sequence"] <= last_sequence:
-            raise SourceError(f"{slam_run}: sequence {line['sequence']} out of order")
-        last_sequence = line["sequence"]
-        times.append(int(line["simulation_time_ns"]))
+            raise SourceError(f"{self.path}: unknown record schema {line.get('schema')!r}")
+        if line["sequence"] <= self.last_sequence:
+            raise SourceError(f"{self.path}: sequence {line['sequence']} out of order")
+        time_ns = int(line["simulation_time_ns"])
         kind, record = line["record_type"], line["record"]
         if kind == "estimator_declaration":
-            declaration = EstimatorDeclaration.model_validate(record)
+            self.declaration = EstimatorDeclaration.model_validate(record)
         elif kind == "pose_sample":
             sample = PoseSample.model_validate(record)
-            poses[sample.capture_pose.capture_time_ns].append(sample)
+            self.poses[sample.capture_pose.capture_time_ns].append(sample)
         elif kind == "pose_revision_batch":
             batch = PoseRevisionBatch.model_validate(record)
             session_id = str(batch.session.map_session_id)
             for corrected in batch.corrected:
-                anchors[(session_id, corrected.capture_sequence)].append(
+                self.anchors[(session_id, corrected.capture_sequence)].append(
                     {
                         "revision": batch.revision,
                         "batch_id": str(batch.batch_id),
@@ -380,7 +451,7 @@ def read_slam_run(slam_run: Path) -> SlamRun:
                     }
                 )
             for culled in batch.culled_anchors:
-                anchors[(session_id, culled)].append(
+                self.anchors[(session_id, culled)].append(
                     {
                         "revision": batch.revision,
                         "batch_id": str(batch.batch_id),
@@ -390,41 +461,76 @@ def read_slam_run(slam_run: Path) -> SlamRun:
                 )
         elif kind == "session_event":
             event = SessionEvent.model_validate(record)
-            time_ns = event.metadata.simulation_time_ns or 0
+            event_ns = event.metadata.simulation_time_ns or 0
             if event.kind is SessionEventKind.REBASE and event.rebase is not None:
                 label = f"rebase:{event.metadata.event_id}"
-                links.append(
+                self.links.append(
                     FrameLink(
                         parent_frame=event.rebase.parent_frame,
                         child_frame=event.rebase.child_frame,
                         parent_from_child=Rigid.from_transform(event.rebase),
-                        availability_time_ns=time_ns,
+                        availability_time_ns=event_ns,
                         label=label,
                     )
                 )
-                link_records[label] = event
+                self.link_records[label] = event
             if event.kind is SessionEventKind.RESET:
-                reset_sessions.add(str(event.session.map_session_id))
-            timeline.append((time_ns, event))
-    if declaration is None:
-        raise SourceError(f"{slam_run}: no estimator declaration")
-    versions = _alignment_versions(slam_run)
-    alignments = [_alignment(raw) for raw in versions]
-    timeline.sort(key=lambda item: (item[0], item[1].metadata.sequence))
-    return SlamRun(
-        path=slam_run,
-        declaration=declaration,
-        poses=dict(poses),
-        links=links,
-        link_records=link_records,
-        anchors=dict(anchors),
-        alignments=alignments,
-        alignment_raw={a.revision: raw for a, raw in zip(alignments, versions, strict=True)},
-        first_time_ns=min(times) if times else 0,
-        last_time_ns=max(times) if times else 0,
-        _timeline=timeline,
-        _reset_sessions=reset_sessions,
-    )
+                self.reset_sessions.add(str(event.session.map_session_id))
+            self.timeline.append((event_ns, event))
+        self.last_sequence = line["sequence"]
+        self.first_time_ns = (
+            time_ns if self.first_time_ns is None else min(self.first_time_ns, time_ns)
+        )
+        self.last_time_ns = (
+            time_ns if self.last_time_ns is None else max(self.last_time_ns, time_ns)
+        )
+
+    def add_alignment(self, raw: dict) -> None:
+        self.alignment_versions.append(raw)
+
+    def add_reference(self, row: dict) -> None:
+        if row.get("xy_valid") and row.get("z_valid"):
+            self.references.append((int(row["timestamp_us"]) * 1000, -float(row["z"])))
+
+    def build(self, alignment_versions: list[dict] | None = None) -> SlamRun:
+        """The run so far. ``alignment_versions``: already normalized versions (the folder
+        reader's); default: the lines added, normalized."""
+
+        if self.declaration is None:
+            raise SourceError(f"{self.path}: no estimator declaration")
+        versions = (
+            alignment_versions
+            if alignment_versions is not None
+            else normalize_alignment_versions(self.alignment_versions)
+        )
+        alignments = [_alignment(raw) for raw in versions]
+        return SlamRun(
+            path=self.path,
+            declaration=self.declaration,
+            poses=dict(self.poses),
+            links=list(self.links),
+            link_records=dict(self.link_records),
+            anchors={k: list(v) for k, v in self.anchors.items()},
+            alignments=alignments,
+            alignment_raw={a.revision: raw for a, raw in zip(alignments, versions, strict=True)},
+            first_time_ns=self.first_time_ns or 0,
+            last_time_ns=self.last_time_ns or 0,
+            _timeline=sorted(self.timeline, key=lambda item: (item[0], item[1].metadata.sequence)),
+            _reset_sessions=set(self.reset_sessions),
+        )
+
+
+def read_slam_run(slam_run: Path) -> SlamRun:
+    """``records.jsonl`` (contract records) and ``alignment.json`` of one estimator run."""
+
+    slam_run = refuse_truth(slam_run)
+    builder = SlamBuilder(slam_run)
+    for line in _lines(slam_run / "records.jsonl"):
+        builder.add(line)
+    run = builder.build(_alignment_versions(slam_run))
+    if not run.alignments:
+        raise SourceError(f"{slam_run}: no alignment version")
+    return run
 
 
 _INHERITED = ("map_session_id", "map_frame", "reference_source", "frozen", "scale_fitted")
@@ -467,6 +573,21 @@ def _alignment_versions(slam_run: Path) -> list[dict]:
                 "reason": "the estimator run wrote no alignment",
             }
         ]
+    return _ordered_versions(versions)
+
+
+def normalize_alignment_versions(lines: list[dict]) -> list[dict]:
+    """Live (#95): the ``alignments.jsonl`` lines received so far, numbered and checked like
+    the folder reader's; empty while the estimator has written none."""
+
+    versions = [_numbered(raw, i) for i, raw in enumerate(lines, 1)]
+    for raw in versions:
+        if raw.get("schema", ALIGNMENT_SCHEMA) != ALIGNMENT_SCHEMA:
+            raise SourceError(f"unknown alignment schema {raw.get('schema')!r}")
+    return _ordered_versions(versions)
+
+
+def _ordered_versions(versions: list[dict]) -> list[dict]:
     out: list[dict] = []
     for index, raw in enumerate(versions, 1):
         if raw.get("alignment_version") != index:
@@ -579,11 +700,19 @@ def read_airborne_window(slam_run: Path) -> AirborneWindow:
     path = refuse_truth(slam_run) / REFERENCES_LOG
     if not path.is_file():
         return AirborneWindow("no_references")
-    samples = sorted(
-        (int(r["timestamp_us"]) * 1000, -float(r["z"]))  # NED down → up
-        for r in _lines(path)
-        if r.get("xy_valid") and r.get("z_valid")
+    return airborne_window(
+        [
+            (int(r["timestamp_us"]) * 1000, -float(r["z"]))  # NED down → up
+            for r in _lines(path)
+            if r.get("xy_valid") and r.get("z_valid")
+        ]
     )
+
+
+def airborne_window(samples: list[tuple[int, float]]) -> AirborneWindow:
+    """The window of (time, up) samples so far (the whole flight's, after it)."""
+
+    samples = sorted(samples)
     if not samples:
         return AirborneWindow("no_references")
     ground = samples[0][1]

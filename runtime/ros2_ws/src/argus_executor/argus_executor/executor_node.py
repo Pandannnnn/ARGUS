@@ -34,6 +34,13 @@ from std_msgs.msg import String
 
 from argus_executor.flight import Command, Flight, Limits, Phase, Vehicle
 from argus_executor.journal import Journal
+from argus_executor.observation_sync import ObservationUploader, UploadConfig
+from argus_executor.observations import (
+    GB,
+    ObservationFollower,
+    ObservationJournal,
+    Sources,
+)
 from argus_executor.runtime import RuntimeIdentity
 from argus_executor.sync import Backend, SyncConfig, SyncWorker
 
@@ -62,6 +69,10 @@ NAV_STATES = {
 }
 
 
+def _path(value: str) -> Path | None:
+    return Path(value) if value else None
+
+
 class ExecutorNode(Node):
     def __init__(self) -> None:
         super().__init__("argus_executor")
@@ -82,6 +93,20 @@ class ExecutorNode(Node):
             origin_tolerance_m=float(param("origin_tolerance_m", 3.0).value),
         )
         link_timeout_s = float(param("link_timeout_s", 10.0).value)
+        # #95: the observation journal follows these stage run folders (empty: not followed).
+        sources = Sources(
+            detector=_path(param("detector_run", "").value),
+            depth=_path(param("depth_run", "").value),
+            slam=_path(param("slam_run", "").value),
+            annotations=_path(param("annotation_run", "").value),
+            calibration=_path(param("calibration", "").value),
+            airborne_gate=bool(param("airborne_gate", True).value),
+        )
+        observation_journal_path = Path(
+            param("observation_journal_path", "").value
+            or "data/executor/observation-journal.sqlite"
+        )
+        buffer_gb = float(param("observation_buffer_gb", 2.0).value)
         token = os.environ.get("ARGUS_EXECUTOR_KEY")
         if not token:
             raise ValueError("set ARGUS_EXECUTOR_KEY to this UAV's executor token")
@@ -110,6 +135,26 @@ class ExecutorNode(Node):
             runtime=self.runtime.report,
         )
 
+        # #95: journal the perception stages' outputs and upload them on their own threads;
+        # neither ever touches PX4 or waits for the flight thread.
+        self.observations = None
+        self.follower = None
+        self.uploader = None
+        if any((sources.detector, sources.depth, sources.slam, sources.annotations)):
+            self.observations = ObservationJournal(
+                observation_journal_path,
+                self.uav_id,
+                sources.describe(),
+                limit_bytes=int(buffer_gb * GB),
+            )
+            self.follower = ObservationFollower(self.observations, sources)
+            self.uploader = ObservationUploader(
+                Backend(api_url, token, timeout_s=30.0),
+                self.observations,
+                UploadConfig(uav_id=self.uav_id),
+                trace=run_dir / "observation-sync.jsonl",
+            )
+
         self.pub_mode = self.create_publisher(
             OffboardControlMode, f"{ns}/fmu/in/offboard_control_mode", PX4_QOS
         )
@@ -137,6 +182,13 @@ class ExecutorNode(Node):
         self.create_timer(TICK_S, self._tick)
         self.sync.start()
         self.runtime.start()
+        if self.follower is not None:
+            self.follower.start()
+            self.uploader.start()
+            self.get_logger().info(
+                f"observation journal {observation_journal_path} (stream "
+                f"{self.observations.stream_id}, limit {buffer_gb} GB)"
+            )
         self.get_logger().info(
             f"executor for {self.uav_id} on {ns}; backend {api_url}; journal {journal_path}"
         )
@@ -312,6 +364,10 @@ class ExecutorNode(Node):
             self.trace.flush()
 
     def shutdown(self) -> None:
+        if self.follower is not None:
+            self.follower.stop()
+            self.uploader.stop()
+            self.observations.close()
         self.runtime.stop()
         self.sync.stop()
         self.trace.close()
