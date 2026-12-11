@@ -1,12 +1,12 @@
 # M2-SLM02 evidence: ORB-SLAM3 survives camera/IMU input gaps (#151)
 
-**Status (2026-12-11):** implemented and replayed; the PR waits for review.
+**Status (2026-12-11):** implemented and replayed (PR #155).
 - **Root cause found:** a frame with fewer than two IMU samples since the previous frame makes ORB-SLAM3 dereference null pointers.
 - **The fix** is an input guard in the ARGUS ORB-SLAM3 node. There is no new ORB-SLAM3 patch.
 - **Every crash copy** crashes the current build and does not crash the fixed one. That makes 3 of 3 approved IMU-lead copies, plus one simultaneous copy that crashed for the same reason before its gap.
 - **Gaps are reported through valid common records:** loss, then recovery in the same map or a new session.
 - **The nominal replays are unchanged** within #91's tolerances.
-- **VINS-Fusion** does not crash on the same copies, but its new session diverges (report only).
+- **VINS-Fusion** does not crash on the same copies, but its new session diverges (report only; follow-up #156).
 
 Issue: [#151](https://github.com/Pandannnnn/ARGUS/issues/151). Contract:
 - [the owner-approved grill outcome](https://github.com/Pandannnnn/ARGUS/issues/151#issuecomment-7588887607) (2026-12-10);
@@ -132,7 +132,7 @@ These ran on #99's shared install, unchanged, before the final build. VINS does 
 
 On the same recording, #100's nominal VINS run stays within 12.9 m of the origin.
 
-**Finding for the owner:** VINS-Fusion has no crash, but after an input gap its restarted session diverges while the adapter labels it `tracking`. The new session is unresolved, so the divergence cannot reach mission positions, but its status is wrong. This could be a follow-up issue; it is not in #151's scope.
+**Finding for the owner:** VINS-Fusion has no crash, but after an input gap its restarted session diverges while the adapter labels it `tracking`. The new session is unresolved, so the divergence cannot reach mission positions, but its status is wrong. It is not in #151's scope; the follow-up is #156 (VINS-Fusion adapter reports divergence after input gaps).
 
 ## Commands
 
