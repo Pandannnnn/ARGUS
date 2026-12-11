@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "rig_id": "stereo-v1",
-  "rig_sha256": "sha256:778d7a827e0637926265850ba3ca99e550e99d7bf924d11abd3f8b0aab9b890c",
+  "rig_sha256": "sha256:8bf379f0f9612167e6ea1557bbd6aefb5f3bd818c43c64de7b4efbeb4d6502c3",
   "source": "model values; verified against rendered checkerboard images by simulation/scripts/check_stereo_calibration.py",
   "frames": {
     "body": "uav_1/base_link",
