@@ -295,8 +295,14 @@ def read_env_txt(run: Path | None) -> dict:
     return out
 
 
-def seal(archive: Path, recording: dict, inputs: Inputs) -> dict:
-    """Index the bag and write manifest.json. Raises Refused if the recording is unusable."""
+def seal(
+    archive: Path, recording: dict, inputs: Inputs, evaluator_truth_sha256: str | None = None
+) -> dict:
+    """Index the bag and write manifest.json. Raises Refused if the recording is unusable.
+
+    ``evaluator_truth_sha256``: the hash of the evaluator-only true path written beside the
+    archive (M2-EVL01, #100). The manifest keeps only the hash, never the sidecar or its path.
+    """
 
     calibration_path = archive / "calibration.json"
     if not calibration_path.exists():
@@ -328,7 +334,10 @@ def seal(archive: Path, recording: dict, inputs: Inputs) -> dict:
             "excluded": True,
             "how": "only allowlisted topics are recorded and replayed; topics matching the "
             "forbidden patterns (simulator poses, ground truth, flight inputs) are refused",
-        },
+        }
+        | (
+            {"sidecar_sha256": evaluator_truth_sha256} if evaluator_truth_sha256 is not None else {}
+        ),
         "config_hashes": config_hashes(),
         "extensions": EXTENSIONS,
         "tool": {"argus": git_state(), "python": platform.python_version()},

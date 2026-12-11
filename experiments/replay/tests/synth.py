@@ -211,3 +211,124 @@ def write_timeline(run: Path, samples: list[dict]) -> None:
 
 def idle_sample(wall: float | None = None) -> dict:
     return {"wall": wall or time.time(), "armed": False, "landed": True, "mode": "AUTO_LOITER"}
+
+
+# --- ULog with the simulator's true pose (M2-EVL01, #100) -------------------------------------
+
+TRUTH_FORMATS = {
+    "vehicle_local_position_groundtruth": "uint64_t timestamp;uint64_t ref_timestamp;"
+    "double ref_lat;double ref_lon;float x;float y;float z;float heading;float ref_alt;"
+    "bool xy_global;bool z_global;",
+    "vehicle_attitude_groundtruth": "uint64_t timestamp;float[4] q;",
+    "vehicle_local_position": "uint64_t timestamp;uint64_t ref_timestamp;double ref_lat;"
+    "double ref_lon;float x;float y;float z;float heading;float ref_alt;uint8_t xy_reset_counter;"
+    "uint8_t z_reset_counter;bool xy_valid;bool z_valid;bool xy_global;bool z_global;",
+    "vehicle_attitude": "uint64_t timestamp;float[4] q;",
+}
+SIM_REF = (47.397971, 8.546164, 0.25)  # the simulator's geodetic reference (first NavSat fix)
+
+
+def write_truth_ulog(
+    path: Path,
+    pose_at,
+    t0_s: float,
+    t1_s: float,
+    rate_hz: float = 50.0,
+    px4_error_ned=(0.0, 0.0, 0.0),
+    px4_origin_offset_ned=(0.0, 0.0, 0.0),
+    with_truth: bool = True,
+) -> Path:
+    """A flight log with check (a)'s topics and the four pose topics of a SITL flight log.
+
+    ``pose_at(t_s)`` → (NED position in Gazebo's world, (w, x, y, z) FRD-in-NED attitude).
+    PX4's estimate is the true pose plus ``px4_error_ned``, in a local frame whose origin lies
+    ``px4_origin_offset_ned`` from the world origin (expressed through its geodetic reference).
+    """
+
+    import math
+
+    out = bytearray(b"ULog\x01\x12\x35\x01" + struct.pack("<Q", 0))
+    out += _msg("B", bytes(40))
+    names = ["vehicle_status", "failsafe_flags", "vehicle_land_detected"]
+    formats = [STATUS_FORMAT, FLAGS_FORMAT, LAND_FORMAT]
+    topics = (
+        TRUTH_FORMATS
+        if with_truth
+        else {k: v for k, v in TRUTH_FORMATS.items() if "groundtruth" not in k}
+    )
+    for name, body in topics.items():
+        names.append(name)
+        formats.append(f"{name}:{body}")
+    for fmt in formats:
+        out += _msg("F", fmt.encode())
+    for msg_id, name in enumerate(names):
+        out += _msg("A", struct.pack("<BH", 0, msg_id) + name.encode())
+    ids = {n: i for i, n in enumerate(names)}
+    r = 6_371_000.0
+    lat0, lon0, alt0 = SIM_REF
+    on, oe, od = px4_origin_offset_ned
+    px4_lat = lat0 + math.degrees(on / r)
+    px4_lon = lon0 + math.degrees(oe / (r * math.cos(math.radians(lat0))))
+    px4_alt = alt0 - od
+    n = int((t1_s - t0_s) * rate_hz) + 1
+    for k in range(n):
+        t_s = t0_s + k / rate_hz
+        t = round(t_s * 1e6)
+        if k % int(rate_hz) == 0:  # check (a): 1 Hz status, armed throughout
+            out += _msg(
+                "D",
+                struct.pack("<H", ids["vehicle_status"]) + struct.pack("<QBB?", t, 2, 14, False),
+            )
+            out += _msg(
+                "D",
+                struct.pack("<H", ids["failsafe_flags"])
+                + struct.pack("<QI????B", t, 0, True, False, True, False, 0),
+            )
+            out += _msg(
+                "D", struct.pack("<H", ids["vehicle_land_detected"]) + struct.pack("<Q?", t, False)
+            )
+        (x, y, z), q = pose_at(t_s)
+        heading = 2 * math.atan2(q[3], q[0])  # yaw of a level attitude
+        if with_truth:
+            out += _msg(
+                "D",
+                struct.pack("<H", ids["vehicle_local_position_groundtruth"])
+                + struct.pack(
+                    "<QQddfffff??", t, 1_000_000, lat0, lon0, x, y, z, heading, alt0, True, True
+                ),
+            )
+            out += _msg(
+                "D",
+                struct.pack("<H", ids["vehicle_attitude_groundtruth"]) + struct.pack("<Q4f", t, *q),
+            )
+        ex, ey, ez = (
+            x - on + px4_error_ned[0],
+            y - oe + px4_error_ned[1],
+            z - od + px4_error_ned[2],
+        )
+        out += _msg(
+            "D",
+            struct.pack("<H", ids["vehicle_local_position"])
+            + struct.pack(
+                "<QQddfffffBB????",
+                t,
+                2_000_000,
+                px4_lat,
+                px4_lon,
+                ex,
+                ey,
+                ez,
+                heading,
+                px4_alt,
+                0,
+                0,
+                True,
+                True,
+                True,
+                True,
+            ),
+        )
+        out += _msg("D", struct.pack("<H", ids["vehicle_attitude"]) + struct.pack("<Q4f", t, *q))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(bytes(out))
+    return path
