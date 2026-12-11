@@ -42,7 +42,7 @@ def proposal(pattern="lawnmower", altitude=12.0, heights=None, origin="agent", z
                 "revision": 1,
                 "authorization_hash": "sha256:auth",
                 "route_hash": "sha256:route",
-                "envelope": {"zone_id": zone, "survey": None},
+                "envelope": {"zone": {"zone_id": zone, "frame_id": "mission_enu"}, "survey": None},
                 "route": {
                     "pattern": pattern,
                     "generator_version": f"{pattern}/1",
@@ -63,6 +63,8 @@ def test_the_review_accepts_only_openclaws_lawnmower_over_flood_dev_a_at_12_m():
     assert ok["ok"] and ok["revision"] == 1 and ok["authorization_hash"] == "sha256:auth"
     assert ok["waypoints"] == 26 and ok["route_hash"] == "sha256:route"
     assert ok["zone_id"] == "flood-dev-a"
+    other_zone = qa01.route_check(proposal(zone="demo-zone-a"), "lawnmower", 12.0, "flood-dev-a")
+    assert other_zone["problems"] == ["zone demo-zone-a, expected flood-dev-a"]
     assert not qa01.route_check(proposal(altitude=8.0), "lawnmower", 12.0, "flood-dev-a")["ok"]
     assert not qa01.route_check(
         proposal(pattern="perimeter_sweep"), "lawnmower", 12.0, "flood-dev-a"

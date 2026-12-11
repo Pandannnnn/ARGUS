@@ -211,6 +211,13 @@ def latest_execution(api: Api) -> dict | None:
 # ---------------------------------------------------------------- live: review and approval
 
 
+def envelope_zone_id(envelope: dict) -> str | None:
+    """The envelope's zone ID. The mission view nests it: ``envelope.zone.zone_id``."""
+
+    zone = envelope.get("zone")
+    return zone.get("zone_id") if isinstance(zone, dict) else None
+
+
 def route_check(view: dict, pattern: str, altitude_m: float, zone_id: str | None = None) -> dict:
     """The reviewed revision's compiled route against what this run must fly."""
 
@@ -223,7 +230,7 @@ def route_check(view: dict, pattern: str, altitude_m: float, zone_id: str | None
         problems.append(f"origin {view['origin']}, not an OpenClaw proposal")
     if view["status"] != "pending_review":
         problems.append(f"status {view['status']}, not pending_review")
-    zone = (revision.get("envelope") or {}).get("zone_id")
+    zone = envelope_zone_id(revision.get("envelope") or {})
     if zone_id is not None and zone != zone_id:
         problems.append(f"zone {zone}, expected {zone_id}")
     if route.get("pattern") != pattern:
@@ -258,7 +265,7 @@ def print_review(view: dict, check: dict, reports: list[dict]) -> None:
         print(f"report: {report.get('text') or report.get('body') or report}")
     print(f"objective: {envelope.get('objective')}")
     print(f"rationale: {view.get('rationale')}")
-    print(f"zone {envelope.get('zone_id')}, UAVs {envelope.get('uav_ids')}")
+    print(f"zone {envelope_zone_id(envelope)}, UAVs {envelope.get('uav_ids')}")
     print(f"limits: {envelope.get('limits')}")
     print(f"survey: {check['survey']}")
     print(
