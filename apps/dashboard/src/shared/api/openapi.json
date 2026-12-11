@@ -648,6 +648,53 @@
         }
       }
     },
+    "/api/v1/run-profiles/catalog": {
+      "get": {
+        "tags": [
+          "run profiles"
+        ],
+        "summary": "Read Catalog",
+        "description": "Every choice a run profile may name here, and why each unavailable one is unavailable.",
+        "operationId": "read_catalog_api_v1_run_profiles_catalog_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunProfileCatalog"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ArgusBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/run-profiles": {
       "get": {
         "tags": [
@@ -4748,6 +4795,52 @@
         "title": "CompiledRoute",
         "description": "The deterministic route compiled for one mission revision, shown before approval.\n\nIt is derived only from the revision's envelope (including its survey pattern) and its\nzone's reviewed catalog entry, so equal inputs give equal routes. It carries no authority:\napproval binds the envelope, and dispatch rechecks the route against current conditions."
       },
+      "ComponentStatusView": {
+        "properties": {
+          "component": {
+            "type": "string",
+            "title": "Component"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "missing",
+              "stale",
+              "unavailable",
+              "mismatch",
+              "not_checked"
+            ],
+            "title": "Status"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/RuntimeProblemView"
+            },
+            "type": "array",
+            "title": "Problems"
+          },
+          "waiting_for": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waiting For"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "component",
+          "status",
+          "problems"
+        ],
+        "title": "ComponentStatusView"
+      },
       "Corridor": {
         "properties": {
           "corridor_id": {
@@ -5488,6 +5581,36 @@
         "title": "ExportProvenance",
         "description": "Where an exported document came from (informative; an import never reuses the ID)."
       },
+      "FleetSizeChoice": {
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "available",
+          "count"
+        ],
+        "title": "FleetSizeChoice"
+      },
       "FleetView": {
         "properties": {
           "run_id": {
@@ -5641,6 +5764,13 @@
             "type": "array",
             "title": "Problems"
           },
+          "components": {
+            "items": {
+              "$ref": "#/components/schemas/ComponentStatusView"
+            },
+            "type": "array",
+            "title": "Components"
+          },
           "observed": {
             "additionalProperties": true,
             "type": "object",
@@ -5656,6 +5786,7 @@
           "checked_at",
           "verified",
           "problems",
+          "components",
           "observed"
         ],
         "title": "LaunchVerificationView"
@@ -6286,6 +6417,36 @@
         ],
         "title": "MissionView"
       },
+      "ModeChoice": {
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "mode": {
+            "type": "string",
+            "title": "Mode"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "available",
+          "mode"
+        ],
+        "title": "ModeChoice"
+      },
       "ModelExchangeView": {
         "properties": {
           "exchange_id": {
@@ -6354,6 +6515,72 @@
           "duration_wall_ms"
         ],
         "title": "ModelExchangeView"
+      },
+      "MonitorChoice": {
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "monitor_id": {
+            "type": "string",
+            "title": "Monitor Id"
+          },
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sources"
+          },
+          "zone_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Zone Ids"
+          },
+          "max_age_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Age S"
+          },
+          "window_options_s": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Window Options S"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "available",
+          "monitor_id",
+          "sources",
+          "zone_ids",
+          "max_age_s",
+          "window_options_s"
+        ],
+        "title": "MonitorChoice"
       },
       "OperatingLimits": {
         "properties": {
@@ -7518,6 +7745,68 @@
         ],
         "title": "RunMode"
       },
+      "RunProfileCatalog": {
+        "properties": {
+          "max_participants": {
+            "type": "integer",
+            "title": "Max Participants"
+          },
+          "modes": {
+            "items": {
+              "$ref": "#/components/schemas/ModeChoice"
+            },
+            "type": "array",
+            "title": "Modes"
+          },
+          "fleet_sizes": {
+            "items": {
+              "$ref": "#/components/schemas/FleetSizeChoice"
+            },
+            "type": "array",
+            "title": "Fleet Sizes"
+          },
+          "uavs": {
+            "items": {
+              "$ref": "#/components/schemas/UavChoice"
+            },
+            "type": "array",
+            "title": "Uavs"
+          },
+          "scenes": {
+            "items": {
+              "$ref": "#/components/schemas/SceneChoice"
+            },
+            "type": "array",
+            "title": "Scenes"
+          },
+          "monitors": {
+            "items": {
+              "$ref": "#/components/schemas/MonitorChoice"
+            },
+            "type": "array",
+            "title": "Monitors"
+          },
+          "slam": {
+            "items": {
+              "$ref": "#/components/schemas/SlamChoice"
+            },
+            "type": "array",
+            "title": "Slam"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "max_participants",
+          "modes",
+          "fleet_sizes",
+          "uavs",
+          "scenes",
+          "monitors",
+          "slam"
+        ],
+        "title": "RunProfileCatalog"
+      },
       "RunRuntimeView": {
         "properties": {
           "run_id": {
@@ -7792,6 +8081,56 @@
         ],
         "title": "ScenarioSelection"
       },
+      "SceneChoice": {
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "scene_id": {
+            "type": "string",
+            "title": "Scene Id"
+          },
+          "split": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Split"
+          },
+          "variants": {
+            "items": {
+              "$ref": "#/components/schemas/VariantChoice"
+            },
+            "type": "array",
+            "title": "Variants"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "available",
+          "scene_id",
+          "split",
+          "variants"
+        ],
+        "title": "SceneChoice"
+      },
       "Scope": {
         "type": "string",
         "enum": [
@@ -7939,6 +8278,65 @@
           "annotation_requests"
         ],
         "title": "SightingView"
+      },
+      "SlamChoice": {
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "configuration_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Configuration Id"
+          },
+          "pipeline": {
+            "type": "string",
+            "title": "Pipeline"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "admission": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Admission"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "available",
+          "configuration_id",
+          "pipeline",
+          "label",
+          "admission"
+        ],
+        "title": "SlamChoice"
       },
       "SlamRuntimeReading": {
         "properties": {
@@ -8457,6 +8855,46 @@
         ],
         "title": "ToolCheckView"
       },
+      "UavChoice": {
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "uav_id": {
+            "type": "string",
+            "title": "Uav Id"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "namespace": {
+            "type": "string",
+            "title": "Namespace"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "available",
+          "uav_id",
+          "model",
+          "namespace"
+        ],
+        "title": "UavChoice"
+      },
       "UavStatusView": {
         "properties": {
           "uav_id": {
@@ -8720,6 +9158,36 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "VariantChoice": {
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "variant": {
+            "type": "string",
+            "title": "Variant"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "available",
+          "variant"
+        ],
+        "title": "VariantChoice"
       },
       "VerifyRequest": {
         "properties": {

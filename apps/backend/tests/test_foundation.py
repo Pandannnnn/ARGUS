@@ -28,6 +28,7 @@ EXPECTED_PATHS = {
     "/api/v1/run-profiles": {"get", "post"},
     "/api/v1/run-profiles/import": {"post"},
     "/api/v1/run-profiles/check": {"post"},
+    "/api/v1/run-profiles/catalog": {"get"},
     "/api/v1/run-profiles/{profile_id}": {"get"},
     "/api/v1/run-profiles/{profile_id}/settings": {"put"},
     "/api/v1/run-profiles/{profile_id}/rename": {"post"},

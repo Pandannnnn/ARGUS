@@ -25,7 +25,7 @@ flight authority.
 import json
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Annotated, Any, NamedTuple
+from typing import Annotated, Any, Literal, NamedTuple
 from uuid import UUID
 
 from argus_backend.features.fleet.availability import Availability
@@ -56,6 +56,8 @@ WORLD_STALE_S = 30.0
 """The executor reads the Gazebo world every 10 s."""
 REPORT_FILTERS = ("sources", "zone_ids", "max_age_s", "future_tolerance_s")
 """The report monitor settings that decide which reports are eligible (#96 decision 2)."""
+RUNTIME_PARTS = ("executor", "scenario", "slam")
+"""What a participant's runtime report carries; compared only once a fresh report arrived."""
 
 router = APIRouter(prefix="/api/v1/run-profiles", tags=["launch configuration"])
 runs_router = APIRouter(prefix="/api/v1/runs", tags=["launch configuration"])
@@ -88,6 +90,8 @@ class Verification:
     problems: list[RuntimeProblem] = field(default_factory=list)
     observed: dict[str, Any] = field(default_factory=dict)
     """What each component reported, as checked."""
+    checked: list[str] = field(default_factory=list)
+    """The components actually compared; one whose inputs never arrived is not among them."""
 
     @property
     def verified(self) -> bool:
@@ -138,7 +142,7 @@ def expected_runtime(snapshot: dict[str, Any]) -> dict[str, Any]:
 def check_monitor(expected: dict[str, Any], monitor: Monitor | None) -> Verification:
     """The backend's running report monitor against the profile's report filters."""
 
-    result = Verification()
+    result = Verification(checked=["report_monitor"])
     if monitor is None:
         result.problems.append(
             RuntimeProblem(
@@ -174,8 +178,8 @@ def check_monitor(expected: dict[str, Any], monitor: Monitor | None) -> Verifica
 def check_fleet(session: Session, uav_id: str, now: datetime, stale_after_s: float) -> Verification:
     """Fleet readiness: registered, fresh telemetry, healthy and available."""
 
-    result = Verification()
     where = f"{uav_id}.fleet"
+    result = Verification(checked=[where])
     snapshot = uav_snapshot(session, uav_id, now, stale_after_s)
     if snapshot is None or snapshot.retired:
         result.problems.append(RuntimeProblem(where, "missing", f"{uav_id} is not registered"))
@@ -227,7 +231,7 @@ def check_runtime(
 ) -> Verification:
     """One participant's runtime report: executor, Gazebo world and SLAM adapter identity."""
 
-    result = Verification()
+    result = Verification(checked=[f"{uav_id}.runtime"])
     if row is None:
         result.problems.append(
             RuntimeProblem(
@@ -255,6 +259,7 @@ def check_runtime(
             )
         )
         return result
+    result.checked += [f"{uav_id}.{part}" for part in RUNTIME_PARTS]
     uav = expected["uavs"][uav_id]
     if report.px4_namespace.rstrip("/") != uav["px4_namespace"]:
         result.problems.append(
@@ -362,6 +367,7 @@ def verify(
     )
     monitor = check_monitor(expected["reports"], getattr(state, "report_monitor", None))
     result.problems += monitor.problems
+    result.checked += monitor.checked
     result.observed["report_monitor"] = monitor.observed
     for uav_id in expected["uavs"]:
         fleet = check_fleet(session, uav_id, now, stale_after_s) if readiness else Verification()
@@ -369,6 +375,7 @@ def verify(
             expected, uav_id, session.get(UavRuntimeReport, uav_id), now, stale_after_s
         )
         result.problems += fleet.problems + runtime.problems
+        result.checked += fleet.checked + runtime.checked
         result.observed["uavs"][uav_id] = {"fleet": fleet.observed, "runtime": runtime.observed}
     return result
 
@@ -537,6 +544,17 @@ class RuntimeProblemView(_Model):
     detail: str
 
 
+class ComponentStatusView(_Model):
+    component: str
+    status: Literal["ok", "missing", "stale", "unavailable", "mismatch", "not_checked"]
+    """``ok`` when compared without a problem; otherwise the first problem's code, or
+    ``not_checked`` while the report it is read from has not arrived."""
+    problems: list[RuntimeProblemView]
+    """Every problem of this component, each with what to correct."""
+    waiting_for: str | None = None
+    """For ``not_checked``: the component whose report it waits for."""
+
+
 class PreparedLaunchView(_Model):
     profile_id: UUID
     profile_revision: int
@@ -559,6 +577,9 @@ class LaunchVerificationView(_Model):
     """True when nothing is missing, stale, unavailable or mismatched. The run start checks
     again; this answer is not a reservation."""
     problems: list[RuntimeProblemView]
+    components: list[ComponentStatusView]
+    """Every component of the prepared configuration in checking order, with its status
+    (the readiness checklist)."""
     observed: dict[str, Any]
     """What each component reported."""
 
@@ -574,6 +595,35 @@ class RunRuntimeView(_Model):
 
 def _views(problems: list[RuntimeProblem]) -> list[RuntimeProblemView]:
     return [RuntimeProblemView(**problem._asdict()) for problem in problems]
+
+
+def component_statuses(expected: dict[str, Any], result: Verification) -> list[ComponentStatusView]:
+    """One status per component: the configuration, the report monitor, then each participant."""
+
+    order = ["configuration", "report_monitor"]
+    for uav_id in expected["uavs"]:
+        order += [f"{uav_id}.{part}" for part in ("fleet", "runtime", *RUNTIME_PARTS)]
+    checked = {"configuration", *result.checked}
+    statuses = []
+    for component in order:
+        problems = [problem for problem in result.problems if problem.component == component]
+        if problems:
+            status = problems[0].code
+        elif component in checked:
+            status = "ok"
+        else:
+            status = "not_checked"
+        statuses.append(
+            ComponentStatusView(
+                component=component,
+                status=status,
+                problems=_views(problems),
+                waiting_for=f"{component.split('.')[0]}.runtime"
+                if status == "not_checked"
+                else None,
+            )
+        )
+    return statuses
 
 
 @router.post(
@@ -641,6 +691,7 @@ def verify_launch(
         checked_at=now,
         verified=result.verified,
         problems=_views(result.problems),
+        components=component_statuses(expected_runtime(snapshot), result),
         observed=result.observed,
     )
 

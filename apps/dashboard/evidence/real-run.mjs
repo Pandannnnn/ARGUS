@@ -108,7 +108,9 @@ try {
 
   // --- flight 1: report → OpenClaw proposal → approval → flight -------------------------
   await desktop.getByLabel("Run label").fill("m1-ui01 real run");
-  await desktop.getByRole("button", { name: "Start run" }).click();
+  await desktop
+    .getByRole("button", { name: "Quick run (unconfigured)" })
+    .click();
   await desktop.getByText("Run active").waitFor();
   note("run started from the console");
   emit(

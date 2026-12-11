@@ -197,7 +197,7 @@ uv run --frozen argus-admin reports emit demo-zone-a "Family of four stranded on
 ### In the console (http://127.0.0.1:5173)
 
 1. Sign in as `operator` / `operator`. This is a fixed local dev login; `ARGUS_CONSOLE_PASSWORD` changes the password.
-2. Click **Start run**. Reports are only ingested and analysed during an active run.
+2. Click **Quick run (unconfigured)** in the run bar. Reports are only ingested and analysed during an active run.
 3. Emit the report (terminal 5). The OpenClaw tile shows the analysis, which should end in a proposed mission. If ARGUS tools are not reaching the model, the tile says so.
 4. Open the mission, check the route, then click **Approve** (and confirm) and **Dispatch**. The drone arms, flies the route at 5 m and lands; watch it in terminal 4.
 5. Click **End run** when done, then stop the stack:

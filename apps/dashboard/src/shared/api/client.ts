@@ -17,8 +17,10 @@ export class ApiError extends Error {
 /** The backend could not be reached at all (as opposed to refusing a request). */
 export class ConnectionError extends Error {}
 
+export type Method = "GET" | "POST" | "PUT";
+
 export type Request = <T>(
-  method: "GET" | "POST",
+  method: Method,
   path: string,
   body?: unknown,
 ) => Promise<T>;
@@ -28,7 +30,7 @@ export function createClient(
   onUnauthorized: () => void,
 ): Request {
   return async function request<T>(
-    method: "GET" | "POST",
+    method: Method,
     path: string,
     body?: unknown,
   ): Promise<T> {
