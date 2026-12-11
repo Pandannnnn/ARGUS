@@ -8,6 +8,11 @@ Issue: [#161](https://github.com/Pandannnnn/ARGUS/issues/161). Requested directl
 
 - `simulation/rigs/stereo-v1.json`: `vision_cones.length_m` 3.0 → 20.0. The generator rewrote `simulation/models/x500_stereo/meshes/frustum.obj`; the shape, colour and GUI-only visibility layer are unchanged ([M2-CAM01](m2-cam01.md#vision-cones)).
 - **The rig hash changed:** `calibration.json`'s `rig_sha256` is the hash of the whole rig file, cone length included, so it changed too. The cameras, IMU, calibration values and bridge config did not. The owner accepted this.
+- **The ORB-SLAM3 configuration was re-pinned in place.** `config/slam/orbslam3-stereo-inertial-v1.json` pins the rig and calibration files by hash, so run setup refused it until they were updated (the full check failed 37 backend tests).
+  - The rendered ORB-SLAM3 settings differ only in their header comment, which names the calibration hash, so `runtime.settings_sha256` changed too: `b68bc06f…4966` → `dd19ee80…f5c1`. Every ORB-SLAM3 value is the same.
+  - The configuration keeps its ID, version 1 and its #91 admission, because no SLAM input changed. A running adapter now has to report the new calibration and settings hashes, which it does when started from this tree.
+  - The config README says a changed pinned file usually means a new version or ID. That was skipped here because no SLAM value changed; it was the recommended option, taken while the owner was away.
+  - Earlier evidence records that quote the old hashes (M2-CFG02, M2-OBS02, M2-UI01) stay as recorded.
 - **Geometry.** The cameras look 45° down. Each frustum's rays run from 8.1° below the horizon (top centre) to 81.9° below (bottom centre).
   - **At 12 m**, the M2 person-search altitude, the centre ray meets the ground about 17 m from the camera (12 m ahead). Everything below the centre ray reaches the ground. The top of the frustum ends in mid-air, about 8.5 m up.
   - **At 5 m**, the scripted route's altitude, the centre ray meets the ground about 7 m from the camera. Only the top edge stays above the ground, ending about 25 m ahead and 1.5 m up.
