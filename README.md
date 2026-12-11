@@ -41,7 +41,7 @@ No VLM is admitted, VINS-Fusion is not admitted as primary history, and neither 
 
 | Capability | Issue | Evidence and limits |
 |---|---|---|
-| Calibrated stereo RGB + IMU rig on the x500 (`x500_stereo`: two 640 × 480 cameras at 20 Hz, 25 cm baseline, 200 Hz IMU), with vision cones on a GUI-only layer | [#86] | Calibration passed on real renders and synchronization in a SITL flight ([M2-CAM01](docs/evidence/m2-cam01.md)). PX4 still flies on its own IMU. |
+| Calibrated stereo RGB + IMU rig on the x500 (`x500_stereo`: two 640 × 480 cameras at 20 Hz, 25 cm baseline, 200 Hz IMU), with vision cones on a GUI-only layer, 20 m long so they reach the ground at flight altitude | [#86], [#161] | Calibration passed on real renders and synchronization in a SITL flight ([M2-CAM01](docs/evidence/m2-cam01.md)); cone length in [SIM-CONE01](docs/evidence/sim-cone01.md). PX4 still flies on its own IMU. |
 | Generated controlled flood scenes with people on roofs: two development layouts with paired variants (baseline, low texture, occluded, overcast) and one sealed evaluation layout, an evaluator-only answer key, and a per-scene minimum safe altitude that Missions enforces | [#83] | Static scenes; overcast replaces haze, which Gazebo Harmonic cannot render ([M2-FLD01](docs/evidence/m2-fld01.md)). People in the water are [#138]. |
 | Resource sampler and machine inventory with every SITL run; GPU rendering in WSL2; the reference-laptop baseline | [#85] | A provisional baseline, not formal limits ([M2-RES01](docs/evidence/m2-res01.md)). |
 | Observation and pose-history contracts with committed JSON Schemas | [#84] | The VLM contracts are provisional. |
@@ -60,7 +60,7 @@ No VLM is admitted, VINS-Fusion is not admitted as primary history, and neither 
 
 ### Planned through the issues
 
-- **M2 follow-ups:** the M2 run guide, preflight check and launcher ([#164]); the M2 pipeline in Docker ([#160]); sightings and SLAM state on the mission page ([#165], [#167]); VLM descriptions after landing ([#162]); longer vision cones ([#161]); the VLM worker beside the live stack ([#153]).
+- **M2 follow-ups:** the M2 run guide, preflight check and launcher ([#164]); the M2 pipeline in Docker ([#160]); sightings and SLAM state on the mission page ([#165], [#167]); VLM descriptions after landing ([#162]); the VLM worker beside the live stack ([#153]).
 - **M3:** spatial-memory revisions and person association ([#102], [#103]), memory-driven search and revisit proposals ([#105]), observation display ([#106]), VLM data, fine-tuning and final selection ([#107]–[#110]), one revision interface for both SLAM adapters ([#104]), SLAM selection for configured runs ([#111]) and conditional Kimera-VIO ([#112]).
 - **M4:** three UAVs with aligned frames and coordination, shared inference, ground-link interruption and recovery, and an approved real disaster-information source ([#113]–[#120]).
 - **M5:** the frozen protocol, isolated scoring, locked experiment profiles and repeated trials ([#121]–[#124]).
@@ -293,7 +293,7 @@ Use the milestone index issues and [published issue links](planning/README.md). 
 
 The [M1 supervised single-UAV index](https://github.com/Pandannnnn/ARGUS/issues/2) links accepted work, and the [M2 index][#79] links the merged sensing, perception, SLAM and Run setup tasks. Next planned work is M3: spatial-memory revisions and association, VLM data, fine-tuning and selection, and SLAM selection for configured runs ([M3 index][#80]). Select a bounded approved issue from the [complete implementation index](planning/issue-index.md).
 
-A PR that changes something this README describes updates the README in the same PR, so the README is current when it merges (owner rule, 2026-12-11, [#169]).
+A PR that changes something this README describes updates the README in the same PR, so the README is current when it merges (owner rule, 2026-12-11, [#169]). A PR that changes or adds an architecture-level decision (anything that changes or refines an ADR, `docs/architecture.md` or `docs/slam-interface.md`) updates or adds the ADR in the same PR, with the owner's approval recorded (owner rule, 2026-12-11; [#170] reconciles the existing ADRs with M2).
 
 The GitHub issue is the current work contract. `planning/issues.json` preserves the original publication specification; [decision-amendment.json](planning/decision-amendment.json) records the approved ADR supplement and scope clarifications. The current approved plan is [slam-revision.json](planning/slam-revision.json); older snapshots never automatically overwrite later human edits. Select a bounded issue scope before implementation. Publishing issues or setting planning labels does not launch coding agents or authorize automatic merges.
 
@@ -312,7 +312,7 @@ The [approved Run setup revision](docs/decisions/run-setup-plan-revision.md) add
 
 ## License
 
-A license has not been selected. No third-party datasets, model weights or simulation assets are included in this repository: detector and VLM weights, SLAM sources and Gazebo Fuel scene assets are fetched locally from their pins and stay outside Git.
+A license has not been selected. No third-party datasets, model weights or simulation assets are included in this repository: detector and VLM weights, upstream SLAM sources and Gazebo Fuel scene assets are fetched locally from their pins and stay outside Git. The repository does contain GPL-3.0-derived files: the ORB-SLAM3 and VINS-Fusion patches (`experiments/slam/*/patches/`) and the ARGUS ORB-SLAM3 node, which links ORB-SLAM3 ([experiments/slam/orbslam3](experiments/slam/orbslam3/README.md)). How that bears on the repository's license is still open ([#90], [#91]).
 
 See [the current approved SLAM revision](docs/decisions/slam-plan-revision.md), [adapter contract](docs/slam-interface.md) and [source assessment](docs/research/slam-selection.md). VLM/data qualification requirements from the earlier revision remain in force.
 
@@ -373,3 +373,4 @@ The initial SLAM comparison targets two admitted pipelines; this is a starting s
 [#165]: https://github.com/Pandannnnn/ARGUS/issues/165
 [#167]: https://github.com/Pandannnnn/ARGUS/issues/167
 [#169]: https://github.com/Pandannnnn/ARGUS/issues/169
+[#170]: https://github.com/Pandannnnn/ARGUS/issues/170
