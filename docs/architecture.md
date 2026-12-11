@@ -2,7 +2,7 @@
 
 Status: initial architecture approved on 2026-11-03; RRL-grounded SLAM revision and Phase 3 planning migration approved on 2026-11-25. M1 has accepted real-integration evidence; sensing, SLAM and memory remain planned. See README.md for actual status.
 
-Decision rationale is recorded in [ADRs 0001–0027](adr/README.md), with a [42-question interview map](decisions/grilling-record.md) and [project glossary](../GLOSSARY.md). These retrospective records preserve the approved direction and open evidence gates. **M1 alone is the initial implementation**; M2–M5 are later work and VLM integration and fine-tuning/evaluation are required in M2–M5.
+Decision rationale is recorded in [ADRs 0001–0028](adr/README.md), with a [42-question interview map](decisions/grilling-record.md) and [project glossary](../GLOSSARY.md). These retrospective records preserve the approved direction and open evidence gates. **M1 alone is the initial implementation**; M2–M5 are later work and VLM integration and fine-tuning/evaluation are required in M2–M5.
 
 ARGUS will be a local, human-supervised reconnaissance application in one monorepo: a feature-organized FastAPI backend, a React dashboard, OpenClaw integration, and a ROS 2 runtime for each simulated UAV. PX4 owns flight control and failsafes. The backend owns mission authorization. The spatial-memory module owns observation projection, revisions, and tentative person associations.
 
@@ -31,7 +31,7 @@ OpenClaw, each UAV runtime, PX4 SITL instances, and Gazebo run in their appropri
 | Flight localization | One fixed PX4 localization configuration across SLAM comparisons |
 | SLAM sensing | Fixed stereo RGB + IMU configuration, identical across UAVs and comparisons |
 | SLAM organization | Independent SLAM per UAV, connected to a shared mission frame |
-| Primary SLAM targets | ORB-SLAM3 stereo-inertial, then VINS-Fusion stereo-inertial with loop_fusion; actual admission required |
+| Primary SLAM targets | ORB-SLAM3 stereo-inertial, then VINS-Fusion stereo-inertial with loop_fusion; actual admission required. M2: ORB-SLAM3 admitted; VINS-Fusion not admitted as primary history in this scene (ADR 0025, amended) |
 | Conditional third | Kimera-VIO with enabled LCD/RPGO, localization only |
 | Current plan | planning/slam-revision.json; 57 stable task IDs, including one conditional task |
 | Person perception | Pretrained RGB detector; one common stereo-depth/projection procedure |
@@ -276,13 +276,13 @@ p_mission(revision) = T_mission_map(alignment)
                     × p_camera
 ```
 
-Retain 3D estimates and height information; use horizontal position for search/revisit planning. The selected person region, depth sampling rule and evaluation reference must be documented together. Invalid/ambiguous depth yields an unresolved observation. Roofs must not be projected onto one assumed water/ground plane.
+Retain 3D estimates and height information; use horizontal position for search/revisit planning. The selected person region, depth sampling rule and evaluation reference must be documented together. Invalid/ambiguous depth yields an unresolved observation. Roofs must not be projected onto one assumed water/ground plane. In live runs depth is computed after landing from the flight's stereo recording: the sighting is stored and synchronized first as depth pending, and its depth joins as a new estimate version. Only candidates captured while airborne become sightings (ADR 0010, amended 2026-12-10).
 
 The SLAM interface must provide current tracking status, stable map-session IDs, capture-time pose references and consistent historical pose revisions. Each adapter must resolve observation references after graph optimization and handle culled anchors/map changes explicitly. Unsupported history or missing alignment makes a location unavailable until resolved.
 
 A latest `map → odom` transform does not reconstruct arbitrary optimized history. ORB-SLAM3 and VINS-Fusion require explicit coherent historical capture-pose adaptation, including validated reconstruction and removed-anchor/session handling. The [SLAM interface](slam-interface.md) specifies required history and optional native loop/covariance capabilities. One unchanged memory worker consumes both. Keep observation selection independent of native keyframes, retain availability times and use native covariance diagnostically.
 
-Use a metric mission frame with per-UAV map/odom/body/camera frames and calibrated extrinsics. Initialize each map-to-mission relationship in one fixed startup motion/window using audited sensor-derived PX4 navigation and explicit common-reference conversion; use yaw/translation for gravity-aligned maps without scale fitting. Measure and retain initial error, then freeze external alignment. Direct simulator poses, spawn coordinates and evaluator truth are excluded. Unconnected resets remain unresolved until native recovery; exact mathematical native rebasing is distinct from new external alignment. Never continuously align online estimates with PX4 or evaluator truth. Explicitly test ROS/PX4 ENU/NED, body-axis, camera-axis and origin conversions. Give every UAV unique namespaces and PX4/DDS identities. Follow [ROS frame conventions](https://reps.openrobotics.org/rep-0105/).
+Use a metric mission frame with per-UAV map/odom/body/camera frames and calibrated extrinsics. Initialize each map-to-mission relationship in one fixed startup motion/window using audited sensor-derived PX4 navigation and explicit common-reference conversion; use yaw/translation for gravity-aligned maps without scale fitting. The window is the 10 s from the later of the estimator's IMU initialization and takeoff, with a 30 s deadline. Measure and retain initial error. The window and its references are then fixed; when a revision batch corrects poses inside the window, the alignment is re-fitted from them as a new version linked to that revision, and earlier versions stay (ADR 0026, amended 2026-12-10). Direct simulator poses, spawn coordinates and evaluator truth are excluded. Unconnected resets remain unresolved until native recovery; exact mathematical native rebasing is distinct from new external alignment. Never align online estimates with PX4 or evaluator truth outside the startup window. Explicitly test ROS/PX4 ENU/NED, body-axis, camera-axis and origin conversions. Give every UAV unique namespaces and PX4/DDS identities. Follow [ROS frame conventions](https://reps.openrobotics.org/rep-0105/).
 
 SLAM tracking loss preserves detections with invalid/uncertain position. A reset starts a new map session, requiring explicit alignment before global projection. Never attach new observations to the previous session's coordinates or silently substitute the last good pose. Preserve failure periods in evaluation records.
 
@@ -353,6 +353,6 @@ flowchart TD
     O --> A[Operator approval and backend validation]
 ```
 
-The shared VLM worker belongs to simulated vehicle-local compute and remains available during the modeled ground-link outage. Descriptions are asynchronous image claims; pose corrections revise geometry without regenerating text. Resource contention and skipped/failed outputs remain visible. See the approved VLM revision for exact milestone gates.
+The shared VLM worker belongs to simulated vehicle-local compute and remains available during the modeled ground-link outage. Descriptions are asynchronous image claims; pose corrections revise geometry without regenerating text. Resource contention and skipped/failed outputs remain visible. See the approved VLM revision for exact milestone gates. M2 admitted no pretrained VLM: it runs labelled, non-admitted development models, a sample offline and a stand-in live with a GPU duty cycle, until M3's admitted model replaces them ([ADR 0028](adr/0028-non-admitted-development-vlms.md)).
 
 The initial SLAM comparison targets two admitted pipelines; this is a starting scope, not a permanent limit. Additional methods may be planned later through the same sensor, historical-pose and evaluation admission gates, with the same fixed external components. Kimera-VIO with LCD/RPGO is a conditional third candidate with no mandatory downstream prerequisite.
