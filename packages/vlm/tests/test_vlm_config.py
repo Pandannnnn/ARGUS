@@ -24,8 +24,11 @@ NOT_MODEL_CONFIGS = (
     "screening-criteria-v1.json",
     "annotation-dev-v1.json",
     "annotation-live-standin-v1.json",
+    "annotation-dev-v2.json",
+    "annotation-live-standin-v2.json",
 )
-"""The screening criteria (#93) and the annotation settings (#94, which pin a model config)."""
+"""The screening criteria (#93) and the annotation settings (#94, #162: they pin a model
+config)."""
 CANDIDATES = [p for p in CONFIGS if p.name not in NOT_MODEL_CONFIGS]
 
 

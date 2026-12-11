@@ -2,6 +2,7 @@
 the queues and the fault handling, not how a real model behaves (see docs/evidence/m2-vlm02.md).
 """
 
+import hashlib
 import json
 import threading
 import time
@@ -489,3 +490,342 @@ def test_the_worker_refuses_an_impossible_gpu_duty(tmp_path):
             ["annotate", "--detector-run", str(tmp_path), "--out", str(tmp_path / "o")]
             + ["--gpu-duty", "0"]
         )
+
+
+# -- M2-VLM03 (#162): the in-flight filter and the after-landing catch-up ----------------
+
+SETTINGS_V2 = CONFIG_DIR / "annotation-dev-v2.json"
+
+
+def confident(*confidences):
+    """Per-frame rows: frame ``i`` (at ``i`` × 0.5 s) has one candidate of ``confidences[i]``."""
+
+    def rows(t_ns):
+        return [(confidences[t_ns // (S // 2)], 0.5, 0.5, 0.05, 0.1)]
+
+    return rows
+
+
+def half_seconds(n):
+    return [i * S // 2 for i in range(n)]
+
+
+def by_kind(out, kind):
+    return [s for s in read_states(out) if s.request.kind == kind]
+
+
+def test_the_v2_settings_add_only_the_filter_and_the_catch_up_and_v1_keeps_its_hash():
+    for v1_name in ("annotation-dev-v1.json", "annotation-live-standin-v1.json"):
+        v1, config1, _ = load_settings(CONFIG_DIR / v1_name)
+        v2, config2, _ = load_settings(CONFIG_DIR / v1_name.replace("-v1", "-v2"))
+        assert config1 == config2 and v1.after_landing is None
+        assert v2.settings_id == v1.settings_id.replace("-v1", "-v2")
+        assert v2.after_landing.in_flight_min_confidence == 0.3
+        assert v2.after_landing.order == "detector_confidence_desc"
+        changed = {"settings_id", "status", "after_landing"}
+        assert v2.model_dump(exclude=changed) == v1.model_dump(exclude=changed)
+    # #94's settings keep the hash their runs recorded (m2-demo-3, qa01-live-2).
+    standin_v1, _, _ = load_settings(CONFIG_DIR / "annotation-live-standin-v1.json")
+    assert standin_v1.sha256 == (
+        "sha256:b8ab1ecdb21e9d135f1328662850e37fe59c961bea9feb052d5d56b383f6cc85"
+    )
+    with pytest.raises(ValueError):
+        AnnotationSettings.model_validate(
+            json.loads(SETTINGS_V2.read_text())
+            | {"after_landing": {"in_flight_min_confidence": 1.5}}
+        )
+
+
+def test_in_flight_only_confident_first_sightings_are_requested_and_the_rest_are_deferred(
+    tmp_path, make_detector_run
+):
+    settings, config, _ = load_settings(SETTINGS_V2)
+    confidences = (0.9, 0.2, 0.3, 0.29, 0.5, 0.12)
+    records = make_detector_run(tmp_path / "det", half_seconds(6), confident(*confidences))
+    log = AnnotationLog(tmp_path / "ann", settings, SETTINGS_V2, config, {"mode": "test"})
+    submitted = []
+
+    class Recorder:
+        def __init__(self):
+            self.log = log
+
+        def submit(self, r):
+            submitted.append(r)
+
+    scheduler = Scheduler(settings, config, log.out_dir, Recorder())
+    scheduler.frames(tmp_path / "det", records, lambda r: {})
+    requested = [r.record.detection.confidence for r in submitted]
+    assert requested == pytest.approx([0.9, 0.3, 0.5])  # at or above 0.3: as in #94
+    deferred = [json.loads(x) for x in (log.out_dir / "deferred.jsonl").read_text().splitlines()]
+    assert [d["confidence"] for d in deferred] == pytest.approx([0.2, 0.29, 0.12])
+    assert {d["in_flight_min_confidence"] for d in deferred} == {0.3}
+    assert {d["kind"] for d in deferred} == {"argus.vlm-deferred-first-sighting"}
+    assert [d["candidate_id"] for d in deferred] == [
+        str(records[i].regions[0].candidate_id) for i in (1, 3, 5)
+    ]
+    # Every frame's first sighting is kept for after landing; none is a request yet.
+    assert len(scheduler.first_sightings) == 6
+    assert scheduler.stats["deferred_first_sighting"] == 3
+    assert log.requests == 0 and not (log.out_dir / "annotations.jsonl").read_text()
+
+
+def test_after_landing_describes_every_undescribed_first_sighting_highest_confidence_first(
+    tmp_path, make_detector_run
+):
+    settings, config, _ = load_settings(SETTINGS_V2)
+    confidences = (0.95, 0.15, 0.6, 0.31, 0.25, 0.8, 0.45, 0.7, 0.35, 0.5)
+    make_detector_run(tmp_path / "det", half_seconds(10), confident(*confidences))
+    model = FakeVlm(("slow",), delay_s=0.8)  # 8 in-flight requests, at most 1 + 4 held
+    out, stats, summary, said = replay(
+        tmp_path, quick(settings), config, model, [tmp_path / "det"], speed=20.0
+    )
+    finals = check_every_request_has_one_pending_then_one_final(out)
+    in_flight = {s.request.candidate_id: s for s in finals if s.request.kind == "first_sighting"}
+    after = [s for s in finals if s.request.kind == "after_landing"]
+    deferred = [json.loads(x) for x in (out / "deferred.jsonl").read_text().splitlines()]
+    assert len(deferred) == 2  # 0.15 and 0.25: no request in flight
+    assert len(in_flight) == 8
+    reasons = Counter(reason_code_of(s) for s in in_flight.values())
+    assert reasons["queue_full"] > 0  # the in-flight queue overflowed
+    described = {
+        c for c, s in in_flight.items() if s.annotation.status is AnnotationStatus.COMPLETED
+    }
+    owed = {uuid.UUID(d["candidate_id"]) for d in deferred} | (set(in_flight) - described)
+    # Every first sighting without an in-flight description has exactly one after-landing
+    # request; none was dropped, and none of the described ones was asked again.
+    assert sorted(str(s.request.candidate_id) for s in after) == sorted(str(c) for c in owed)
+    assert all(s.annotation.status is AnnotationStatus.COMPLETED for s in after)
+    # Requested highest detector confidence first.
+    pendings = [s for s in by_kind(out, "after_landing") if s.annotation.status.value == "pending"]
+    order = [s.request.detection.confidence for s in pendings]
+    assert order == sorted(order, reverse=True)
+    # The first sighting's own capture: the in-flight request's capture ID, crop and time.
+    for s in after:
+        before = in_flight.get(s.request.candidate_id)
+        if before is not None:
+            assert s.request.capture_id == before.request.capture_id
+            assert (
+                s.request.crop == before.request.crop
+                and s.request.context == before.request.context
+            )
+            assert s.request.annotation_id != before.request.annotation_id
+        assert s.request.capture_time_ns == s.annotation.capture_time_ns
+    assert len({s.request.annotation_id for s in finals}) == len(finals)
+    assert stats["after_landing"]["planned"] == len(owed) == stats["after_landing"]["requested"]
+    assert stats["after_landing"]["done"] is True
+    assert stats["after_landing"]["flight_ended"] == "every replayed detector record released"
+    assert summary["deferred_in_flight"] == 2
+    assert summary["by_kind"]["after_landing"] == {"completed": len(owed)}
+    assert any(line.startswith("[vlm] after landing: done") for line in said)
+    report = status_report(out)
+    assert report["deferred_in_flight"] == 2 and report["by_kind"]["after_landing"]["completed"]
+
+
+def reason_code_of(state):
+    return (state.annotation.reason or state.annotation.status.value).split(":")[0]
+
+
+def test_in_flight_records_stay_unchanged_after_landing(tmp_path, make_detector_run):
+    settings, config, _ = load_settings(SETTINGS_V2)
+    confidences = (0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.95, 0.85, 0.75, 0.65, 0.55, 0.45)
+    make_detector_run(tmp_path / "det", half_seconds(12), confident(*confidences))
+    model = FakeVlm(("slow",), delay_s=0.5)  # 12 requests, at most 1 running and 4 waiting
+    log = new_log(tmp_path, quick(settings), config)
+    lines_at_landing: list[str] = []
+    images_at_landing: dict = {}
+
+    def say(text):
+        if text.startswith("[vlm] after landing:") and not lines_at_landing:
+            lines_at_landing.extend((log.out_dir / "annotations.jsonl").read_text().splitlines())
+            for path in (log.out_dir / "images").iterdir():
+                images_at_landing[path.name] = path.stat().st_mtime_ns
+
+    stats, _ = run_annotation(
+        log.settings,
+        config,
+        lambda: model,
+        log,
+        [tmp_path / "det"],
+        replay_speed=20.0,
+        poll_s=0.01,
+        say=say,
+    )
+    log.close({"run": stats}, {})
+    lines = (log.out_dir / "annotations.jsonl").read_text().splitlines()
+    assert stats["after_landing"]["planned"] > 0
+    assert lines[: len(lines_at_landing)] == lines_at_landing  # appended after, never rewritten
+    after = [json.loads(x) for x in lines[len(lines_at_landing) :]]
+    assert {a["request"]["kind"] for a in after} == {"after_landing"}
+    # The images of a capture are written once, in flight: after landing they are reused.
+    assert images_at_landing
+    for name, mtime_ns in images_at_landing.items():
+        assert (log.out_dir / "images" / name).stat().st_mtime_ns == mtime_ns
+    for state in read_states(log.out_dir):
+        for ref in (state.request.crop, state.request.context):
+            digest = hashlib.sha256((log.out_dir / ref.path).read_bytes()).hexdigest()
+            assert ref.sha256 == "sha256:" + digest
+
+
+def test_a_live_worker_ends_the_flight_when_px4_reports_landed_and_disarmed(
+    tmp_path, make_detector_run
+):
+    settings, config, _ = load_settings(SETTINGS_V2)
+    # The detector is still running (no summary.json): only the timeline can end the flight.
+    make_detector_run(tmp_path / "det", half_seconds(4), confident(0.9, 0.1, 0.2, 0.6), close=False)
+    timeline = tmp_path / "timeline.jsonl"
+    timeline.write_text(json.dumps({"wall": 1.0, "armed": False, "landed": True}) + "\n")
+    model = FakeVlm()
+    log = new_log(tmp_path, quick(settings), config)
+    seen: dict = {}
+
+    def fly_and_land():
+        deadline = time.monotonic() + 10.0
+        while log.requests < 2 and time.monotonic() < deadline:
+            time.sleep(0.01)
+        time.sleep(0.3)
+        # Landed and disarmed on the pad before arming is not the end of the flight.
+        seen["before_arming"] = json.loads((log.out_dir / "run.json").read_text()).get(
+            "flight_ended"
+        )
+        with open(timeline, "a") as handle:
+            handle.write(json.dumps({"wall": 2.0, "armed": True, "landed": True}) + "\n")
+            handle.write(json.dumps({"wall": 3.0, "armed": True, "landed": False}) + "\n")
+            handle.write(json.dumps({"wall": 4.0, "error": "backend unreachable"}) + "\n")
+            handle.write(json.dumps({"wall": 9.0, "armed": False, "landed": True}) + "\n")
+
+    threading.Thread(target=fly_and_land).start()
+    stats, _ = run_annotation(
+        log.settings,
+        config,
+        lambda: model,
+        log,
+        [tmp_path / "det"],
+        duration_s=20.0,
+        flight_timeline=timeline,
+        poll_s=0.01,
+        say=lambda text: None,
+    )
+    log.close({"run": stats}, {})
+    assert seen["before_arming"] is None
+    after = stats["after_landing"]
+    assert after["flight_ended"] == "PX4 landed and disarmed (timeline sample at wall 9.0)"
+    assert after["done"] is True and after["planned"] == 2  # the worker ended by itself
+    finals = check_every_request_has_one_pending_then_one_final(log.out_dir)
+    assert Counter(f.request.kind for f in finals) == {"first_sighting": 2, "after_landing": 2}
+    manifest = json.loads((log.out_dir / "run.json").read_text())
+    assert manifest["flight_ended"] == after["flight_ended"]
+
+
+def test_without_a_timeline_the_end_of_every_detector_run_ends_the_flight(
+    tmp_path, make_detector_run
+):
+    settings, config, _ = load_settings(SETTINGS_V2)
+    make_detector_run(tmp_path / "det", half_seconds(3), confident(0.2, 0.9, 0.1))
+    log = new_log(tmp_path, quick(settings), config)
+    stats, _ = run_annotation(
+        log.settings,
+        config,
+        lambda: FakeVlm(),
+        log,
+        [tmp_path / "det"],
+        duration_s=20.0,
+        poll_s=0.01,
+        say=lambda text: None,
+    )
+    log.close({"run": stats}, {})
+    assert stats["after_landing"]["flight_ended"] == "every detector run ended"
+    finals = check_every_request_has_one_pending_then_one_final(log.out_dir)
+    after = [f for f in finals if f.request.kind == "after_landing"]
+    assert [f.request.detection.confidence for f in after] == pytest.approx([0.2, 0.1])
+    assert all(f.annotation.status is AnnotationStatus.COMPLETED for f in after)
+
+
+def test_first_sightings_still_owed_when_the_run_ends_are_skipped_with_a_reason(
+    tmp_path, make_detector_run
+):
+    settings, config, _ = load_settings(SETTINGS_V2)
+    # The run ends during the flight: every owed first sighting is still recorded.
+    make_detector_run(tmp_path / "det", half_seconds(3), confident(0.9, 0.1, 0.2), close=False)
+    log = new_log(tmp_path, quick(settings), config)
+
+    def stop_after_the_flight_started():
+        deadline = time.monotonic() + 10.0
+        while (log.requests < 1 or log.deferred_count < 2) and time.monotonic() < deadline:
+            time.sleep(0.01)
+        time.sleep(0.2)
+        (log.out_dir / "stop").touch()
+
+    threading.Thread(target=stop_after_the_flight_started).start()
+    stats, _ = run_annotation(
+        log.settings,
+        config,
+        lambda: FakeVlm(),
+        log,
+        [tmp_path / "det"],
+        stop_file=log.out_dir / "stop",
+        poll_s=0.01,
+        say=lambda text: None,
+    )
+    log.close({"run": stats}, {})
+    finals = check_every_request_has_one_pending_then_one_final(log.out_dir)
+    after = [f for f in finals if f.request.kind == "after_landing"]
+    assert [f.annotation.reason for f in after] == ["run_ended: before the flight ended"] * 2
+    assert stats["after_landing"]["flight_ended"] is None
+    assert stats["after_landing"]["ended_unstarted"] == 2
+
+    # The run ends during the catch-up: the one running finishes, the rest are skipped.
+    det = tmp_path / "det2"
+    make_detector_run(det, half_seconds(4), confident(0.1, 0.15, 0.2, 0.25))
+    model = FakeVlm(("stuck", "valid"))
+    log = new_log(tmp_path, quick(settings, timeout_s=5.0), config, name="ann2")
+
+    def stop_during_the_catch_up():
+        deadline = time.monotonic() + 10.0
+        while model.calls == 0 and time.monotonic() < deadline:
+            time.sleep(0.01)
+        (log.out_dir / "stop").touch()
+        time.sleep(0.2)
+        model.release.set()
+
+    threading.Thread(target=stop_during_the_catch_up).start()
+    stats, _ = run_annotation(
+        log.settings,
+        config,
+        lambda: model,
+        log,
+        [det],
+        stop_file=log.out_dir / "stop",
+        poll_s=0.01,
+        say=lambda text: None,
+    )
+    log.close({"run": stats}, {})
+    finals = check_every_request_has_one_pending_then_one_final(log.out_dir)
+    statuses = sorted(
+        (f.request.detection.confidence, f.annotation.status.value, f.annotation.reason)
+        for f in finals
+    )
+    assert statuses == [
+        (pytest.approx(0.1), "skipped", "run_ended"),
+        (pytest.approx(0.15), "skipped", "run_ended"),
+        (pytest.approx(0.2), "skipped", "run_ended"),
+        (pytest.approx(0.25), "completed", None),  # the highest, started first
+    ]
+
+
+def test_with_no_model_every_owed_first_sighting_fails_after_landing_with_its_reason(
+    tmp_path, make_detector_run
+):
+    settings, config, _ = load_settings(SETTINGS_V2)
+    make_detector_run(tmp_path / "det", half_seconds(2), confident(0.1, 0.9))
+
+    def broken():
+        raise OSError("weights not found")
+
+    out, stats, summary, _ = replay(
+        tmp_path, quick(settings), config, None, [tmp_path / "det"], factory=broken
+    )
+    finals = check_every_request_has_one_pending_then_one_final(out)
+    assert Counter((f.request.kind, reason_code_of(f)) for f in finals) == {
+        ("first_sighting", "model_unavailable"): 1,
+        ("after_landing", "model_unavailable"): 2,
+    }

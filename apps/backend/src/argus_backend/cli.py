@@ -192,7 +192,9 @@ def _parser() -> argparse.ArgumentParser:
         "annotations", help="every annotation with its pending, completed, failed or skipped state"
     )
     states.add_argument("--run-id", type=UUID, help="default: the active run, else the latest")
-    states.add_argument("--kind", choices=("first_sighting", "reinspection", "periodic"))
+    states.add_argument(
+        "--kind", choices=("first_sighting", "reinspection", "periodic", "after_landing")
+    )
     states.add_argument("--status", choices=("pending", "completed", "failed", "skipped"))
     return parser
 

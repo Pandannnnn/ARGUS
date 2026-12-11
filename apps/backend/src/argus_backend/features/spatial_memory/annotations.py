@@ -172,9 +172,14 @@ def _next_index(states: list, annotation: SemanticAnnotation) -> int:
 
 
 def append_annotation(
-    session: Session, annotation: SemanticAnnotation, model_label: str | None = None
+    session: Session,
+    annotation: SemanticAnnotation,
+    model_label: str | None = None,
+    request_kind: str | None = None,
 ) -> int:
-    """Append one state of a sighting's annotation; returns its state index (0 for the first)."""
+    """Append one state of a sighting's annotation; returns its state index (0 for the first).
+    ``request_kind``: the worker's request (``after_landing`` for #162's catch-up, which
+    describes the first sighting's own capture)."""
 
     capture_row = session.get(CropCaptureRecord, annotation.capture_id)
     if capture_row is None:
@@ -201,6 +206,7 @@ def append_annotation(
             annotation_json=annotation.model_dump_json(),
             recorded_at=datetime.now(UTC),
             model_label=model_label,
+            request_kind=request_kind,
         )
     )
     session.flush()
@@ -213,6 +219,7 @@ def append_annotation(
             "annotation_id": str(annotation.annotation_id),
             "capture_id": str(annotation.capture_id),
             "observation_id": str(capture_row.observation_id),
+            "request_kind": request_kind,
             "status": annotation.status.value,
             "state_index": index,
             "model": annotation.model,
@@ -279,7 +286,11 @@ def annotation_states(session: Session, observation_id: UUID) -> list[dict]:
         .order_by(SemanticAnnotationRecord.recorded_at, SemanticAnnotationRecord.state_index)
     )
     return [
-        {"state_index": r.state_index, "recorded_at": r.recorded_at.isoformat()}
+        {
+            "state_index": r.state_index,
+            "recorded_at": r.recorded_at.isoformat(),
+            "request_kind": r.request_kind,
+        }
         | json.loads(r.annotation_json)
         for r in rows
     ]

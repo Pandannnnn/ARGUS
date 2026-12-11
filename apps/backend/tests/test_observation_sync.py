@@ -282,6 +282,32 @@ def test_sightings_arrive_before_depth_and_descriptions_and_updates_join_them_la
     assert report["depth_updates"] == 4 and report["orphan_files"] == []
 
 
+def test_after_landing_descriptions_arrive_live_on_their_first_sightings_capture(tmp_path, ground):
+    """#162: the worker's after-landing requests reach the run through the journal like any
+    other state, on the first sighting's own capture, labelled as after landing."""
+
+    flight, vehicle = fly(tmp_path, ground)
+    vehicle.step()
+    flight.describe()
+    deferred = flight.vlm.after_landing(11 * S)  # below the in-flight threshold: no request
+    flight.vlm.state(deferred, "pending")
+    vehicle.step()
+    assert sightings(ground)[11]["annotation"]["status"] == "pending"
+    flight.vlm.state(deferred, "completed", raw_output=json.dumps(ANSWER), structured=ANSWER)
+    flight.land()
+    flight.depth_done()
+    for _ in range(3):
+        vehicle.step()
+    final = sightings(ground)
+    assert final[11]["annotation"]["kind"] == "after_landing"
+    assert final[11]["annotation"]["status"] == "completed"
+    assert final[11]["annotation"]["capture_id"] == deferred["capture_id"]
+    assert final[11]["picture"] == "crop"
+    assert final[10]["annotation"]["kind"] == "first_sighting"  # described in flight
+    after = get(ground, f"/annotations?run_id={ground.run_id}&kind=after_landing")
+    assert [(a["capture_time_ns"], a["status"]) for a in after] == [(11 * S, "completed")]
+
+
 # --- acceptance 3: ground loss does not block the vehicle; nothing lost or duplicated --------
 
 

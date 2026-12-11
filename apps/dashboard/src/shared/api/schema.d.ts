@@ -1048,7 +1048,7 @@ export interface components {
        * Kind
        * @enum {string}
        */
-      kind: "first_sighting" | "reinspection" | "periodic";
+      kind: "first_sighting" | "reinspection" | "periodic" | "after_landing";
       /** Uav Id */
       uav_id: string;
       /** Capture Time Ns */
@@ -6071,7 +6071,9 @@ export interface operations {
       query?: {
         /** @description A past run; default: the active run */
         run_id?: string | null;
-        kind?: ("first_sighting" | "reinspection" | "periodic") | null;
+        kind?:
+          | ("first_sighting" | "reinspection" | "periodic" | "after_landing")
+          | null;
         status?: ("pending" | "completed" | "failed" | "skipped") | null;
       };
       header?: never;

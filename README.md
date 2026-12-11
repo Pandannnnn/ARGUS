@@ -22,6 +22,7 @@ ARGUS is an undergraduate thesis project for human-supervised multi-UAV disaster
 | UAV registry, executor telemetry summaries and a fleet board with explicit freshness, availability and one execution slot per UAV | |
 | ROS 2 executor flying authorized missions with one PX4 SITL UAV: local journal, approved-speed route following, local checks, operator abort, ground-link and restart recovery | |
 | Verified one-UAV PX4/Gazebo SITL smoke flight (developer tool, no mission authority) and an optional flood scene for the demo zone | |
+| Asynchronous VLM descriptions of sightings with a development model (not admitted): in flight only first sightings with detector confidence ≥ 0.3 (`annotation-*-v2` settings), every other first sighting described after landing on its in-flight picture, labelled "after landing" in the API and the dashboard's Sightings list | M3 fine-tuned, qualified VLM |
 | Python/frontend checks and lockfiles | Stereo/IMU perception, SLAM and spatial-memory revisions |
 | Architecture and dependency-ordered issue contracts | Three-UAV coordination, interruption recovery and experiments |
 
