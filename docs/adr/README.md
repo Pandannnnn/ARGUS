@@ -35,6 +35,7 @@ See [the approved VLM revision](../decisions/vlm-plan-revision.md) for current l
 - [0020 — Append semantic annotations without changing geometry ownership](0020-asynchronous-semantic-observations.md)
 - [0021 — Qualify public data and fine-tuning before model selection](0021-public-data-and-model-qualification.md)
 - [0022 — Control visual evidence separately in replay and interactive trials](0022-frozen-visual-evidence-and-policy.md)
+- [0028 — Run M2 annotations with labelled, non-admitted development models](0028-non-admitted-development-vlms.md): supplements 0018–0020 and 0022 (M2 owner decisions, 2026-12-10)
 
 ## Approved Run setup revision
 
@@ -53,7 +54,20 @@ The [#75 grill](https://github.com/Pandannnnn/ARGUS/issues/75) (2026-11-10) move
 Owner-approved on 2026-11-25 after [Q1–Q15 and the complete plan](../decisions/slam-plan-revision.md). The current plan is [slam-revision.json](../../planning/slam-revision.json); older records retain their rationale.
 
 - [0025 — Compare complete stereo-inertial pipelines](0025-visual-inertial-pipeline-comparison.md): supersedes 0011's RTAB-first candidate commitment.
-- [0026 — Causal pose history and initialization-only alignment](0026-causal-pose-history-and-initialization.md): refines 0008–0012, reconstruction, resets/rebasing and common quality policy.
+- [0026 — Causal pose history and initialization-only alignment](0026-causal-pose-history-and-initialization.md): refines 0008–0012, reconstruction, resets/rebasing and common quality policy. Amended 2026-12-10: the startup window, and re-fitted alignment versions after corrections inside it.
 - [0027 — Early replay and controlled full-system experiments](0027-replay-first-controlled-experiments.md): supersedes late-only replay ordering while retaining 0015/0019/0022/0023 controls.
 
 Planning/GitHub migration is approved; runtime tasks and model/data/training work remain subject to separate issue-specific approval. Actual acceptance evidence, not ADR status, establishes implemented behavior.
+
+## M2 owner decisions (recorded 2026-12-11)
+
+M2's owner decisions are inventoried in [m2-decision-inventory.md](../decisions/m2-decision-inventory.md) ([#170](https://github.com/Pandannnnn/ARGUS/issues/170)). The architecture-level ones are recorded as dated *Amended* sections, which refine an accepted decision without replacing it, and in one new ADR:
+
+- [0010](0010-flood-sensing-and-metric-projection.md): the frozen person reference and depth rule (v1, then v2), depth after the flight, airborne-only sightings;
+- [0018](0018-required-vlm-and-fine-tuning.md): no pretrained VLM admitted in M2; quantization and forced-valid decoding allowed;
+- [0025](0025-visual-inertial-pipeline-comparison.md): ORB-SLAM3 admitted, VINS-Fusion not admitted as primary history in this scene;
+- [0026](0026-causal-pose-history-and-initialization.md): the startup window, and alignment re-fits as linked versions;
+- [0027](0027-replay-first-controlled-experiments.md): raw-recording retention and the sealed true-path sidecar;
+- [0028](0028-non-admitted-development-vlms.md) (new): the development sample, live stand-in and their limits.
+
+**Standing rule (owner, 2026-12-11):** when a grill or a PR changes or adds an architecture-level decision, that same PR updates or adds the ADR, with the owner's approval. Reviews treat a missing ADR update as blocking.
