@@ -414,6 +414,24 @@ fieldset {
 .route-sketch .landmark {
   fill: var(--warn);
 }
+.route-sketch .slam-path {
+  fill: none;
+  stroke: var(--bad);
+  stroke-width: 0.3;
+  stroke-dasharray: 0.6 0.35;
+  stroke-linejoin: round;
+}
+.slam-resets {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+.slam-resets li {
+  background: var(--alert-bg);
+  border-left: 4px solid var(--warn);
+  padding: 0.4rem 0.75rem;
+}
 .waypoints {
   font-variant-numeric: tabular-nums;
   font-size: 0.9rem;

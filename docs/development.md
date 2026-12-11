@@ -408,6 +408,10 @@ uv run --frozen python experiments/memory/vlm02.py replay-bind --detections … 
 
 Binding attaches each first-sighting result to its sighting as a crop capture with the worker's own capture ID, crop and capture time (late answers stay on the original image), and each periodic result to a frame capture (migration `0014_frame_annotations`); it never creates or changes a sighting or an estimate. Live binding during the flight is #95. The backend serves `GET /api/v1/sightings`, `/api/v1/sightings/{id}/picture` and `/api/v1/annotations` to operators only, and the dashboard shows a read-only "Sightings" list per run. The controlled tests are `packages/vlm/tests/test_vlm_annotation.py` (queues, scheduling, faults) and `apps/backend/tests/test_annotation_binding.py` (binding, API, CLI). See [the M2-VLM02 evidence](evidence/m2-vlm02.md).
 
+### SLAM on the mission page (UI-SLM01)
+
+Once a mission has flown, its page shows the drone's SLAM over each flight window (#165): the tracking state and map session, a warning per map reset with the sightings it left unplaced, "updated N s ago" or a stale / no-SLAM-data state, placed versus unplaced sightings with reasons, and SLAM's aligned path on the route sketch with breaks for unaligned sessions (`GET /api/v1/missions/{id}/slam`, polled every 2 s in flight). It reads only what live sync (#95) received and changes nothing. The controlled tests are `apps/backend/tests/test_slam_view.py` and `apps/dashboard/src/features/spatial-memory/SlamPanel.test.tsx`; the real session over M2-QA01's recorded run is [UI-SLM01](evidence/ui-slm01.md).
+
 ## Raw stereo/IMU record and replay (M5-REP01, manual)
 
 `experiments/replay/raw_replay.py` records the rig's allowlisted raw inputs from a running `x500_stereo` stack, seals and checks them, and replays them at 1×. Commands and archive layout are in [its README](../experiments/replay/README.md); results are in [the M5-REP01 evidence](evidence/m5-rep01.md). Its controlled tests are part of `pytest`.

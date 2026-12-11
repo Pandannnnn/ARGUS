@@ -42,6 +42,7 @@ EXPECTED_PATHS = {
     "/api/v1/missions/manual": {"post"},
     "/api/v1/missions/{mission_id}": {"get"},
     "/api/v1/missions/{mission_id}/review": {"post"},
+    "/api/v1/missions/{mission_id}/slam": {"get"},
     "/api/v1/missions/{mission_id}/approve": {"post"},
     "/api/v1/missions/{mission_id}/dispatch": {"post"},
     "/api/v1/executors/{uav_id}/commands/claim": {"post"},

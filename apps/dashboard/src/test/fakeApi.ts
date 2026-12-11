@@ -247,6 +247,8 @@ export function makeState() {
     analyses: [] as Json[],
     sightings: [] as Json[],
     syncStreams: [] as Json[],
+    /** `GET /missions/{id}/slam`: each flight's SLAM, newest first (#167). */
+    slam: [] as Json[],
     failNext: new Map<string, { status: number; body: Json }>(),
     offline: false,
     calls: [] as {
@@ -428,6 +430,7 @@ export function installFakeApi(state: FakeState) {
       if (!target) return refuse(404, "not_found", "no such mission");
       const action = missionPath[2];
       if (!action && method === "GET") return reply(200, target);
+      if (action === "/slam" && method === "GET") return reply(200, state.slam);
       if (
         body?.expected_revision !== undefined &&
         body.expected_revision !== target.current_revision
@@ -544,6 +547,113 @@ export function execution(state: string, extra: Json = {}): Json {
     updated_at: T,
     abort: null,
     ...extra,
+  };
+}
+
+const SESSION_A = "ee60a605-f376-4b92-8924-e6f563fd3821";
+const SESSION_B = "413bd872-4faa-49f6-8e85-b7e8c2247082";
+const S = 1_000_000_000;
+
+/** One flight's SLAM as `GET /missions/{id}/slam` shows it (#167): tracking in session A,
+ * then a reset into session B with no alignment; `overrides` replace any field. */
+export function slamFlight(overrides: Json = {}): Json {
+  const point = (t: number, east_m: number, north_m: number) => ({
+    t_ns: t * S,
+    east_m,
+    north_m,
+    up_m: 5,
+  });
+  return {
+    uav_id: "uav-1",
+    execution_id: EXECUTION_ID,
+    window: { start_ns: 100 * S, end_ns: null, ended: false },
+    estimator: {
+      estimator_instance_id: "orbslam3-a",
+      pipeline: "orb-slam3 stereo-inertial",
+    },
+    freshness: "live",
+    updated_at: T,
+    age_s: 1,
+    stale_after_s: 10,
+    latest_record_ns: 230 * S,
+    tracking: "tracking",
+    tracking_since_ns: 220 * S,
+    native_reason: "ORB-SLAM3 Tracking::NOT_INITIALIZED -> OK",
+    session: {
+      map_session_id: SESSION_B,
+      index: 2,
+      started_ns: 217 * S,
+      started_by: "reset",
+      aligned: false,
+    },
+    sessions: [
+      {
+        map_session_id: SESSION_A,
+        index: 1,
+        started_ns: 0,
+        started_by: "start",
+        aligned: true,
+      },
+      {
+        map_session_id: SESSION_B,
+        index: 2,
+        started_ns: 217 * S,
+        started_by: "reset",
+        aligned: false,
+      },
+    ],
+    alignment: {
+      status: "aligned",
+      version: 3,
+      map_session_id: SESSION_A,
+      detail: null,
+    },
+    resets: [
+      {
+        time_ns: 217 * S,
+        received_at: T,
+        map_session_id: SESSION_B,
+        previous_session_id: SESSION_A,
+        tracking: "lost",
+        native_reason: "ORB-SLAM3 new_map",
+        unplaced_sightings: 14,
+      },
+    ],
+    placement: {
+      sightings: 20,
+      placed: 5,
+      unplaced: 15,
+      reasons: { session_reset: 14, depth_unavailable: 1 },
+    },
+    path: {
+      poses: 40,
+      drawn_poses: 20,
+      points: 4,
+      downsampled: true,
+      segments: [
+        [point(170, -9, -9), point(180, 9, -9)],
+        [point(200, 9, -5), point(210, -9, -5)],
+      ],
+      breaks: [
+        {
+          from_ns: 180 * S,
+          to_ns: 200 * S,
+          reason: "no_poses",
+          first_pose_ns: 200 * S,
+          poses: 0,
+          map_session_id: SESSION_A,
+        },
+        {
+          from_ns: 210 * S,
+          to_ns: null,
+          reason: "unaligned_session",
+          first_pose_ns: 217 * S,
+          poses: 20,
+          map_session_id: SESSION_B,
+        },
+      ],
+    },
+    ...overrides,
   };
 }
 

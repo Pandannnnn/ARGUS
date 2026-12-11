@@ -7,9 +7,10 @@ import type {
   MissionView,
   ReportView,
   RevisionView,
+  SlamView,
   ZoneView,
 } from "../../shared/api/types";
-import { usePoll } from "../../shared/poll";
+import { BACKGROUND_INTERVAL_MS, usePoll } from "../../shared/poll";
 import { Confirm } from "../../shared/ui/confirm";
 import { Panel, clock } from "../../shared/ui/panel";
 import {
@@ -18,6 +19,7 @@ import {
   Status,
   labelled,
 } from "../../shared/ui/status";
+import { SLAM_LIVE_INTERVAL_MS, SlamPanel } from "../spatial-memory/SlamPanel";
 import { FlightCard, openExecution } from "./ActiveFlight";
 import {
   MissionFields,
@@ -73,6 +75,19 @@ export function MissionPage({ missionId }: { missionId: string }) {
     60000,
     "zones",
   );
+  const flown = (view?.executions.length ?? 0) > 0;
+  const slam = usePoll(
+    () =>
+      flown
+        ? request<SlamView[]>("GET", `/missions/${missionId}/slam`)
+        : Promise.resolve([]),
+    fast ? SLAM_LIVE_INTERVAL_MS : BACKGROUND_INTERVAL_MS,
+    `slam-${missionId}-${flown}`,
+  );
+  // SLAM's aligned path of the newest flight, for the route sketch (#167).
+  const slamPath = (slam.data?.[0]?.path.segments ?? []).map((segment) =>
+    segment.map((p) => [p.east_m, p.north_m] as [number, number]),
+  );
 
   if (!view) {
     return (
@@ -126,6 +141,15 @@ export function MissionPage({ missionId }: { missionId: string }) {
           execution={flying}
           uav={fleet.data?.uavs.find((u) => u.uav_id === flying.uav_id)}
           onChanged={() => void mission.refresh()}
+        />
+      ) : null}
+
+      {flown ? (
+        <SlamPanel
+          flights={slam.data}
+          updatedAt={slam.updatedAt}
+          polledAt={slam.updatedAt}
+          error={slam.error}
         />
       ) : null}
 
@@ -206,7 +230,11 @@ export function MissionPage({ missionId }: { missionId: string }) {
       </Panel>
 
       {current ? (
-        <EnvelopePanel revision={current} updatedAt={mission.updatedAt} />
+        <EnvelopePanel
+          revision={current}
+          updatedAt={mission.updatedAt}
+          slamPath={slamPath}
+        />
       ) : null}
 
       <Panel id="history" title="History" updatedAt={mission.updatedAt}>
@@ -257,9 +285,11 @@ export function MissionPage({ missionId }: { missionId: string }) {
 function EnvelopePanel({
   revision,
   updatedAt,
+  slamPath,
 }: {
   revision: RevisionView;
   updatedAt: number | undefined;
+  slamPath: [number, number][][];
 }) {
   const { envelope, route } = revision;
   return (
@@ -273,6 +303,7 @@ function EnvelopePanel({
           polygon={envelope.zone.polygon_m as [number, number][]}
           route={route}
           survey={envelope.survey}
+          slamPath={slamPath}
         />
         <dl className="facts">
           <div>

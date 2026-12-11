@@ -1,14 +1,22 @@
 import type { CompiledRoute, SurveySelection } from "../../shared/api/types";
 
-/** A top-down sketch of the zone and the compiled route (mission_enu metres; north up). */
+const NO_PATH: [number, number][][] = [];
+
+/**
+ * A top-down sketch of the zone and the compiled route (mission_enu metres; north up), with
+ * SLAM's aligned estimated path when a flight has one (#167): each segment is drawn on its
+ * own, so a break (a new, unaligned map session, a gap) stays a gap.
+ */
 export function RouteSketch({
   polygon,
   route,
   survey,
+  slamPath = NO_PATH,
 }: {
   polygon: [number, number][];
   route: CompiledRoute | null | undefined;
   survey?: SurveySelection | null;
+  slamPath?: [number, number][][];
 }) {
   const points =
     route?.waypoints.map((w) => [w.position.east_m, w.position.north_m]) ?? [];
@@ -25,6 +33,7 @@ export function RouteSketch({
     ...points,
     ...corridor,
     ...(landmark ? [landmark] : []),
+    ...slamPath.flat(),
   ];
   if (all.length === 0) return null;
   const xs = all.map(([x]) => x);
@@ -44,7 +53,11 @@ export function RouteSketch({
       <svg
         viewBox={`${minX} ${minY} ${maxX - minX} ${maxY - minY}`}
         role="img"
-        aria-label={`Zone outline with the compiled route of ${points.length} waypoints`}
+        aria-label={`Zone outline with the compiled route of ${points.length} waypoints${
+          slamPath.length
+            ? ` and SLAM's estimated path in ${slamPath.length} segment${slamPath.length > 1 ? "s" : ""}`
+            : ""
+        }`}
       >
         <polygon
           className="zone"
@@ -57,6 +70,25 @@ export function RouteSketch({
           />
         ) : null}
         {path ? <path className="route" d={path} /> : null}
+        {slamPath.map((segment) =>
+          segment.length > 1 ? (
+            <polyline
+              key={`${segment[0].join(",")}-${segment.at(-1)?.join(",")}-${segment.length}`}
+              className="slam-path"
+              data-testid="slam-path"
+              points={segment.map(([x, y]) => `${x},${flip(y)}`).join(" ")}
+            />
+          ) : (
+            <circle
+              key={segment[0].join(",")}
+              className="slam-path"
+              data-testid="slam-path"
+              cx={segment[0][0]}
+              cy={flip(segment[0][1])}
+              r={0.3}
+            />
+          ),
+        )}
         {start ? (
           <circle
             className="launch"
@@ -79,8 +111,11 @@ export function RouteSketch({
       <figcaption className="supporting">
         Top-down, north up, metres in the mission frame. ● launch point
         {landmark ? ", ◆ landmark" : ""}
-        {corridor.length ? ", wide band: corridor centre line" : ""}. Not a map:
-        obstacles are not shown.
+        {corridor.length ? ", wide band: corridor centre line" : ""}
+        {slamPath.length
+          ? ", dashed line: SLAM's estimated path (aligned positions only; a gap is a break)"
+          : ""}
+        . Not a map: obstacles are not shown.
       </figcaption>
     </figure>
   );
