@@ -22,7 +22,8 @@ const ANNOTATION_STATE: Record<string, [Tone, string]> = {
 };
 
 /**
- * The run's sightings, newest first: read-only, with the VLM's description and its state.
+ * The run's sightings, newest first: read-only, with the VLM's description and its state
+ * (in flight, or after landing for a sighting the model had no time for in flight, #162).
  * Refreshed every 5 s while the run is active (live synchronization, #95), with the
  * executors' journal streams: how far they have arrived, what waits and what the vehicle
  * refused (buffer full).
@@ -151,10 +152,14 @@ function Sighting({ sighting }: { sighting: SightingView }) {
 function Description({ annotation }: { annotation: AnnotationView | null }) {
   if (!annotation)
     return <p className="supporting">No description requested.</p>;
-  const [tone, text] = ANNOTATION_STATE[annotation.status] ?? [
+  const [tone, state] = ANNOTATION_STATE[annotation.status] ?? [
     "muted",
     annotation.status,
   ];
+  // #162: a first sighting without an in-flight description is described after landing,
+  // on the picture taken in flight.
+  const text =
+    annotation.kind === "after_landing" ? `${state} after landing` : state;
   const answer = annotation.answer as Record<string, unknown> | null;
   return (
     <p>

@@ -91,7 +91,8 @@ def frame_rgb(seed: int) -> np.ndarray:
 
 
 def detector_run(folder: Path, times_ns, rows, conditions=None, close=True):
-    """A real #87 run folder: run.json, frames/*.png and detections.jsonl."""
+    """A real #87 run folder: run.json, frames/*.png and detections.jsonl. ``rows`` are the
+    same for every frame, or a function of the capture time giving each frame's own."""
 
     config = load_detector_config(DETECTOR_CONFIG)
     writer = RunWriter(
@@ -104,9 +105,10 @@ def detector_run(folder: Path, times_ns, rows, conditions=None, close=True):
             "camera_frame": CAMERA,
         },
     )
-    processor = FrameProcessor(config, StubDetector(rows), writer, UAV, CAMERA)
+    processor = FrameProcessor(config, StubDetector([]), writer, UAV, CAMERA)
     records = []
     for t in times_ns:
+        processor.model = StubDetector(rows(t) if callable(rows) else rows)
         records.append(
             processor.process(
                 Frame(

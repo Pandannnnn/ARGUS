@@ -811,6 +811,50 @@ describe("operator tools", () => {
     ).toHaveLength(0);
   });
 
+  it("labels descriptions made after landing next to in-flight ones (#162)", async () => {
+    signedIn();
+    const state = makeState();
+    state.sightings = [
+      sighting(),
+      sighting({
+        observation_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        capture_time_ns: 48_000_000_000,
+        confidence: 0.21,
+        annotation: {
+          ...sighting().annotation,
+          annotation_id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+          kind: "after_landing",
+        },
+      }),
+      sighting({
+        observation_id: "ffffffff-ffff-4fff-8fff-ffffffffffff",
+        capture_time_ns: 40_000_000_000,
+        annotation_requests: 2,
+        annotation: {
+          ...sighting().annotation,
+          annotation_id: "abababab-abab-4bab-8bab-abababababab",
+          kind: "after_landing",
+          status: "skipped",
+          reason: "run_ended",
+          answer: null,
+          raw_output: null,
+        },
+      }),
+    ];
+    setup(state);
+    const panel = await screen.findByRole("region", {
+      name: /Sightings \(3\)/,
+    });
+    expect(await within(panel).findByText("Described")).toBeInTheDocument();
+    expect(
+      within(panel).getByText("Described after landing"),
+    ).toBeInTheDocument();
+    expect(
+      within(panel).getByText("Not described after landing"),
+    ).toBeInTheDocument();
+    expect(within(panel).getByText(/run ended/)).toBeInTheDocument();
+  });
+
   it("shows live-synchronized sightings with depth and description pending, and the vehicle's refusals", async () => {
     signedIn();
     const state = makeState();

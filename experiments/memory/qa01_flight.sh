@@ -32,6 +32,10 @@
 #  7. after landing: the recorder stops by itself, ORB-SLAM3, the detector and the worker stop;
 #     depth from the recording's stereo bag (#92/#147) while the executor still journals, so
 #     depth joins the live sightings as updates; the journal synchronizes;
+#     with QA01_VLM_SETTINGS=config/vlm/annotation-live-standin-v2.json (#162), the worker
+#     follows the timeline, describes in flight only first sightings of confidence >= 0.3 and,
+#     once PX4 reports landed and disarmed, every first sighting without an in-flight
+#     description; the script waits up to QA01_CATCH_UP_S (default 1800) for it to finish;
 #  8. read-back, #91's pass marks, the run ended and exported, everything stopped.
 #
 # Outputs (git-ignored): /home/pandan/ARGUS/data/runs/<name>/ (backend, stack, det, dpt, vlm,
@@ -51,6 +55,8 @@ SLAM_INSTALL="${QA01_SLAM_INSTALL:-$HOME/argus-deps/orbslam3/argus_install_151}"
 PW_DIR="${PLAYWRIGHT_DIR:-$HOME/folio}"
 API=http://127.0.0.1:8000
 REPORT="Flooding everywhere in the zone; families could be anywhere."
+VLM_SETTINGS="${QA01_VLM_SETTINGS:-config/vlm/annotation-live-standin-v1.json}"
+CATCH_UP_S="${QA01_CATCH_UP_S:-1800}"
 PY="$ROOT/.venv/bin/python"
 BIN="$ROOT/.venv/bin"
 cd "$ROOT" || exit 2
@@ -223,8 +229,12 @@ REVIEW_RC=$?
 [ "$REVIEW_RC" = 0 ] || fail "no reviewable lawnmower proposal (exit $REVIEW_RC): $E/review/proposal.json"
 
 # ---------------------------------------------------------------- 5. worker, detector, recorder
-"$BIN/argus-vlm" annotate --settings config/vlm/annotation-live-standin-v1.json --weights "$G" \
-  --detector-run "$E/det" --out "$E/vlm" --gpu-duty 0.5 --duration-s 1800 > "$E/vlm.log" 2>&1 &
+# With #162's v2 settings the worker's own limit also covers the after-landing catch-up.
+CATCHING_UP=0 VLM_LIMIT_S=1800
+grep -q '"after_landing"' "$VLM_SETTINGS" && { CATCHING_UP=1; VLM_LIMIT_S=$((1800 + CATCH_UP_S)); }
+"$BIN/argus-vlm" annotate --settings "$VLM_SETTINGS" --weights "$G" \
+  --detector-run "$E/det" --out "$E/vlm" --gpu-duty 0.5 --duration-s "$VLM_LIMIT_S" \
+  --flight-timeline "$R/timeline.jsonl" > "$E/vlm.log" 2>&1 &
 VLM=$!
 until_log "$E/vlm.log" "model ready|model unavailable" 600 "$VLM"
 grep -E "model (ready|unavailable)" "$E/vlm.log"
@@ -264,10 +274,22 @@ say "landed and disarmed: $(tail -1 "$R/timeline.jsonl")"
 wait "$REC"; say "recorder exit $?"; REC=""
 touch "$E/slam/stop"; wait "$ADAPTER"; say "ORB-SLAM3 adapter exit $?"; ADAPTER=""
 kill -INT "$DET"; wait "$DET"; say "detector exit $?"; DET=""
-touch "$E/vlm/stop"; wait "$VLM"; say "worker exit $?"; VLM=""
+if [ "$CATCHING_UP" = 0 ]; then
+  touch "$E/vlm/stop"; wait "$VLM"; say "worker exit $?"; VLM=""
+else
+  grep -E "flight ended|after landing" "$E/vlm.log"
+  say "the worker describes after landing (#162) while depth runs; up to $CATCH_UP_S s"
+fi
 "$BIN/argus-depth" bag --bag "$A/bag" --detections "$E/det" --out "$E/dpt" \
   --calibration "$A/calibration.json" > "$E/dpt.log" 2>&1
 say "depth from the recording's stereo bag: exit $?"
+if [ "$CATCHING_UP" = 1 ]; then
+  DEADLINE=$((SECONDS + CATCH_UP_S))
+  while alive "$VLM" && [ $SECONDS -lt $DEADLINE ]; do sleep 5; done
+  alive "$VLM" && { say "catch-up limit reached: stopping the worker (the rest: run_ended)"; touch "$E/vlm/stop"; }
+  wait "$VLM"; say "worker exit $?"; VLM=""
+  grep -E "flight ended|after landing" "$E/vlm.log"
+fi
 QA wait-sync --api "$API" --run-id "$RUN_ID" --journal "$R/executor/observation-journal.sqlite" \
   || say "WARNING: the journal did not fully synchronize; see GET /api/v1/sync"
 
@@ -295,6 +317,9 @@ ui = json.loads((e / "ui" / "summary.json").read_text())
 print("dashboard session ok:", ui.get("ok"))
 s = json.loads((e / "sightings.json").read_text())
 print("sightings:", len(s), "resolved:", sum(x["status"] == "resolved" for x in s))
+v = json.loads((e / "vlm" / "summary.json").read_text())
+print("annotation requests by kind and state:", v["by_kind"], "reasons:", v["reasons"])
+print("deferred in flight (#162):", v.get("deferred_in_flight"), "after landing:", v["run"].get("after_landing"))
 PY
 du -sh "$E" "$A"
 df -h /mnt/c | tail -1
