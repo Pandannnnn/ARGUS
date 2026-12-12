@@ -2,7 +2,17 @@
 
 Issue: [#167](https://github.com/Pandannnnn/ARGUS/issues/167). The contract is the issue's "Settled requirements" section (owner, 2026-12-11). It builds on #165 (a mission's flight windows) and reads what #95's live sync received.
 
-**Status: the controlled checks pass, and one real dashboard session over the recorded M2-QA01 run (`qa01-live-2`, ORB-SLAM3 with 8 map resets) passed.** **The combined live run `combo-live-1` was flown on 2026-12-11 and ended in a PX4 failsafe** (*Live run `combo-live-1`*). The page showed tracking, alignment, 10 resets, a real stale alert, "Flight ended" and `same: true` placement. Whether the run counts is the owner's decision.
+**Status: every acceptance criterion is met.**
+- The controlled checks pass.
+- One real dashboard session over the recorded M2-QA01 run (`qa01-live-2`, ORB-SLAM3 with 8 map resets) passed.
+- The combined live run `combo-live-1` (2026-12-11) is this issue's live evidence, by the [owner decision, 2026-12-12](https://github.com/Pandannnnn/ARGUS/issues/167#issuecomment-7645468304). With the mission page open, it showed:
+  - Tracking, an aligned session and the path;
+  - 10 reset warnings with their unplaced counts;
+  - a real stale alert during a simulator stall;
+  - "Flight ended";
+  - placement equal to the sightings API (`same: true`).
+
+  The run's PX4 failsafe, its four failed #91 pass marks and its other run problems are limits of the 8 GB reference laptop (*Limitations*), as in #101. It is not re-flown.
 
 ## What was built
 
@@ -28,7 +38,8 @@ Issue: [#167](https://github.com/Pandannnnn/ARGUS/issues/167). The contract is t
 | SLAM's path next to the planned route: aligned mission-frame positions only; an unaligned new session is a break | `path.segments` / `path.breaks`; `RouteSketch` | pytest `test_the_path_is_aligned_mission_positions_with_breaks` (exact mission points through a 90° alignment and a rebase; initializing and unaligned-session breaks), `test_a_gap_in_poses_breaks_the_line_and_the_path_is_downsampled`; Vitest (one line per segment); real session |
 | Online data only; no evaluator-only data (tested) | reads `sync_entries` and estimates only | pytest `test_the_view_reads_no_file_and_changes_nothing` (every file open refused during the call, cache cleared first), `test_the_slam_view_names_no_truth_or_simulator_source_and_no_decision`, and the existing `test_spatial_memory_code_reads_no_evaluation_or_simulator_truth` (globs every Spatial Memory module, now this one too) |
 | Display only | GET route; no writes | pytest: no new, dirty or deleted rows, no run event, sync entry states unchanged |
-| Updates during the flight | 2 s poll while an execution is open | Vitest: a new reset and state appear without a reload. Live flight: [Live check](#live-check-machine-tab) |
+| Updates during the flight | 2 s poll while an execution is open | Vitest: a new reset and state appear without a reload. Live: `combo-live-1` (in flight: Tracking, an aligned session, the path, a real stale alert; after landing: "Flight ended") |
+| AC: backend and component tests with controlled SLAM records (tracking, a reset, a degraded stretch), and one live run with screenshots | **Met** | `test_slam_view.py`, `SlamPanel.test.tsx`; live run `combo-live-1` with screenshots in flight, after landing and after the catch-up, accepted by the [owner decision, 2026-12-12](https://github.com/Pandannnnn/ARGUS/issues/167#issuecomment-7645468304) |
 
 ## Controlled checks
 
@@ -71,7 +82,7 @@ CONSOLE_URL=http://127.0.0.1:5267 USERNAME=slm01 PASSWORD=… MISSION_ID=9d0491e
 
 ## Live check (machine tab)
 
-Still open: watch the section update during a real flight. One combined live run, `combo-live-1`, is the live evidence for both #162 (M2-VLM03 acceptance 4: the in-flight filter and the after-landing catch-up) and this issue (the live mission page). It is #101's script with #162's v2 stand-in settings. Prerequisites are those of [M2-VLM03's live steps](m2-vlm03.md#live-steps) and [M2-QA01's live steps](m2-qa01.md) 1: the builds, scene and Fuel cache, the model extra, the dashboard's modules, the OpenClaw gateway in another terminal, Playwright in `$HOME/folio`, about 8 GB free on `/mnt/c`, and the whole laptop. Only one SITL stack runs at a time. Run it from a checkout that holds #162, #165 and #167: this branch, or `main` once they are merged.
+These are the steps `combo-live-1` followed (*Live run `combo-live-1`*). One combined live run, `combo-live-1`, is the live evidence for both #162 (M2-VLM03 acceptance 4: the in-flight filter and the after-landing catch-up) and this issue (the live mission page). It is #101's script with #162's v2 stand-in settings. Prerequisites are those of [M2-VLM03's live steps](m2-vlm03.md#live-steps) and [M2-QA01's live steps](m2-qa01.md) 1: the builds, scene and Fuel cache, the model extra, the dashboard's modules, the OpenClaw gateway in another terminal, Playwright in `$HOME/folio`, about 8 GB free on `/mnt/c`, and the whole laptop. Only one SITL stack runs at a time. Run it from a checkout that holds #162, #165 and #167: this branch, or `main` once they are merged.
 
 **Terminal 1: the run.** It holds the exclusive heavy lock for the whole run.
 
@@ -127,7 +138,7 @@ uv run --frozen argus-admin principals set-password --name watch --principal-id 
 
 Then delete the recording's bag and `.ulg` files (`data/replay/combo-live-1`) once the numbers are taken.
 
-## Live run `combo-live-1` (2026-12-11): flown; PX4 failsafe; whether it counts is the owner's decision
+## Live run `combo-live-1` (2026-12-11): this issue's live evidence (owner decision)
 
 Machine tab, at `bdb870f` (#167 with #165 and #162; clean tree). The flight is the combined live evidence for #162 (M2-VLM03 acceptance 4) and #167. It ran the steps of *Live check (machine tab)* in `ui-slm01.md`.
 - The command was `QA01_VLM_SETTINGS=config/vlm/annotation-live-standin-v2.json QA01_CATCH_UP_S=1800 QA01_APPROVE_CHECKED_ROUTE=1 flock … qa01_flight.sh combo-live-1`, under the heavy lock, outside the loopback namespace, with the shared OpenClaw gateway.
@@ -180,7 +191,7 @@ Machine tab, at `bdb870f` (#167 with #165 and #162; clean tree). The flight is t
 **Sightings:** 1,182, of which 260 resolved. Unresolved: `session_reset` 681, `depth_unavailable` 204, `pose_not_yet_available` 36, `tracking_lost` 1.
 
 **Findings:**
-- **The flight was not completed.** The PX4 offboard-loss failsafe and the 21.7 s simulator stall came under the heaviest load yet: live sync, detector, ORB-SLAM3, the stand-in VLM in flight, then the after-landing catch-up beside depth. This is the same pattern as `m2run01-live-1` and M2-QA01, so the reference laptop is at its edge. Whether `combo-live-1` counts for the two acceptance items is the owner's decision; it was not re-flown.
+- **The flight was not completed.** The PX4 offboard-loss failsafe and the 21.7 s simulator stall came under the heaviest load yet: live sync, detector, ORB-SLAM3, the stand-in VLM in flight, then the after-landing catch-up beside depth. This is the same pattern as `m2run01-live-1` and M2-QA01, so the reference laptop is at its edge. By the [owner decision, 2026-12-12](https://github.com/Pandannnnn/ARGUS/issues/167#issuecomment-7645468304), `combo-live-1` counts as this issue's live evidence, with these problems recorded as the laptop's limits; it is not re-flown.
 - **SQLite contention under live sync.** The backend log has 66 `database is locked` errors and 9 HTTP 500 responses during the flight:
   - fleet and mission reads;
   - one `GET /sightings?mission_id=`;
@@ -188,9 +199,23 @@ Machine tab, at `bdb870f` (#167 with #165 and #162; clean tree). The flight is t
 
   The report poller also failed to take the write lock once. The second in-flight screenshot set failed on one of these 500s.
 
-**Kept until the owner's decision:** `data/runs/combo-live-1/` (427 MB) and the recording `data/replay/combo-live-1/` (374 MB).
+**Kept:** `data/runs/combo-live-1/` (427 MB, with the screenshots) and the recording `data/replay/combo-live-1/` (374 MB). Its bag can be deleted once #162's and this issue's PRs no longer need it.
 
 ## Limitations
+
+**Limits of the 8 GB reference laptop seen in `combo-live-1`.** These are recorded as limits, not as failures of this issue, as #101 recorded its own ([owner decision, 2026-12-12](https://github.com/Pandannnnn/ARGUS/issues/167#issuecomment-7645468304)):
+- **PX4 failsafe:** `offboard_control_signal_lost` (AUTO_RTL) about 4.5 min into the roughly 7 min route. The vehicle landed and disarmed by itself, and the execution ended `failed`.
+- **All four #91 pass marks failed:**
+  - the failsafe;
+  - mean real-time factor 0.839 over the armed span;
+  - ORB-SLAM3 delay growth of 135 ms, with 801 of 7,580 frames dropped;
+  - swap growth of 1,618 MB.
+- **The recording's verdict failed:** a 21.7 s IMU arrival gap (a simulator stall), and a mean real-time factor of 0.696.
+- **ORB-SLAM3 reset its map 10 times in about 2.5 min of tracking.** Only 814 of 2,263 poses were in the aligned session, and 681 of 1,182 sightings stayed unresolved as `session_reset`.
+- **SQLite contention under live sync:** 66 `database is locked` errors and 9 HTTP 500 responses during the flight. The affected requests were fleet and mission reads, one `GET /sightings?mission_id=` and one executor sync, which was retried. One in-flight screenshot set failed on one of these responses. The SLAM view itself only reads: its request opens no write transaction.
+- **#162 (VLM catch-up):** the after-landing catch-up did not finish. Of 225 owed descriptions, the owner's wrap-up stopped it at 101, and 124 ended unstarted as `skipped: run_ended`.
+
+**Limits of the view:**
 
 - The path is the estimator's pose samples as delivered; later historical corrections are not redrawn (#102/#106). Merges reconnecting a reset session are not applied, like the projection: such a session stays a break.
 - The first read after a backend restart parses the UAV's whole SLAM stream (3.5 s for this run); later reads only add new records.
