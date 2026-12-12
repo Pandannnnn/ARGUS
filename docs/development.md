@@ -616,6 +616,22 @@ flock ~/.local/share/argus-watch/heavy.lock bash experiments/memory/qa01_flight.
 
 Afterwards, `experiments/memory/qa01.py replay|match|hashes` reproduce the run from its recording and match the sightings by image fingerprint. `experiments/evaluation/qa01_truth.py` compares them with the evaluator-only answer key and the sealed true path, as a report only. `sitl_executor.sh external` passes `ARGUS_EXECUTOR_LAUNCH_ARGS` (`name:=value` pairs) to the executor's launch, which is how the run starts the observation journal.
 
+## Running M2 in simulation (DOC-M2RUN01, manual)
+
+For an operator run of the same pipeline, follow README's [Run M2 in simulation](../README.md#run-m2-in-simulation) (#164). There the operator does Run setup, the start, the review, approval and dispatch in the dashboard. `simulation/scripts/m2_run.sh` has one subcommand per terminal:
+- `up`: the launcher (backend and dashboard);
+- `stack`, `slam`, `perception` and `report`;
+- `view`: the optional 3D view, with a load warning.
+
+`simulation/scripts/m2_preflight.py` (`m2_run.sh preflight`) checks the machine first and names the fix for each problem:
+- an installed executor or ORB-SLAM3 adapter that differs from the checkout's source;
+- an ORB-SLAM3 node older than its source;
+- a scene that does not name the Harmonic render plugin or is out of date;
+- a missing model extra, people models, build, weights or gateway;
+- busy ports, another heavy job or the heavy-job lock, and low disk space.
+
+Its controlled tests are `simulation/tests/test_m2_preflight.py`; the record is [DOC-M2RUN01](evidence/doc-m2run01.md).
+
 ## Simulation smoke test (manual, not CI)
 
 The one-UAV PX4/Gazebo/ROS 2 SITL stack and its exact pins are recorded in [the M1-SIM01 evidence](evidence/m1-sim01.md). After the one-time host setup and builds described there, `bash simulation/scripts/sitl_smoke.sh` runs a clean-state takeoff/box/landing and retains its artifacts under the ignored `data/runs/`. It exits 0 only when the route summary passes. It refuses to start while another PX4/Gazebo/agent stack is running or when PX4, the XRCE Agent or `px4_msgs` differ from the pinned commits, and only stops the processes it started. `ARGUS_SMOKE_TIMEOUT_S` (default 600) bounds the flight in wall-clock seconds, and `ARGUS_SMOKE_ROUTE` selects another route file (copied into the run directory). The smoke node has no ARGUS mission authority. CI builds `px4_msgs`, `argus_bringup` and `argus_executor` and runs their tests, but never runs the simulator.
