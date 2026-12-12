@@ -6,6 +6,10 @@ landing (#165), from the flight windows Missions derives from its execution even
 Operator only (``run:manage``): the descriptions come from a development model that is not
 admitted, so they are for inspection and never reach OpenClaw's context or any decision.
 
+``GET /missions/{id}/slam`` (#167) shows, per flight of the mission, its drone's SLAM: tracking
+state, map sessions and resets, how many sightings are placed and SLAM's aligned path. Online
+data only (:mod:`slam_view`); display only.
+
 Live synchronization (#95): ``POST /executors/{id}/sync`` is the one write, by that UAV's
 executor only: a batch of its observation journal, acknowledged contiguously
 (:mod:`live_sync`). ``GET /sync`` shows each stream's progress to the operator.
@@ -25,6 +29,7 @@ from argus_backend.features.spatial_memory.queries import (
     picture_artifact,
     sighting_views,
 )
+from argus_backend.features.spatial_memory.slam_view import TimeWindow, slam_view
 from argus_backend.infrastructure.auth import require_executor_for, require_scope
 from argus_backend.infrastructure.database import DbSession
 from argus_backend.infrastructure.rejections import RejectionError
@@ -153,6 +158,129 @@ class PictureView(_Model):
     data_base64: str
 
 
+Tracking = Literal["initializing", "tracking", "degraded", "lost", "unavailable"]
+
+
+class SlamWindowView(_Model):
+    start_ns: int | None
+    end_ns: int | None
+    """None while the flight has no landing report."""
+    ended: bool
+
+
+class SlamEstimatorView(_Model):
+    estimator_instance_id: str
+    pipeline: str
+
+
+class SlamSessionView(_Model):
+    """A map session current during the flight; the first one may have started before it."""
+
+    map_session_id: str
+    index: int
+    """1 for the session current at dispatch, then one more per new session."""
+    started_ns: int
+    started_by: Literal["start", "reset"]
+    aligned: bool
+    """The startup alignment covers it, so its positions are in the mission frame."""
+
+
+class SlamAlignmentView(_Model):
+    status: Literal["aligned", "alignment_missing", "none", "unusable"]
+    version: int | None
+    map_session_id: str | None
+    """The session the alignment covers."""
+    detail: str | None
+
+
+class SlamResetView(_Model):
+    """A reset: the estimator started a new, disconnected map session."""
+
+    time_ns: int
+    received_at: datetime | None
+    map_session_id: str
+    previous_session_id: str | None
+    tracking: Tracking
+    native_reason: str | None
+    unplaced_sightings: int
+    """Sightings captured in the new session (until the next reset) whose position is
+    unresolved for this reason (``session_reset``)."""
+
+
+class PlacementView(_Model):
+    """The flight's sightings by their latest estimate, as ``GET /sightings`` shows them."""
+
+    sightings: int
+    placed: int
+    unplaced: int
+    reasons: dict[str, int]
+    """Unplaced sightings by their unresolved reason."""
+
+
+class PathPointView(_Model):
+    t_ns: int
+    east_m: float
+    north_m: float
+    up_m: float
+
+
+class PathBreakView(_Model):
+    """Where SLAM's path is not drawn, and why."""
+
+    from_ns: int | None
+    """The last drawn point before it (None: from the start)."""
+    to_ns: int | None
+    """The next drawn point (None: to the end so far)."""
+    reason: Literal[
+        "awaiting_alignment",
+        "alignment_missing",
+        "unaligned_session",
+        "initializing",
+        "no_poses",
+    ]
+    first_pose_ns: int
+    poses: int
+    """Pose samples not drawn in it (0 for a gap with no poses)."""
+    map_session_id: str | None
+
+
+class SlamPathView(_Model):
+    """SLAM's estimated path in the mission frame: aligned poses only, downsampled."""
+
+    poses: int
+    drawn_poses: int
+    points: int
+    downsampled: bool
+    segments: list[list[PathPointView]]
+    breaks: list[PathBreakView]
+
+
+class SlamView(_Model):
+    """One flight's SLAM, from the records the live sync received (#95, #167)."""
+
+    uav_id: str
+    execution_id: UUID | None = None
+    window: SlamWindowView
+    estimator: SlamEstimatorView | None
+    freshness: Literal["live", "stale", "ended", "no_data"]
+    """``stale``: flying, but no SLAM record arrived for ``stale_after_s``; ``no_data``: no
+    SLAM record covers this flight."""
+    updated_at: datetime | None
+    """When the ground last received a SLAM record of this UAV."""
+    age_s: float | None
+    stale_after_s: float
+    latest_record_ns: int | None
+    tracking: Tracking | None
+    tracking_since_ns: int | None
+    native_reason: str | None
+    session: SlamSessionView | None
+    sessions: list[SlamSessionView]
+    alignment: SlamAlignmentView
+    resets: list[SlamResetView]
+    placement: PlacementView
+    path: SlamPathView
+
+
 def _run_id(session: Session, run_id: UUID | None) -> UUID | None:
     if run_id is not None:
         return run_id
@@ -244,3 +372,22 @@ def sync_batch(uav_id: str, batch: SyncBatch, request: Request, executor: Execut
 def list_sync(session: DbSession, _: Operator, run_id: RunFilter = None) -> list[dict]:
     selected = _run_id(session, run_id)
     return [] if selected is None else sync_status(session, selected)
+
+
+@router.get(
+    "/missions/{mission_id}/slam",
+    response_model=list[SlamView],
+    responses=REFUSALS,
+    summary="Each flight of a mission: its drone's SLAM state, resets, placement and path",
+)
+def mission_slam(mission_id: UUID, request: Request, session: DbSession, _: Operator) -> list[dict]:
+    """Newest flight first; empty until the mission's drone acknowledges a dispatch."""
+
+    run_id, windows = mission_flight_windows(session, mission_id)
+    now = request.app.state.clock()
+    out = []
+    for window in sorted(windows, key=lambda w: w.start_ns, reverse=True):
+        span = TimeWindow(window.start_ns, window.end_ns, ended=window.end_ns is not None)
+        view = slam_view(session, run_id, window.uav_id, span, now)
+        out.append(view | {"execution_id": window.execution_id})
+    return out

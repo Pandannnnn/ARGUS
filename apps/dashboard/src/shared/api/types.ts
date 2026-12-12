@@ -14,6 +14,7 @@ export type ReportRejectionView = Schemas["ReportRejectionView"];
 export type SightingView = Schemas["SightingView"];
 export type AnnotationView = Schemas["AnnotationView"];
 export type SyncStreamView = Schemas["SyncStreamView"];
+export type SlamView = Schemas["SlamView"];
 export type PictureView = Schemas["PictureView"];
 export type AnalysisView = Schemas["AnalysisView"];
 export type AgentStatus = Schemas["AgentStatus"];

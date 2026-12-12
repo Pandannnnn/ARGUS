@@ -910,6 +910,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/missions/{mission_id}/slam": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Each flight of a mission: its drone's SLAM state, resets, placement and path
+     * @description Newest flight first; empty until the mission's drone acknowledges a dispatch.
+     */
+    get: operations["mission_slam_api_v1_missions__mission_id__slam_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1891,6 +1911,43 @@ export interface components {
       /** Max Duration Sim S */
       max_duration_sim_s: number;
     };
+    /**
+     * PathBreakView
+     * @description Where SLAM's path is not drawn, and why.
+     */
+    PathBreakView: {
+      /** From Ns */
+      from_ns: number | null;
+      /** To Ns */
+      to_ns: number | null;
+      /**
+       * Reason
+       * @enum {string}
+       */
+      reason:
+        | "awaiting_alignment"
+        | "alignment_missing"
+        | "unaligned_session"
+        | "initializing"
+        | "no_poses";
+      /** First Pose Ns */
+      first_pose_ns: number;
+      /** Poses */
+      poses: number;
+      /** Map Session Id */
+      map_session_id: string | null;
+    };
+    /** PathPointView */
+    PathPointView: {
+      /** T Ns */
+      t_ns: number;
+      /** East M */
+      east_m: number;
+      /** North M */
+      north_m: number;
+      /** Up M */
+      up_m: number;
+    };
     /** PerimeterSweep */
     PerimeterSweep: {
       /**
@@ -1919,6 +1976,22 @@ export interface components {
       sha256: string;
       /** Data Base64 */
       data_base64: string;
+    };
+    /**
+     * PlacementView
+     * @description The flight's sightings by their latest estimate, as ``GET /sightings`` shows them.
+     */
+    PlacementView: {
+      /** Sightings */
+      sightings: number;
+      /** Placed */
+      placed: number;
+      /** Unplaced */
+      unplaced: number;
+      /** Reasons */
+      reasons: {
+        [key: string]: number;
+      };
     };
     /** Position */
     Position: {
@@ -2592,6 +2665,20 @@ export interface components {
       /** Annotation Requests */
       annotation_requests: number;
     };
+    /** SlamAlignmentView */
+    SlamAlignmentView: {
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: "aligned" | "alignment_missing" | "none" | "unusable";
+      /** Version */
+      version: number | null;
+      /** Map Session Id */
+      map_session_id: string | null;
+      /** Detail */
+      detail: string | null;
+    };
     /** SlamChoice */
     SlamChoice: {
       /** Available */
@@ -2606,6 +2693,55 @@ export interface components {
       label: string;
       /** Admission */
       admission: string | null;
+    };
+    /** SlamEstimatorView */
+    SlamEstimatorView: {
+      /** Estimator Instance Id */
+      estimator_instance_id: string;
+      /** Pipeline */
+      pipeline: string;
+    };
+    /**
+     * SlamPathView
+     * @description SLAM's estimated path in the mission frame: aligned poses only, downsampled.
+     */
+    SlamPathView: {
+      /** Poses */
+      poses: number;
+      /** Drawn Poses */
+      drawn_poses: number;
+      /** Points */
+      points: number;
+      /** Downsampled */
+      downsampled: boolean;
+      /** Segments */
+      segments: components["schemas"]["PathPointView"][][];
+      /** Breaks */
+      breaks: components["schemas"]["PathBreakView"][];
+    };
+    /**
+     * SlamResetView
+     * @description A reset: the estimator started a new, disconnected map session.
+     */
+    SlamResetView: {
+      /** Time Ns */
+      time_ns: number;
+      /** Received At */
+      received_at: string | null;
+      /** Map Session Id */
+      map_session_id: string;
+      /** Previous Session Id */
+      previous_session_id: string | null;
+      /**
+       * Tracking
+       * @enum {string}
+       */
+      tracking:
+        "initializing" | "tracking" | "degraded" | "lost" | "unavailable";
+      /** Native Reason */
+      native_reason: string | null;
+      /** Unplaced Sightings */
+      unplaced_sightings: number;
     };
     /**
      * SlamRuntimeReading
@@ -2712,6 +2848,75 @@ export interface components {
     SlamSelection: {
       /** Configuration Id */
       configuration_id: string;
+    };
+    /**
+     * SlamSessionView
+     * @description A map session current during the flight; the first one may have started before it.
+     */
+    SlamSessionView: {
+      /** Map Session Id */
+      map_session_id: string;
+      /** Index */
+      index: number;
+      /** Started Ns */
+      started_ns: number;
+      /**
+       * Started By
+       * @enum {string}
+       */
+      started_by: "start" | "reset";
+      /** Aligned */
+      aligned: boolean;
+    };
+    /**
+     * SlamView
+     * @description One flight's SLAM, from the records the live sync received (#95, #167).
+     */
+    SlamView: {
+      /** Uav Id */
+      uav_id: string;
+      /** Execution Id */
+      execution_id?: string | null;
+      window: components["schemas"]["SlamWindowView"];
+      estimator: components["schemas"]["SlamEstimatorView"] | null;
+      /**
+       * Freshness
+       * @enum {string}
+       */
+      freshness: "live" | "stale" | "ended" | "no_data";
+      /** Updated At */
+      updated_at: string | null;
+      /** Age S */
+      age_s: number | null;
+      /** Stale After S */
+      stale_after_s: number;
+      /** Latest Record Ns */
+      latest_record_ns: number | null;
+      /** Tracking */
+      tracking:
+        | ("initializing" | "tracking" | "degraded" | "lost" | "unavailable")
+        | null;
+      /** Tracking Since Ns */
+      tracking_since_ns: number | null;
+      /** Native Reason */
+      native_reason: string | null;
+      session: components["schemas"]["SlamSessionView"] | null;
+      /** Sessions */
+      sessions: components["schemas"]["SlamSessionView"][];
+      alignment: components["schemas"]["SlamAlignmentView"];
+      /** Resets */
+      resets: components["schemas"]["SlamResetView"][];
+      placement: components["schemas"]["PlacementView"];
+      path: components["schemas"]["SlamPathView"];
+    };
+    /** SlamWindowView */
+    SlamWindowView: {
+      /** Start Ns */
+      start_ns: number | null;
+      /** End Ns */
+      end_ns: number | null;
+      /** Ended */
+      ended: boolean;
     };
     /** StartRunRequest */
     StartRunRequest: {
@@ -6268,6 +6473,64 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["SyncStreamView"][];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionResult"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  mission_slam_api_v1_missions__mission_id__slam_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        mission_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SlamView"][];
         };
       };
       /** @description Unauthorized */

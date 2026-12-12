@@ -292,6 +292,17 @@ Backend OpenAPI is the source for frontend transport types. Native ROS messages 
 
 The approved later-milestone [VLM revision](decisions/vlm-plan-revision.md) adds asynchronous crop/context descriptions, annotation status/provenance, local durability and qualified model selection. Geometry owns coordinates/association. Ground-link loss preserves local inference; replay reuses fixed visual outputs. These remain planned contracts, not implemented capabilities.
 
+## Mission SLAM view (UI-SLM01)
+
+`GET /api/v1/missions/{id}/slam` (operator, `run:manage`; 404 for an unknown mission) returns one `SlamView` per flight of the mission, newest first. A flight is an execution's window from #165 (`flight_windows.py`: its first executor event to its landing report, on the simulation clock); the list is empty until the UAV acknowledges a dispatch. Each view, for that UAV and window:
+- `tracking` (`initializing`, `tracking`, `degraded`, `lost`, `unavailable`), `tracking_since_ns` and the native reason at the window's end, the current `session` and every session current during the window (`started_by` `start` or `reset`, `aligned`), and the alignment's latest version;
+- `resets`: each reset's time, new and previous session, native reason and `unplaced_sightings` (captured in its session, unresolved as `session_reset`);
+- `freshness`: `live`, `stale` (flying, and no SLAM record received for `stale_after_s` = 10 s), `ended` or `no_data`, with `updated_at` and `age_s`;
+- `placement`: the window's sightings, `placed`, `unplaced` and unplaced counts by reason, from the latest estimates `GET /sightings` shows;
+- `path`: SLAM's estimated path in the mission frame, aligned poses only, as `segments` of `{t_ns, east_m, north_m, up_m}` (at most 600 points) and `breaks` with a reason (`awaiting_alignment`, `alignment_missing`, `unaligned_session`, `initializing`, `no_poses`).
+
+It reads only the SLAM records and alignment versions received by live sync (#95) and the stored sighting estimates, never a file, simulator pose or evaluator label, and it changes nothing.
+
 ## Observation and pose-history contracts (M2-OBS01)
 
 `argus_contracts.observations` defines the records SLAM adapters and perception hand to Spatial Memory (`docs/slam-interface.md`, ADRs 0011, 0012, 0020, 0026). They carry no estimator names, so one common memory worker handles every pipeline. Fixtures are in `fixtures/contracts/observations/` and JSON Schemas in `packages/contracts/schemas/`.
