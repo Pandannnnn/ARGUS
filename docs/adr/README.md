@@ -71,3 +71,7 @@ M2's owner decisions are inventoried in [m2-decision-inventory.md](../decisions/
 - [0028](0028-non-admitted-development-vlms.md) (new): the development sample, live stand-in and their limits.
 
 **Standing rule (owner, 2026-12-11):** when a grill or a PR changes or adds an architecture-level decision, that same PR updates or adds the ADR, with the owner's approval. Reviews treat a missing ADR update as blocking.
+
+## Repository license (recorded 2026-12-12)
+
+- [0029 — License ARGUS under MIT and its SLAM-derived parts under GPL-3.0](0029-repository-licensing.md): the owner's decision on [#178](https://github.com/Pandannnnn/ARGUS/issues/178) (license the repository), the GPL-3.0 folders and the boundary for adapters that talk to an estimator over ROS 2. [NOTICE](../../NOTICE) lists the paths.

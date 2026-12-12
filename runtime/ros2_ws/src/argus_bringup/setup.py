@@ -16,7 +16,7 @@ setup(
     install_requires=["setuptools"],
     zip_safe=True,
     description="ARGUS bringup and developer SITL smoke route",
-    license="Proprietary",
+    license="MIT",
     tests_require=["pytest"],
     entry_points={
         "console_scripts": [

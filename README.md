@@ -447,7 +447,15 @@ The [approved Run setup revision](docs/decisions/run-setup-plan-revision.md) add
 
 ## License
 
-A license has not been selected. No third-party datasets, model weights or simulation assets are included in this repository: detector and VLM weights, upstream SLAM sources and Gazebo Fuel scene assets are fetched locally from their pins and stay outside Git. The repository does contain GPL-3.0-derived files: the ORB-SLAM3 and VINS-Fusion patches (`experiments/slam/*/patches/`) and the ARGUS ORB-SLAM3 node, which links ORB-SLAM3 ([experiments/slam/orbslam3](experiments/slam/orbslam3/README.md)). How that bears on the repository's license is still open ([#90], [#91]).
+ARGUS is licensed under the [MIT License](LICENSE), "Copyright (c) 2026 Pandannnnn", except three folders of SLAM-derived code, which are GPL-3.0 and hold the GPL-3.0 text in their own `LICENSE` ([ADR 0029](docs/adr/0029-repository-licensing.md), [#178]):
+
+| Path | License | Why |
+|---|---|---|
+| `experiments/slam/orbslam3/patches/` | GPL-3.0-or-later | Patches to ORB-SLAM3 ([#90], [#91]) |
+| `experiments/slam/orbslam3/ros2_ws/src/argus_orbslam3_probe/` | GPL-3.0-or-later | The ARGUS ORB-SLAM3 node: it includes ORB-SLAM3's headers and links `libORB_SLAM3.so` |
+| `experiments/slam/vins_fusion/patches/` | GPL-3.0-only | Patches to the VINS-Fusion ROS 2 port ([#99]) |
+
+[NOTICE](NOTICE) lists these paths with their reasons, and why the SLAM-related code outside them stays MIT. The SLAM adapters (`runtime/ros2_ws/src/argus_slam`) read the estimators' ROS 2 topics as separate processes and stay MIT. Contributions take the license of the path they change ([CONTRIBUTING](CONTRIBUTING.md)). No third-party datasets, model weights or simulation assets are included in this repository: detector and VLM weights, upstream SLAM sources and Gazebo Fuel scene assets are fetched locally from their pins, stay outside Git and keep their own licenses.
 
 See [the current approved SLAM revision](docs/decisions/slam-plan-revision.md), [adapter contract](docs/slam-interface.md) and [source assessment](docs/research/slam-selection.md). VLM/data qualification requirements from the earlier revision remain in force.
 
@@ -509,3 +517,4 @@ The initial SLAM comparison targets two admitted pipelines; this is a starting s
 [#167]: https://github.com/Pandannnnn/ARGUS/issues/167
 [#169]: https://github.com/Pandannnnn/ARGUS/issues/169
 [#170]: https://github.com/Pandannnnn/ARGUS/issues/170
+[#178]: https://github.com/Pandannnnn/ARGUS/issues/178

@@ -317,7 +317,7 @@ AFK-only choices on #101 are D165–D168 below.
 | D156 | Implementation approvals for #92, #96 and #97 under their 2026-12-05 grill records | 2026-12-10 | [#92][92-appr], [#96][96-appr], [#97][97-appr] | Implementation | approvals, not design |
 | D157 | Raw bags, PX4 logs, stored stereo pairs and frames are deleted once their numbers are recorded and no open work needs them | 2026-12-06 | [M2-DPT01](../evidence/m2-dpt01.md), [MIS-PAT01](../evidence/mis-pat01.md), [M3-ORB01](../evidence/m3-orb01.md) (owner rule) | **Architecture** | ADR 0027 amended |
 
-**Open, not a decision:** the licence of ORB-SLAM3, its patches and the ARGUS node (GPLv3) stays an open owner item before any distribution ([M3-ORB01](../evidence/m3-orb01.md), [M2-SLM01](../evidence/m2-slm01.md)).
+**Was open, decided after M2:** the licence of ORB-SLAM3, its patches and the ARGUS node, left open by [M3-ORB01](../evidence/m3-orb01.md) and [M2-SLM01](../evidence/m2-slm01.md). The owner decided it on 2026-12-12 in [#178](https://github.com/Pandannnnn/ARGUS/issues/178) (license the repository): MIT for ARGUS, GPL-3.0 for the SLAM-derived folders ([ADR 0029](../adr/0029-repository-licensing.md), [NOTICE](../../NOTICE)).
 
 ## AFK decision log
 

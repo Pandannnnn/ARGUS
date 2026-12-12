@@ -5,7 +5,7 @@
   <version>0.1.0</version>
   <description>ARGUS SLAM transport (M2-VIN01 #99, shared with M2-SLM01 #91): one envelope that carries the normalized argus_contracts.observations records of any SLAM adapter.</description>
   <maintainer email="noreply@example.invalid">ARGUS maintainers</maintainer>
-  <license>Proprietary</license>
+  <license>MIT</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
   <buildtool_depend>rosidl_default_generators</buildtool_depend>

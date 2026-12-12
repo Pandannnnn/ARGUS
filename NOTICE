@@ -1,0 +1,85 @@
+ARGUS
+Copyright (c) 2026 Pandannnnn
+
+ARGUS's own code and documentation are licensed under the MIT License (LICENSE
+at the repository root), except the paths listed below. The decision and its
+boundary are recorded in docs/adr/0029-repository-licensing.md (#178).
+
+
+GPL-3.0 paths
+=============
+
+Each path is a whole folder with its own LICENSE file holding the full
+GPL-3.0 text. Everything in these folders is GPL-3.0; nothing outside them is.
+
+experiments/slam/orbslam3/patches/
+  License: GPL-3.0-or-later
+  Why: the ARGUS patches to ORB-SLAM3 (UZ-SLAMLab/ORB_SLAM3, pinned in
+  experiments/slam/orbslam3/pins.json). They change ORB-SLAM3 source files,
+  whose headers say "GPL version 3, or (at your option) any later version", and
+  they add files to ORB-SLAM3 (ArgusHistory.h/.cc, ViewerHeadless.cc) that
+  declare "GPL v3, as ORB-SLAM3". Patch 0001 also edits the CMakeLists.txt of
+  ORB-SLAM3's bundled DBoW2 and g2o (BSD), as part of the same patch series.
+
+experiments/slam/vins_fusion/patches/
+  License: GPL-3.0-only
+  Why: the ARGUS patches to the VINS-Fusion ROS 2 port (zinuok/VINS-Fusion-ROS2,
+  pinned in experiments/slam/vins_fusion/pins.json; upstream
+  HKUST-Aerial-Robotics/VINS-Fusion). They change its source and build files,
+  whose headers say "Licensed under the GNU General Public License v3.0", with
+  no "or later" option (the repository's LICENCE and README say GPLv3).
+
+experiments/slam/orbslam3/ros2_ws/src/argus_orbslam3_probe/
+  License: GPL-3.0-or-later
+  Why: the ARGUS ORB-SLAM3 node (history_probe). It includes ORB-SLAM3's
+  headers, links libORB_SLAM3.so, and ports the input handling of ORB-SLAM3's
+  Examples_old/ROS/ORB_SLAM3/src/ros_stereo_inertial.cc. Its CMakeLists.txt
+  and package.xml build and describe that program.
+
+The patch files and history_probe.cpp carry no SPDX header: the patches must
+stay in `git am` format, and their checksums (pins.json, which
+config/slam/orbslam3-stereo-inertial-v1.json pins) and the probe source (the
+#91 wrapper hash) are pinned. The folder LICENSE files and this list give
+their license.
+
+
+MIT paths that work with GPL programs
+=====================================
+
+These talk to the GPL programs as separate processes (ROS 2 topics, files and
+command lines) or describe them. They include no GPL headers, link no GPL
+library and copy no GPL source text, so they stay MIT:
+
+- runtime/ros2_ws/src/argus_slam/ (the SLAM adapters, Python). They read the
+  ORB-SLAM3 node's JSON stream (std_msgs/String) and VINS-Fusion's ROS topics
+  (nav_msgs/Odometry, std_msgs/String). vins_fusion/config.py writes a
+  VINS-Fusion configuration from the rig calibration; it uses VINS-Fusion's
+  setting names and 13 of upstream's EuRoC default values, but no upstream
+  text.
+- runtime/ros2_ws/src/argus_slam_msgs/ and argus_slam_adapters/ (the ARGUS
+  message definition and a README).
+- experiments/slam/orbslam3/ and experiments/slam/vins_fusion/, apart from the
+  GPL folders above: pins.json, README.md, scripts/ (fetch the pinned upstream
+  outside Git, apply the patches, build, launch), the Python tools and tests.
+  argus_orb01/settings.py writes ORB-SLAM3 settings with its setting names
+  and some default values, but no upstream text.
+- config/slam/, experiments/evaluation/ (SLAM scoring and replays),
+  fixtures/contracts/observations/, the backend's and dashboard's SLAM views,
+  simulation/scripts/m2_preflight.py, planning/ and docs/.
+
+
+Third-party material in this repository
+=======================================
+
+.agents/skills/grill-me/ and .agents/skills/grilling/
+  Unmodified copies of mattpocock/skills, MIT License, Copyright (c) 2026 Matt
+  Pocock (.agents/skills/UPSTREAM-LICENSE, .agents/skills/UPSTREAM.md).
+
+
+Not in this repository
+======================
+
+Upstream SLAM sources and builds (ORB-SLAM3, its vocabulary, VINS-Fusion,
+Ceres), PX4, Gazebo Fuel assets, model weights, datasets and run outputs are
+fetched locally from their pins and stay outside Git. They keep their own
+licenses. ARGUS does not relicense any third-party code.

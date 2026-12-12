@@ -17,7 +17,7 @@ Third-party sources, builds, the vocabulary and run outputs stay outside Git: `~
 
 ## Licence
 
-ORB-SLAM3 is GPLv3. The patches here are changes to it, so they are GPLv3. The probe links `libORB_SLAM3.so`, so a distributed probe binary is GPLv3 too. The bundled DBoW2 and g2o are BSD and Sophus is MIT. Using ORB-SLAM3 in a distributed ARGUS runtime is a licence decision for the owner (#91).
+ORB-SLAM3 is GPL-3.0-or-later. The patches here are changes to it, and the probe includes its headers and links `libORB_SLAM3.so`, so [`patches/`](patches) and [`ros2_ws/src/argus_orbslam3_probe`](ros2_ws/src/argus_orbslam3_probe) are GPL-3.0-or-later, each with the GPL-3.0 text in its own `LICENSE`. The rest of this folder (the Python tools, scripts, tests, `pins.json` and this README) is MIT, as is the adapter `argus_slam.orbslam3`, which only reads the probe's ROS 2 stream. The bundled DBoW2 and g2o are BSD and Sophus is MIT. The owner decided this in #178 (license the repository): see [ADR 0029](../../../docs/adr/0029-repository-licensing.md) and [NOTICE](../../../NOTICE).
 
 ## Build and run
 

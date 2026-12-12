@@ -3,6 +3,7 @@ name = "argus-depth"
 version = "0.1.0"
 description = "The common stereo-depth procedure: image-local camera-frame person points (M2-DPT01)"
 requires-python = ">=3.12,<3.13"
+license = "MIT"
 # numpy stays below 2 for the same reason as argus-detection: the live and bag sources import
 # ROS 2 Jazzy's Python modules, built against Ubuntu 24.04's NumPy 1.26. OpenCV 4.12 and later
 # need NumPy 2, so OpenCV stays below 4.12.
