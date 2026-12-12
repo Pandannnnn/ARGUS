@@ -1,6 +1,8 @@
 """Spatial Memory routes.
 
 Read-only (#94): a run's sightings, every annotation's states and a sighting's picture.
+``GET /sightings?mission_id=`` keeps those a mission's drone captured between dispatch and
+landing (#165), from the flight windows Missions derives from its execution events.
 Operator only (``run:manage``): the descriptions come from a development model that is not
 admitted, so they are for inspection and never reach OpenClaw's context or any decision.
 
@@ -14,6 +16,7 @@ from datetime import datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
+from argus_backend.features.missions.flight_windows import mission_flight_windows
 from argus_backend.features.runs.recording import active_run
 from argus_backend.features.spatial_memory.live_sync import SyncAck, SyncBatch, receive, sync_status
 from argus_backend.features.spatial_memory.models import ObservationRecord
@@ -34,6 +37,13 @@ router = APIRouter(prefix="/api/v1", tags=["spatial-memory"])
 Operator = Annotated[Principal, Depends(require_scope(Scope.RUN_MANAGE))]
 Executor = Annotated[Principal, Depends(require_scope(Scope.EXECUTION_REPORT))]
 RunFilter = Annotated[UUID | None, Query(description="A past run; default: the active run")]
+MissionFilter = Annotated[
+    UUID | None,
+    Query(
+        description="Only this mission's sightings: by its UAVs, between each execution's "
+        "dispatch and landing (#165); the run defaults to the mission's"
+    ),
+]
 REFUSALS: dict[int | str, dict[str, Any]] = {
     status: {"model": RejectionResult} for status in (401, 403, 404)
 }
@@ -154,11 +164,20 @@ def _run_id(session: Session, run_id: UUID | None) -> UUID | None:
     "/sightings",
     response_model=list[SightingView],
     responses=REFUSALS,
-    summary="List a run's sightings with their position and latest description",
+    summary="List a run's or one mission's sightings with their position and latest description",
 )
-def list_sightings(session: DbSession, _: Operator, run_id: RunFilter = None) -> list[dict]:
-    selected = _run_id(session, run_id)
-    return [] if selected is None else sighting_views(session, selected)
+def list_sightings(
+    session: DbSession, _: Operator, run_id: RunFilter = None, mission_id: MissionFilter = None
+) -> list[dict]:
+    if mission_id is None:
+        selected = _run_id(session, run_id)
+        return [] if selected is None else sighting_views(session, selected)
+    mission_run, windows = mission_flight_windows(session, mission_id)
+    if run_id is not None and run_id != mission_run:
+        return []
+    return sighting_views(
+        session, mission_run, lambda uav, t: any(w.contains(uav, t) for w in windows)
+    )
 
 
 @router.get(

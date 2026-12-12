@@ -16,7 +16,7 @@ import { StatusStrip } from "../features/fleet/StatusStrip";
 import { FlightCard, openExecution } from "../features/missions/ActiveFlight";
 import { ReportsPanel } from "../features/reports/ReportsPanel";
 import { RunConfigurationPanel } from "../features/runs/RunConfigurationPanel";
-import { SightingsPanel } from "../features/spatial-memory/SightingsPanel";
+import { SightingsSummary } from "../features/spatial-memory/SightingsPanel";
 import { useAttention, useNotifyOnChange } from "./attention";
 import { href } from "./route";
 
@@ -42,6 +42,16 @@ export function Home({
   const list = missions.data ?? [];
   const review = list.filter((m) => m.status === "pending_review");
   const ready = list.filter((m) => m.status === "approved");
+  // The summary links to the flying mission, else the latest one flown in this run.
+  const flown = flights.find((m) => m.run_id === run?.run_id);
+  const latest = list
+    .filter((m) => m.status === "dispatched" || m.status === "completed")
+    .toSorted((a, b) => b.created_at.localeCompare(a.created_at))[0];
+  const sightingsMission = flown
+    ? { ...flown, flying: true }
+    : latest
+      ? { ...latest, flying: false }
+      : undefined;
   return (
     <main>
       <h1>Mission supervision</h1>
@@ -96,7 +106,7 @@ export function Home({
 
       <AnalysesPanel runId={run?.run_id} activeRun={activeRun} agent={agent} />
       <ReportsPanel runId={run?.run_id} />
-      <SightingsPanel runId={run?.run_id} active={activeRun} />
+      <SightingsSummary runId={run?.run_id} mission={sightingsMission} />
 
       <Panel
         id="missions"

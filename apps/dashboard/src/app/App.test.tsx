@@ -1,5 +1,5 @@
 /** Critical operator paths against a controlled API (not evidence of the real backend). */
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -49,6 +49,30 @@ function withSectorSearch() {
 
 const posts = (state: FakeState, path: string) =>
   state.calls.filter((c) => c.method === "POST" && c.path === path);
+
+/** A journal stream as `GET /sync` lists it (#95). */
+const syncStream = (uav: string, id: string) => ({
+  stream_id: id,
+  uav_id: uav,
+  acked_through: uav === "uav-1" ? 41 : 7,
+  highest_received: 41,
+  entries: {},
+  kinds: {},
+  waiting: {},
+  excluded: {},
+  refused: [],
+  vehicle_refusals: {},
+  journal: null,
+  stages: {},
+  last_contact_at: "2026-12-11T09:00:00Z",
+});
+
+/** The fake mission, flown and landed by uav-1, opened on its page. */
+function flownMissionPage(state: FakeState) {
+  state.mission.status = "completed";
+  state.mission.executions = [execution("completed")];
+  window.location.hash = `#/missions/${MISSION_ID}`;
+}
 
 async function openMission(user: ReturnType<typeof userEvent.setup>) {
   const review = await screen.findByRole("region", {
@@ -760,7 +784,7 @@ describe("operator tools", () => {
     expect(posts(state, "/agent/analyze")).toHaveLength(1);
   });
 
-  it("lists the run's sightings read-only, with each description's state and model label", async () => {
+  it("lists the mission's sightings read-only on its page, with each description's state and model label", async () => {
     signedIn();
     const state = makeState();
     state.sightings = [
@@ -781,6 +805,7 @@ describe("operator tools", () => {
         },
       }),
     ];
+    flownMissionPage(state);
     setup(state);
     const panel = await screen.findByRole("region", {
       name: /Sightings \(2\)/,
@@ -841,6 +866,7 @@ describe("operator tools", () => {
         },
       }),
     ];
+    flownMissionPage(state);
     setup(state);
     const panel = await screen.findByRole("region", {
       name: /Sightings \(3\)/,
@@ -891,6 +917,7 @@ describe("operator tools", () => {
         last_contact_at: "2026-12-11T09:00:00Z",
       },
     ];
+    flownMissionPage(state);
     setup(state);
     const panel = await screen.findByRole("region", {
       name: /Sightings \(1\)/,
@@ -902,5 +929,129 @@ describe("operator tools", () => {
     expect(line).toHaveTextContent(/3 waiting/);
     expect(line).toHaveTextContent(/vehicle buffer 5.0 % of 2.0 GB/);
     expect(line).toHaveTextContent(/2 refused: buffer full/);
+  });
+
+  it("shows only this mission's sightings and the sync line of its own UAV (#165)", async () => {
+    signedIn();
+    const state = makeState();
+    const OTHER = "dededede-dede-4ede-8ede-dededededede";
+    const OUTSIDE = "cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd";
+    state.sightings = [
+      sighting(),
+      sighting({ observation_id: OTHER, capture_time_ns: 70_000_000_000 }),
+      sighting({ observation_id: OUTSIDE, capture_time_ns: 90_000_000_000 }),
+    ];
+    // One from another mission's flight, one outside every flight window.
+    state.sightingMission = {
+      [OTHER]: "abababab-abab-4bab-8bab-abababababab",
+      [OUTSIDE]: null,
+    };
+    state.syncStreams = [
+      syncStream("uav-1", "dddddddd-dddd-4ddd-8ddd-dddddddddddd"),
+      syncStream("uav-2", "edededed-eded-4ded-8ded-edededededed"),
+    ];
+    flownMissionPage(state);
+    setup(state);
+    const panel = await screen.findByRole("region", {
+      name: /Sightings \(1\)/,
+    });
+    expect(await within(panel).findByText("t = 55.5 s")).toBeInTheDocument();
+    expect(within(panel).queryByText("t = 70.0 s")).toBeNull();
+    expect(within(panel).queryByText("t = 90.0 s")).toBeNull();
+    const lines = await within(panel).findAllByTestId("sync-line");
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toHaveTextContent(
+      /Live sync from uav-1: received through entry 41/,
+    );
+    expect(
+      state.calls.some((c) => c.path === `/sightings?mission_id=${MISSION_ID}`),
+    ).toBe(true);
+  });
+
+  it("says a mission that was never dispatched has not flown yet", async () => {
+    signedIn();
+    const state = makeState();
+    state.sightings = [sighting()];
+    state.sightingMission = { [sighting().observation_id]: null };
+    window.location.hash = `#/missions/${MISSION_ID}`;
+    setup(state);
+    const panel = await screen.findByRole("region", {
+      name: /Sightings \(0\)/,
+    });
+    expect(within(panel).getByText(/Not flown yet/)).toBeInTheDocument();
+    expect(within(panel).queryByTestId("sync-line")).toBeNull();
+  });
+
+  it("refreshes the mission's sightings every 5 s during the flight", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      signedIn();
+      const state = makeState();
+      state.mission.status = "dispatched";
+      state.mission.executions = [execution("started")];
+      state.sightings = [sighting()];
+      window.location.hash = `#/missions/${MISSION_ID}`;
+      setup(state);
+      await screen.findByRole("region", { name: /Sightings \(1\)/ });
+      state.sightings = [
+        sighting({
+          observation_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+          capture_time_ns: 60_000_000_000,
+        }),
+        sighting(),
+      ];
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+      const panel = await screen.findByRole("region", {
+        name: /Sightings \(2\)/,
+      });
+      expect(within(panel).getByText("t = 60.0 s")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps only a sightings count and a link to the latest mission on the home page (#165)", async () => {
+    signedIn();
+    const state = makeState();
+    state.mission.status = "completed";
+    state.mission.executions = [execution("completed")];
+    state.sightings = [
+      sighting(),
+      sighting({ observation_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc" }),
+    ];
+    // Outside every flight window, yet counted in the run.
+    state.sightingMission = { "cccccccc-cccc-4ccc-8ccc-cccccccccccc": null };
+    const { user } = setup(state);
+    const line = await screen.findByTestId("sightings-summary");
+    expect(line).toHaveTextContent(/2 sightings in this run/);
+    expect(screen.queryByRole("region", { name: /^Sightings/ })).toBeNull();
+    expect(screen.queryByRole("img")).toBeNull();
+    expect(state.calls.some((c) => c.path.endsWith("/picture"))).toBe(false);
+    const link = within(line).getByRole("link", {
+      name: /Latest mission: Survey demo-zone-a/,
+    });
+    expect(link).toHaveAttribute("href", `#/missions/${MISSION_ID}`);
+    await user.click(link);
+    expect(
+      await screen.findByRole("region", { name: /Sightings \(1\)/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("links the home summary to the flying mission during a flight", async () => {
+    signedIn();
+    const state = makeState();
+    state.mission.status = "dispatched";
+    state.mission.executions = [execution("started")];
+    state.sightings = [sighting()];
+    setup(state);
+    const line = await screen.findByTestId("sightings-summary");
+    expect(line).toHaveTextContent(/1 sighting in this run/);
+    expect(
+      within(line).getByRole("link", {
+        name: /Flying now: Survey demo-zone-a/,
+      }),
+    ).toBeInTheDocument();
   });
 });

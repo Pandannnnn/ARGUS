@@ -12,6 +12,7 @@ Status: proposal, manual creation and review (M1-MIS01), route compilation with 
 - `approve.py`: operator approval of the exact revision and authorization hash; never dispatches.
 - `dispatch.py`: rechecks approval and readiness, then persists one execution (command, `TaskPlan`, UAV slot) in one transaction.
 - `executions.py`: the execution ledger. It holds claim (the same command every time), executor events (idempotent per `event_id`), derived expiry and uncertainty, and guarded operator `resolve`.
+- `flight_windows.py` (#165): each acknowledged execution's flight window in simulation time, from its executor events (first event to the terminal one, reported once landed and disarmed). Spatial Memory reads it to list a mission's sightings.
 - `queries.py`: list and full view (revisions, decisions, source-report provenance, approval, executions).
 - `models.py`: `missions`, `mission_revisions`, `route_plans`, `review_decisions`, `mission_source_reports`, `approvals`, `executions`, `execution_events`.
 

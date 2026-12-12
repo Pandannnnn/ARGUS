@@ -3705,7 +3705,7 @@
         "tags": [
           "spatial-memory"
         ],
-        "summary": "List a run's sightings with their position and latest description",
+        "summary": "List a run's or one mission's sightings with their position and latest description",
         "operationId": "list_sightings_api_v1_sightings_get",
         "security": [
           {
@@ -3731,6 +3731,25 @@
               "title": "Run Id"
             },
             "description": "A past run; default: the active run"
+          },
+          {
+            "name": "mission_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this mission's sightings: by its UAVs, between each execution's dispatch and landing (#165); the run defaults to the mission's",
+              "title": "Mission Id"
+            },
+            "description": "Only this mission's sightings: by its UAVs, between each execution's dispatch and landing (#165); the run defaults to the mission's"
           }
         ],
         "responses": {

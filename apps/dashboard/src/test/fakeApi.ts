@@ -246,6 +246,9 @@ export function makeState() {
     ] as Json[],
     analyses: [] as Json[],
     sightings: [] as Json[],
+    /** Which mission's flight window each sighting fell in (default: the fake mission;
+     * null: outside every window). The backend matches them by UAV and capture time. */
+    sightingMission: {} as Record<string, string | null>,
     syncStreams: [] as Json[],
     failNext: new Map<string, { status: number; body: Json }>(),
     offline: false,
@@ -370,8 +373,19 @@ export function installFakeApi(state: FakeState) {
         return reply(200, state.reports);
       case "GET /reports/rejections":
         return reply(200, []);
-      case "GET /sightings":
-        return reply(200, state.sightings);
+      case "GET /sightings": {
+        const missionId = url.searchParams.get("mission_id");
+        if (!missionId) return reply(200, state.sightings);
+        return reply(
+          200,
+          state.sightings.filter(
+            (s) =>
+              (s.observation_id in state.sightingMission
+                ? state.sightingMission[s.observation_id]
+                : MISSION_ID) === missionId,
+          ),
+        );
+      }
       case "GET /sync":
         return reply(200, state.syncStreams);
       case "GET /zones":

@@ -22,7 +22,7 @@ This capability owns immutable observation evidence, common stereo projection, c
 - `artifacts.py`: content-addressed copies under `ARGUS_DATA_DIR/observations/<run>/`, registered in `runs.artifacts`. It also verifies them and lists orphans.
 - `annotations.py`: provisional crop captures and append-only `SemanticAnnotation` states (`pending`, then one final state), for sightings and, from #94, periodic frames (`frame_captures`, `frame_annotations`, migration `0014_frame_annotations`). They never touch evidence or estimates.
 - `annotation_runs.py` (#94): binds an `argus-vlm annotate` run folder. A first sighting's states go to the sighting of its detector candidate, as a crop capture with the worker's own capture ID, crop window and images, so a late answer stays on the original capture. A periodic frame's states go to a frame capture only, never a sighting. Idempotent: a later bind appends only the states written since.
-- `api.py` (#94): `GET /api/v1/sightings`, `/api/v1/sightings/{id}/picture` and `/api/v1/annotations`, read-only and operator only. Descriptions carry the model's label ("development model, not admitted").
+- `api.py` (#94): `GET /api/v1/sightings`, `/api/v1/sightings/{id}/picture` and `/api/v1/annotations`, read-only and operator only. Descriptions carry the model's label ("development model, not admitted"). `GET /api/v1/sightings?mission_id=` (#165) keeps a mission's sightings: those its UAV captured inside one of its executions' flight windows (dispatch to landing, from Missions' `flight_windows.py`). Nothing is stored about the match; every sighting stays in the run's list.
 - `queries.py`:
   - a list of sightings;
   - the full trace of one sighting;
