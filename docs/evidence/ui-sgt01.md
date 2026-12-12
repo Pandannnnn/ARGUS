@@ -103,6 +103,14 @@ The pass line's "12 cards with the not-admitted label" holds for every descripti
 
 Screenshots: `01-home-summary-desktop.png`, `02-mission-sightings-desktop.png`, `03-mission-sightings-section-desktop.png`, `04-mission-sightings-section-phone.png`. All positions on the visible cards are unresolved (`depth_unavailable`, `session_reset`), as in #101's run.
 
+**Rerun at `38fc52f` (2026-12-12, after #162 was merged into this branch): same result.**
+- It used the same script on a new migrated copy (`0015` → `0016_annotation_request_kind`). #101's `argus.db` was unchanged (same SHA-256 before and after).
+- API: 2,371 for the run and for mission `9d0491e9…`.
+- Home: "2371 sightings in this run", no Sightings panel, no picture.
+- Mission page: desktop and phone each show "Sightings (2371)", 12 cards, 12 pictures, 7 not-admitted labels (every card with a description state) and "2359 older sighting(s) not shown".
+- Sync line: "Live sync from uav-1: received through entry 41470 · vehicle buffer 0.0 % of 2.0 GB".
+- Screenshots: `data/runs/ui-sgt01/real-38fc52f/`.
+
 **Cleanup:** both servers were stopped by PID. The database copy (`argus.db`, 150 MB) and `principals.json` were deleted; `real/` is kept until the PR merges.
 
 ## Limits
