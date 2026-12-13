@@ -1,5 +1,11 @@
 # Spatial memory — planned contract
 
+For the new evidence-grounded study, read [ADR 0029](adr/0029-evidence-grounded-reconnaissance.md)
+for replaced research prerequisites and retained evidence/authority invariants.
+This file retains the historical design and existing runtime contract; the new
+no-SLAM capture/site path is not yet implemented.
+
+
 Status: M2-OBS02 (#92) implements the evidence store and first estimates ([evidence](evidence/m2-obs02.md)); M2-VLM02 (#94) binds the annotation worker's results to sightings and periodic frames after the flight ([evidence](evidence/m2-vlm02.md)); M2-SYN01 (#95) synchronizes sightings, depth, pose records and annotations live from each UAV's observation journal ([evidence](evidence/m2-syn01.md)); revision and association (#102, #103) are still planned. Follow [the approved revision](decisions/slam-plan-revision.md), [SLAM interface](slam-interface.md), ADRs 0010–0012/0020 and [ADR 0026](adr/0026-causal-pose-history-and-initialization.md). One common worker handles both primary pipelines without method-name branches in projection or association.
 
 ## Evidence and successive estimates

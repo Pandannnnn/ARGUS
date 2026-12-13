@@ -1,5 +1,11 @@
 # ARGUS implementation-plan revision: required VLM perception
 
+For the new evidence-grounded study, read [ADR 0029](../adr/0029-evidence-grounded-reconnaissance.md)
+for replaced research prerequisites and retained evidence/authority invariants.
+This file retains the historical design and existing runtime contract; the new
+no-SLAM capture/site path is not yet implemented.
+
+
 Historical approval record. The [2026-11-25 SLAM revision](slam-plan-revision.md) now governs candidate selection, scheduling and explicitly authorized backlog migration; retain the decisions below where not superseded.
 
 Current scheduling: only M1 issues remain published and active. The owner requested deletion of M2–M5 GitHub issues after this plan was approved; the later task specifications below are retained as unpublished design records, not current GitHub work. See `planning/vlm-published.json` for the live mapping.

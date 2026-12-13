@@ -4,6 +4,13 @@ status: accepted
 
 # Compare complete stereo-inertial SLAM pipelines
 
+> **New-study boundary (2026-12-13):** [ADR 0029](0029-evidence-grounded-reconnaissance.md)
+> partially supersedes this record for evidence-grounded reconnaissance. Its
+> supersession table identifies replaced research/deployment prerequisites and
+> retained invariants. The rationale, historical contracts and acceptance evidence
+> below remain preserved; they do not authorize new-study runtime work.
+
+
 Owner-approved on 2026-11-25 through [Q1–Q8 and the complete plan](../decisions/slam-plan-revision.md). This supersedes ADR 0011's RTAB-Map-first/ORB-second candidate commitment; its evidence-preserving memory direction remains.
 
 Select ORB-SLAM3 stereo-inertial first and VINS-Fusion stereo-inertial with visual `loop_fusion` second. Kimera-VIO with LCD/RPGO is a conditional third; no required task depends on it. All primary candidates consume the same calibrated stereo/IMU inputs, expose operational corrected historical poses and pass actual platform, reset, reconstruction and resource gates. Versions and any wrapper/port patches must be pinned from demonstrated builds. Selection is not admission.

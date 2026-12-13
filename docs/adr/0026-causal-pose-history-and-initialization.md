@@ -4,6 +4,13 @@ status: accepted
 
 # Normalize causal historical poses and initialization-only alignment
 
+> **New-study boundary (2026-12-13):** [ADR 0029](0029-evidence-grounded-reconnaissance.md)
+> partially supersedes this record for evidence-grounded reconnaissance. Its
+> supersession table identifies replaced research/deployment prerequisites and
+> retained invariants. The rationale, historical contracts and acceptance evidence
+> below remain preserved; they do not authorize new-study runtime work.
+
+
 Owner-approved on 2026-11-25 through [Q6, Q9–Q10 and Q12–Q13](../decisions/slam-plan-revision.md). This supplements ADRs 0008–0012 and makes the [common SLAM interface](../slam-interface.md) the planned adapter contract.
 
 Retain stable capture-pose references namespaced by UAV, estimator instance and map session. A primary adapter supplies consistent corrected historical snapshots, explicit status/reset/merge/rebase behavior and actual pose/correction availability times. Reconstruct intermediate capture poses only by a documented rule using retained relative transforms and corrected native anchors, with validated translation/rotation and induced person-location errors. Native keyframe selection cannot determine which images become observations.
