@@ -4,6 +4,13 @@ status: accepted
 
 # Build early localization replay before full-system experiment qualification
 
+> **New-study boundary (2026-12-13):** [ADR 0029](0029-evidence-grounded-reconnaissance.md)
+> partially supersedes this record for evidence-grounded reconnaissance. Its
+> supersession table identifies replaced research/deployment prerequisites and
+> retained invariants. The rationale, historical contracts and acceptance evidence
+> below remain preserved; they do not authorize new-study runtime work.
+
+
 Owner-approved on 2026-11-25 through [Q2–Q3, Q7 and Q10–Q15](../decisions/slam-plan-revision.md). This supersedes the late-only replay sequencing in ADR 0015 and supplements ADRs 0019, 0022 and 0023; their frozen-policy, evidence and mission-authority invariants remain.
 
 Move raw stereo/IMU recording/replay and an isolated RQ1 pilot scorer into M2. They must not depend on person detection, depth, memory, VLM training/qualification, UI completion, full fleet or the final protocol. M3 adds shared image-local detector/depth/VLM caches and the same memory worker/association procedure for RQ2. M5 still freezes the full protocol, qualifies complete scoring/profiles and executes repeated formal replay and interactive trials.

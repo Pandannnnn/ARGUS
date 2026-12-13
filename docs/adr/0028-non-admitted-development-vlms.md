@@ -4,6 +4,13 @@ status: accepted
 
 # Run M2 annotations with labelled, non-admitted development models
 
+> **New-study boundary (2026-12-13):** [ADR 0029](0029-evidence-grounded-reconnaissance.md)
+> partially supersedes this record for evidence-grounded reconnaissance. Its
+> supersession table identifies replaced research/deployment prerequisites and
+> retained invariants. The rationale, historical contracts and acceptance evidence
+> below remain preserved; they do not authorize new-study runtime work.
+
+
 Owner decisions of 2026-12-10 on #94 (bounded asynchronous semantic annotations), recorded here on 2026-12-11 by #170 (ADR reconciliation). This supplements ADRs 0018–0020 and 0022.
 
 #93 admitted no pretrained VLM ([ADR 0018](0018-required-vlm-and-fine-tuning.md), amended). The owner did not leave #94's annotation machinery (queues, timing, states and binding) untested until M3's trained model. M2 runs it with non-admitted models instead, labelled so their answers can never pass as VLM evidence.

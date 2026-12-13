@@ -1,5 +1,11 @@
 # SLAM integration interface — planned
 
+For the new evidence-grounded study, read [ADR 0029](adr/0029-evidence-grounded-reconnaissance.md)
+for replaced research prerequisites and retained evidence/authority invariants.
+This file retains the historical design and existing runtime contract; the new
+no-SLAM capture/site path is not yet implemented.
+
+
 Status: owner-approved design. The normalized records below exist as versioned contracts in `packages/contracts/src/argus_contracts/observations.py` (M2-OBS01, #84). Their transport and the first adapter exist since M2-VIN01 (#99); see *Transport* below. Spatial Memory reads them from an adapter's run folder since M2-OBS02 (#92), and the per-UAV observation journal synchronizes them live since M2-SYN01 (#95). [ADR 0025](adr/0025-visual-inertial-pipeline-comparison.md) selects the treatment; [ADR 0026](adr/0026-causal-pose-history-and-initialization.md) defines history/alignment semantics. The requirements below are the source for those contracts and their transport.
 
 ## Small adapter interface

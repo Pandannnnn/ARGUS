@@ -70,7 +70,7 @@ The resolved system setup used for one recorded reconnaissance or evaluation run
 A reusable template for preparing a run configuration. Changing the template does not change earlier runs.
 
 **Experiment profile**:
-A versioned comparison specification that fixes external conditions and identifies the permitted SLAM conditions and trial schedule.
+A versioned comparison specification that fixes external conditions, coordinator or estimator conditions, and the trial schedule.
 
 **Initial implementation**:
 The M1 supervised single-UAV report-to-execution workflow, distinct from the later full study.
@@ -108,3 +108,37 @@ An exact change of coordinate convention that preserves the mission geometry of 
 
 **Pipeline admission**:
 Actual evidence that a configured estimator satisfies the required sensor, historical-pose, reset/reconstruction, common-memory and resource gates. Selection or installation is insufficient.
+
+## Claims and inspection evidence
+
+**Atomic claim**:
+One assessable assertion about a site and relevant time, with presence and count assertions distinguished.
+_Avoid_: Verified report
+
+**Site inspection**:
+A recorded attempt to observe a named site, including what was viewed, visibility, timing and processing state even when no person was detected.
+_Avoid_: Sighting
+
+**Evidence relation**:
+An assessment that particular evidence supports, contradicts or is insufficient to settle a claim within its site, time and scope.
+_Avoid_: Ground truth
+
+**Claim assessment**:
+The versioned supported, contradicted, disputed or unresolved state of a claim under its available evidence, with opposing evidence and uncertainty retained.
+_Avoid_: Truth label
+
+**Evidence lineage**:
+The origin and derivation relationships among reports and observations, including copies and views from a common capture.
+
+**Target verification**:
+A claim-specific determination backed by relevant qualifying UAV inspection evidence, distinct from agreement among reports.
+_Avoid_: Guaranteed truth
+
+**Decision checkpoint**:
+The boundary after an inspection task completes at which available evidence can inform the next reconnaissance recommendation.
+
+**Original recommendation**:
+The coordinator's proposed action and rationale before validation, operator correction or execution.
+
+**Unnecessary revisit**:
+A repeat inspection without a reasonable expected information gain given the information available when it was recommended.

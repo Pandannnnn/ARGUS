@@ -1,5 +1,81 @@
 # ARGUS — Approved architecture
 
+Current research direction: [ADR 0029](adr/0029-evidence-grounded-reconnaissance.md),
+owner-approved on 2026-12-13 for [#180](https://github.com/Pandannnnn/ARGUS/issues/180).
+The [full contract](decisions/evidence-research-contract.md),
+[checking procedure](research/evidence-checking.md), [experiment plan](experiment-plan.md)
+and [current plan](../planning/evidence-revision.md) govern new-study planning.
+They authorize documentation only; the existing runtime still requires its SLAM
+run/pose contracts. No no-SLAM workflow or model/platform admission is implemented
+by this revision. README.md and evidence records describe actual behavior.
+
+## Current research architecture
+
+Compare ordinary OpenClaw, evidence-grounded ARGUS and rules with equivalent
+public reports, shared extraction, fixed qualified visual perception and bounded
+reconnaissance actions. Add an offline structure-only ablation. ARGUS explicitly
+checks claim/evidence comparability, permitted use, semantics, conflict, uncertainty
+and provenance before recommending actions. Shared action validation and human
+approval precede dispatch; PX4 owns flight control/failsafes.
+
+Start with one UAV, named outdoor flood sites, stationary people and daylight.
+Presence, minimum count and total count are separate claims. Retain site-inspection
+records even when no person is detected or processing fails. Keep original reports,
+images, stable capture references, source/capture lineage and assessment versions.
+Missing detections are not evidence of absence. Evaluator truth remains isolated.
+
+SLAM and precise individual-person coordinates are not prerequisites for this
+study. Fixed estimated PX4 navigation, synchronized capture-time pose, calibration
+and a predefined site catalog are the candidate operational basis, pending actual
+validation and explicit changes to SLAM-dependent run/observation contracts.
+Retain unresolved site/coverage results and causal availability; do not substitute
+simulator truth. Existing flight telemetry does not establish this integration.
+
+```mermaid
+flowchart TD
+    Reports[Public reports and shared claim extraction] --> Inputs[Shared available evidence]
+    Capture[Actual UAV images and qualified perception] --> Inspection[Site inspections and immutable evidence]
+    Inspection --> Inputs
+    Inputs --> Ordinary[Ordinary OpenClaw]
+    Inputs --> ARGUS[ARGUS: enforced checks and semantic assessment]
+    Inputs --> Rules[Rule-based coordinator]
+    Ordinary --> Recommendation[Original bounded recommendation and audit]
+    ARGUS --> Recommendation
+    Rules --> Recommendation
+    Recommendation --> Missions[Backend validation and operator approval]
+    Missions --> Executor[Executor and PX4 flight safeguards]
+    Executor --> Capture
+    Recommendation --> Evaluation[Isolated evaluator]
+    Truth[Evaluator-only truth] -.-> Evaluation
+```
+
+Keep the existing monorepo and capability/use-case ownership: Reports owns report
+provenance/extraction; Spatial Memory owns immutable inspection/observation evidence
+and derived revisions; Missions owns authorization/lifecycle/routes; Fleet owns
+telemetry; Runs owns manifests/audit. Backend-owned checking tools enforce ARGUS's
+claim-specific evidence-use constraints; semantic judgments cannot override them.
+Exact schemas and slice placement require a bounded implementation issue.
+
+Qualified existing models are fixed during comparisons; training from scratch and
+mandatory fine-tuning are outside this study. Existing forced-answer stand-ins
+remain non-admitted. Both Mac and Windows need local perception and the functional
+workflow, allowing native workers and qualified CPU fallback. Qualification must
+measure actual artifact/backend compatibility and coexistence; current CUDA/CPU
+flags do not establish Mac or MPS support. Choose one primary formal platform
+profile and a smaller second-platform replication after the pilot, reporting
+unlike profiles separately. See the experiment plan for freeze and human-rubric gates.
+
+## Preserved historical design
+
+The following former M1–M5 design is retained for rationale and old implementation
+contracts. Its SLAM comparison, multi-UAV research prerequisites, required training,
+old RQ numbering and hardware constraints **do not govern the new study** where
+ADR 0029 supersedes them. Mission authority, persistence, immutable evidence,
+versioning, synchronization and evaluator isolation remain applicable. Do not use
+historical planned capabilities as evidence that they were implemented.
+
+### Former architecture scope (through 2026-12-11)
+
 Status: initial architecture approved on 2026-11-03; RRL-grounded SLAM revision and Phase 3 planning migration approved on 2026-11-25. M1 has accepted real-integration evidence; sensing, SLAM and memory remain planned. See README.md for actual status.
 
 Decision rationale is recorded in [ADRs 0001–0028](adr/README.md), with a [42-question interview map](decisions/grilling-record.md) and [project glossary](../GLOSSARY.md). These retrospective records preserve the approved direction and open evidence gates. **M1 alone is the initial implementation**; M2–M5 are later work and VLM integration and fine-tuning/evaluation are required in M2–M5.
