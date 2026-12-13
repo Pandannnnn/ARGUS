@@ -1,0 +1,149 @@
+{
+  "purpose": "audit metadata, never model input; all examples derive from one controlled school scenario, not independent trials",
+  "examples": {
+    "invalid/atomic_claim__boolean_count.json": {
+      "family_id": "controlled-school-a",
+      "synthetic": true
+    },
+    "invalid/atomic_claim__count_missing.json": {
+      "family_id": "controlled-school-a",
+      "synthetic": true
+    },
+    "invalid/atomic_claim__expected_label.json": {
+      "family_id": "controlled-school-a",
+      "synthetic": true
+    },
+    "invalid/atomic_claim__half_time.json": {
+      "family_id": "controlled-school-a",
+      "synthetic": true
+    },
+    "invalid/atomic_claim__independent_copy.json": {
+      "family_id": "controlled-school-a",
+      "synthetic": true
+    },
+    "invalid/atomic_claim__span_outside_text.json": {
+      "family_id": "controlled-school-a",
+      "synthetic": true
+    },
+    "invalid/atomic_claim__unresolved_with_site.json": {
+      "family_id": "controlled-school-a",
+      "synthetic": true
+    },
+    "invalid/claim_assessment__cutoff_after_availability.json": {
+      "family_id": "controlled-school-a",
+      "synthetic": true
+    },
+    "invalid/claim_assessment__duplicate_relation.json": {
+      "family_id": "controlled-school-a",
+      "synthetic": true
+    },
+    "invalid/claim_assessment__initial_predecessor.json": {
+      "family_id": "controlled-school-a",
+      "synthetic": true
+    },
+    "invalid/claim_assessment__unsupported_state.json": {
+      "family_id": "controlled-school-a",
+      "synthetic": true
+    },
+    "invalid/evidence_relation__bad_predecessor.json": {
+      "family_id": "controlled-school-a",
+      "synthetic": true
+    },
+    "invalid/evidence_relation__empty_references.json": {
+      "family_id": "controlled-school-a",
+      "synthetic": true
+    },
+    "invalid/evidence_relation__failed_gate_support.json": {
+      "family_id": "controlled-school-a",
+      "synthetic": true
+    },
+    "invalid/site_inspection__available_before_capture.json": {
+      "family_id": "controlled-school-a",
+      "synthetic": true
+    },
+    "invalid/site_inspection__count_without_scope.json": {
+      "family_id": "controlled-school-a",
+      "synthetic": true
+    },
+    "invalid/site_inspection__coverage_without_area.json": {
+      "family_id": "controlled-school-a",
+      "synthetic": true
+    },
+    "invalid/site_inspection__duplicate_capture.json": {
+      "family_id": "controlled-school-a",
+      "synthetic": true
+    },
+    "invalid/site_inspection__failed_zero.json": {
+      "family_id": "controlled-school-a",
+      "synthetic": true
+    },
+    "valid/atomic_claim__ambiguous_time_site.json": {
+      "family_id": "controlled-school-a",
+      "synthetic": true
+    },
+    "valid/atomic_claim__base.json": {
+      "family_id": "controlled-school-a",
+      "synthetic": true
+    },
+    "valid/atomic_claim__copied.json": {
+      "family_id": "controlled-school-a",
+      "synthetic": true
+    },
+    "valid/atomic_claim__minimum.json": {
+      "family_id": "controlled-school-a",
+      "synthetic": true
+    },
+    "valid/atomic_claim__presence.json": {
+      "family_id": "controlled-school-a",
+      "synthetic": true
+    },
+    "valid/claim_assessment__base.json": {
+      "family_id": "controlled-school-a",
+      "synthetic": true
+    },
+    "valid/claim_assessment__disputed_revision.json": {
+      "family_id": "controlled-school-a",
+      "synthetic": true
+    },
+    "valid/evidence_relation__base.json": {
+      "family_id": "controlled-school-a",
+      "synthetic": true
+    },
+    "valid/evidence_relation__contradicts.json": {
+      "family_id": "controlled-school-a",
+      "synthetic": true
+    },
+    "valid/evidence_relation__supports.json": {
+      "family_id": "controlled-school-a",
+      "synthetic": true
+    },
+    "valid/site_inspection__base.json": {
+      "family_id": "controlled-school-a",
+      "synthetic": true
+    },
+    "valid/site_inspection__failed.json": {
+      "family_id": "controlled-school-a",
+      "synthetic": true
+    },
+    "valid/site_inspection__missing_provenance.json": {
+      "family_id": "controlled-school-a",
+      "synthetic": true
+    },
+    "valid/site_inspection__no_detection.json": {
+      "family_id": "controlled-school-a",
+      "synthetic": true
+    },
+    "valid/site_inspection__pending.json": {
+      "family_id": "controlled-school-a",
+      "synthetic": true
+    },
+    "valid/site_inspection__reported_total.json": {
+      "family_id": "controlled-school-a",
+      "synthetic": true
+    },
+    "valid/site_inspection__stale.json": {
+      "family_id": "controlled-school-a",
+      "synthetic": true
+    }
+  }
+}

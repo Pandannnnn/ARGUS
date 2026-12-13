@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "claim_id": "claim-1",
+  "report_id": "report-1",
+  "source_id": "source-1",
+  "source_item_id": "item-1",
+  "original_text": "Five people at school A",
+  "span_start": 0,
+  "span_end": 23,
+  "extraction_version": "controlled-fixture-v1",
+  "site": {
+    "status": "unresolved",
+    "site_id": "school-a",
+    "candidate_site_ids": [],
+    "reason": "Unknown"
+  },
+  "predicate": {
+    "kind": "exact_count",
+    "count": 5
+  },
+  "event_time": {
+    "clock_id": "scenario-1",
+    "start_ns": 10,
+    "end_ns": 10,
+    "unknown_reason": null
+  },
+  "available_at_ns": 11,
+  "received_at": "2026-12-13T08:00:00Z",
+  "lineage": {
+    "origin_id": "origin-1",
+    "derived_from_ids": [],
+    "independence": "unknown",
+    "reason": "Source independence not established"
+  },
+  "synthetic": true
+}

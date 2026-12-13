@@ -1,0 +1,452 @@
+{
+  "$defs": {
+    "CaptureEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact_ref": {
+          "minLength": 1,
+          "title": "Artifact Ref",
+          "type": "string"
+        },
+        "calibration_ref": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Calibration Ref"
+        },
+        "capture_id": {
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$",
+          "title": "Capture Id",
+          "type": "string"
+        },
+        "capture_pose": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CapturePoseRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "capture_time_ns": {
+          "minimum": 0,
+          "title": "Capture Time Ns",
+          "type": "integer"
+        },
+        "sha256": {
+          "anyOf": [
+            {
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Sha256"
+        },
+        "unavailable_reason": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Unavailable Reason"
+        }
+      },
+      "required": [
+        "capture_id",
+        "artifact_ref",
+        "sha256",
+        "capture_time_ns",
+        "capture_pose",
+        "calibration_ref",
+        "unavailable_reason"
+      ],
+      "title": "CaptureEvidence",
+      "type": "object"
+    },
+    "CapturePoseRef": {
+      "additionalProperties": false,
+      "description": "Stable reference to the estimator's pose at one capture.",
+      "properties": {
+        "capture_sequence": {
+          "minimum": 0,
+          "title": "Capture Sequence",
+          "type": "integer"
+        },
+        "capture_time_ns": {
+          "minimum": 0,
+          "title": "Capture Time Ns",
+          "type": "integer"
+        },
+        "estimator_instance_id": {
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+          "title": "Estimator Instance Id",
+          "type": "string"
+        },
+        "map_session_id": {
+          "format": "uuid4",
+          "title": "Map Session Id",
+          "type": "string"
+        },
+        "uav_id": {
+          "pattern": "^uav-[1-9][0-9]{0,2}$",
+          "title": "Uav Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "uav_id",
+        "estimator_instance_id",
+        "map_session_id",
+        "capture_sequence",
+        "capture_time_ns"
+      ],
+      "title": "CapturePoseRef",
+      "type": "object"
+    },
+    "EvidenceLineage": {
+      "additionalProperties": false,
+      "properties": {
+        "derived_from_ids": {
+          "items": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$",
+            "type": "string"
+          },
+          "title": "Derived From Ids",
+          "type": "array"
+        },
+        "independence": {
+          "enum": [
+            "independent",
+            "dependent",
+            "unknown"
+          ],
+          "title": "Independence",
+          "type": "string"
+        },
+        "origin_id": {
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$",
+          "title": "Origin Id",
+          "type": "string"
+        },
+        "reason": {
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "origin_id",
+        "derived_from_ids",
+        "independence",
+        "reason"
+      ],
+      "title": "EvidenceLineage",
+      "type": "object"
+    },
+    "EvidenceTime": {
+      "additionalProperties": false,
+      "description": "Uncertain event interval on an identified clock, or explicitly unknown.",
+      "properties": {
+        "clock_id": {
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$",
+          "title": "Clock Id",
+          "type": "string"
+        },
+        "end_ns": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "End Ns"
+        },
+        "start_ns": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Start Ns"
+        },
+        "unknown_reason": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Unknown Reason"
+        }
+      },
+      "required": [
+        "clock_id",
+        "start_ns",
+        "end_ns",
+        "unknown_reason"
+      ],
+      "title": "EvidenceTime",
+      "type": "object"
+    },
+    "SiteInterpretation": {
+      "additionalProperties": false,
+      "properties": {
+        "candidate_site_ids": {
+          "items": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$",
+            "type": "string"
+          },
+          "title": "Candidate Site Ids",
+          "type": "array"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reason"
+        },
+        "site_id": {
+          "anyOf": [
+            {
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Site Id"
+        },
+        "status": {
+          "enum": [
+            "matched",
+            "ambiguous",
+            "unresolved"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "site_id",
+        "candidate_site_ids",
+        "reason"
+      ],
+      "title": "SiteInterpretation",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "available_at_ns": {
+      "minimum": 0,
+      "title": "Available At Ns",
+      "type": "integer"
+    },
+    "captures": {
+      "items": {
+        "$ref": "#/$defs/CaptureEvidence"
+      },
+      "title": "Captures",
+      "type": "array"
+    },
+    "count_scope": {
+      "enum": [
+        "minimum",
+        "total",
+        "unknown"
+      ],
+      "title": "Count Scope",
+      "type": "string"
+    },
+    "coverage": {
+      "enum": [
+        "none",
+        "partial",
+        "full",
+        "unknown"
+      ],
+      "title": "Coverage",
+      "type": "string"
+    },
+    "event_time": {
+      "$ref": "#/$defs/EvidenceTime"
+    },
+    "inspection_id": {
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$",
+      "title": "Inspection Id",
+      "type": "string"
+    },
+    "lineage": {
+      "$ref": "#/$defs/EvidenceLineage"
+    },
+    "model_ref": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Model Ref"
+    },
+    "observation_ids": {
+      "items": {
+        "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$",
+        "type": "string"
+      },
+      "title": "Observation Ids",
+      "type": "array"
+    },
+    "processing_status": {
+      "enum": [
+        "completed",
+        "failed",
+        "pending"
+      ],
+      "title": "Processing Status",
+      "type": "string"
+    },
+    "qualification": {
+      "enum": [
+        "qualified",
+        "not_qualified",
+        "unknown"
+      ],
+      "title": "Qualification",
+      "type": "string"
+    },
+    "received_at": {
+      "format": "date-time",
+      "title": "Received At",
+      "type": "string"
+    },
+    "run_id": {
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$",
+      "title": "Run Id",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "sensor_status": {
+      "enum": [
+        "ok",
+        "failed",
+        "unknown"
+      ],
+      "title": "Sensor Status",
+      "type": "string"
+    },
+    "site": {
+      "$ref": "#/$defs/SiteInterpretation"
+    },
+    "synthetic": {
+      "title": "Synthetic",
+      "type": "boolean"
+    },
+    "uav_id": {
+      "pattern": "^uav-[1-9][0-9]{0,2}$",
+      "title": "Uav Id",
+      "type": "string"
+    },
+    "uncertainty_reasons": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Uncertainty Reasons",
+      "type": "array"
+    },
+    "viewed_area_refs": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Viewed Area Refs",
+      "type": "array"
+    },
+    "visibility": {
+      "enum": [
+        "clear",
+        "occluded",
+        "unknown"
+      ],
+      "title": "Visibility",
+      "type": "string"
+    },
+    "visible_count": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Visible Count"
+    }
+  },
+  "required": [
+    "inspection_id",
+    "run_id",
+    "uav_id",
+    "site",
+    "event_time",
+    "available_at_ns",
+    "received_at",
+    "captures",
+    "observation_ids",
+    "viewed_area_refs",
+    "coverage",
+    "visibility",
+    "sensor_status",
+    "processing_status",
+    "model_ref",
+    "qualification",
+    "visible_count",
+    "count_scope",
+    "uncertainty_reasons",
+    "lineage",
+    "synthetic"
+  ],
+  "title": "SiteInspection",
+  "type": "object"
+}

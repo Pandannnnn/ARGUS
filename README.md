@@ -15,6 +15,8 @@ future qualification and implementation; it is not provided by this documentatio
 
 ARGUS is an undergraduate thesis project for human-supervised disaster reconnaissance. The current research design compares how explicit evidence checking affects decisions from public disaster reports and UAV visual observations, beginning with one UAV. Its earlier SLAM comparison and multi-UAV plan remain historical work.
 
+Evidence record contracts and controlled fixtures are defined in [EVD-CON](docs/evidence-contracts.md) (#182). They do not yet implement checking or RQ1 scoring; the separately scoped development pilot is #183.
+
 ## Current status
 
 **M1, the supervised single-UAV workflow, is accepted.** A synthetic report is ingested automatically, OpenClaw proposes a mission through ARGUS's narrow tools, the operator reviews, approves and dispatches it in the console, and one PX4/Gazebo SITL UAV flies it under the ROS 2 executor while every step is recorded in an exportable run. The owner's acceptance is recorded in [the M1-QA01 evidence](docs/evidence/m1-qa01.md).

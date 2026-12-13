@@ -1,0 +1,280 @@
+{
+  "$defs": {
+    "ClaimPredicate": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Count"
+        },
+        "kind": {
+          "enum": [
+            "presence",
+            "absence",
+            "minimum_count",
+            "exact_count"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "count"
+      ],
+      "title": "ClaimPredicate",
+      "type": "object"
+    },
+    "EvidenceLineage": {
+      "additionalProperties": false,
+      "properties": {
+        "derived_from_ids": {
+          "items": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$",
+            "type": "string"
+          },
+          "title": "Derived From Ids",
+          "type": "array"
+        },
+        "independence": {
+          "enum": [
+            "independent",
+            "dependent",
+            "unknown"
+          ],
+          "title": "Independence",
+          "type": "string"
+        },
+        "origin_id": {
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$",
+          "title": "Origin Id",
+          "type": "string"
+        },
+        "reason": {
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "origin_id",
+        "derived_from_ids",
+        "independence",
+        "reason"
+      ],
+      "title": "EvidenceLineage",
+      "type": "object"
+    },
+    "EvidenceTime": {
+      "additionalProperties": false,
+      "description": "Uncertain event interval on an identified clock, or explicitly unknown.",
+      "properties": {
+        "clock_id": {
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$",
+          "title": "Clock Id",
+          "type": "string"
+        },
+        "end_ns": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "End Ns"
+        },
+        "start_ns": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Start Ns"
+        },
+        "unknown_reason": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Unknown Reason"
+        }
+      },
+      "required": [
+        "clock_id",
+        "start_ns",
+        "end_ns",
+        "unknown_reason"
+      ],
+      "title": "EvidenceTime",
+      "type": "object"
+    },
+    "SiteInterpretation": {
+      "additionalProperties": false,
+      "properties": {
+        "candidate_site_ids": {
+          "items": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$",
+            "type": "string"
+          },
+          "title": "Candidate Site Ids",
+          "type": "array"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reason"
+        },
+        "site_id": {
+          "anyOf": [
+            {
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Site Id"
+        },
+        "status": {
+          "enum": [
+            "matched",
+            "ambiguous",
+            "unresolved"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "site_id",
+        "candidate_site_ids",
+        "reason"
+      ],
+      "title": "SiteInterpretation",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "available_at_ns": {
+      "minimum": 0,
+      "title": "Available At Ns",
+      "type": "integer"
+    },
+    "claim_id": {
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$",
+      "title": "Claim Id",
+      "type": "string"
+    },
+    "event_time": {
+      "$ref": "#/$defs/EvidenceTime"
+    },
+    "extraction_version": {
+      "minLength": 1,
+      "title": "Extraction Version",
+      "type": "string"
+    },
+    "lineage": {
+      "$ref": "#/$defs/EvidenceLineage"
+    },
+    "original_text": {
+      "minLength": 1,
+      "title": "Original Text",
+      "type": "string"
+    },
+    "predicate": {
+      "$ref": "#/$defs/ClaimPredicate"
+    },
+    "received_at": {
+      "format": "date-time",
+      "title": "Received At",
+      "type": "string"
+    },
+    "report_id": {
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$",
+      "title": "Report Id",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "site": {
+      "$ref": "#/$defs/SiteInterpretation"
+    },
+    "source_id": {
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$",
+      "title": "Source Id",
+      "type": "string"
+    },
+    "source_item_id": {
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$",
+      "title": "Source Item Id",
+      "type": "string"
+    },
+    "span_end": {
+      "minimum": 0,
+      "title": "Span End",
+      "type": "integer"
+    },
+    "span_start": {
+      "minimum": 0,
+      "title": "Span Start",
+      "type": "integer"
+    },
+    "synthetic": {
+      "title": "Synthetic",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "claim_id",
+    "report_id",
+    "source_id",
+    "source_item_id",
+    "original_text",
+    "span_start",
+    "span_end",
+    "extraction_version",
+    "site",
+    "predicate",
+    "event_time",
+    "available_at_ns",
+    "received_at",
+    "lineage",
+    "synthetic"
+  ],
+  "title": "AtomicClaim",
+  "type": "object"
+}
