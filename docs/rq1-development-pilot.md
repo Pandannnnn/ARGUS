@@ -131,3 +131,5 @@ qualified perception, local Mac/Windows full workflows, no-SLAM capture, interac
 behavior, RQ2/RQ3 comparisons or formal research conclusions.
 
 Unknown lineage independence remains an explicit uncertainty, without claiming independent corroboration. Known shared report ancestry blocks inference; this one-pair checker does not aggregate or multiply supporting sources. A dependent crop of an independent capture is not automatically discarded merely for having a capture parent.
+
+The [first actual run record](evidence/evd-rq1-development.md) reports provisional diagnostics and unresolved annotation/fixture limitations. Preserve the first run if a later corpus/prompt version changes.

@@ -15,7 +15,7 @@ future qualification and implementation; it is not provided by this documentatio
 
 ARGUS is an undergraduate thesis project for human-supervised disaster reconnaissance. The current research design compares how explicit evidence checking affects decisions from public disaster reports and UAV visual observations, beginning with one UAV. Its earlier SLAM comparison and multi-UAV plan remain historical work.
 
-Evidence record contracts and controlled fixtures are defined in [EVD-CON](docs/evidence-contracts.md) (#182). The separate [offline RQ1 development pilot](docs/rq1-development-pilot.md) (#183) adds guarded real-model checking and scoring over 30 synthetic structured cases; this does not establish visual perception reliability or independently reviewed results.
+Evidence record contracts and controlled fixtures are defined in [EVD-CON](docs/evidence-contracts.md) (#182). The separate [offline RQ1 development pilot](docs/rq1-development-pilot.md) (#183) adds guarded real-model checking and scoring over 30 synthetic structured cases; the [first actual run](docs/evidence/evd-rq1-development.md) is recorded with provisional labels and independent annotation pending. This does not establish visual perception reliability or formal RQ1 findings.
 
 ## Current status
 

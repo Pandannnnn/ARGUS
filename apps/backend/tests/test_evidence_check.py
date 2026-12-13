@@ -224,3 +224,27 @@ def test_unreviewed_scoring_is_rejected_without_explicit_provisional_opt_in(tmp_
             tmp_path,
             False,
         )
+
+
+def test_complete_annotation_import_is_bound_to_the_reviewed_input_hash(tmp_path):
+    import csv
+
+    review = tmp_path / "review"
+    rq1.export_review(DATA / "inputs/cases.jsonl", review)
+    with (review / "annotations.csv").open("w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=["case_id", "label", "rationale"])
+        writer.writeheader()
+        writer.writerows(
+            dict(
+                case_id=r["case_id"],
+                label="insufficient",
+                rationale="Test annotation, not a real human review",
+            )
+            for r in ROWS
+        )
+    output = tmp_path / "labels.json"
+    rq1.import_labels(DATA / "inputs/cases.jsonl", review, "test-only", True, output)
+    labels = json.loads(output.read_text())
+    assert labels["cases_sha256"] == rq1.digest((DATA / "inputs/cases.jsonl").read_bytes())
+    assert len(labels["labels"]) == 30 and len(labels["rationales"]) == 30
+    assert labels["annotator_id"] == "test-only"
