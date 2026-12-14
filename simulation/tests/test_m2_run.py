@@ -70,3 +70,36 @@ def test_the_script_stops_only_its_own_processes_and_prints_no_token():
     # environment, and principal tokens come from argus-admin into variables.
     assert text.count("argus-gateway.token") == 1
     assert 'echo "$EX"' not in text and 'echo "$OP"' not in text
+
+
+# ---------------------------------------------------------------- no SLAM (#190)
+
+
+def test_a_session_has_no_slam_by_default_and_skips_the_orbslam3_check(tmp_path):
+    result = run(tmp_path, "up", "m2-test")
+    assert "SLAM none" in result.stdout
+    assert "skip  orb-slam3: no SLAM in this run" in result.stdout
+    assert "FAIL  orb-slam3" not in result.stdout
+
+
+def test_the_slam_choice_is_none_or_orbslam3(tmp_path):
+    result = run(tmp_path, "up", "m2-test", "--slam", "vins")
+    assert result.returncode == 1
+    assert "--slam is none (the default) or orbslam3" in result.stdout
+
+
+def test_a_session_with_no_slam_has_no_orbslam3_terminal(tmp_path):
+    session = tmp_path / "data/runs/m2-test"
+    session.mkdir(parents=True)
+    (session / "session.env").write_text("M2_SLAM=none\n")
+    result = run(tmp_path, "slam", "m2-test")
+    assert result.returncode == 1
+    assert "has no SLAM (#190)" in result.stdout and "--slam orbslam3" in result.stdout
+
+
+def test_without_slam_the_parts_need_no_slam_folder():
+    text = SCRIPT.read_text()
+    # The journal, the perception terminal, the read-back and the pass marks all branch on it.
+    assert 'if [ "$M2_SLAM" = orbslam3 ]; then JOURNAL+=" slam_run:=$E/slam"' in text
+    assert "SYNC_ARGS=(--no-slam)" in text
+    assert 'MARKS_ARGS=(--out "$E/pass-marks.json")' in text

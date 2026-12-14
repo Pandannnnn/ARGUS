@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
 # DOC-M2RUN01 (#164): run M2 in simulation, one terminal per part (README, "Run M2 in simulation").
 #
-#   bash simulation/scripts/m2_run.sh preflight [--scene flood-dev-a/baseline]
-#   bash simulation/scripts/m2_run.sh up <name> [--scene flood-dev-a/baseline]   # the launcher
+#   bash simulation/scripts/m2_run.sh preflight [--scene flood-dev-a/baseline] [--slam orbslam3]
+#   bash simulation/scripts/m2_run.sh up <name> [--scene flood-dev-a/baseline] [--slam orbslam3]
 #   bash simulation/scripts/m2_run.sh stack <name>          # PX4, Gazebo, executor (+ journal)
-#   bash simulation/scripts/m2_run.sh slam <name>           # ORB-SLAM3 live beside the stack
+#   bash simulation/scripts/m2_run.sh slam <name>           # only --slam orbslam3: ORB-SLAM3 live
 #   bash simulation/scripts/m2_run.sh perception <name>     # VLM worker, detector, recorder; after landing: depth, sync, pass marks
 #   bash simulation/scripts/m2_run.sh report <name> [text]  # a synthetic report for the scene's zone
 #   bash simulation/scripts/m2_run.sh view <name>           # OPTIONAL Gazebo 3D view (load warning)
+#
+# A session has no SLAM by default (#190): no ORB-SLAM3 check, no `slam` terminal, and its
+# sightings are recorded unplaced (`no_position_source`); the executor journals PX4's local
+# position for the airborne gate. `up <name> --slam orbslam3` runs ORB-SLAM3 as before #190.
 #
 # `up` runs the preflight (m2_preflight.py) and refuses to go on if anything is wrong. It then
 # holds the machine's heavy-job lock (ARGUS_HEAVY_LOCK, default
@@ -20,8 +24,8 @@
 # then prints the next steps and waits; Ctrl-C stops both by PID.
 #
 # The other parts follow #101's proven configuration (experiments/memory/qa01_flight.sh): the
-# stack with the executor's observation journal (#95) following the detector, depth, SLAM and
-# annotation folders; ORB-SLAM3 live with #151's guard; the SmolVLM-256M stand-in
+# stack with the executor's observation journal (#95) following the detector, depth, (with
+# ORB-SLAM3) SLAM and annotation folders; ORB-SLAM3 live with #151's guard; the SmolVLM-256M stand-in
 # (annotation-live-standin-v1, --gpu-duty 0.5) loaded before the detector; a raw recording
 # (--with-init-refs --with-truth); after landing, depth from the recording's stereo bag while the
 # executor still journals. The operator does Run setup, the start, the review, approval and
@@ -48,25 +52,33 @@ descendants() { local p; for p in $(ps -o pid= --ppid "$1" 2>/dev/null); do echo
 
 CMD="${1:-}"; [ -n "$CMD" ] || usage; shift
 SCENE=flood-dev-a/baseline
+SLAM=none
 NAME=""
 if [ "$CMD" != preflight ]; then NAME="${1:-}"; [ -n "$NAME" ] || usage; shift; fi
 while [ $# -gt 0 ]; do
   case "$1" in
     --scene) SCENE="${2:?--scene <scene_id>/<variant>}"; shift 2 ;;
+    --slam) SLAM="${2:?--slam none|orbslam3}"; shift 2 ;;
     *) [ "$CMD" = report ] && break; echo "unknown option: $1" >&2; usage ;;
   esac
 done
 case "$NAME" in *[!A-Za-z0-9._-]*) die "a session name uses letters, digits, '.', '_' or '-'" ;; esac
+case "$SLAM" in none|orbslam3) ;; *) die "--slam is none (the default) or orbslam3" ;; esac
 D="${ARGUS_DATA:-$ROOT/data}"
 E="$D/runs/$NAME"
 
 # A session's shared, non-secret settings; written by `up`, read by every other part.
+# `load_session slam`: the ORB-SLAM3 terminal, refused in a session with no SLAM.
 load_session() {
   [ -f "$E/session.env" ] || die "no session $E: start it first with: bash simulation/scripts/m2_run.sh up $NAME"
   set -a
   # shellcheck disable=SC1091
   source "$E/session.env"
   set +a
+  M2_SLAM="${M2_SLAM:-orbslam3}"  # a session from before #190 ran ORB-SLAM3
+  if [ "${1:-}" = slam ] && [ "$M2_SLAM" != orbslam3 ]; then
+    die "session $NAME has no SLAM (#190): there is no ORB-SLAM3 terminal. For ORB-SLAM3, start a new session with: m2_run.sh up <name> --slam orbslam3"
+  fi
   curl -sf "$API/api/v1/health" > /dev/null || die "the backend is not up: is terminal 2 (m2_run.sh up $NAME) running?"
 }
 
@@ -93,7 +105,7 @@ api() { curl -sf -H "Authorization: Bearer $1" "$API/api/v1$2"; }
 
 # ======================================================================== preflight
 if [ "$CMD" = preflight ]; then
-  exec python3 simulation/scripts/m2_preflight.py --scene "$SCENE"
+  exec python3 simulation/scripts/m2_preflight.py --scene "$SCENE" --slam "$SLAM"
 fi
 
 # ======================================================================== up (the launcher)
@@ -102,7 +114,7 @@ if [ "$CMD" = up ]; then
   LOCK="${ARGUS_HEAVY_LOCK:-$HOME/.local/share/argus-watch/heavy.lock}"
   mkdir -p "$D/runs" "$(dirname "$LOCK")"
   RESOLVED="$(mktemp)"
-  python3 simulation/scripts/m2_preflight.py --scene "$SCENE" --env-out "$RESOLVED"
+  python3 simulation/scripts/m2_preflight.py --scene "$SCENE" --slam "$SLAM" --env-out "$RESOLVED"
   STATUS=$?
   if [ $STATUS -ne 0 ]; then rm -f "$RESOLVED"; say "refusing to start: fix the problems above"; exit 2; fi
   # Hold the heavy-job lock for the session, unless it is already ours (started under flock).
@@ -148,7 +160,7 @@ PY
   source "$E/session.env"
   set +a
 
-  say "session $NAME: $E (scene $M2_SCENE_ID/$M2_VARIANT, zone $ZONE, monitor $MONITOR_ID)"
+  say "session $NAME: $E (scene $M2_SCENE_ID/$M2_VARIANT, zone $ZONE, monitor $MONITOR_ID, SLAM $M2_SLAM)"
   "$BIN/alembic" -c apps/backend/alembic.ini upgrade head > "$E/backend/migrate.log" 2>&1 \
     || die "database migration failed: $E/backend/migrate.log"
   OPID="$("$BIN/argus-admin" principals add --kind operator 2> /dev/null | awk '/^principal_id:/{print $2}')"
@@ -194,6 +206,18 @@ PY
   S="bash simulation/scripts/m2_run.sh"
   PW_NOTE="operator / operator"
   [ -n "${ARGUS_CONSOLE_PASSWORD:-}" ] && PW_NOTE="operator / (your ARGUS_CONSOLE_PASSWORD)"
+  if [ "$M2_SLAM" = orbslam3 ]; then
+    SLAM_CHOICE="SLAM orbslam3-stereo-inertial-v1"
+    LAUNCH_NOTE="The launch commands it shows are the next two terminals"
+    SLAM_STEP="3. Terminal 4, ORB-SLAM3:     $S slam $NAME
+   wait for: \"live: waiting for\""
+    MARKS="#91's pass marks"
+  else
+    SLAM_CHOICE="SLAM: No SLAM (the default)"
+    LAUNCH_NOTE="The launch command it shows is the next terminal"
+    SLAM_STEP="3. No SLAM: there is no terminal 4. Sightings are recorded unplaced."
+    MARKS="#91's three pass marks that do not concern ORB-SLAM3"
+  fi
   tee "$E/next-steps.txt" <<EOF
 
 ================================ M2 session $NAME is up ================================
@@ -201,13 +225,12 @@ Backend $API and dashboard $DASHBOARD. Leave this terminal running; Ctrl-C stops
 
 1. Dashboard: open $DASHBOARD and sign in as $PW_NOTE.
    Run setup: a new profile with UAV uav-1, scenario $M2_SCENE_ID / $M2_VARIANT,
-   report monitor $MONITOR_ID and SLAM orbslam3-stereo-inertial-v1. Save it, then Prepare.
-   The launch commands it shows are the next two terminals, with <R>, <name> and the token
+   report monitor $MONITOR_ID and $SLAM_CHOICE. Save it, then Prepare.
+   $LAUNCH_NOTE, with <R>, <name> and the token
    filled in by this script.
 2. Terminal 3, the stack:     $S stack $NAME
    wait for: "stack ready: uav-1 fresh"
-3. Terminal 4, ORB-SLAM3:     $S slam $NAME
-   wait for: "live: waiting for"
+$SLAM_STEP
 4. Dashboard: the readiness checklist turns green; click Start run.
 5. Terminal 5, perception:    $S perception $NAME
    wait for: ">>> NOW: review the proposal in the dashboard"
@@ -215,11 +238,11 @@ Backend $API and dashboard $DASHBOARD. Leave this terminal running; Ctrl-C stops
    OpenClaw's proposal appears in the dashboard about 30 s later (Missions).
 7. Dashboard: open the mission, review the route, Approve (and confirm), then Dispatch.
    Terminal 5 follows the flight; after landing it stops the stages, computes depth,
-   synchronizes the journal and prints #91's pass marks.
+   synchronizes the journal and prints $MARKS.
 8. Dashboard: look at Sightings, then End run. Ctrl-C terminal 3, then this one.
 
 Optional 3D view (adds load; a run with it open ended in a PX4 failsafe): $S view $NAME
-Logs: $E/  (backend/, stack-*/, slam/, det/, vlm/, dpt/, perception.log)
+Logs: $E/  (backend/, stack-*/, slam/ (with ORB-SLAM3), det/, vlm/, dpt/, perception.log)
 =======================================================================================
 EOF
   while alive "$BACKEND" && alive "$VITE"; do sleep 2; done
@@ -235,8 +258,11 @@ if [ "$CMD" = stack ]; then
   echo "$R" > "$E/current-stack"
   EX="$(mint executor --uav uav-1)"; OP="$(mint operator)"
   [ -n "$EX" ] && [ -n "$OP" ] || die "could not create the stack's credentials"
-  # #95's observation journal follows this session's stage folders (as #101).
-  JOURNAL="detector_run:=$E/det depth_run:=$E/dpt slam_run:=$E/slam annotation_run:=$E/vlm"
+  # #95's observation journal follows this session's stage folders (as #101). With no SLAM
+  # (#190) it follows no SLAM folder, and the executor journals PX4's local position itself.
+  JOURNAL="detector_run:=$E/det depth_run:=$E/dpt annotation_run:=$E/vlm"
+  FOLLOWED="det,dpt,vlm"
+  if [ "$M2_SLAM" = orbslam3 ]; then JOURNAL+=" slam_run:=$E/slam"; FOLLOWED="det,dpt,slam,vlm"; fi
   JOURNAL+=" calibration:=$R/calibration.json observation_journal_path:=$R/executor/observation-journal.sqlite"
   say "the dashboard's stack command, filled in (<R> = $R, the token stays hidden):"
   echo "  ARGUS_VEHICLE=x500_stereo ARGUS_GZ_WORLDS_DIR=$M2_SCENE_DIR PX4_GZ_WORLD=$M2_WORLD \\"
@@ -276,7 +302,7 @@ if [ "$CMD" = stack ]; then
   done
   EXEC_LAUNCH="$(python3 -c 'import json;print(json.load(open("/tmp/argus/processes.json"))["executor"])' 2> /dev/null)"
   grep -q "observation journal" "$R/executor.log" 2> /dev/null \
-    && say "executor journal following $E/{det,dpt,slam,vlm}" \
+    && say "executor journal following $E/{$FOLLOWED}" \
     || say "note: no journal line in $R/executor.log yet"
   say "stack ready: uav-1 fresh. Leave it running; Ctrl-C stops it (after the run has ended)."
   wait "$STACK"
@@ -285,7 +311,7 @@ fi
 
 # ======================================================================== slam
 if [ "$CMD" = slam ]; then
-  load_session
+  load_session slam
   current_stack
   [ -e "$E/slam" ] && die "$E/slam exists: ORB-SLAM3 already ran in this session; start a new session"
   say "the dashboard's ORB-SLAM3 command, filled in (<name> = slam, <R> = $R):"
@@ -329,7 +355,9 @@ if [ "$CMD" = perception ]; then
   current_stack
   A="$ARGUS_DATA/replay/$NAME"
   for p in "$E/vlm" "$E/det" "$E/dpt" "$A"; do [ -e "$p" ] && die "$p exists: perception already ran; start a new session"; done
-  [ -d "$E/slam" ] || die "start ORB-SLAM3 first (terminal 4: m2_run.sh slam $NAME)"
+  if [ "$M2_SLAM" = orbslam3 ]; then
+    [ -d "$E/slam" ] || die "start ORB-SLAM3 first (terminal 4: m2_run.sh slam $NAME)"
+  fi
   OP="$(mint operator)"; [ -n "$OP" ] || die "could not create the perception terminal's credentials"
   ros_env
   mkdir -p "$ARGUS_DATA/replay"
@@ -396,23 +424,31 @@ if [ "$CMD" = perception ]; then
   say "landed and disarmed: $(tail -1 "$R/timeline.jsonl")"
 
   wait "$REC"; say "recorder exit $?"; REC=""
-  touch "$E/slam/stop"
-  for _ in $(seq 1 120); do [ -f "$E/slam/run-end.json" ] && break; sleep 1; done
-  say "ORB-SLAM3: $(cat "$E/slam/run-end.json" 2> /dev/null || echo 'not ended within 120 s; see terminal 4')"
+  if [ "$M2_SLAM" = orbslam3 ]; then
+    touch "$E/slam/stop"
+    for _ in $(seq 1 120); do [ -f "$E/slam/run-end.json" ] && break; sleep 1; done
+    say "ORB-SLAM3: $(cat "$E/slam/run-end.json" 2> /dev/null || echo 'not ended within 120 s; see terminal 4')"
+  fi
   kill -INT "$DET"; wait "$DET"; say "detector exit $?"; DET=""
   touch "$E/vlm/stop"; wait "$VLM"; say "worker exit $?"; VLM=""
   "$BIN/argus-depth" bag --bag "$A/bag" --detections "$E/det" --out "$E/dpt" \
     --calibration "$A/calibration.json" > "$E/dpt.log" 2>&1
   say "depth from the recording's stereo bag: exit $?"
+  SYNC_ARGS=() READ_ARGS=() MARKS_ARGS=(--out "$E/pass-marks.json")
+  if [ "$M2_SLAM" = orbslam3 ]; then
+    READ_ARGS=(--slam "$E/slam"); MARKS_ARGS=("$E/slam")
+  else
+    SYNC_ARGS=(--no-slam)
+  fi
   QA01_TOKEN="$OP" "$PY" experiments/memory/qa01.py wait-sync --api "$API" --run-id "$RUN_ID" \
-    --journal "$R/executor/observation-journal.sqlite" \
+    --journal "$R/executor/observation-journal.sqlite" "${SYNC_ARGS[@]}" \
     || say "WARNING: the journal did not fully synchronize; see GET /api/v1/sync"
   QA01_TOKEN="$OP" "$PY" experiments/memory/qa01.py readback --api "$API" --run-id "$RUN_ID" \
-    --db "$E/backend/argus.db" --data-dir "$E/backend/data" --slam "$E/slam" \
+    --db "$E/backend/argus.db" --data-dir "$E/backend/data" "${READ_ARGS[@]}" \
     --out "$E/readback" --sightings "$E/sightings.json" > "$E/readback.log" 2>&1 \
     || say "WARNING: the read-back failed: $E/readback.log"
-  "$PY" experiments/slam/orbslam3/slm01.py pass-marks "$E/slam" --px4-run "$R" > "$E/pass-marks.txt" 2>&1
-  say "#91's pass marks ($E/pass-marks.txt):"
+  "$PY" experiments/slam/orbslam3/slm01.py pass-marks "${MARKS_ARGS[@]}" --px4-run "$R" > "$E/pass-marks.txt" 2>&1
+  say "#91's pass marks ($E/pass-marks.txt; with no SLAM, the three that do not concern ORB-SLAM3):"
   cat "$E/pass-marks.txt"
   python3 - "$A" "$E" <<'PY'
 import json, sys
@@ -425,7 +461,11 @@ except (OSError, ValueError, KeyError) as error:
     print("recording verdict: unreadable:", error)
 try:
     s = json.loads((e / "sightings.json").read_text())
-    print("sightings:", len(s), "resolved:", sum(x["status"] == "resolved" for x in s))
+    reasons = {}
+    for x in s:
+        if x["status"] != "resolved":
+            reasons[x["unresolved_reason"]] = reasons.get(x["unresolved_reason"], 0) + 1
+    print("sightings:", len(s), "resolved:", sum(x["status"] == "resolved" for x in s), "unplaced:", reasons)
 except (OSError, ValueError, KeyError) as error:
     print("sightings: unreadable:", error)
 PY

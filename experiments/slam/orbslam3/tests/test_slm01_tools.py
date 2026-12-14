@@ -230,3 +230,27 @@ def test_pass_marks_read_a_console_runs_execution_from_its_backend(tmp_path, mon
     assert slm01.main(["pass-marks", str(run), "--px4-run", str(px4)]) == 1
     marks = json.loads((run / "pass-marks.json").read_text())["marks"]
     assert not marks["flight_completes_without_px4_failsafe"]["pass"]
+
+
+def test_pass_marks_of_a_flight_with_no_slam(tmp_path, monkeypatch):
+    """#190: with no SLAM, the three marks that do not concern ORB-SLAM3, from the SITL run."""
+
+    import argus_replay.ulog
+
+    monkeypatch.setattr(
+        argus_replay.ulog, "assess_ulog", lambda path: {"ulog": str(path), "flight": True}
+    )
+    _, px4 = _console_run(tmp_path, "completed")
+    out = tmp_path / "pass-marks.json"
+    assert slm01.main(["pass-marks", "--px4-run", str(px4), "--out", str(out)]) == 0
+    report = json.loads(out.read_text())
+    assert (report["slam"], report["run"]) == ("none", None)
+    assert set(report["marks"]) == {
+        "flight_completes_without_px4_failsafe",
+        "mean_gazebo_rtf_at_least_0_9",
+        "no_memory_crisis",
+    }
+    assert all(mark["pass"] for mark in report["marks"].values())
+    assert (px4 / "ulog-assessment.json").is_file()  # kept beside the SITL run
+    assert slm01.main(["pass-marks", "--px4-run", str(px4)]) == 0
+    assert (px4 / "pass-marks.json").is_file()

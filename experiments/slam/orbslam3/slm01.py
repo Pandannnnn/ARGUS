@@ -3,7 +3,7 @@
 
     python3 experiments/slam/orbslam3/slm01.py wrapper-hash
     uv run --frozen python experiments/slam/orbslam3/slm01.py analyze RUN --archive A [--ulog U]
-    uv run --frozen python experiments/slam/orbslam3/slm01.py pass-marks RUN --px4-run R
+    uv run --frozen python experiments/slam/orbslam3/slm01.py pass-marks [RUN] --px4-run R [--out F]
 
 ``wrapper-hash`` needs only the standard library (system Python beside ROS). ``analyze`` and
 ``pass-marks`` validate records against ``argus_contracts`` and run under ``uv run``. The
@@ -76,7 +76,7 @@ def _pass_marks(args: argparse.Namespace) -> int:
     from slm01_analysis import live_pass_marks
 
     report = live_pass_marks(args.run, args.px4_run)
-    out = args.out or args.run / "pass-marks.json"
+    out = args.out or (args.run or args.px4_run) / "pass-marks.json"
     out.write_text(json.dumps(report, indent=2) + "\n")
     for name, mark in report["marks"].items():
         print(f"{'PASS' if mark['pass'] else 'FAIL'} {name}: {mark['evidence']}")
@@ -100,7 +100,13 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--out", type=Path)
     a.set_defaults(func=_analyze)
     m = sub.add_parser("pass-marks", help="the live-flight pass marks of the #91 contract")
-    m.add_argument("run", type=Path, help="the adapter run folder (data/slam/slm01/<run>)")
+    m.add_argument(
+        "run",
+        type=Path,
+        nargs="?",
+        help="the adapter run folder (data/slam/slm01/<run>); leave it out for a flight with no "
+        "SLAM (#190): the three marks that do not concern ORB-SLAM3",
+    )
     m.add_argument("--px4-run", type=Path, required=True, help="the sitl_executor.sh run folder")
     m.add_argument("--out", type=Path)
     m.set_defaults(func=_pass_marks)

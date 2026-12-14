@@ -14,15 +14,17 @@ The live run (``qa01_flight.sh``, machine tab) calls:
         The operator's approval of exactly the reviewed revision and authorization hash, then
         dispatch. Asks y/N on the terminal unless ``--checked`` (the route check of
         ``await-proposal`` stands in for the prompt, as #100's flights did).
-    qa01.py wait-sync --api URL --run-id ID --journal J
+    qa01.py wait-sync --api URL --run-id ID --journal J [--no-slam]
         Until the executor's observation journal (#95) is acknowledged to its last entry and
-        every stage (detector, depth, SLAM, annotations) has ended.
-    qa01.py readback --api URL --run-id ID --db DB --data-dir DIR --slam S --out DIR
+        every stage (detector, depth, SLAM, annotations; with ``--no-slam`` (#190) no SLAM)
+        has ended. The executor's own PX4 local-position samples (#190), which it journals for
+        as long as it runs, are not waited for.
+    qa01.py readback --api URL --run-id ID --db DB --data-dir DIR [--slam S] --out DIR
             --sightings F
         The API views, the run export and configuration, ``argus-admin observations verify``,
         ``list`` and ``show`` (the first resolved sighting), the historical corrections
-        (``history.json``), and ``sightings.json`` (each sighting with its detector candidate
-        and its mission-frame capture pose) for ``match``.
+        (``history.json``, only with ``--slam``), and ``sightings.json`` (each sighting with its
+        detector candidate and its mission-frame capture pose) for ``match``.
 
 After the flight (implementation tab, under the heavy lock):
 
@@ -356,12 +358,24 @@ def cmd_approve(args) -> int:
 # ---------------------------------------------------------------- live: synchronization
 
 
+CONTINUOUS_KINDS = ("local_position",)
+"""Entries the executor journals for as long as it runs (#190's PX4 local position)."""
+
+
 def journal_state(path: Path) -> tuple[int, int]:
-    """(last sequence, acknowledged through) of the executor's observation journal."""
+    """(last sequence, acknowledged through) of the executor's observation journal; the last
+    sequence leaves out the samples it keeps journaling while it runs."""
 
     db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     try:
-        last = db.execute("SELECT MAX(seq) FROM entries").fetchone()[0] or 0
+        last = (
+            db.execute(
+                "SELECT MAX(seq) FROM entries WHERE kind NOT IN "
+                f"({', '.join('?' for _ in CONTINUOUS_KINDS)})",
+                CONTINUOUS_KINDS,
+            ).fetchone()[0]
+            or 0
+        )
         acked = int(db.execute("SELECT value FROM meta WHERE key = 'acked_through'").fetchone()[0])
     finally:
         db.close()
@@ -371,13 +385,15 @@ def journal_state(path: Path) -> tuple[int, int]:
 STAGES = ("slam", "detector", "depth", "annotations")
 
 
-def synchronized(streams: list[dict], last: int, acked: int) -> bool:
+def synchronized(
+    streams: list[dict], last: int, acked: int, stages: tuple[str, ...] = STAGES
+) -> bool:
     """Everything journaled is acknowledged, nothing waits, and every stage has ended."""
 
-    if not streams or last != acked:
+    if not streams or acked < last:
         return False
     received = sum(s["entries"].get("received", 0) for s in streams)
-    ended = all(s["stages"].get(k, {}).get("ended") for s in streams for k in STAGES)
+    ended = all(s["stages"].get(k, {}).get("ended") for s in streams for k in stages)
     return received == 0 and ended
 
 
@@ -388,7 +404,8 @@ def cmd_wait_sync(args) -> int:
     while time.monotonic() < deadline:
         last, acked = journal_state(args.journal)
         streams = api.call("GET", f"/sync?run_id={args.run_id}")
-        stable = stable + 1 if synchronized(streams, last, acked) else 0
+        stages = tuple(k for k in STAGES if k != "slam") if args.no_slam else STAGES
+        stable = stable + 1 if synchronized(streams, last, acked, stages) else 0
         if stable >= 5:
             log(f"synchronized: journal {last} entries, acknowledged through {acked}")
             return 0
@@ -580,7 +597,8 @@ def cmd_readback(args) -> int:
     if resolved:  # one inspectable observation's whole trace (evidence, pose, alignment)
         code, text = _admin(env, "show", resolved[0]["observation_id"])
         (out / "observation-show-first-resolved.json").write_text(text)
-    write_json(out / "history.json", history_summary(args.slam / "records.jsonl", args.db, rid))
+    if args.slam is not None:
+        write_json(out / "history.json", history_summary(args.slam / "records.jsonl", args.db, rid))
     counts = Counter(
         s["status"] if s["status"] == "resolved" else s["unresolved_reason"] for s in sightings
     )
@@ -1470,6 +1488,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--run-id", required=True)
     p.add_argument("--journal", type=Path, required=True)
     p.add_argument("--timeout-s", type=float, default=900.0)
+    p.add_argument("--no-slam", action="store_true", help="the run has no SLAM stage (#190)")
     p.set_defaults(func=cmd_wait_sync)
     p = sub.add_parser("readback", help="API views, verify/list and sightings.json")
     p.add_argument("--api", required=True)
@@ -1478,7 +1497,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--data-dir", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--sightings", type=Path, required=True)
-    p.add_argument("--slam", type=Path, required=True, help="the live SLAM adapter run folder")
+    p.add_argument("--slam", type=Path, help="the live SLAM adapter run folder (none: no SLAM)")
     p.set_defaults(func=cmd_readback)
     p = sub.add_parser("detect-captures", help="the detector on the live captures' recorded images")
     p.add_argument("--bag", type=Path, required=True)

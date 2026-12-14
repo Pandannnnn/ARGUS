@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """DOC-M2RUN01 (#164): check this machine before an M2 run in simulation.
 
-    python3 simulation/scripts/m2_preflight.py [--scene flood-dev-a/baseline] [--env-out FILE]
+    python3 simulation/scripts/m2_preflight.py [--scene flood-dev-a/baseline] [--slam orbslam3]
+                                               [--env-out FILE]
 
 Each check prints `ok` or `FAIL` with what is wrong and the command that fixes it. The exit
 status is 0 only when every check passes; `m2_run.sh up` (the launcher) refuses to continue
 otherwise. Four of the checks come from the owner's drifted checkout of 2026-12-11 (#164):
 an installed executor older than its source, a scene generated without the Harmonic render
 plugin, and a missing model extra and Fuel cache.
+
+The run has no SLAM by default (#190): the ORB-SLAM3 build is then not checked. `--slam
+orbslam3` checks it too, for a run with ORB-SLAM3.
 
 Paths follow the run's own variables, so the launcher, the stack and the ORB-SLAM3 terminal
 check and use the same builds: ARGUS_DATA (default <checkout>/data), ARGUS_ROS_INSTALL,
@@ -40,6 +44,8 @@ from xml.etree import ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_SCENE = "flood-dev-a/baseline"
+SLAM_CHOICES = ("none", "orbslam3")
+"""No SLAM (the default, #190) or ORB-SLAM3 beside the stack."""
 STANDIN_SETTINGS = "config/vlm/annotation-live-standin-v1.json"
 DETECTOR_CONFIG = "config/detection/rtdetr-r18vd-pilot-v2.json"
 PORTS = (8000, 5173)
@@ -105,6 +111,8 @@ class Setup:
     """Last commit time of the ORB-SLAM3 node's source; None asks git."""
     model_probe: Callable[[Path], int] | None = None
     """Runs the model-extra probe; returns 0 ok, 3 no CUDA, other = no extra."""
+    slam: str = "none"
+    """``none`` (no SLAM, #190) or ``orbslam3``: only then is the ORB-SLAM3 build checked."""
 
     @property
     def scene_dir(self) -> Path:
@@ -115,7 +123,7 @@ class Setup:
         return self.data / "fuel"
 
     @classmethod
-    def from_environment(cls, scene: str, root: Path = ROOT) -> Setup:
+    def from_environment(cls, scene: str, root: Path = ROOT, slam: str = "none") -> Setup:
         scene_id, _, variant = scene.partition("/")
         env = os.environ.get
         home = Path.home()
@@ -153,6 +161,7 @@ class Setup:
             ),
             harmonic_plugins=sorted(str(p) for p in Path("/").glob(HARMONIC_PLUGIN_GLOB[1:])),
             disk_paths=tuple(disks),
+            slam=slam,
         )
 
     def resolved_env(self) -> dict[str, str]:
@@ -170,6 +179,7 @@ class Setup:
             "M2_SCENE_ID": self.scene_id,
             "M2_VARIANT": self.variant,
             "M2_SCENE_DIR": str(self.scene_dir),
+            "M2_SLAM": self.slam,
         }
 
 
@@ -743,7 +753,7 @@ CHECKS: tuple[tuple[str, Callable[[Setup], list[Problem]]], ...] = (
     ("executor install", check_executor_install),
     ("scene", check_scene),
     ("people models", check_people_models),
-    ("orb-slam3", check_orbslam3),
+    ("orb-slam3", check_orbslam3),  # only with --slam orbslam3
     ("vlm weights", check_vlm_weights),
     ("detector weights", check_detector_weights),
     ("gateway", check_gateway),
@@ -761,6 +771,9 @@ def run_checks(setup: Setup, out=None, only: Iterable[str] | None = None) -> lis
     for name, check in CHECKS:
         if wanted is not None and name not in wanted:
             continue
+        if name == "orb-slam3" and setup.slam != "orbslam3":
+            print(f"skip  {name}: no SLAM in this run (--slam orbslam3 checks it)", file=out)
+            continue
         found = check(setup)
         problems += found
         if not found:
@@ -775,12 +788,21 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--scene", default=DEFAULT_SCENE, help="<scene_id>/<variant>")
     parser.add_argument(
+        "--slam",
+        choices=SLAM_CHOICES,
+        default="none",
+        help="no SLAM (the default) or ORB-SLAM3, whose build is then checked too",
+    )
+    parser.add_argument(
         "--env-out", type=Path, help="write the resolved paths as shell assignments"
     )
     parser.add_argument("--only", action="append", help="run only this check (repeatable)")
     args = parser.parse_args(argv)
-    setup = Setup.from_environment(args.scene)
-    print(f"M2 preflight: scene {setup.scene_id}/{setup.variant}, checkout {setup.root}")
+    setup = Setup.from_environment(args.scene, slam=args.slam)
+    print(
+        f"M2 preflight: scene {setup.scene_id}/{setup.variant}, SLAM {setup.slam}, "
+        f"checkout {setup.root}"
+    )
     problems = run_checks(setup, only=args.only)
     if args.env_out:
         args.env_out.write_text(

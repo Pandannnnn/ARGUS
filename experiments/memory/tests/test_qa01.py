@@ -108,6 +108,28 @@ def test_synchronized_needs_everything_acknowledged_and_every_stage_ended():
     assert not qa01.synchronized([], 0, 0)
 
 
+def test_without_slam_synchronized_needs_no_slam_stage_nor_the_px4_samples(tmp_path):
+    """#190: a no-SLAM journal has no SLAM stage, and the executor keeps journaling its PX4
+    local position after everything else is acknowledged."""
+
+    import sqlite3
+
+    no_slam = {k: {"ended": True} for k in qa01.STAGES if k != "slam"}
+    stream = {"entries": {"applied": 10}, "stages": no_slam}
+    assert not qa01.synchronized([stream], 10, 10)  # the SLAM stage would never end
+    stages = ("detector", "depth", "annotations")
+    assert qa01.synchronized([stream], 10, 10, stages)
+    db = sqlite3.connect(tmp_path / "journal.sqlite")
+    db.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+    db.execute("CREATE TABLE entries (seq INTEGER PRIMARY KEY, kind TEXT NOT NULL)")
+    db.execute("INSERT INTO meta VALUES ('acked_through', '3')")
+    kinds = ["config", "sighting", "source_end", "local_position", "local_position"]
+    db.executemany("INSERT INTO entries VALUES (?, ?)", enumerate(kinds, start=1))
+    db.commit()
+    db.close()
+    assert qa01.journal_state(tmp_path / "journal.sqlite") == (3, 3)
+
+
 # ---------------------------------------------------------------- reproduction
 
 
