@@ -61,3 +61,7 @@ reliability limitation reported. Quantitative thresholds, models, sample sizes,
 resource budgets and analysis settings require development pilots and approval
 of a frozen protocol before held-out trials. No successful research result is
 promised. Issue #180 authorizes documentation/planning only.
+
+## Implementation boundary (#182)
+
+Owner-approved EVD-CON on 2026-12-13 adds [data contracts and fixtures](../evidence-contracts.md) only. Their intrinsic consistency validation does not qualify perception, establish semantic truth or change existing SLAM-dependent runtime runs. Expected fixture labels stay evaluator-only; checker execution and RQ1 measurement belong to separately approved #183. This implements the accepted evidence boundary without widening mission authority or the research scope.

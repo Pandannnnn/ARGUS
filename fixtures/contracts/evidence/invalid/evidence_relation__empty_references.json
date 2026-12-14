@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "relation_id": "relation-1",
+  "version": 1,
+  "predecessor_version": null,
+  "claim_id": "claim-1",
+  "evidence_ids": [],
+  "label": "insufficient",
+  "checks": [
+    {
+      "name": "coverage",
+      "status": "unresolved",
+      "required": true,
+      "reason": "Partial roof view"
+    }
+  ],
+  "permitted_uses": [
+    "presence",
+    "minimum_count"
+  ],
+  "uncertainty_reasons": [
+    "partial_view"
+  ],
+  "justification": "Two visible does not refute exact five under occlusion",
+  "assessed_at_ns": 12,
+  "clock_id": "scenario-1"
+}

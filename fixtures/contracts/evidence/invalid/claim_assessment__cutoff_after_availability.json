@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "assessment_id": "assessment-1",
+  "claim_id": "claim-1",
+  "version": 1,
+  "predecessor_version": null,
+  "state": "unresolved",
+  "supporting": [],
+  "contradicting": [],
+  "insufficient": [
+    {
+      "relation_id": "relation-1",
+      "version": 1
+    }
+  ],
+  "uncertainty_reasons": [
+    "partial_view"
+  ],
+  "available_at_ns": 12,
+  "clock_id": "scenario-1",
+  "evidence_cutoff_ns": 13
+}

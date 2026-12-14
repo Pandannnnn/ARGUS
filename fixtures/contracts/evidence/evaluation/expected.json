@@ -1,0 +1,29 @@
+{
+  "purpose": "development fixture checks, not independently annotated RQ1 labels",
+  "invalid_rejections": {
+    "atomic_claim__count_missing": "count claim requires count",
+    "atomic_claim__boolean_count": "valid integer",
+    "atomic_claim__span_outside_text": "claim span must select",
+    "atomic_claim__half_time": "both bounds or neither",
+    "atomic_claim__unresolved_with_site": "unmatched site needs",
+    "atomic_claim__independent_copy": "cannot assert independence",
+    "atomic_claim__expected_label": "Extra inputs are not permitted",
+    "site_inspection__failed_zero": "cannot supply a count",
+    "site_inspection__count_without_scope": "known count needs a scope",
+    "site_inspection__available_before_capture": "before its capture",
+    "site_inspection__coverage_without_area": "coverage needs viewed-area",
+    "site_inspection__duplicate_capture": "references must be unique",
+    "evidence_relation__failed_gate_support": "passed required checks",
+    "evidence_relation__bad_predecessor": "lower predecessor",
+    "evidence_relation__empty_references": "at least 1 item",
+    "claim_assessment__unsupported_state": "state must match",
+    "claim_assessment__initial_predecessor": "first version has no predecessor",
+    "claim_assessment__duplicate_relation": "may appear only once",
+    "claim_assessment__cutoff_after_availability": "before its evidence cutoff"
+  },
+  "examples": {
+    "evidence_relation__base": "insufficient",
+    "evidence_relation__supports": "supports",
+    "evidence_relation__contradicts": "contradicts"
+  }
+}
