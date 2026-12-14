@@ -6,6 +6,9 @@ M1 alone is the initial implementation. The current research layer is `planning/
 
 - Implement only the selected issue's scope. The repository foundation does not implement its planned operational capabilities.
 - Use one implementation issue, one scoped branch and one PR; keep review fixes in that PR. See `CONTRIBUTING.md` for the issue/branch contract.
+- Every PR updates `README.md` itself when it changes what the README describes (capabilities, status, run steps, layout). When a grill or PR changes or adds an architecture-level decision, the same PR updates or adds the ADR and the owner approves its text on the PR before merge (`docs/adr/README.md`).
+- Every PR gets a posted review before it merges: findings first, then fixes in the same PR. An author does not merge their own unreviewed PR. Retarget a stacked PR to `main` once its base merges; never merge it into the already-merged branch.
+- After merge, verify acceptance on `main`, post an evidence comment on the issue (final commit, checks, review, merge) and tick its acceptance boxes. Keep the issue open until acceptance holds. `CONTRIBUTING.md` has the PR rules in full.
 - Keep application behavior inside its capability/use-case slice. Missions owns authorization and lifecycle; Spatial Memory owns evidence projection and revisions.
 - OpenClaw submits proposals through permitted tools. Operator approval and backend validation precede flight dispatch; PX4 owns flight control/failsafes.
 - Preserve observation evidence and stable pose references. Keep evaluator-only ground truth outside online decisions.
