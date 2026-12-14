@@ -7393,7 +7393,14 @@
             "$ref": "#/components/schemas/ReportSelection"
           },
           "slam": {
-            "$ref": "#/components/schemas/SlamSelection"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SlamSelection"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -7401,8 +7408,7 @@
         "required": [
           "uav_ids",
           "scenario",
-          "reports",
-          "slam"
+          "reports"
         ],
         "title": "ProfileSettings",
         "description": "The supported system choices of one profile (no mission limits, no approval)."
@@ -9773,6 +9779,7 @@
               "slam_record",
               "alignment",
               "reference",
+              "local_position",
               "annotation_state",
               "refusal"
             ],

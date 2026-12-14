@@ -95,7 +95,14 @@ def slam_identity(expected, uav_id, changes=None):
 
 
 def runtime_report(client, expected, uav_id, *, instance=None, slam=..., **changes):
-    """A runtime report body; ``slam=None`` reports no adapter, a dict replaces its fields."""
+    """A runtime report body; ``slam=None`` reports no adapter, a dict replaces its fields.
+
+    With no SLAM selected (#190) a matching launch runs no adapter, so the default is none;
+    a dict then is the whole identity of an adapter that runs anyway.
+    """
+
+    if expected["slam"] is None and slam is ...:
+        slam = None
 
     instances = client.__dict__.setdefault("instances", {})
     if instance is not None:
@@ -111,6 +118,8 @@ def runtime_report(client, expected, uav_id, *, instance=None, slam=..., **chang
         "world": {"names": [expected["world_name"]], "age_s": 1.0, "error": None},
         "slam": None
         if slam is None
+        else slam
+        if expected["slam"] is None
         else slam_identity(expected, uav_id, None if slam is ... else slam),
     } | changes
 

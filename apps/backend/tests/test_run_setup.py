@@ -318,3 +318,47 @@ def test_stale_telemetry_and_a_changed_configuration_are_shown(client, tokens, p
     assert {statuses[f"uav-1.{part}"] for part in ("executor", "scenario", "slam")} == {
         "not_checked"
     }
+
+
+# --- no SLAM (#190) ------------------------------------------------------------------------------
+
+
+def test_the_catalog_offers_no_slam_first_and_a_profile_saves_it_as_null(client, tokens):
+    choices = catalog(client, tokens)["slam"]
+    assert choices[0] == {
+        "configuration_id": None,
+        "pipeline": "none",
+        "label": "No SLAM",
+        "admission": None,
+        "available": True,
+        "reason": None,
+    }
+    created = client.post(
+        "/api/v1/run-profiles",
+        json={"name": "No SLAM", "settings": SETTINGS | {"slam": None}},
+        headers=auth(tokens),
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["settings"]["slam"] is None
+
+
+def test_without_slam_the_checklist_has_no_slam_line_and_turns_green(client, tokens):
+    created = client.post(
+        "/api/v1/run-profiles",
+        json={"name": "No SLAM", "settings": SETTINGS | {"slam": None}},
+        headers=auth(tokens),
+    ).json()
+    ready = prepare(client, tokens, created, revision=1).json()
+    before = verify(client, tokens, ready)
+    assert [c["component"] for c in before["components"]] == [
+        "configuration",
+        "report_monitor",
+        "uav-1.fleet",
+        "uav-1.runtime",
+        "uav-1.executor",
+        "uav-1.scenario",
+    ]
+    launch(client, tokens, client.tmp_dir, ready)
+    result = verify(client, tokens, ready)
+    assert result["verified"] is True, result["problems"]
+    assert {c["status"] for c in result["components"]} == {"ok"}

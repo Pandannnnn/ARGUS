@@ -11,7 +11,8 @@ stops or supervises a process.
   Fleet readiness (fresh telemetry, available), and each participant's runtime report from its
   executor (PX4 namespace, the Gazebo world, and the SLAM adapter's identity: the native tree,
   the hashes of the settings and calibration it loaded, its declared history capability, its
-  initialization reference and whether the estimator is producing output).
+  initialization reference and whether the estimator is producing output). A configuration
+  with no SLAM (#190) has no SLAM component: nothing about an adapter is expected or checked.
 - **Start** (``POST /api/v1/runs``) runs the same check again under the write lock. Runtime
   reports take the same lock, so a report either arrives before the check (and is checked) or
   after the run started, where a change is recorded as ``RuntimeChanged`` in the run. The
@@ -58,6 +59,9 @@ REPORT_FILTERS = ("sources", "zone_ids", "max_age_s", "future_tolerance_s")
 """The report monitor settings that decide which reports are eligible (#96 decision 2)."""
 RUNTIME_PARTS = ("executor", "scenario", "slam")
 """What a participant's runtime report carries; compared only once a fresh report arrived."""
+NO_SLAM_VEHICLE = "x500_stereo"
+"""The simulated vehicle of a run with no SLAM (#190): the calibrated stereo rig the detector
+and the depth stage need. With SLAM, the SLAM configuration names it."""
 
 router = APIRouter(prefix="/api/v1/run-profiles", tags=["launch configuration"])
 runs_router = APIRouter(prefix="/api/v1/runs", tags=["launch configuration"])
@@ -109,22 +113,31 @@ def _namespace(namespace: str) -> str:
 
 
 def expected_runtime(snapshot: dict[str, Any]) -> dict[str, Any]:
-    """What the running components must report for this resolved configuration."""
+    """What the running components must report for this resolved configuration.
+
+    With no SLAM (#190) ``slam`` is ``None``, no UAV has an initialization reference topic and
+    the vehicle is :data:`NO_SLAM_VEHICLE`.
+    """
 
     slam = snapshot["slam"]
+    uavs = {
+        p["uav_id"]: {"px4_namespace": _namespace(p["namespace"])} for p in snapshot["participants"]
+    }
+    expected = {
+        "uavs": uavs,
+        "world_name": snapshot["scenario"]["world_name"],
+        "vehicle": NO_SLAM_VEHICLE,
+        "reports": {key: snapshot["reports"][key] for key in REPORT_FILTERS},
+        "slam": None,
+    }
+    if slam is None:
+        return expected
     runtime = slam["runtime"]
     files = {pinned["role"]: pinned["sha256"] for pinned in slam["files"]}
-    return {
-        "uavs": {
-            p["uav_id"]: {
-                "px4_namespace": _namespace(p["namespace"]),
-                "init_reference_topic": f"{_namespace(p['namespace'])}/{runtime['init_reference']}",
-            }
-            for p in snapshot["participants"]
-        },
-        "world_name": snapshot["scenario"]["world_name"],
+    for uav in uavs.values():
+        uav["init_reference_topic"] = f"{uav['px4_namespace']}/{runtime['init_reference']}"
+    return expected | {
         "vehicle": runtime["vehicle"],
-        "reports": {key: snapshot["reports"][key] for key in REPORT_FILTERS},
         "slam": {
             "pipeline": runtime["declared_pipeline"],
             "native_tree": runtime["native_tree"],
@@ -134,6 +147,18 @@ def expected_runtime(snapshot: dict[str, Any]) -> dict[str, Any]:
             "historical_corrections": runtime["historical_corrections"],
         },
     }
+
+
+def runtime_parts(expected: dict[str, Any]) -> tuple[str, ...]:
+    """The parts of a runtime report this configuration checks: no ``slam`` without SLAM."""
+
+    return RUNTIME_PARTS if expected["slam"] is not None else RUNTIME_PARTS[:-1]
+
+
+def has_launch_verification(snapshot: dict[str, Any]) -> bool:
+    """Whether a run's snapshot can be checked against what runs (not one from before #97)."""
+
+    return snapshot["slam"] is None or "runtime" in snapshot["slam"]
 
 
 # --- the checks --------------------------------------------------------------------------------
@@ -229,7 +254,8 @@ def check_runtime(
     now: datetime,
     stale_after_s: float,
 ) -> Verification:
-    """One participant's runtime report: executor, Gazebo world and SLAM adapter identity."""
+    """One participant's runtime report: executor, Gazebo world and (with SLAM) the SLAM
+    adapter's identity."""
 
     result = Verification(checked=[f"{uav_id}.runtime"])
     if row is None:
@@ -259,7 +285,7 @@ def check_runtime(
             )
         )
         return result
-    result.checked += [f"{uav_id}.{part}" for part in RUNTIME_PARTS]
+    result.checked += [f"{uav_id}.{part}" for part in runtime_parts(expected)]
     uav = expected["uavs"][uav_id]
     if report.px4_namespace.rstrip("/") != uav["px4_namespace"]:
         result.problems.append(
@@ -293,6 +319,8 @@ def check_runtime(
             )
         )
 
+    if expected["slam"] is None:
+        return result  # no SLAM selected: an adapter that runs anyway is not checked
     slam, where = report.slam, f"{uav_id}.slam"
     if slam is None:
         result.problems.append(
@@ -380,14 +408,16 @@ def verify(
     return result
 
 
-def drift_signature(check: Verification, row: UavRuntimeReport) -> str:
+def drift_signature(check: Verification, row: UavRuntimeReport, expected: dict[str, Any]) -> str:
     """What changes are logged by: the problems and the process instances that reported.
 
     A mismatch counts with its detail (which configuration); any other problem by its
-    component and code only, so a growing age is not logged again with every report.
+    component and code only, so a growing age is not logged again with every report. With no
+    SLAM selected, an adapter's instance is not part of it.
     """
 
     report = RuntimeReport.model_validate_json(row.report_json)
+    slam_instance = report.slam.instance_id if report.slam else None
     return json.dumps(
         {
             "problems": sorted(
@@ -397,7 +427,7 @@ def drift_signature(check: Verification, row: UavRuntimeReport) -> str:
                 for problem in check.problems
             ),
             "executor_instance_id": str(report.executor_instance_id),
-            "slam_instance_id": report.slam.instance_id if report.slam else None,
+            "slam_instance_id": slam_instance if expected["slam"] is not None else None,
         },
         sort_keys=True,
     )
@@ -411,7 +441,7 @@ def mark_verified(session: Session, snapshot: dict[str, Any], now: datetime, sta
         row = session.get(UavRuntimeReport, uav_id)
         if row is not None:
             row.drift_json = drift_signature(
-                check_runtime(expected, uav_id, row, now, stale_s), row
+                check_runtime(expected, uav_id, row, now, stale_s), row, expected
             )
 
 
@@ -427,7 +457,7 @@ def record_runtime_change(
     run = active_run(session)
     record = run_configuration(session, run.run_id) if run is not None else None
     snapshot = json.loads(record.configuration_json) if record is not None else None
-    if snapshot is None or "runtime" not in snapshot["slam"]:
+    if snapshot is None or not has_launch_verification(snapshot):
         row.drift_json = None  # no configured run (or one from before #97) to compare with
         return
     expected = expected_runtime(snapshot)
@@ -435,7 +465,7 @@ def record_runtime_change(
         row.drift_json = None
         return
     check = check_runtime(expected, row.uav_id, row, now, stale_after_s)
-    signature = drift_signature(check, row)
+    signature = drift_signature(check, row, expected)
     if signature == row.drift_json:
         return
     row.drift_json = signature
@@ -497,6 +527,8 @@ def instructions(snapshot: dict[str, Any], api_url: str) -> list[dict[str, Any]]
                 "bash simulation/scripts/sitl_executor.sh external",
             }
         )
+        if expected["slam"] is None:
+            continue  # no SLAM selected: no ORB-SLAM3 step (#190)
         steps.append(
             {
                 "component": f"{uav_id}.slam",
@@ -602,7 +634,7 @@ def component_statuses(expected: dict[str, Any], result: Verification) -> list[C
 
     order = ["configuration", "report_monitor"]
     for uav_id in expected["uavs"]:
-        order += [f"{uav_id}.{part}" for part in ("fleet", "runtime", *RUNTIME_PARTS)]
+        order += [f"{uav_id}.{part}" for part in ("fleet", "runtime", *runtime_parts(expected))]
     checked = {"configuration", *result.checked}
     statuses = []
     for component in order:
@@ -749,7 +781,7 @@ def read_run_runtime(
             404, RejectionReason.NOT_FOUND, f"run {run_id} is not a configured run"
         )
     snapshot = json.loads(record.configuration_json)
-    if "runtime" not in snapshot["slam"]:
+    if not has_launch_verification(snapshot):
         raise RejectionError(
             404, RejectionReason.NOT_FOUND, f"run {run_id} predates launch verification"
         )

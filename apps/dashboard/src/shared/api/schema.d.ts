@@ -2125,7 +2125,7 @@ export interface components {
       uav_ids: string[];
       scenario: components["schemas"]["ScenarioSelection"];
       reports: components["schemas"]["ReportSelection"];
-      slam: components["schemas"]["SlamSelection"];
+      slam?: components["schemas"]["SlamSelection"] | null;
     };
     /** ProfileView */
     ProfileView: {
@@ -3062,6 +3062,7 @@ export interface components {
         | "slam_record"
         | "alignment"
         | "reference"
+        | "local_position"
         | "annotation_state"
         | "refusal";
       /** Key */
