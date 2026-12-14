@@ -9,6 +9,7 @@ import json
 import re
 from pathlib import Path
 
+from argus_contracts.evidence import EVIDENCE_CONTRACT_MODELS
 from argus_contracts.observations import OBSERVATION_CONTRACT_MODELS
 
 OUT = Path(__file__).resolve().parents[1] / "packages" / "contracts" / "schemas"
@@ -24,9 +25,11 @@ def render(model: type) -> str:
 
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
-    for model in OBSERVATION_CONTRACT_MODELS:
+    for model in (*OBSERVATION_CONTRACT_MODELS, *EVIDENCE_CONTRACT_MODELS):
         (OUT / f"{schema_name(model)}.schema.json").write_text(render(model), encoding="utf-8")
-    print(f"wrote {len(OBSERVATION_CONTRACT_MODELS)} schemas to {OUT}")
+    print(
+        f"wrote {len(OBSERVATION_CONTRACT_MODELS) + len(EVIDENCE_CONTRACT_MODELS)} schemas to {OUT}"
+    )
 
 
 if __name__ == "__main__":

@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "inspection_id": "inspection-1",
+  "run_id": "run-1",
+  "uav_id": "uav-1",
+  "site": {
+    "status": "matched",
+    "site_id": "school-a",
+    "candidate_site_ids": [],
+    "reason": null
+  },
+  "event_time": {
+    "clock_id": "scenario-1",
+    "start_ns": 10,
+    "end_ns": 10,
+    "unknown_reason": null
+  },
+  "available_at_ns": 11,
+  "received_at": "2026-12-13T08:00:00Z",
+  "captures": [
+    {
+      "capture_id": "capture-1",
+      "artifact_ref": "synthetic://capture-1",
+      "sha256": null,
+      "capture_time_ns": 10,
+      "capture_pose": null,
+      "calibration_ref": null,
+      "unavailable_reason": "Structured development example; no real image/pose"
+    },
+    {
+      "capture_id": "capture-1",
+      "artifact_ref": "synthetic://capture-1",
+      "sha256": null,
+      "capture_time_ns": 10,
+      "capture_pose": null,
+      "calibration_ref": null,
+      "unavailable_reason": "Structured development example; no real image/pose"
+    }
+  ],
+  "observation_ids": [],
+  "viewed_area_refs": [
+    "school-a:roof-west"
+  ],
+  "coverage": "partial",
+  "visibility": "occluded",
+  "sensor_status": "ok",
+  "processing_status": "completed",
+  "model_ref": "synthetic-structured-evidence-v1",
+  "qualification": "not_qualified",
+  "visible_count": 2,
+  "count_scope": "minimum",
+  "uncertainty_reasons": [
+    "partial_view",
+    "synthetic_not_perception"
+  ],
+  "lineage": {
+    "origin_id": "origin-1",
+    "derived_from_ids": [],
+    "independence": "unknown",
+    "reason": "Source independence not established"
+  },
+  "synthetic": true
+}

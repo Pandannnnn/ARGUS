@@ -4,6 +4,13 @@ status: accepted
 
 # Use a static flood scene and common stereo geometry
 
+> **New-study boundary (2026-12-13):** [ADR 0029](0029-evidence-grounded-reconnaissance.md)
+> partially supersedes this record for evidence-grounded reconnaissance. Its
+> supersession table identifies replaced research/deployment prerequisites and
+> retained invariants. The rationale, historical contracts and acceptance evidence
+> below remain preserved; they do not authorize new-study runtime work.
+
+
 Begin later perception work with a bounded outdoor flood scene, stationary persons on rooftops or raised dry surfaces and daylight imagery. Defer fluid dynamics and drifting targets. Standardize stereo RGB plus IMU sensing across UAVs and comparisons; RGB-only restricts the person detector, not every localization sensor.
 
 Use one camera's RGB detections and a common calibrated stereo-depth/projection procedure independent of the selected SLAM reconstruction. Retain pixel/depth evidence, timestamps and calibration. Store a 3D observation estimate and use its horizontal component for search/revisit planning. Reject or flag ambiguous depth rather than assuming all persons lie on a single water/ground plane. The depth-selection rule and corresponding evaluation reference must be established in pilots and then frozen.

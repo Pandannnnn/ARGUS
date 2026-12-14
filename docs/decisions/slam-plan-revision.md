@@ -1,5 +1,11 @@
 # RRL-grounded SLAM plan revision
 
+For the new evidence-grounded study, read [ADR 0029](../adr/0029-evidence-grounded-reconnaissance.md)
+for replaced research prerequisites and retained evidence/authority invariants.
+This file retains the historical design and existing runtime contract; the new
+no-SLAM capture/site path is not yet implemented.
+
+
 Owner-approved on 2026-11-25 after interview Q1–Q15, the complete Phase 2 proposal and the M1–M5 summary. [PLAN-SLAM01 / #78](https://github.com/Pandannnnn/ARGUS/issues/78) is the Phase 3 work contract. Approval covers documentation, planning tooling and GitHub task/milestone migration. Runtime implementation, model/dataset downloads, training, paid compute and merging require separate authorization.
 
 The current plan is [planning/slam-revision.json](../../planning/slam-revision.json). It supersedes the scheduling and candidate commitments of `vlm-revision.json`; original plans, publication snapshots and interview records remain historical evidence. All 53 existing task IDs are retained. Three required tasks and one conditional task make 57 tasks plus six milestone indices. An ID's original milestone prefix is historical; its explicit `milestone` field determines current placement.

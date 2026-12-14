@@ -1,0 +1,131 @@
+{
+  "$defs": {
+    "RelationVersionRef": {
+      "additionalProperties": false,
+      "properties": {
+        "relation_id": {
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$",
+          "title": "Relation Id",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "relation_id",
+        "version"
+      ],
+      "title": "RelationVersionRef",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "assessment_id": {
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$",
+      "title": "Assessment Id",
+      "type": "string"
+    },
+    "available_at_ns": {
+      "minimum": 0,
+      "title": "Available At Ns",
+      "type": "integer"
+    },
+    "claim_id": {
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$",
+      "title": "Claim Id",
+      "type": "string"
+    },
+    "clock_id": {
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$",
+      "title": "Clock Id",
+      "type": "string"
+    },
+    "contradicting": {
+      "items": {
+        "$ref": "#/$defs/RelationVersionRef"
+      },
+      "title": "Contradicting",
+      "type": "array"
+    },
+    "evidence_cutoff_ns": {
+      "minimum": 0,
+      "title": "Evidence Cutoff Ns",
+      "type": "integer"
+    },
+    "insufficient": {
+      "items": {
+        "$ref": "#/$defs/RelationVersionRef"
+      },
+      "title": "Insufficient",
+      "type": "array"
+    },
+    "predecessor_version": {
+      "anyOf": [
+        {
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Predecessor Version"
+    },
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "state": {
+      "enum": [
+        "supported",
+        "contradicted",
+        "disputed",
+        "unresolved"
+      ],
+      "title": "State",
+      "type": "string"
+    },
+    "supporting": {
+      "items": {
+        "$ref": "#/$defs/RelationVersionRef"
+      },
+      "title": "Supporting",
+      "type": "array"
+    },
+    "uncertainty_reasons": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Uncertainty Reasons",
+      "type": "array"
+    },
+    "version": {
+      "minimum": 1,
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "assessment_id",
+    "claim_id",
+    "version",
+    "predecessor_version",
+    "state",
+    "supporting",
+    "contradicting",
+    "insufficient",
+    "uncertainty_reasons",
+    "evidence_cutoff_ns",
+    "available_at_ns",
+    "clock_id"
+  ],
+  "title": "ClaimAssessment",
+  "type": "object"
+}

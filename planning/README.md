@@ -1,6 +1,13 @@
 # Implementation plan and publication
 
-The current owner-approved plan is [slam-revision.json](slam-revision.json), documented by [the 2026-11-25 interview and complete approval](../docs/decisions/slam-plan-revision.md). It contains 57 tasks and six milestone indices: all 53 prior task IDs, three required additions and conditional M3-KIM01. Only M3-ORB01 and M5-REP01 move into M2; the explicit milestone field determines current placement rather than the historical ID prefix.
+**Current research layer:** [evidence-revision.md](evidence-revision.md), approved
+2026-12-13 under [#180](https://github.com/Pandannnnn/ARGUS/issues/180). It records
+the new direction and a proposed backlog disposition, without publishing a new
+runtime DAG. The SLAM plan/publication machinery below remains a historical
+snapshot validator; its apply/index commands must not migrate the new direction.
+
+
+The historical 2026-11-25 owner-approved plan is [slam-revision.json](slam-revision.json), documented by [the 2026-11-25 interview and complete approval](../docs/decisions/slam-plan-revision.md). It contains 57 tasks and six milestone indices: all 53 prior task IDs, three required additions and conditional M3-KIM01. Only M3-ORB01 and M5-REP01 move into M2; the explicit milestone field determines current placement rather than the historical ID prefix.
 
 The GitHub issue is the current work contract once published. Issue publication/assignment/labels start no workers and grant no runtime implementation or merge authority. Read [grill-first planning](../docs/workflows/grill.md), the selected live issue and current ADRs; obtain explicit issue-specific owner implementation approval. M1's accepted behavior/contracts and evidence stay preserved.
 

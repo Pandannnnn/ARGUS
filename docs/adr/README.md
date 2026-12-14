@@ -1,5 +1,12 @@
 # Architecture decision records
 
+Current research direction is [0029 — Evidence-grounded reconnaissance](0029-evidence-grounded-reconnaissance.md),
+owner-approved on 2026-12-13 through [#180 / Q1–Q40](../decisions/evidence-research-contract.md).
+It replaces SLAM comparison and required fine-tuning as prerequisites for the new
+study. Earlier M1–M5 decisions below retain historical rationale and actual evidence;
+the supersession boundary in 0029 takes precedence for new-study planning.
+
+
 These records were reconstructed on 2026-11-03 from the completed architecture interview and its approved proposal. They document accepted direction and tradeoffs; **accepted does not mean implemented or integration-tested**. The [interview record](../decisions/grilling-record.md) maps all 42 final questions to decisions and preserves open validation gates. Use the [glossary](../../GLOSSARY.md) for project terms.
 
 **M1 alone is the initial implementation.** M2–M5 describe later required work. VLM integration and fine-tuning/evaluation are required later work, not an implicit requirement of any milestone. M5 includes repeated study runs and traceable comparison results.
@@ -51,7 +58,7 @@ The [#75 grill](https://github.com/Pandannnnn/ARGUS/issues/75) (2026-11-10) move
 
 ## Approved RRL-grounded SLAM revision
 
-Owner-approved on 2026-11-25 after [Q1–Q15 and the complete plan](../decisions/slam-plan-revision.md). The current plan is [slam-revision.json](../../planning/slam-revision.json); older records retain their rationale.
+Owner-approved on 2026-11-25 after [Q1–Q15 and the complete plan](../decisions/slam-plan-revision.md). The historical SLAM plan is [slam-revision.json](../../planning/slam-revision.json); older records retain their rationale.
 
 - [0025 — Compare complete stereo-inertial pipelines](0025-visual-inertial-pipeline-comparison.md): supersedes 0011's RTAB-first candidate commitment.
 - [0026 — Causal pose history and initialization-only alignment](0026-causal-pose-history-and-initialization.md): refines 0008–0012, reconstruction, resets/rebasing and common quality policy. Amended 2026-12-10: the startup window, and re-fitted alignment versions after corrections inside it.
