@@ -65,3 +65,7 @@ promised. Issue #180 authorizes documentation/planning only.
 ## Implementation boundary (#182)
 
 Owner-approved EVD-CON on 2026-12-13 adds [data contracts and fixtures](../evidence-contracts.md) only. Their intrinsic consistency validation does not qualify perception, establish semantic truth or change existing SLAM-dependent runtime runs. Expected fixture labels stay evaluator-only; checker execution and RQ1 measurement belong to separately approved #183. This implements the accepted evidence boundary without widening mission authority or the research scope.
+
+## Development checker boundary (#183)
+
+Owner-approved on 2026-12-13 (Q2/Q3): implement a backend-owned offline pair checker, bounded existing-gateway semantic calls and failure-aware scoring on synthetic structured inputs. Deterministic gates precede semantic inference; unresolved required checks cannot be overridden. The explicit synthetic-development exception treats counts/coverage as stipulated premises and never admits a real unqualified perception model. The scorer separates developer-provisional and declared independently reviewed labels. This operationalizes the existing hybrid decision, without changing flight authorization or replacing the formal qualification/freeze gates.
