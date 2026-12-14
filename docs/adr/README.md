@@ -6,6 +6,14 @@ It replaces SLAM comparison and required fine-tuning as prerequisites for the ne
 study. Earlier M1–M5 decisions below retain historical rationale and actual evidence;
 the supersession boundary in 0029 takes precedence for new-study planning.
 
+**Milestones re-planned (owner, 2026-12-14, [#206](https://github.com/Pandannnnn/ARGUS/issues/206)):**
+the new study runs as M3 evidence checking (offline RQ1–RQ2), M4 grounded interactive
+reconnaissance (one UAV, Mac and Windows) and M5 pilot, freeze and formal evaluation;
+the previous SLAM, multi-UAV and fine-tuning scope moved to a Deferred milestone.
+This is a planning change inside 0029's supersession boundary, so no ADR text changed.
+In the records below, M3–M5 mean the previous plan's milestones. The
+[current plan](../../planning/evidence-revision.md) lists the issues and dispositions.
+
 
 These records were reconstructed on 2026-11-03 from the completed architecture interview and its approved proposal. They document accepted direction and tradeoffs; **accepted does not mean implemented or integration-tested**. The [interview record](../decisions/grilling-record.md) maps all 42 final questions to decisions and preserves open validation gates. Use the [glossary](../../GLOSSARY.md) for project terms.
 
