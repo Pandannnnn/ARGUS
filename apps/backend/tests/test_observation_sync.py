@@ -34,6 +34,7 @@ from argus_backend.features.spatial_memory.models import (
     SyncEntry,
 )
 from argus_backend.features.spatial_memory.queries import list_observations, verify
+from argus_backend.features.spatial_memory.sources import SourceError
 from argus_backend.infrastructure.auth import PrincipalStore
 from argus_backend.infrastructure.database import Database
 from argus_contracts import PrincipalKind
@@ -691,6 +692,32 @@ def test_without_slam_sightings_are_recorded_unplaced_and_none_waits_forever(tmp
     assert gate["source"] == "px4/vehicle_local_position via the executor, live"
     assert gate["start_ns"] == 6 * S
     assert report["consistent"], report["problems"]
+
+
+def test_ingest_refuses_leaving_out_the_slam_run_of_a_run_synced_with_slam(tmp_path, ground):
+    flight, vehicle = fly(tmp_path, ground)
+    finish(flight, vehicle)
+    db = database(ground)
+    with db.unit_of_work() as session:
+        before = _positions(session, ground.run_id)
+    inputs = dataclasses.replace(_inputs(flight), slam_run=None, airborne_gate=False)
+    with pytest.raises(SourceError, match="followed a SLAM run; pass its --slam"):
+        ingest(db, ground.settings.data_dir, inputs, run_id=ground.run_id)
+    with db.unit_of_work() as session:
+        assert _positions(session, ground.run_id) == before
+
+
+def test_ingest_refuses_a_slam_run_for_a_run_synced_without_slam(tmp_path, ground):
+    flight, vehicle = no_slam(tmp_path, ground)
+    vehicle.step()
+    finish(flight, vehicle)
+    inputs = dataclasses.replace(_inputs(flight), airborne_gate=False)
+    with pytest.raises(SourceError, match="followed no SLAM run"):
+        ingest(database(ground), ground.settings.data_dir, inputs, run_id=ground.run_id)
+    # Without --slam, as the run was synced, it is all repeats.
+    inputs = dataclasses.replace(inputs, slam_run=None)
+    result = ingest(database(ground), ground.settings.data_dir, inputs, run_id=ground.run_id)
+    assert result.already_recorded == 4
 
 
 def test_without_slam_a_flight_that_never_left_the_pad_records_nothing(tmp_path, ground):

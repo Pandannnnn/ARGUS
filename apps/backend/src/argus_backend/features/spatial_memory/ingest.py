@@ -218,6 +218,7 @@ def ingest(
 
     with database.unit_of_work() as session:
         run = _run(session, run_id)
+        _check_position_source(session, run.run_id, {s.uav_id for s in sightings}, slam)
         known = _recorded(session, run.run_id)
     result = IngestResult(run_id=run.run_id, memory_revision=None)
     result.excluded.update(e["reason"] for e in excluded_candidates)
@@ -417,6 +418,38 @@ def ingest(
         )
         result.memory_revision = revision
     return result
+
+
+def _check_position_source(
+    session: Session, run_id: UUID, uav_ids: set[str], slam: SlamRun | None
+) -> None:
+    """Refuse an ingest whose SLAM choice contradicts the run's live sync (#190).
+
+    Without ``--slam`` a SLAM run's new sightings would claim ``no_position_source`` and its
+    live sightings' depth would supersede their placed estimates with unplaced ones; with
+    ``--slam`` a run synced with no SLAM would mix placed and unplaced sightings. Each UAV's
+    live stream says which it was, read as live sync reads it.
+    """
+
+    from argus_backend.features.spatial_memory.models import SyncStream
+
+    for uav_id, config_json in session.execute(
+        select(SyncStream.uav_id, SyncStream.config_json).where(SyncStream.run_id == run_id)
+    ):
+        if uav_id not in uav_ids or not config_json:
+            continue
+        sources = json.loads(config_json).get("sources")
+        followed_slam = not (isinstance(sources, dict) and sources.get("slam") is None)
+        if followed_slam and slam is None:
+            raise SourceError(
+                f"run {run_id}: {uav_id}'s live sync followed a SLAM run; pass its --slam, or "
+                "its sightings would be recorded with no position source"
+            )
+        if not followed_slam and slam is not None:
+            raise SourceError(
+                f"run {run_id}: {uav_id}'s live sync followed no SLAM run (#190); leave --slam "
+                "out, so its sightings stay unplaced (no_position_source) like the live ones"
+            )
 
 
 def _recorded(session: Session, run_id: UUID) -> dict[UUID, bool]:

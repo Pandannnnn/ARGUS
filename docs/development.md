@@ -365,7 +365,7 @@ One ingest writes, in one transaction and as one memory revision:
 
 Only airborne candidates become sightings. The window comes from PX4's local position, as the SLAM adapter logged it (`init-references.jsonl`) or, with `--local-position`, as the executor logged it (`<stack>/executor/px4-local-position.jsonl`, the source when there is no SLAM, #190). Candidates on the pad before takeoff or after landing are excluded, and counted with their reason in the memory revision. A run without those samples is refused unless `--no-airborne-gate` is given.
 
-An estimate is either a mission-frame XYZ or an unresolved reason: `depth_unavailable`, `tracking_lost`, `session_reset`, `pose_not_yet_available`, `alignment_missing`, `depth_pending` (live, #95) or `no_position_source` (no SLAM, #190). It needs the active run, or `--run-id`. The tables refuse UPDATE and DELETE.
+An estimate is either a mission-frame XYZ or an unresolved reason: `depth_unavailable`, `tracking_lost`, `session_reset`, `pose_not_yet_available`, `alignment_missing`, `depth_pending` (live, #95) or `no_position_source` (no SLAM, #190). It needs the active run, or `--run-id`. When the run was synchronized live, `--slam` must match it: ingest refuses a missing `--slam` for a run synced with SLAM, and a `--slam` for a run synced with no SLAM. The tables refuse UPDATE and DELETE.
 
 For a live flight, depth is computed afterwards from the stack's own recording:
 1. Fly with `ARGUS_RECORD_STEREO=1`.
