@@ -21,6 +21,11 @@ Each journal is one stream (``stream_id``) with contiguous sequences, and belong
 sources: reopening it with other sources is refused, so a new run uses a new journal file.
 Re-reading a source after a restart finds the entries already journaled (each has a unique
 key), so nothing is journaled twice.
+
+**PX4 local position** (#190). With no SLAM run to follow, the executor logs PX4's own local
+position (:class:`LocalPositionLog`, at most 10 rows a second) and journals it as
+``local_position`` entries: the ground's airborne gate (#92) reads them in place of the SLAM
+adapter's references. They decide the gate only and are never a capture pose.
 """
 
 import hashlib
@@ -41,6 +46,11 @@ logger = logging.getLogger(__name__)
 GB = 1024**3
 DEFAULT_LIMIT_BYTES = 2 * GB
 DEFAULT_RESERVE_BYTES = 64 * 1024**2
+LOCAL_POSITION_LOG = "px4-local-position.jsonl"
+"""The executor's PX4 local-position log in its run folder (#190); the row format of the SLAM
+adapter's ``init-references.jsonl``."""
+LOCAL_POSITION_PERIOD_US = 100_000
+"""At most one logged row per 0.1 s of PX4 time: enough for the 0.5 m takeoff rule."""
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -493,6 +503,64 @@ class ObservationJournal:
         return freed
 
 
+class LocalPositionLog:
+    """PX4's ``VehicleLocalPosition`` as the executor receives it, one JSON line per sample at
+    most every :data:`LOCAL_POSITION_PERIOD_US` of PX4 time (#190). Each line is flushed, so the
+    follower reads it at once; a sample older than the last one logged (a PX4 restart) starts
+    the period again."""
+
+    def __init__(self, path: Path, period_us: int = LOCAL_POSITION_PERIOD_US) -> None:
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.period_us = int(period_us)
+        self._handle = self.path.open("a", encoding="utf-8")
+        self._last_us: int | None = None
+        self._lock = threading.Lock()
+        self.rows = 0
+
+    def write(
+        self,
+        timestamp_us: int,
+        x: float,
+        y: float,
+        z: float,
+        heading: float,
+        xy_valid: bool,
+        z_valid: bool,
+    ) -> bool:
+        """Log one sample unless one was logged less than a period before it."""
+
+        timestamp_us = int(timestamp_us)
+        with self._lock:
+            last = self._last_us
+            if last is not None and last <= timestamp_us < last + self.period_us:
+                return False
+            if self._handle.closed:
+                return False
+            self._last_us = timestamp_us
+            self._handle.write(
+                json.dumps(
+                    {
+                        "timestamp_us": timestamp_us,
+                        "x": float(x),
+                        "y": float(y),
+                        "z": float(z),
+                        "heading": float(heading),
+                        "xy_valid": bool(xy_valid),
+                        "z_valid": bool(z_valid),
+                    }
+                )
+                + "\n"
+            )
+            self._handle.flush()
+            self.rows += 1
+            return True
+
+    def close(self) -> None:
+        with self._lock:
+            self._handle.close()
+
+
 # --- following the stages' run folders ------------------------------------------------------
 
 
@@ -506,6 +574,8 @@ class Sources:
     annotations: Path | None = None
     calibration: Path | None = None
     airborne_gate: bool = True
+    local_position: Path | None = None
+    """The executor's own PX4 local-position log (#190), followed when there is no SLAM run."""
 
     def describe(self) -> dict:
         return {
@@ -515,6 +585,7 @@ class Sources:
             "annotations": str(self.annotations) if self.annotations else None,
             "calibration": str(self.calibration) if self.calibration else None,
             "airborne_gate": self.airborne_gate,
+            "local_position": str(self.local_position) if self.local_position else None,
         }
 
 
@@ -571,7 +642,8 @@ class ObservationFollower:
         return outcome
 
     def poll(self) -> None:
-        """One pass: the stream header, then SLAM, detector, depth and annotation lines."""
+        """One pass: the stream header, then SLAM (or the executor's PX4 local position),
+        detector, depth and annotation lines."""
 
         self._header()
         s = self.sources
@@ -580,6 +652,14 @@ class ObservationFollower:
             self._follow("slam", s.slam, "records.jsonl", self._slam_record)
             self._follow("slam", s.slam, "alignments.jsonl", self._alignment)
             self._follow("slam", s.slam, "init-references.jsonl", self._reference)
+        if s.local_position is not None:
+            # Before the detector, so its end follows every sample logged until then (#190).
+            self._follow(
+                "local_position",
+                s.local_position.parent,
+                s.local_position.name,
+                self._local_position,
+            )
         if s.detector is not None:
             self._stage("detector", s.detector, manifest="run.json", required=True)
             self._follow("detector", s.detector, "detections.jsonl", self._detection)
@@ -725,6 +805,9 @@ class ObservationFollower:
 
     def _reference(self, line: dict, offset: int, folder: Path) -> list[Draft]:
         return [Draft("reference", f"reference:@{offset}", {"line": line})]
+
+    def _local_position(self, line: dict, offset: int, folder: Path) -> list[Draft]:
+        return [Draft("local_position", f"local_position:@{offset}", {"line": line})]
 
     def _detection(self, frame: dict, offset: int, folder: Path) -> list[Draft]:
         if frame.get("kind") != "argus.detection-frame" or frame.get("status") != "processed":

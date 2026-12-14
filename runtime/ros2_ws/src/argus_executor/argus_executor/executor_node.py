@@ -8,6 +8,7 @@ Configuration: ROS parameters (see ``executor.launch.py``) and ``ARGUS_EXECUTOR_
 executor token, from the environment so it never appears in parameters or logs).
 """
 
+import dataclasses
 import json
 import logging
 import math
@@ -37,6 +38,8 @@ from argus_executor.journal import Journal
 from argus_executor.observation_sync import ObservationUploader, UploadConfig
 from argus_executor.observations import (
     GB,
+    LOCAL_POSITION_LOG,
+    LocalPositionLog,
     ObservationFollower,
     ObservationJournal,
     Sources,
@@ -102,6 +105,13 @@ class ExecutorNode(Node):
             calibration=_path(param("calibration", "").value),
             airborne_gate=bool(param("airborne_gate", True).value),
         )
+        journaling = any((sources.detector, sources.depth, sources.slam, sources.annotations))
+        # #190: with no SLAM run, the executor logs PX4's local position itself, for the
+        # ground's airborne gate only (never a capture pose).
+        self.local_position_log = None
+        if journaling and sources.slam is None:
+            self.local_position_log = LocalPositionLog(run_dir / LOCAL_POSITION_LOG)
+            sources = dataclasses.replace(sources, local_position=self.local_position_log.path)
         observation_journal_path = Path(
             param("observation_journal_path", "").value
             or "data/executor/observation-journal.sqlite"
@@ -140,7 +150,7 @@ class ExecutorNode(Node):
         self.observations = None
         self.follower = None
         self.uploader = None
-        if any((sources.detector, sources.depth, sources.slam, sources.annotations)):
+        if journaling:
             self.observations = ObservationJournal(
                 observation_journal_path,
                 self.uav_id,
@@ -200,6 +210,10 @@ class ExecutorNode(Node):
 
     def _on_pos(self, msg: VehicleLocalPosition) -> None:
         self.position = msg
+        if self.local_position_log is not None:
+            self.local_position_log.write(
+                msg.timestamp, msg.x, msg.y, msg.z, msg.heading, msg.xy_valid, msg.z_valid
+            )
 
     def _on_land(self, msg: VehicleLandDetected) -> None:
         self.landed = msg
@@ -368,6 +382,8 @@ class ExecutorNode(Node):
             self.follower.stop()
             self.uploader.stop()
             self.observations.close()
+        if self.local_position_log is not None:
+            self.local_position_log.close()
         self.runtime.stop()
         self.sync.stop()
         self.trace.close()
