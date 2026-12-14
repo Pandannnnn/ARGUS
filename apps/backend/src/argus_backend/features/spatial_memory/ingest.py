@@ -9,7 +9,10 @@ crash or while a run is still producing output.
 
 Every candidate is recorded at once, before and independently of any semantic annotation.
 The estimate uses the capture-time pose sample as the estimator published it; later
-historical corrections are #102 (they add estimates under new memory revisions).
+historical corrections are #102 (they add estimates under new memory revisions). A run with
+no SLAM (#190) has no position source: its sightings are recorded unplaced
+(``no_position_source``), and its airborne gate reads the executor's own PX4 local-position
+log instead of the SLAM adapter's references.
 
 Live synchronization (#95) records the same sightings during the flight under the same
 identities (:func:`observation_identity`), so this ingest recognises them as repeats. A live
@@ -43,15 +46,19 @@ from argus_backend.features.spatial_memory.projection import (
     Projection,
     ProjectionInputError,
     project,
+    unplaced,
 )
 from argus_backend.features.spatial_memory.sources import (
+    LOCAL_POSITION_LOG,
     PENDING_DEPTH,
     REFERENCES_LOG,
+    AirborneWindow,
     SlamRun,
     SourceError,
     SourceFile,
     read_airborne_window,
     read_calibration,
+    read_local_position_window,
     read_sightings,
     read_slam_run,
 )
@@ -88,12 +95,16 @@ def observation_identity(run_id: UUID, candidate_id: UUID) -> UUID:
 class IngestInputs:
     detection_run: Path
     depth_run: Path
-    slam_run: Path
+    slam_run: Path | None = None
+    """``None``: the run had no SLAM (#190), so its sightings are recorded unplaced."""
     calibration: Path | None = None
     """Default: the calibration file the depth run names (its hash must match the records)."""
     airborne_gate: bool = True
     """Record only candidates captured airborne (owner, #92). Off only on request, and then
     recorded as not applied."""
+    local_position: Path | None = None
+    """The executor's PX4 local-position log (``px4-local-position.jsonl``, #190): the airborne
+    gate's source when given; otherwise the SLAM run's references. Never a capture pose."""
 
 
 @dataclass
@@ -130,15 +141,40 @@ class _Draft:
     sighting: object
     pose: PoseSample | None
     projection: Projection
-    alignment: Alignment
+    alignment: Alignment | None
     stored: dict[str, Path] = field(default_factory=dict)
+
+
+def _airborne_window(inputs: IngestInputs) -> AirborneWindow | None:
+    """#92's gate from the executor's PX4 log, else the SLAM run's references (``None``: off)."""
+
+    if not inputs.airborne_gate:
+        return None
+    if inputs.local_position is not None:
+        window = read_local_position_window(inputs.local_position)
+        where = f"{inputs.local_position} has no PX4 local-position samples"
+    elif inputs.slam_run is not None:
+        window = read_airborne_window(inputs.slam_run)
+        where = f"{inputs.slam_run} has no PX4 local-position references ({REFERENCES_LOG})"
+    else:
+        raise SourceError(
+            "no SLAM run and no PX4 local-position log to decide the airborne window: pass the "
+            f"executor's {LOCAL_POSITION_LOG} (--local-position), or --no-airborne-gate to "
+            "record every candidate"
+        )
+    if window.status == "no_references":
+        raise SourceError(
+            f"{where} to decide the airborne window; pass --no-airborne-gate to record every "
+            "candidate"
+        )
+    return window
 
 
 def ingest(
     database: Database, data_dir: Path, inputs: IngestInputs, *, run_id: UUID | None = None
 ) -> IngestResult:
     sightings, provenance = read_sightings(inputs.detection_run, inputs.depth_run)
-    slam = read_slam_run(inputs.slam_run)
+    slam = read_slam_run(inputs.slam_run) if inputs.slam_run is not None else None
     calibration_path = inputs.calibration or Path(
         provenance["depth_run"].get("calibration_path") or ""
     )
@@ -149,17 +185,12 @@ def ingest(
                 f"region {sighting.candidate_id} was judged under calibration "
                 f"{sighting.calibration_sha256}, not {calibration.sha256}"
             )
-        if sighting.uav_id != slam.uav_id:
+        if slam is not None and sighting.uav_id != slam.uav_id:
             raise SourceError(
                 f"sighting UAV {sighting.uav_id} is not the estimator's {slam.uav_id}"
             )
 
-    window = read_airborne_window(inputs.slam_run) if inputs.airborne_gate else None
-    if window is not None and window.status == "no_references":
-        raise SourceError(
-            f"{inputs.slam_run} has no PX4 local-position references ({REFERENCES_LOG}) to decide "
-            "the airborne window; pass --no-airborne-gate to record every candidate"
-        )
+    window = _airborne_window(inputs)
     excluded_candidates = []
     if window is not None:
         airborne = []
@@ -198,22 +229,34 @@ def ingest(
             if known[sighting.candidate_id] and sighting.depth_reason != "no_depth_record":
                 joins.append(sighting)  # a live sighting still waiting for this depth
             continue
-        pose = slam.pose_at(sighting.capture_time_ns)
+        pose = slam.pose_at(sighting.capture_time_ns) if slam is not None else None
         # The alignment version in effect when the estimate could first exist.
-        alignment = slam.alignment_at(
-            pose.availability_time_ns if pose is not None else sighting.capture_time_ns
+        alignment = (
+            slam.alignment_at(
+                pose.availability_time_ns if pose is not None else sighting.capture_time_ns
+            )
+            if slam is not None
+            else None
         )
         try:
-            projection = project(
-                capture_time_ns=sighting.capture_time_ns,
-                camera_frame=sighting.camera_frame,
-                depth=sighting.depth_pixel,
-                calibration=calibration,
-                pose=pose,
-                tracking_at=slam.tracking_at(sighting.capture_time_ns),
-                alignment=alignment,
-                links=slam.links,
-            )
+            if slam is None:
+                projection = unplaced(
+                    capture_time_ns=sighting.capture_time_ns,
+                    camera_frame=sighting.camera_frame,
+                    depth=sighting.depth_pixel,
+                    calibration=calibration,
+                )
+            else:
+                projection = project(
+                    capture_time_ns=sighting.capture_time_ns,
+                    camera_frame=sighting.camera_frame,
+                    depth=sighting.depth_pixel,
+                    calibration=calibration,
+                    pose=pose,
+                    tracking_at=slam.tracking_at(sighting.capture_time_ns),
+                    alignment=alignment,
+                    links=slam.links,
+                )
         except ProjectionInputError as error:
             raise SourceError(f"region {sighting.candidate_id}: {error}") from error
         drafts.append(_Draft(sighting, pose, projection, alignment))
@@ -236,7 +279,10 @@ def ingest(
             "estimator_instance_id": slam.estimator_instance_id,
             "pipeline": slam.declaration.pipeline,
             "alignment_versions": {a.revision: a.content_sha256 for a in slam.alignments},
-        },
+        }
+        if slam is not None
+        else None,
+        "position_source": "slam" if slam is not None else "none",
         "calibration": {"path": str(calibration_file.path), "sha256": calibration.sha256},
         "projection_rule": RULE,
         "airborne_window": gate,
@@ -267,12 +313,13 @@ def ingest(
             media_type="application/json",
         )
         alignment_rows = {
-            a.revision: record_alignment(session, run.run_id, slam, a, now) for a in slam.alignments
+            a.revision: record_alignment(session, run.run_id, slam, a, now)
+            for a in (slam.alignments if slam is not None else [])
         }
         for draft in drafts:
             pose_row = record_pose(session, run.run_id, draft.pose)
             for label in draft.projection.links_used:
-                if label in slam.link_records:
+                if slam is not None and label in slam.link_records:
                     record_link(session, run.run_id, label, slam)
             observation, row = record_observation(
                 session,
@@ -285,7 +332,7 @@ def ingest(
                 calibration_artifact=calibration_artifact,
                 calibration_sha256=calibration.sha256,
                 pose_row=pose_row,
-                anchors=slam.anchors_of(draft.pose),
+                anchors=slam.anchors_of(draft.pose) if slam is not None else [],
                 now=now,
             )
             sequence += 1
@@ -297,7 +344,9 @@ def ingest(
                 alignment=draft.alignment,
                 revision=revision,
                 pose_row=pose_row,
-                alignment_row=alignment_rows[draft.alignment.revision],
+                alignment_row=alignment_rows[draft.alignment.revision]
+                if draft.alignment is not None
+                else None,
                 slam=slam,
                 now=now,
             )
@@ -657,14 +706,15 @@ def write_estimate(
     revision: int,
     pose_row: MemoryCapturePose | None,
     alignment_row: MemoryAlignment | None,
-    slam: SlamRun,
+    slam: SlamRun | None,
     now: datetime,
     supersedes: ObservationEstimateRecord | None = None,
     supersession_reason: str | None = None,
     extra_provenance: dict | None = None,
 ) -> ObservationEstimateRecord:
     """One location estimate of a sighting under ``revision``. A later estimate names the one
-    it supersedes; nothing earlier is edited."""
+    it supersedes; nothing earlier is edited. ``slam`` is ``None`` in a run with no position
+    source (#190)."""
 
     p = projection
     resolved = p.status == "resolved"
@@ -715,7 +765,9 @@ def write_estimate(
                     "uav_id": slam.uav_id,
                     "estimator_instance_id": slam.estimator_instance_id,
                     "pipeline": slam.declaration.pipeline,
-                },
+                }
+                if slam is not None
+                else None,
                 "alignment": {
                     "version": alignment.revision,
                     "caused_by_revision": alignment.caused_by_revision,

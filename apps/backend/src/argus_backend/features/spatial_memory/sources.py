@@ -489,8 +489,8 @@ class SlamBuilder:
         self.alignment_versions.append(raw)
 
     def add_reference(self, row: dict) -> None:
-        if row.get("xy_valid") and row.get("z_valid"):
-            self.references.append((int(row["timestamp_us"]) * 1000, -float(row["z"])))
+        if sample := local_up(row):
+            self.references.append(sample)
 
     def build(self, alignment_versions: list[dict] | None = None) -> SlamRun:
         """The run so far. ``alignment_versions``: already normalized versions (the folder
@@ -651,6 +651,9 @@ def _alignment(raw: dict) -> Alignment:
 TAKEOFF_CLIMB_M = 0.5
 """Airborne: at least this far above the first reference (#91's takeoff rule)."""
 REFERENCES_LOG = "init-references.jsonl"
+LOCAL_POSITION_LOG = "px4-local-position.jsonl"
+"""The executor's own PX4 local-position log (#190), in its run folder: the airborne gate's
+source when no SLAM adapter runs. The same row format as :data:`REFERENCES_LOG`."""
 
 
 @dataclass(frozen=True)
@@ -659,8 +662,9 @@ class AirborneWindow:
 
     Candidates captured on the pad before takeoff or after landing (for example the UAV's own
     shadow) are not sightings. The window is decided from run inputs only: the PX4
-    ``VehicleLocalPosition`` samples the SLAM adapter logged (``init-references.jsonl``), never
-    simulator truth. Takeoff is the first sample at least ``TAKEOFF_CLIMB_M`` above the first
+    ``VehicleLocalPosition`` samples the SLAM adapter logged (``init-references.jsonl``) or,
+    with no SLAM (#190), the executor logged (``px4-local-position.jsonl``), never simulator
+    truth. They decide the gate only; they are never a capture pose. Takeoff is the first sample at least ``TAKEOFF_CLIMB_M`` above the first
     sample; landing is the last such sample.
     """
 
@@ -670,6 +674,7 @@ class AirborneWindow:
     end_ns: int | None = None
     samples: int = 0
     ground_up_m: float | None = None
+    source: str = f"px4/vehicle_local_position via {REFERENCES_LOG}"
 
     def exclusion(self, capture_time_ns: int) -> str | None:
         """Why a capture is not a sighting, or None if it was taken airborne."""
@@ -690,36 +695,54 @@ class AirborneWindow:
             "start_ns": self.start_ns,
             "end_ns": self.end_ns,
             "rule": f"PX4 local position at least {TAKEOFF_CLIMB_M} m above its first sample",
-            "source": f"px4/vehicle_local_position via {REFERENCES_LOG}",
+            "source": self.source,
             "samples": self.samples,
             "ground_up_m": self.ground_up_m,
         }
 
 
 def read_airborne_window(slam_run: Path) -> AirborneWindow:
-    path = refuse_truth(slam_run) / REFERENCES_LOG
+    return _window_from_log(refuse_truth(slam_run) / REFERENCES_LOG)
+
+
+def read_local_position_window(path: Path) -> AirborneWindow:
+    """The window from the executor's PX4 local-position log (#190; a file or its folder)."""
+
+    path = refuse_truth(path)
+    return _window_from_log(path / LOCAL_POSITION_LOG if path.is_dir() else path)
+
+
+def _window_from_log(path: Path) -> AirborneWindow:
+    source = f"px4/vehicle_local_position via {path.name}"
     if not path.is_file():
-        return AirborneWindow("no_references")
-    return airborne_window(
-        [
-            (int(r["timestamp_us"]) * 1000, -float(r["z"]))  # NED down → up
-            for r in _lines(path)
-            if r.get("xy_valid") and r.get("z_valid")
-        ]
-    )
+        return AirborneWindow("no_references", source=source)
+    return airborne_window([sample for r in _lines(path) if (sample := local_up(r))], source)
 
 
-def airborne_window(samples: list[tuple[int, float]]) -> AirborneWindow:
+def local_up(row: dict) -> tuple[int, float] | None:
+    """(time ns, up m) of one logged PX4 local-position row, or None when it is not valid."""
+
+    if not (row.get("xy_valid") and row.get("z_valid")):
+        return None
+    return int(row["timestamp_us"]) * 1000, -float(row["z"])  # NED down → up
+
+
+def airborne_window(
+    samples: list[tuple[int, float]],
+    source: str = f"px4/vehicle_local_position via {REFERENCES_LOG}",
+) -> AirborneWindow:
     """The window of (time, up) samples so far (the whole flight's, after it)."""
 
     samples = sorted(samples)
     if not samples:
-        return AirborneWindow("no_references")
+        return AirborneWindow("no_references", source=source)
     ground = samples[0][1]
     airborne = [t for t, up in samples if up - ground >= TAKEOFF_CLIMB_M]
     if not airborne:
-        return AirborneWindow("never_airborne", samples=len(samples), ground_up_m=ground)
-    return AirborneWindow("window", airborne[0], airborne[-1], len(samples), ground)
+        return AirborneWindow(
+            "never_airborne", samples=len(samples), ground_up_m=ground, source=source
+        )
+    return AirborneWindow("window", airborne[0], airborne[-1], len(samples), ground, source)
 
 
 def read_calibration(path: Path) -> tuple[Calibration, SourceFile]:

@@ -36,6 +36,7 @@ from argus_backend.features.spatial_memory.projection import (
     Calibration,
     ProjectionInputError,
     project,
+    unplaced,
 )
 from argus_backend.features.spatial_memory.sources import (
     PENDING_DEPTH,
@@ -102,7 +103,7 @@ def join_depth(
     disparity: Path | None,
     source: str,
     revision: int,
-    slam: SlamRun,
+    slam: SlamRun | None,
     calibration: Calibration,
     now: datetime,
 ) -> DepthJoin:
@@ -222,7 +223,7 @@ def reestimate(
     depth,
     depth_pending_now: bool,
     revision: int,
-    slam: SlamRun,
+    slam: SlamRun | None,
     calibration: Calibration,
     cause: str,
     now: datetime,
@@ -231,37 +232,48 @@ def reestimate(
     """A new estimate of a recorded sighting from its own capture pose, superseding its latest.
 
     ``depth``: the depth pixel now known (None: unavailable or, with ``depth_pending_now``,
-    still pending).
+    still pending). ``slam`` is ``None`` in a run with no position source (#190): the new
+    estimate stays unplaced (``no_position_source``).
     """
 
     observation = Observation.model_validate_json(row.observation_json)
     pose_row = session.get(MemoryCapturePose, row.capture_pose_id) if row.capture_pose_id else None
     pose = PoseSample.model_validate_json(pose_row.record_json) if pose_row else None
     alignment = None
-    if slam.alignments:
+    if slam is not None and slam.alignments:
         alignment = slam.alignment_at(
             pose.availability_time_ns if pose is not None else row.capture_time_ns
         )
     try:
-        projection = project(
-            capture_time_ns=row.capture_time_ns,
-            camera_frame=observation.camera_frame,
-            depth=depth,
-            calibration=calibration,
-            pose=pose,
-            tracking_at=slam.tracking_at(row.capture_time_ns),
-            alignment=alignment,
-            links=slam.links,
-        )
+        if slam is None:
+            projection = unplaced(
+                capture_time_ns=row.capture_time_ns,
+                camera_frame=observation.camera_frame,
+                depth=depth,
+                calibration=calibration,
+            )
+        else:
+            projection = project(
+                capture_time_ns=row.capture_time_ns,
+                camera_frame=observation.camera_frame,
+                depth=depth,
+                calibration=calibration,
+                pose=pose,
+                tracking_at=slam.tracking_at(row.capture_time_ns),
+                alignment=alignment,
+                links=slam.links,
+            )
     except ProjectionInputError as error:
         raise SourceError(f"region {row.detection_candidate_id}: {error}") from error
     if depth_pending_now:
         projection = pending_depth(projection)
     for label in projection.links_used:
-        if label in slam.link_records:
+        if slam is not None and label in slam.link_records:
             record_link(session, row.run_id, label, slam)
     alignment_row = (
-        record_alignment(session, row.run_id, slam, alignment, now) if alignment else None
+        record_alignment(session, row.run_id, slam, alignment, now)
+        if slam is not None and alignment
+        else None
     )
     return write_estimate(
         session,

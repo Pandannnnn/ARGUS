@@ -13,8 +13,8 @@
     argus-admin reports emit demo-zone-a "Water rising near the school" [--source ID]
     argus-admin openclaw probe --output data/openclaw/probe.json
     argus-admin openclaw check-tools
-    argus-admin observations ingest --detections D --depth D --slam D [--calibration F]
-                                    [--annotations A]
+    argus-admin observations ingest --detections D --depth D [--slam D] [--calibration F]
+                                    [--local-position F] [--annotations A]
     argus-admin observations list|verify [--run-id ID]
     argus-admin observations show <observation-id>
     argus-admin observations crop <observation-id>
@@ -147,7 +147,16 @@ def _parser() -> argparse.ArgumentParser:
     ingest_cmd.add_argument("--detections", type=Path, required=True, help="argus-detect run")
     ingest_cmd.add_argument("--depth", type=Path, required=True, help="argus-depth run")
     ingest_cmd.add_argument(
-        "--slam", type=Path, required=True, help="SLAM adapter run (records.jsonl, alignment.json)"
+        "--slam",
+        type=Path,
+        help="SLAM adapter run (records.jsonl, alignment.json); without it the run has no "
+        "position source and its sightings are recorded unplaced (no_position_source, #190)",
+    )
+    ingest_cmd.add_argument(
+        "--local-position",
+        type=Path,
+        help="the executor's PX4 local-position log (<stack>/executor/px4-local-position.jsonl"
+        "): the airborne gate's source (default: the SLAM run's init-references.jsonl)",
     )
     ingest_cmd.add_argument(
         "--calibration", type=Path, help="rig calibration (default: the depth run's)"
@@ -374,6 +383,7 @@ def _run_observations(args: argparse.Namespace, settings: Settings) -> int:
                     args.slam,
                     args.calibration,
                     airborne_gate=not args.no_airborne_gate,
+                    local_position=args.local_position,
                 ),
                 run_id=args.run_id,
             )
