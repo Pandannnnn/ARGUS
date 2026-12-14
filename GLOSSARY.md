@@ -59,7 +59,7 @@ One period of SLAM map continuity, whose connection to the mission frame must be
 A corrected estimate of a UAV's position and orientation at an earlier observation time.
 
 **Unresolved location**:
-An observation whose available depth, pose or alignment evidence does not support a usable mission-frame location.
+An observation whose available depth, pose or alignment evidence does not support a usable mission-frame location. In a run with no SLAM the observation has no position source (`no_position_source`) and stays unresolved; no position is invented.
 
 ## Study scope
 

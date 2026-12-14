@@ -14,6 +14,7 @@ import threading
 import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 from argus_backend.app import create_app
@@ -29,6 +30,7 @@ from launch_support import (
     post_runtime,
     prepare,
     runtime_report,
+    slam_identity,
     start,
     telemetry,
     use_monitor,
@@ -650,3 +652,54 @@ def test_problem_details_name_what_to_correct():
 
     problem = launch_module.RuntimeProblem("uav-1.slam", "mismatch", "settings_sha256 is x")
     assert re.fullmatch(r"uav-1\.slam: mismatch: settings_sha256 is x", problem.describe())
+
+
+# --- no SLAM (#190) ------------------------------------------------------------------------------
+
+
+def test_without_slam_the_launch_has_no_orbslam3_step_and_expects_no_adapter(client, tokens):
+    ready = prepared(client, tokens, slam=None)
+    assert ready["configuration"]["slam"] is None
+    expected = ready["expected_runtime"]
+    assert expected["slam"] is None
+    # No initialization reference topic: it came from the SLAM runtime.
+    assert expected["uavs"] == {"uav-1": {"px4_namespace": "/uav_1"}}
+    assert expected["vehicle"] == launch_module.NO_SLAM_VEHICLE == "x500_stereo"
+    steps = {step["component"]: step for step in ready["instructions"]}
+    assert list(steps) == ["scenario", "report_monitor", "uav-1.px4_executor", "verification"]
+    assert "ARGUS_VEHICLE=x500_stereo" in steps["uav-1.px4_executor"]["command"]
+    assert "ORB-SLAM3" not in json.dumps(ready["instructions"])
+    with_slam = prepared(client, tokens, name="With SLAM")
+    assert with_slam["launch_sha256"] != ready["launch_sha256"]
+
+
+def test_without_slam_a_run_starts_with_no_adapter_and_ignores_one_that_runs(client, tokens):
+    orb = prepared(client, tokens, name="With SLAM")["expected_runtime"]
+    ready = prepared(client, tokens, slam=None)
+    expected = ready["expected_runtime"]
+    launch(client, tokens, client.tmp_dir, ready)
+    checked = verify(client, tokens, ready)
+    assert checked["verified"] is True, checked["problems"]
+    assert "uav-1.slam" not in {c["component"] for c in checked["components"]}
+
+    run = start(client, tokens, ready)
+    assert run.status_code == 201, run.text
+    run_id = run.json()["run_id"]
+    view = client.get(f"/api/v1/runs/{run_id}/runtime", headers=auth(tokens)).json()
+    assert view["matches"] is True and view["problems"] == []
+
+    # An adapter that runs anyway is neither checked nor drift.
+    adapter = slam_identity(orb, "uav-1", {"settings_sha256": "sha256:" + "5" * 64})
+    post_runtime(client, tokens, "uav-1", runtime_report(client, expected, "uav-1", slam=adapter))
+    assert events(client, tokens, run_id, "RuntimeChanged") == []
+    view = client.get(f"/api/v1/runs/{run_id}/runtime", headers=auth(tokens)).json()
+    assert view["matches"] is True
+    # The executor and the world are still checked: a restart is recorded.
+    restarted = runtime_report(client, expected, "uav-1", instance=str(uuid4()))
+    post_runtime(client, tokens, "uav-1", restarted)
+    changed = [e["payload"] for e in events(client, tokens, run_id, "RuntimeChanged")]
+    assert [(c["matches"], c["slam_instance_id"]) for c in changed] == [(True, None)]
+    wrong = runtime_report(client, expected, "uav-1", px4_namespace="/uav_2")
+    post_runtime(client, tokens, "uav-1", wrong)
+    view = client.get(f"/api/v1/runs/{run_id}/runtime", headers=auth(tokens)).json()
+    assert [p["component"] for p in view["problems"]] == ["uav-1.executor"]

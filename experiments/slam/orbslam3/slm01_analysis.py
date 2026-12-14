@@ -684,8 +684,13 @@ def _backend_executions(px4_run: Path) -> list[dict]:
     return [{"execution_id": r[0], "state": r[1], "outcome_detail": r[2]} for r in rows]
 
 
-def live_pass_marks(run: Path, px4_run: Path) -> dict:
-    """The four live-flight pass marks of the #91 contract (2026-12-06)."""
+def live_pass_marks(run: Path | None, px4_run: Path) -> dict:
+    """The four live-flight pass marks of the #91 contract (2026-12-06).
+
+    ``run=None`` is a flight with no SLAM (#190): the three marks that do not concern
+    ORB-SLAM3 (the flight, the real-time factor and memory), with no adapter exits to check.
+    The ulog assessment is then kept in the SITL run folder.
+    """
 
     from argus_replay.ulog import ULogError, assess_ulog
 
@@ -717,7 +722,7 @@ def live_pass_marks(run: Path, px4_run: Path) -> dict:
             assessed.append({"ulog": str(u), "error": str(error)})
     # The ulogs are raw data that the owner's disk rule deletes once evaluated: keep this
     # assessment beside the run, and use it (labelled) when the ulogs are gone.
-    saved = run / ULOG_ASSESSMENT
+    saved = (run if run is not None else px4_run) / ULOG_ASSESSMENT
     ulog_source = "ulog assessed now"
     if assessed:
         saved.write_text(json.dumps({"px4_run": str(px4_run), "ulogs": assessed}, indent=2) + "\n")
@@ -748,29 +753,37 @@ def live_pass_marks(run: Path, px4_run: Path) -> dict:
         "pass": mean_rtf is not None and mean_rtf >= 0.9,
         "evidence": f"mean {mean_rtf} over {len(rtf)} in-flight samples (armed span)",
     }
-    lines = list(runlog.read(run / runlog.LOG_NAME))
-    native = orb.Run(run / "native")
-    lat = latency(lines)
-    end = native.end
-    processed = sum(1 for p in native.poses if not p.get("dropped"))
-    dropped = len(native.poses) - processed
-    accounted = (
-        "left_in" in end
-        and end["left_in"] == processed + dropped + end["unpaired_left"] + end["pending_left"]
-    )
-    marks["orbslam3_keeps_up"] = {
-        "pass": bool(lat.get("growth_below_one_frame_period")) and accounted,
-        "evidence": f"capture->pose growth {lat.get('growth_over_run_ms')} ms over the run "
-        f"(limit: one 50 ms frame period); received {end.get('left_in')} = processed {processed}"
-        f" + dropped {dropped} + unpaired {end.get('unpaired_left')} + pending "
-        f"{end.get('pending_left')}: {accounted}",
-    }
+    lat: dict = {}
+    if run is not None:
+        lines = list(runlog.read(run / runlog.LOG_NAME))
+        native = orb.Run(run / "native")
+        lat = latency(lines)
+        end = native.end
+        processed = sum(1 for p in native.poses if not p.get("dropped"))
+        dropped = len(native.poses) - processed
+        accounted = (
+            "left_in" in end
+            and end["left_in"] == processed + dropped + end["unpaired_left"] + end["pending_left"]
+        )
+        marks["orbslam3_keeps_up"] = {
+            "pass": bool(lat.get("growth_below_one_frame_period")) and accounted,
+            "evidence": f"capture->pose growth {lat.get('growth_over_run_ms')} ms over the run "
+            f"(limit: one 50 ms frame period); received {end.get('left_in')} = processed "
+            f"{processed} + dropped {dropped} + unpaired {end.get('unpaired_left')} + pending "
+            f"{end.get('pending_left')}: {accounted}",
+        }
     swap = [r["system"]["swap_used_mb"] for r in rows if r.get("system")]
     avail = [r["system"]["mem_available_mb"] for r in rows if r.get("system")]
-    end_doc = (
-        json.loads((run / "run-end.json").read_text()) if (run / "run-end.json").exists() else {}
-    )
-    exits_ok = end_doc.get("orbslam3_exit") == 0 and end_doc.get("adapter_exit") == 0
+    if run is None:
+        end_doc: dict = {"slam": "none (#190): no ORB-SLAM3 node or adapter"}
+        exits_ok = True
+    else:
+        end_doc = (
+            json.loads((run / "run-end.json").read_text())
+            if (run / "run-end.json").exists()
+            else {}
+        )
+        exits_ok = end_doc.get("orbslam3_exit") == 0 and end_doc.get("adapter_exit") == 0
     swap_growth = (max(swap) - min(swap)) if swap else None
     marks["no_memory_crisis"] = {
         "pass": exits_ok and swap_growth is not None and swap_growth < 1024 and min(avail) > 256,
@@ -778,7 +791,8 @@ def live_pass_marks(run: Path, px4_run: Path) -> dict:
         f"{min(avail) if avail else None} MB (limit 256), node/adapter exits {end_doc}",
     }
     return {
-        "run": str(run),
+        "run": str(run) if run is not None else None,
+        "slam": "orbslam3" if run is not None else "none",
         "px4_run": str(px4_run),
         "marks": marks,
         "passed": all(m["pass"] for m in marks.values()),

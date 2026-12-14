@@ -8,9 +8,11 @@ import json
 import pytest
 from argus_executor.observation_sync import ObservationUploader, UploadConfig
 from argus_executor.observations import (
+    LOCAL_POSITION_LOG,
     Draft,
     JournalMismatch,
     LocalFile,
+    LocalPositionLog,
     ObservationFollower,
     ObservationJournal,
     Sources,
@@ -162,4 +164,59 @@ def test_a_changed_source_file_is_refused(tmp_path):
     image.write_bytes(b"new")
     with pytest.raises(ValueError, match="not the recorded"):
         journal.record(Draft("sighting", "s", {}, (LocalFile(image, sha(b"old"), "image/png"),)))
+    journal.close()
+
+
+# --- #190: the executor's own PX4 local position, with no SLAM run ------------------------------
+
+
+def test_the_px4_local_position_log_keeps_ten_rows_a_second_in_the_references_format(tmp_path):
+    log = LocalPositionLog(tmp_path / "executor" / LOCAL_POSITION_LOG)
+    written = [log.write(t, 1.0, 2.0, -3.0, 0.5, True, True) for t in range(0, 1_000_000, 20_000)]
+    assert sum(written) == 10  # 50 Hz in, 10 Hz kept
+    rows = [json.loads(line) for line in log.path.read_text().splitlines()]
+    assert [r["timestamp_us"] for r in rows] == list(range(0, 1_000_000, 100_000))
+    # The SLAM adapter's init-references.jsonl row, which the ground's gate already reads.
+    assert rows[0] == {
+        "timestamp_us": 0,
+        "x": 1.0,
+        "y": 2.0,
+        "z": -3.0,
+        "heading": 0.5,
+        "xy_valid": True,
+        "z_valid": True,
+    }
+    assert log.write(5_000, 0.0, 0.0, 0.0, 0.0, False, False)  # PX4 restarted: logged again
+    log.close()
+    assert not log.write(9_000_000, 0.0, 0.0, 0.0, 0.0, True, True)  # after shutdown
+
+
+def test_with_no_slam_the_follower_journals_the_executors_px4_local_position(tmp_path):
+    det = tmp_path / "det"
+    write_lines(det / "detections.jsonl", detector_run(det, [(1, 1)]))
+    log = LocalPositionLog(tmp_path / "executor" / LOCAL_POSITION_LOG)
+    for t in range(3):
+        log.write(t * 1_000_000, 0.0, 0.0, -float(t), 0.0, True, True)
+    sources = Sources(detector=det, local_position=log.path)
+    journal = ObservationJournal(tmp_path / "j.sqlite", "uav-1", sources.describe())
+    follower = ObservationFollower(journal, sources)
+    follower.poll()
+    entries = journal.next_batch().entries
+    # The samples come before the detector's lines, so the detector's end follows them.
+    assert [e["kind"] for e in entries] == [
+        "config",
+        "local_position",
+        "local_position",
+        "local_position",
+        "stage",
+        "sighting",
+    ]
+    described = entries[0]["body"]["sources"]
+    assert described["slam"] is None and described["local_position"] == str(log.path)
+    assert entries[3]["body"]["line"]["z"] == -2.0
+    log.write(3_000_000, 0.0, 0.0, -3.0, 0.0, True, True)
+    follower.poll()
+    follower.poll()
+    kinds = [e["kind"] for e in journal.next_batch().entries]
+    assert kinds.count("local_position") == 4  # each sample once
     journal.close()

@@ -1,8 +1,8 @@
 """Run profile settings and their portable JSON document (``argus-run-profile`` version 1).
 
 A profile holds supported system choices only: the run mode, participating UAV identities,
-a flood scenario, the controlled report source and filters, and an admitted SLAM
-configuration, each by stable identity. Mission limits, approval and anything else are not
+a flood scenario, the controlled report source and filters, and either an admitted SLAM
+configuration or no SLAM (#190), each by stable identity. Mission limits, approval and anything else are not
 fields, so a document that carries them is refused (``extra="forbid"``), as is any value that
 looks like a credential. A profile grants no flight authority and starts nothing.
 """
@@ -51,7 +51,10 @@ class ProfileSettings(_Model):
     """Participating UAV identities; the count follows from them (M2: exactly one)."""
     scenario: ScenarioSelection
     reports: ReportSelection
-    slam: SlamSelection
+    slam: SlamSelection | None = None
+    """The admitted SLAM configuration, or ``None`` for no SLAM (#190, ADR 0023 amended): the
+    default for new profiles. A run without SLAM records its sightings unplaced
+    (``no_position_source``); PX4 still flies with its own localization."""
 
     @field_validator("uav_ids")
     @classmethod

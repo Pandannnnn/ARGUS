@@ -2,7 +2,8 @@
 
 Each capability validates its own choice: Fleet's registry the UAV identities, Reports the
 source/location/window, the scene configs the scenario and the SLAM catalog the pipeline.
-Every unresolvable reference is reported by its settings path; nothing is substituted.
+Every unresolvable reference is reported by its settings path; nothing is substituted. A
+profile with no SLAM (#190) skips the SLAM catalog: its resolved ``slam`` is ``None``.
 
 Resolution is the same at save/import time and at configured run start. A registered UAV may
 be offline: live readiness of the selected resources is checked at configured run start by
@@ -74,8 +75,10 @@ def resolve_settings(
     problems += found
     reports, found = resolve_report_selection(settings.reports, config.monitors_dir, zones)
     problems += found
-    slam, found = resolve_slam(settings.slam.configuration_id, config.slam_configs_dir)
-    problems += found
+    slam = None
+    if settings.slam is not None:
+        slam, found = resolve_slam(settings.slam.configuration_id, config.slam_configs_dir)
+        problems += found
 
     if problems:
         return Resolution(None, problems)

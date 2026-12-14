@@ -14,6 +14,8 @@ import {
   document,
   downloadJson,
   duration,
+  NO_SLAM,
+  NO_SLAM_PIPELINE,
   problemsByField,
   sameSettings,
   slug,
@@ -35,6 +37,7 @@ export function refusal(error: unknown): string {
  * Edit one profile (or a new one). Every dropdown comes from the backend catalog; every
  * problem shown comes from the backend's check of the draft. There are no free-text paths
  * and no tuning: technical parameters live in the pinned files a SLAM configuration names.
+ * "No SLAM" (#190) saves `"slam": null`.
  */
 export function ProfileEditor({
   catalog,
@@ -168,14 +171,23 @@ export function ProfileEditor({
     available: choice.available,
     reason: choice.reason,
   }));
-  const slams: Option[] = catalog.slam.map((choice) => ({
-    value: choice.configuration_id ?? `pipeline:${choice.pipeline}`,
-    label: choice.configuration_id
-      ? `${choice.label} (${choice.configuration_id})`
-      : choice.label,
-    available: choice.available && choice.configuration_id !== null,
-    reason: choice.reason,
-  }));
+  const slams: Option[] = catalog.slam.map((choice) =>
+    choice.pipeline === NO_SLAM_PIPELINE
+      ? {
+          value: NO_SLAM,
+          label: choice.label,
+          available: choice.available,
+          reason: choice.reason,
+        }
+      : {
+          value: choice.configuration_id ?? `pipeline:${choice.pipeline}`,
+          label: choice.configuration_id
+            ? `${choice.label} (${choice.configuration_id})`
+            : choice.label,
+          available: choice.available && choice.configuration_id !== null,
+          reason: choice.reason,
+        },
+  );
   const windowValue = draft.reports.max_age_s ?? null;
   const windows: Option[] = [
     {
@@ -367,12 +379,15 @@ export function ProfileEditor({
       <ChoiceField
         id={id("slam")}
         label="SLAM configuration"
-        value={draft.slam.configuration_id}
+        value={draft.slam?.configuration_id ?? NO_SLAM}
         options={slams}
         problems={byField.slam}
-        hint="Admitted configurations only. Their tuning is pinned in versioned files and cannot be changed here."
+        hint="No SLAM (the default) records sightings unplaced; PX4 still flies with its own localization. A SLAM configuration must be admitted, and its tuning is pinned in versioned files that cannot be changed here."
         onChange={(configuration_id) =>
-          setDraft({ ...draft, slam: { configuration_id } })
+          setDraft({
+            ...draft,
+            slam: configuration_id === NO_SLAM ? null : { configuration_id },
+          })
         }
       />
 

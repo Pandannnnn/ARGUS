@@ -3,7 +3,8 @@
 The Run setup dashboard (M2-UI01, #98) fills its dropdowns from this catalog only. Each
 choice is judged by the same resolution a save, an import or a run start uses (Fleet's
 registry, the scene configs, the report monitors, the SLAM catalog), so the catalog and the
-validation cannot disagree. Unavailable choices are listed with their reason and are never
+validation cannot disagree. "No SLAM" (#190) is always offered, first: it is the default for
+new profiles. Unavailable choices are listed with their reason and are never
 selectable; listing them grants nothing, and a profile naming one is still refused.
 """
 
@@ -38,6 +39,9 @@ REFUSALS: dict[int | str, dict[str, Any]] = {
 WINDOW_STEPS_S = (300.0, 900.0, 1800.0, 3600.0, 3 * 3600.0, 6 * 3600.0, 12 * 3600.0, 86400.0)
 """Shorter report look-back windows offered beside a monitor's own (a profile may narrow it)."""
 MODE_REASONS = {RunMode.REPLAY: "replay runs are not available yet; they are M5 (ADR 0023)"}
+NO_SLAM_PIPELINE = "none"
+"""The SLAM choice that selects no SLAM (#190): a profile saves it as ``"slam": null``."""
+NO_SLAM_LABEL = "No SLAM"
 FLEET_CAPACITY_REASON = (
     "configured runs support {max} UAV in this milestone (M2); validated UAV subsets are M4 (#119)"
 )
@@ -91,7 +95,8 @@ class MonitorChoice(Choice):
 
 class SlamChoice(Choice):
     configuration_id: str | None
-    """Null for a pipeline that has no selectable configuration at all."""
+    """Null for "No SLAM" (pipeline ``none``, saved as ``"slam": null``) and for a pipeline
+    that has no selectable configuration at all."""
     pipeline: str
     label: str
     admission: str | None
@@ -200,7 +205,15 @@ def _monitors(monitors_dir: Path, zones: Any) -> list[MonitorChoice]:
 
 
 def _slam(catalog_dir: Path) -> list[SlamChoice]:
-    choices = []
+    choices = [
+        SlamChoice(
+            configuration_id=None,
+            pipeline=NO_SLAM_PIPELINE,
+            label=NO_SLAM_LABEL,
+            admission=None,
+            available=True,
+        )
+    ]
     for stem in _stems(catalog_dir):
         try:
             entry = SlamConfiguration.model_validate_json(

@@ -254,7 +254,8 @@ async function flow(browser, view, options) {
   await page.keyboard.press("Enter");
   await tabTo(page, isField("Profile name"), `${view} profile name`);
   await page.keyboard.type(`UI01 ${view}`);
-  // The disabled SLAM pipelines (VINS-Fusion, Kimera) cannot be reached with the arrow keys.
+  // From No SLAM (the default since #190) the arrow keys reach ORB-SLAM3; the disabled SLAM
+  // pipelines (VINS-Fusion, Kimera) cannot be reached.
   await tabTo(page, isField("SLAM configuration"), `${view} SLAM select`);
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");

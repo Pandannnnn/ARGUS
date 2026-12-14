@@ -16,6 +16,11 @@ yields an unresolved location with a reason from the contract's closed list.
 
 Precedence when several inputs fail: depth, then pose/tracking/session, then alignment. All
 failing reasons are kept in the provenance; the contract estimate carries the first.
+
+A run with no position source (no SLAM selected, #190) is projected by :func:`unplaced`:
+``no_position_source`` comes first, because no later input can place the sighting. Its camera
+point is still computed and kept when the depth is known; PX4's local position is never used
+as a capture pose.
 """
 
 import json
@@ -299,6 +304,38 @@ def project(
         mission_from_camera=mission_from_camera,
         links_used=tuple(labels),
         localization=localization,
+    )
+
+
+NO_POSITION_SOURCE_DETAIL = (
+    "the run has no position source (no SLAM selected); the sighting stays unplaced"
+)
+
+
+def unplaced(
+    *, capture_time_ns: int, camera_frame: str, depth: DepthPixel | None, calibration: Calibration
+) -> Projection:
+    """The estimate of a sighting in a run with no position source (#190): unresolved
+    ``no_position_source``, with the depth's own reason after it when the depth is missing."""
+
+    if camera_frame != calibration.left_frame:
+        raise ProjectionInputError(
+            f"the sighting's camera {camera_frame} is not the calibration's left camera"
+        )
+    point = camera_point(depth, calibration) if depth is not None else None
+    reasons = [UnresolvedReason.NO_POSITION_SOURCE]
+    if point is None:
+        reasons.append(UnresolvedReason.DEPTH_UNAVAILABLE)
+    return Projection(
+        status="unresolved",
+        reasons=tuple(reasons),
+        detail=NO_POSITION_SOURCE_DETAIL,
+        position_enu=None,
+        availability_time_ns=capture_time_ns,
+        camera_point=point,
+        mission_from_camera=None,
+        links_used=(),
+        localization=None,
     )
 
 

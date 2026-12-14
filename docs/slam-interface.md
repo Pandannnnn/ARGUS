@@ -8,6 +8,8 @@ no-SLAM capture/site path is not yet implemented.
 
 Status: owner-approved design. The normalized records below exist as versioned contracts in `packages/contracts/src/argus_contracts/observations.py` (M2-OBS01, #84). Their transport and the first adapter exist since M2-VIN01 (#99); see *Transport* below. Spatial Memory reads them from an adapter's run folder since M2-OBS02 (#92), and the per-UAV observation journal synchronizes them live since M2-SYN01 (#95). [ADR 0025](adr/0025-visual-inertial-pipeline-comparison.md) selects the treatment; [ADR 0026](adr/0026-causal-pose-history-and-initialization.md) defines history/alignment semantics. The requirements below are the source for those contracts and their transport.
 
+SLAM is optional for configured runs since #190 (M2-OPT; [ADR 0023](adr/0023-run-configuration-and-mission-authority.md), amended): a run profile may select no SLAM, the default for new profiles. Such a run has no adapter and none of these records. Its sightings have no position source and are recorded unplaced (`no_position_source`), and the executor journals PX4's local position for the airborne gate only, never as a capture pose. When a run selects a SLAM configuration, everything below applies unchanged.
+
 ## Small adapter interface
 
 Each adapter declares capabilities/configuration and produces pose samples, coherent historical revision batches and session/status events. Runtime instrumentation records performance. Spatial Memory consumes only these normalized records and immutable observations; it does not branch on ORB/VINS/Kimera names.

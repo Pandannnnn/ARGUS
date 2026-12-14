@@ -160,6 +160,9 @@ class UnresolvedReason(StrEnum):
     """Live synchronization (#95): the sighting arrived before its stereo depth, which joins
     later as an update and a new estimate version."""
     TRACKING_LOST = "tracking_lost"
+    NO_POSITION_SOURCE = "no_position_source"
+    """The run has no position source (no SLAM selected, #190): the sighting is kept unplaced
+    and no position is invented. PX4's own local position is not a capture pose."""
 
 
 class BatchDisposition(StrEnum):

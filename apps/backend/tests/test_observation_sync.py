@@ -7,6 +7,7 @@ for the detector, depth, SLAM-adapter and annotation runs. The recording-based e
 with the real components is in docs/evidence/m2-syn01.md.
 """
 
+import dataclasses
 import json
 import shutil
 import uuid
@@ -33,11 +34,14 @@ from argus_backend.features.spatial_memory.models import (
     SyncEntry,
 )
 from argus_backend.features.spatial_memory.queries import list_observations, verify
+from argus_backend.features.spatial_memory.sources import SourceError
 from argus_backend.infrastructure.auth import PrincipalStore
 from argus_backend.infrastructure.database import Database
 from argus_contracts import PrincipalKind
 from argus_executor.observation_sync import ObservationUploader, UploadConfig
 from argus_executor.observations import (
+    LOCAL_POSITION_LOG,
+    LocalPositionLog,
     ObservationFollower,
     ObservationJournal,
     Sources,
@@ -178,6 +182,7 @@ def ground(settings, principals_file):
         "uav-2": store.add(PrincipalKind.EXECUTOR, uav_id="uav-2")[1],
     }
     live_sync._BUILDERS.clear()
+    live_sync._POSITIONS.clear()
     with TestClient(create_app(settings)) as client:
         with client.app.state.database.unit_of_work() as session:
             add_uav(session, "uav-1", model="gz_x500", namespace="uav_1")
@@ -362,6 +367,7 @@ def test_restarts_of_the_executor_and_the_backend_keep_consistent_evidence(
 
     # The backend restarts: its estimator views are rebuilt from the received entries.
     live_sync._BUILDERS.clear()
+    live_sync._POSITIONS.clear()
     ground.client = TestClient(create_app(settings))
     ground.client.__enter__()
     assert sightings(ground) == before
@@ -617,3 +623,108 @@ def test_sync_needs_an_active_run_and_never_dispatches(tmp_path, ground):
     source = Path(live_sync.__file__).read_text()
     for word in ("dispatch", "approve", "ground_truth", "evaluation/"):
         assert word not in source
+
+
+# --- no SLAM (#190): no position source, the executor's own PX4 local position ----------------
+
+
+def no_slam(tmp_path: Path, ground: Ground, up=None) -> tuple[Flight, Vehicle]:
+    """The controlled flight with no SLAM run: the executor logs PX4's local position itself,
+    by default on the pad until 5 s, airborne (5 m) from 6 s to 30 s, landed from 31 s."""
+
+    flight = Flight(tmp_path)
+    log = LocalPositionLog(tmp_path / "stack" / "executor" / LOCAL_POSITION_LOG)
+    for t in range(1, 36):
+        height = up(t) if up else (0.0 if t <= 5 or t >= 31 else 5.0)
+        log.write(t * 1_000_000, 1.0, 2.0, -height, 0.0, True, True)
+    flight.sources = dataclasses.replace(flight.sources, slam=None, local_position=log.path)
+    return flight, Vehicle(flight, ground, tmp_path / "vehicle" / "journal.sqlite")
+
+
+def test_without_slam_sightings_are_recorded_unplaced_and_none_waits_forever(tmp_path, ground):
+    flight, vehicle = no_slam(tmp_path, ground)
+    vehicle.step()
+    early = sightings(ground)
+    # Recorded at once, with no estimator to wait for; the 33 s capture waits only until the
+    # gate's source ends with the detector.
+    assert sorted(early) == [10, 11, 12, 20]
+    assert {s["unresolved_reason"] for s in early.values()} == {"no_position_source"}
+    assert {s["position_enu_m"] is None for s in early.values()} == {True}
+    assert {s["depth"] for s in early.values()} == {"pending"}
+    status = get(ground, f"/sync?run_id={ground.run_id}")[0]
+    assert status["waiting"] == {"awaiting_airborne_window": 1}
+    assert status["excluded"] == {"before_takeoff": 1}
+    assert status["kinds"]["local_position"] == 35
+    assert not {"slam_record", "reference", "alignment"} & set(status["kinds"])
+
+    finish(flight, vehicle)
+    final = sightings(ground)
+    assert sorted(final) == [10, 11, 12, 20]  # 33 s: after landing, never a sighting
+    assert {s["unresolved_reason"] for s in final.values()} == {"no_position_source"}
+    assert {s["position_enu_m"] is None for s in final.values()} == {True}
+    assert final[10]["depth"] == "joined"
+    assert final[10]["annotation"]["status"] == "completed"
+    status = get(ground, f"/sync?run_id={ground.run_id}")[0]
+    assert status["waiting"] == {}  # nothing waits forever
+    # The two pad captures' depth records join no sighting, as with SLAM.
+    assert status["excluded"] == {"before_takeoff": 1, "after_landing": 1, "no_sighting": 2}
+    assert set(status["entries"]) <= {"applied", "excluded", "repeat"}
+    with database(ground).unit_of_work() as session:
+        obs = observation_identity(ground.run_id, uuid.UUID(flight.runs.candidates[1]))
+        estimates = list(
+            session.scalars(
+                select(ObservationEstimateRecord)
+                .where(ObservationEstimateRecord.observation_id == obs)
+                .order_by(ObservationEstimateRecord.memory_revision)
+            )
+        )
+        assert [e.unresolved_reason for e in estimates] == ["no_position_source"] * 2
+        assert [json.loads(e.provenance_json)["reasons"] for e in estimates] == [
+            ["no_position_source", "depth_pending"],
+            ["no_position_source"],
+        ]
+        assert estimates[1].supersedes_estimate_id == estimates[0].estimate_id
+        assert {e.capture_pose_id for e in estimates} == {None}  # PX4 is never a capture pose
+        row = session.get(ObservationRecord, obs)
+        gate = json.loads(row.evidence_json)["airborne_window"]
+        assert row.capture_pose_id is None
+        report = verify(session, ground.settings.data_dir, ground.run_id)
+    assert gate["source"] == "px4/vehicle_local_position via the executor, live"
+    assert gate["start_ns"] == 6 * S
+    assert report["consistent"], report["problems"]
+
+
+def test_ingest_refuses_leaving_out_the_slam_run_of_a_run_synced_with_slam(tmp_path, ground):
+    flight, vehicle = fly(tmp_path, ground)
+    finish(flight, vehicle)
+    db = database(ground)
+    with db.unit_of_work() as session:
+        before = _positions(session, ground.run_id)
+    inputs = dataclasses.replace(_inputs(flight), slam_run=None, airborne_gate=False)
+    with pytest.raises(SourceError, match="followed a SLAM run; pass its --slam"):
+        ingest(db, ground.settings.data_dir, inputs, run_id=ground.run_id)
+    with db.unit_of_work() as session:
+        assert _positions(session, ground.run_id) == before
+
+
+def test_ingest_refuses_a_slam_run_for_a_run_synced_without_slam(tmp_path, ground):
+    flight, vehicle = no_slam(tmp_path, ground)
+    vehicle.step()
+    finish(flight, vehicle)
+    inputs = dataclasses.replace(_inputs(flight), airborne_gate=False)
+    with pytest.raises(SourceError, match="followed no SLAM run"):
+        ingest(database(ground), ground.settings.data_dir, inputs, run_id=ground.run_id)
+    # Without --slam, as the run was synced, it is all repeats.
+    inputs = dataclasses.replace(inputs, slam_run=None)
+    result = ingest(database(ground), ground.settings.data_dir, inputs, run_id=ground.run_id)
+    assert result.already_recorded == 4
+
+
+def test_without_slam_a_flight_that_never_left_the_pad_records_nothing(tmp_path, ground):
+    flight, vehicle = no_slam(tmp_path, ground, up=lambda t: 0.1)
+    vehicle.step()
+    assert get(ground, f"/sync?run_id={ground.run_id}")[0]["waiting"]["awaiting_takeoff"] == 6
+    finish(flight, vehicle)
+    assert sightings(ground) == {}
+    status = get(ground, f"/sync?run_id={ground.run_id}")[0]
+    assert status["waiting"] == {} and status["excluded"]["never_airborne"] == 6

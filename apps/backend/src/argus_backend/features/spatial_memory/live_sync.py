@@ -19,6 +19,10 @@ is not acknowledged, and the reply names the missing file.
   calibration, the airborne window (#92's gate, from PX4's local position) and its capture
   pose (the estimator's sample of that capture, or the estimator having moved on); it is then
   recorded under the shared identity (:func:`observation_identity`) with its depth pending;
+- a stream whose journal follows no SLAM run (#190) has no position source: its sightings wait
+  for nothing but the calibration and the airborne gate, and are recorded unplaced
+  (``no_position_source``). Its gate reads the executor's own PX4 local-position samples
+  (``local_position`` entries), which decide the gate only and are never a capture pose;
 - a depth record joins its sighting as a depth update and a new estimate version;
 - an annotation state binds to its sighting or frame exactly as #94's after-flight binding;
 - the vehicle's own refusals (``buffer_full``) are recorded and shown.
@@ -83,6 +87,7 @@ from argus_backend.features.spatial_memory.projection import (
     Calibration,
     ProjectionInputError,
     project,
+    unplaced,
 )
 from argus_backend.features.spatial_memory.sources import (
     PENDING_DEPTH,
@@ -92,6 +97,7 @@ from argus_backend.features.spatial_memory.sources import (
     SourceError,
     SourceFile,
     depth_pixel,
+    local_up,
     make_sighting,
 )
 from argus_backend.infrastructure.database import Database, lock_for_write
@@ -106,6 +112,9 @@ logger = logging.getLogger(__name__)
 
 SCHEMA_VERSION = 1
 SLAM_KINDS = ("slam_record", "alignment", "reference")
+POSITION_KINDS = ("local_position",)
+"""The executor's own PX4 local-position samples (#190): the airborne gate's source when the
+journal follows no SLAM run."""
 EntryKind = Literal[
     "config",
     "calibration",
@@ -116,6 +125,7 @@ EntryKind = Literal[
     "slam_record",
     "alignment",
     "reference",
+    "local_position",
     "annotation_state",
     "refusal",
 ]
@@ -354,6 +364,9 @@ _LOCK = threading.Lock()
 _BUILDERS: dict[UUID, tuple[int, SlamBuilder]] = {}
 """Per stream: the estimator view built from its applied SLAM entries, and the last sequence
 added. Process memory only; rebuilt from the entries after a backend restart."""
+_POSITIONS: dict[UUID, tuple[int, list[tuple[int, float]]]] = {}
+"""Per stream: the executor's PX4 local-position samples (time ns, up m) so far, and the last
+sequence added (#190). Process memory only, like :data:`_BUILDERS`."""
 
 
 def apply_stream(database: Database, data_dir: Path, stream_id: UUID, now: datetime) -> ApplyResult:
@@ -369,6 +382,7 @@ def apply_stream(database: Database, data_dir: Path, stream_id: UUID, now: datet
                     deferred = _Round(session, data_dir, stream_id, now, result).run()
             except Exception:
                 _BUILDERS.pop(stream_id, None)
+                _POSITIONS.pop(stream_id, None)
                 raise
             if not deferred:
                 break
@@ -453,6 +467,46 @@ class _Round:
         _BUILDERS[self.stream.stream_id] = (last, builder)
         return builder
 
+    def local_positions(self) -> list[tuple[int, float]]:
+        """The executor's PX4 local-position samples acknowledged so far (#190), in order."""
+
+        last, samples = _POSITIONS.get(self.stream.stream_id, (0, None))
+        if samples is None:
+            samples = []
+        entries = self.session.scalars(
+            select(SyncEntry)
+            .where(
+                SyncEntry.stream_id == self.stream.stream_id,
+                SyncEntry.kind.in_(POSITION_KINDS),
+                SyncEntry.sequence > last,
+                SyncEntry.sequence <= self.stream.acked_through,
+            )
+            .order_by(SyncEntry.sequence)
+        )
+        for entry in entries:
+            last = entry.sequence
+            if entry.state in ("refused", "excluded"):
+                continue
+            fresh = entry.state in ("received", "waiting")
+            try:
+                sample = local_up(json.loads(entry.body_json)["line"])
+            except (KeyError, ValueError, TypeError) as error:
+                if fresh:
+                    self._mark(entry, _Outcome("refused", f"{type(error).__name__}: {error}"))
+                continue
+            if sample is not None:
+                samples.append(sample)
+            if fresh:
+                self._mark(entry, _APPLIED)
+        _POSITIONS[self.stream.stream_id] = (last, samples)
+        return samples
+
+    def no_position_source(self) -> bool:
+        """The journal follows no SLAM run (#190): sightings are recorded unplaced."""
+
+        sources = self.config.get("sources")
+        return isinstance(sources, dict) and sources.get("slam") is None
+
     def slam(self) -> SlamRun | None:
         if self._slam is None:
             builder = self.builder()
@@ -521,6 +575,7 @@ class _Round:
 
     def run(self) -> bool:
         self.builder()
+        self.local_positions()
         self._first_alignment()
         entries = list(
             self.session.scalars(
@@ -529,7 +584,7 @@ class _Round:
                     SyncEntry.stream_id == self.stream.stream_id,
                     SyncEntry.state.in_(("received", "waiting")),
                     SyncEntry.sequence <= self.stream.acked_through,
-                    SyncEntry.kind.not_in(SLAM_KINDS),
+                    SyncEntry.kind.not_in(SLAM_KINDS + POSITION_KINDS),
                 )
                 .order_by(SyncEntry.sequence)
             )
@@ -688,13 +743,24 @@ class _Round:
         return _Outcome("applied", body.get("reason"))
 
     def _gate(self, capture_time_ns: int) -> tuple[str, str | None, dict]:
-        """#92's airborne gate, decided live from PX4's local position as it arrives."""
+        """#92's airborne gate, decided live from PX4's local position as it arrives.
+
+        With SLAM, the samples are the ones the SLAM adapter logged, and the gate's source ends
+        with the SLAM run. With no SLAM (#190) they are the executor's own, and the source ends
+        with the detector: no later sighting can arrive, and the samples journaled before its
+        end cover every capture.
+        """
 
         if not self.config.get("airborne_gate", True):
             return "ok", None, {"status": "not_applied", "detail": "gate off in the journal"}
-        builder = self.builder()
-        samples = sorted(builder.references)
-        ended = self.slam_ended()
+        if self.no_position_source():
+            samples = sorted(self.local_positions())
+            ended = bool(self.stages.get("detector", {}).get("ended"))
+            source = "px4/vehicle_local_position via the executor, live"
+        else:
+            samples = sorted(self.builder().references)
+            ended = self.slam_ended()
+            source = "px4/vehicle_local_position via the SLAM adapter, live"
         if not samples:
             if ended:
                 return "ok", None, {"status": "no_references", "detail": "gate not applied"}
@@ -704,7 +770,7 @@ class _Round:
         info = {
             "status": "window",
             "rule": f"PX4 local position at least {TAKEOFF_CLIMB_M} m above its first sample",
-            "source": "px4/vehicle_local_position via the SLAM adapter, live",
+            "source": source,
             "start_ns": airborne[0] if airborne else None,
             "decided_with_samples": len(samples),
         }
@@ -740,17 +806,20 @@ class _Round:
             return _Outcome("repeat", "already recorded (live or after-flight ingest)")
         if self.stream.calibration_sha256 is None:
             return _Outcome("waiting", "awaiting_calibration")
-        slam = self.slam()
-        if slam is None:
-            return _Outcome("waiting", "awaiting_estimator_declaration")
+        slam = None
+        if not self.no_position_source():
+            slam = self.slam()
+            if slam is None:
+                return _Outcome("waiting", "awaiting_estimator_declaration")
         verdict, reason, gate = self._gate(capture_time_ns)
         if verdict == "wait":
             return _Outcome("waiting", reason)
         if verdict == "excluded":
             return _Outcome("excluded", reason)
-        pose = slam.pose_at(capture_time_ns)
+        pose = slam.pose_at(capture_time_ns) if slam is not None else None
         if (
-            pose is None
+            slam is not None
+            and pose is None
             and not self.slam_ended()
             and (self.builder().last_time_ns or 0) < capture_time_ns + POSE_WAIT_NS
         ):
@@ -772,12 +841,19 @@ class _Round:
                 f"camera {sighting.camera_frame} is not the calibration's left camera"
             )
         alignment = None
-        if slam.alignments:
+        if slam is not None and slam.alignments:
             alignment = slam.alignment_at(
                 pose.availability_time_ns if pose is not None else capture_time_ns
             )
         projection = pending_depth(
-            project(
+            unplaced(
+                capture_time_ns=capture_time_ns,
+                camera_frame=sighting.camera_frame,
+                depth=None,
+                calibration=calibration,
+            )
+            if slam is None
+            else project(
                 capture_time_ns=capture_time_ns,
                 camera_frame=sighting.camera_frame,
                 depth=None,
@@ -791,11 +867,11 @@ class _Round:
         revision = self.next_revision()
         pose_row = record_pose(self.session, self.run_id, pose)
         for label in projection.links_used:
-            if label in slam.link_records:
+            if slam is not None and label in slam.link_records:
                 record_link(self.session, self.run_id, label, slam)
         alignment_row = (
             record_alignment(self.session, self.run_id, slam, alignment, self.now)
-            if alignment
+            if slam is not None and alignment
             else None
         )
         calibration_artifact = store.reference(
@@ -821,7 +897,7 @@ class _Round:
             calibration_artifact=calibration_artifact,
             calibration_sha256=self.stream.calibration_sha256,
             pose_row=pose_row,
-            anchors=slam.anchors_of(pose),
+            anchors=slam.anchors_of(pose) if slam is not None else [],
             now=self.now,
             producer="live-sync",
             extra_evidence={

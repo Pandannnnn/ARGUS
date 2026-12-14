@@ -960,3 +960,51 @@ def test_the_default_catalog_directories_exist():
         defaults.slam_configs_dir,
     ):
         assert directory.is_dir(), directory
+
+
+# --- no SLAM (#190) ------------------------------------------------------------------------------
+
+ORBSLAM3_SETTINGS_SHA256 = "sha256:9f88a604e9af0912cb0acd71113fa74e0701f6d26c6965e25031ab3eeda575e0"
+"""``settings_body()``'s hash as main computed it before #190 (df56103)."""
+
+
+def test_no_slam_is_a_profile_choice_and_the_default_for_new_profiles(client, tokens, catalogs):
+    without = settings_body()
+    del without["slam"]
+    response = client.post(
+        "/api/v1/run-profiles",
+        json={"name": "No SLAM", "settings": without},
+        headers=auth(tokens),
+    )
+    assert response.status_code == 201, response.text
+    profile = response.json()
+    assert profile["settings"]["slam"] is None and profile["problems"] == []
+    explicit = create(client, tokens, name="Explicit", slam=None)
+    assert explicit["settings_sha256"] == profile["settings_sha256"]
+
+    # Resolution skips the SLAM catalog: a broken entry there does not touch this profile.
+    entry = slam_entry()
+    entry["files"][0]["sha256"] = "sha256:" + "2" * 64
+    write_slam(catalogs["slam"], entry)
+    assert get(client, tokens, f"/api/v1/run-profiles/{profile['profile_id']}")["problems"] == []
+
+    exported = get(client, tokens, f"/api/v1/run-profiles/{profile['profile_id']}/export")
+    assert exported["settings"]["slam"] is None
+    imported = client.post("/api/v1/run-profiles/import", json=exported, headers=auth(tokens))
+    assert imported.status_code == 201 and imported.json()["settings"]["slam"] is None
+
+    run = start_run(client, tokens, profile)
+    assert run.status_code == 201, run.text
+    snapshot = get(client, tokens, f"/api/v1/runs/{run.json()['run_id']}/configuration")
+    assert snapshot["configuration"]["slam"] is None
+    assert snapshot["configuration"]["profile"]["settings"]["slam"] is None
+
+
+def test_an_orbslam3_profile_keeps_its_selection_and_hash(client, tokens):
+    profile = create(client, tokens)
+    assert profile["settings"]["slam"] == {"configuration_id": CONFIG_ID}
+    assert profile["settings_sha256"] == ORBSLAM3_SETTINGS_SHA256
+    run = start_run(client, tokens, profile)
+    assert run.status_code == 201, run.text
+    snapshot = get(client, tokens, f"/api/v1/runs/{run.json()['run_id']}/configuration")
+    assert snapshot["configuration"]["slam"]["configuration_id"] == CONFIG_ID

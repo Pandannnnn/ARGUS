@@ -2,6 +2,8 @@
 
 The catalog of SLAM configurations a run profile may select (M2-CFG01, [#96](https://github.com/Pandannnnn/ARGUS/issues/96)). A profile names a configuration by its `configuration_id` only. Its advanced files come from the entry here, pinned by repository path and SHA-256, so no profile or dashboard control can override a technical parameter ([ADR 0023](../../docs/adr/0023-run-configuration-and-mission-authority.md)). Select another directory with `ARGUS_SLAM_CONFIGS_DIR`.
 
+A profile may also select no SLAM (`"slam": null`, #190), the default for new profiles: that choice is not a catalog entry, the catalog offers it first as "No SLAM", and such a run's sightings are recorded unplaced ([ADR 0023](../../docs/adr/0023-run-configuration-and-mission-authority.md), amended).
+
 | Field | Meaning |
 |---|---|
 | `configuration_id` | Stable identity; the file is `<configuration_id>.json`. |

@@ -161,6 +161,7 @@ def setup(tmp_path, gateway, monkeypatch):
         own_fds=[],
         node_source_epoch=node.stat().st_mtime - 3600,
         model_probe=lambda _python: 0,
+        slam="orbslam3",  # every check; no SLAM (the default) skips the ORB-SLAM3 build
     )
 
 
@@ -425,4 +426,33 @@ def test_the_command_line_refuses_and_writes_the_resolved_paths(tmp_path, monkey
     values = dict(line.split("=", 1) for line in env.read_text().splitlines())
     assert values["ARGUS_ORB_NODE"] == str(tmp_path / "node")
     assert values["M2_SCENE_DIR"] == str(tmp_path / "nothing/scenes/flood-dev-a/baseline")
+    assert values["M2_SLAM"] == "none"  # no SLAM is the default (#190)
     assert os.environ["ARGUS_DATA"] == str(tmp_path / "nothing")
+
+
+# ---------------------------------------------------------------- no SLAM (#190)
+
+
+def test_with_no_slam_the_orbslam3_build_is_not_checked(setup):
+    setup.slam = "none"
+    setup.orb_node.unlink()
+    shutil.rmtree(setup.slam_install)
+    out = io.StringIO()
+    assert pre.run_checks(setup, out=out) == []
+    assert "skip  orb-slam3: no SLAM in this run" in out.getvalue()
+    assert out.getvalue().count("ok    ") == len(pre.CHECKS) - 1
+    setup.slam = "orbslam3"
+    assert problems(setup, "orb-slam3")  # selected again, the missing build is refused
+
+
+def test_the_command_line_defaults_to_no_slam_and_writes_the_choice(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("ARGUS_DATA", str(tmp_path / "nothing"))
+    monkeypatch.setattr(pre, "CHECKS", (("orb-slam3", pre.check_orbslam3),))
+    env = tmp_path / "session.env"
+    assert pre.main(["--env-out", str(env)]) == 0
+    assert "SLAM none" in capsys.readouterr().out
+    monkeypatch.setenv("ARGUS_DEPS", str(tmp_path / "no-deps"))
+    assert pre.main(["--slam", "orbslam3", "--env-out", str(env)]) == 1
+    assert "FAIL  orb-slam3" in capsys.readouterr().out
+    values = dict(line.split("=", 1) for line in env.read_text().splitlines())
+    assert values["M2_SLAM"] == "orbslam3"

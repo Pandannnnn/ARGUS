@@ -80,7 +80,8 @@
         "alignment_missing",
         "depth_unavailable",
         "depth_pending",
-        "tracking_lost"
+        "tracking_lost",
+        "no_position_source"
       ],
       "title": "UnresolvedReason",
       "type": "string"

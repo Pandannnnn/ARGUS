@@ -12,6 +12,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
+from argus_backend import cli
 from argus_backend.features.runs.models import ClockKind, RunEvent
 from argus_backend.features.runs.repository import add_run
 from argus_backend.features.spatial_memory import ingest as ingest_module
@@ -36,6 +37,7 @@ from argus_backend.features.spatial_memory.queries import (
 from argus_backend.features.spatial_memory.sources import SourceError
 from argus_backend.infrastructure.database import Database
 from argus_contracts.observations import Observation, ObservationEstimate, SemanticAnnotation
+from argus_executor.observations import LOCAL_POSITION_LOG, LocalPositionLog
 from memory_support import DOWN, NEW_SESSION, SESSION, StageRuns, aligned, sha
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import DatabaseError
@@ -723,3 +725,87 @@ def test_an_annotation_must_belong_to_its_capture_and_start_pending(tmp_path, da
     with database.unit_of_work() as session:
         estimates = session.scalar(select(func.count()).select_from(ObservationEstimateRecord))
     assert estimates == 8  # annotations never add or move estimates
+
+
+# --- no position source (no SLAM, #190) ----------------------------------------------------------
+
+
+def executor_log(tmp_path: Path, runs: StageRuns) -> Path:
+    """The executor's own PX4 local-position log of the same flight (the gate's source)."""
+
+    log = LocalPositionLog(tmp_path / "stack" / "executor" / LOCAL_POSITION_LOG)
+    for line in (runs.slam / "init-references.jsonl").read_text().splitlines():
+        row = json.loads(line)
+        log.write(row["timestamp_us"], 0.0, 0.0, row["z"], 0.0, True, True)
+    log.close()
+    return log.path
+
+
+def test_without_slam_every_airborne_sighting_is_recorded_unplaced(tmp_path, database, data_dir):
+    runs = flight(tmp_path)
+    pad = {
+        "box": (300.0, 220.0, 40.0, 40.0),
+        "confidence": 0.4,
+        "depth": ("resolved", 320, 240, 8.0),
+    }
+    runs.capture(3 * S, [pad])
+    runs.capture(33 * S, [pad])
+    runs.write(None)
+    log = executor_log(tmp_path, runs)
+    result = ingest(database, data_dir, IngestInputs(runs.det, runs.dpt, local_position=log))
+    assert result.observations_added == 8 and result.resolved == 0
+    assert result.unresolved == {"no_position_source": 8}  # no position is invented
+    assert result.excluded == {"before_takeoff": 1, "after_landing": 1}
+    rows = by_time(database)
+    assert {r["position_enu"] is None for rs in rows.values() for r in rs} == {True}
+    assert rows[10][0]["all_reasons"] == ["no_position_source"]  # its depth is known
+    assert {tuple(r["all_reasons"]) for r in rows[12]} == {
+        ("no_position_source", "depth_unavailable")
+    }
+    with database.unit_of_work() as session:
+        assert session.scalar(select(func.count()).select_from(MemoryAlignment)) == 0
+        assert {r.capture_pose_id for r in session.scalars(select(ObservationRecord))} == {None}
+        inputs_json = json.loads(session.scalar(select(MemoryRevision.inputs_json)))
+        estimates = list(session.scalars(select(ObservationEstimateRecord)))
+    assert inputs_json["slam_run"] is None and inputs_json["position_source"] == "none"
+    gate = inputs_json["airborne_window"]
+    assert (gate["status"], gate["start_ns"], gate["end_ns"]) == ("window", 6 * S, 30 * S)
+    assert gate["source"] == f"px4/vehicle_local_position via {LOCAL_POSITION_LOG}"
+    for row in estimates:
+        estimate = ObservationEstimate.model_validate_json(row.estimate_json)
+        assert estimate.capture_pose is None and estimate.position is None
+        assert json.loads(row.provenance_json)["estimator"] is None
+    again = ingest(database, data_dir, IngestInputs(runs.det, runs.dpt, local_position=log))
+    assert (again.observations_added, again.already_recorded) == (0, 8)
+    with database.unit_of_work() as session:
+        report = verify(session, data_dir, session.scalar(select(ObservationRecord.run_id)))
+    assert report["consistent"], report["problems"]
+
+
+def test_without_slam_the_gate_needs_the_executors_log_unless_turned_off(
+    tmp_path, database, data_dir
+):
+    runs = flight(tmp_path)
+    with pytest.raises(SourceError, match="--local-position"):
+        ingest(database, data_dir, IngestInputs(runs.det, runs.dpt))
+    empty = tmp_path / "empty" / LOCAL_POSITION_LOG
+    empty.parent.mkdir()
+    empty.write_text("")
+    with pytest.raises(SourceError, match="no-airborne-gate"):
+        ingest(database, data_dir, IngestInputs(runs.det, runs.dpt, local_position=empty))
+    result = ingest(database, data_dir, IngestInputs(runs.det, runs.dpt, airborne_gate=False))
+    assert result.unresolved == {"no_position_source": 8}
+
+
+def test_the_cli_ingests_without_slam(
+    tmp_path, migrated_url, database, data_dir, monkeypatch, capsys
+):
+    runs = flight(tmp_path)
+    log = executor_log(tmp_path, runs)
+    monkeypatch.setenv("ARGUS_DATABASE_URL", migrated_url)
+    monkeypatch.setenv("ARGUS_DATA_DIR", str(data_dir))
+    argv = ["observations", "ingest", "--detections", str(runs.det), "--depth", str(runs.dpt)]
+    assert cli.main([*argv, "--local-position", str(log.parent)]) == 0
+    summary = json.loads(capsys.readouterr().out)
+    assert summary["observations_added"] == 8
+    assert summary["unresolved"] == {"no_position_source": 8}
