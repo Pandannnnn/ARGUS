@@ -65,6 +65,22 @@ flags do not establish Mac or MPS support. Choose one primary formal platform
 profile and a smaller second-platform replication after the pilot, reporting
 unlike profiles separately. See the experiment plan for freeze and human-rubric gates.
 
+### Current milestones
+
+The owner approved this layout on 2026-12-14
+([#206](https://github.com/Pandannnnn/ARGUS/issues/206)); the
+[current plan](../planning/evidence-revision.md) lists each milestone's issues,
+dependencies and the dispositions of earlier work.
+
+| Milestone | Scope |
+|---|---|
+| M0/M1 | Completed foundation and the accepted supervised single-UAV workflow (history). |
+| M2 | Sensing and early VI-SLAM benchmarking (history). SLAM becomes optional with #190 (M2-OPT); M2 closes after it and #175 (SQLite lock fix). |
+| M3 | Evidence checking (offline RQ1–RQ2): evidence records, the enforced checker and offline comparison of ordinary OpenClaw, evidence-grounded ARGUS and a rule-based coordinator. |
+| M4 | Grounded interactive reconnaissance with one UAV on Mac and Windows: PX4-based capture positions, local model qualification, the checkpointed interactive workflow (RQ3) and the no-SLAM container stack. |
+| M5 | Pilot, freeze and formal evaluation: development pilot and corpus, the owner's protocol freeze, then formal RQ1–RQ3 evaluation on the primary profile with a replication on the other platform. |
+| Deferred | The previous SLAM, multi-UAV and fine-tuning scope, kept open for possible future work and not scheduled. |
+
 ## Preserved historical design
 
 The following former M1–M5 design is retained for rationale and old implementation
@@ -396,6 +412,10 @@ Record world/scenario/target placement, sensor calibration and noise, seeds, sim
 Before formal trials, specify the person-location reference, revisit tolerance, discovery criteria, tracking-loss handling, mission completion criteria, timeout policy, operator approval policy and trial repetitions. Keep failed runs and tracking-loss intervals visible. Both primary pipelines use identical available stereo/IMU streams and fixed external settings; their native estimation, optimization and recovery differences are the configured pipeline treatment. Pin actual upstream/wrapper versions and settings. A common-back-end front-end study or method-specific semantics/depth would answer a different question.
 
 **8. Roadmap and acceptance gates**
+
+This is the former roadmap. On 2026-12-14 its M3–M5 were re-planned for the new
+study (see [Current milestones](#current-milestones)); their issues moved to
+Deferred or were closed as superseded.
 
 | Milestone | Scope and actual exit evidence |
 |---|---|

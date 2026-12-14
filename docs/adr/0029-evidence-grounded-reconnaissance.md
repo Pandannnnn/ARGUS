@@ -69,3 +69,7 @@ Owner-approved EVD-CON on 2026-12-13 adds [data contracts and fixtures](../evide
 ## Development checker boundary (#183)
 
 Owner-approved on 2026-12-13 (Q2/Q3): implement a backend-owned offline pair checker, bounded existing-gateway semantic calls and failure-aware scoring on synthetic structured inputs. Deterministic gates precede semantic inference; unresolved required checks cannot be overridden. The explicit synthetic-development exception treats counts/coverage as stipulated premises and never admits a real unqualified perception model. The scorer separates developer-provisional and declared independently reviewed labels. This operationalizes the existing hybrid decision, without changing flight authorization or replacing the formal qualification/freeze gates.
+
+## Milestones (amended 2026-12-14)
+
+The owner re-planned the milestones for this study on 2026-12-14 ([#206](https://github.com/Pandannnnn/ARGUS/issues/206)): M3 evidence checking (offline RQ1–RQ2), M4 grounded interactive reconnaissance with one UAV on Mac and Windows, and M5 pilot, freeze and formal evaluation. The previous SLAM, multi-UAV and fine-tuning scope moved to a Deferred milestone. This sequences the gates above; it does not change the decision or its supersession boundary.
