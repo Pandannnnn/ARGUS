@@ -2,9 +2,12 @@
 
 **Current research layer:** [evidence-revision.md](evidence-revision.md), approved
 2026-12-13 under [#180](https://github.com/Pandannnnn/ARGUS/issues/180). It records
-the new direction and a proposed backlog disposition, without publishing a new
-runtime DAG. The SLAM plan/publication machinery below remains a historical
-snapshot validator; its apply/index commands must not migrate the new direction.
+the new direction and the owner-approved milestone layout of 2026-12-14 as applied
+on GitHub ([#206](https://github.com/Pandannnnn/ARGUS/issues/206)): M3 evidence
+checking, M4 grounded interactive reconnaissance, M5 pilot, freeze and formal
+evaluation, and the Deferred and superseded dispositions. It is not a runtime DAG.
+The SLAM plan/publication machinery below remains a historical snapshot validator;
+its apply/index commands must not migrate the new direction.
 
 
 The historical 2026-11-25 owner-approved plan is [slam-revision.json](slam-revision.json), documented by [the 2026-11-25 interview and complete approval](../docs/decisions/slam-plan-revision.md). It contains 57 tasks and six milestone indices: all 53 prior task IDs, three required additions and conditional M3-KIM01. Only M3-ORB01 and M5-REP01 move into M2; the explicit milestone field determines current placement rather than the historical ID prefix.
@@ -16,7 +19,7 @@ The GitHub issue is the current work contract once published. Issue publication/
 - `issues.json` and `published.json`: immutable original publication snapshot.
 - `decision-amendment.json`: approved retrospective ADR supplement.
 - `vlm-revision.json` and `vlm-published.json`: prior VLM/Run setup layer and its retained M0/M1 mapping. Its deletion/publication restriction is historical and superseded only by the new explicitly approved bounded migration.
-- `slam-revision.json` and `slam-published.json`: current plan and actual issue/milestone identities. New issues receive new GitHub numbers; deleted URLs are not restored.
+- `slam-revision.json` and `slam-published.json`: the 2026-11-25 SLAM plan and its issue/milestone identities as published then (the milestones were re-planned on 2026-12-14; see [evidence-revision.md](evidence-revision.md)). New issues receive new GitHub numbers; deleted URLs are not restored.
 - `slam-migration.json`: scoped before-state and approved migration inventory, created by explicit read-only preflight before any publisher write. It preserves existing M0/M1 and unrelated records and makes uncertain writes recoverable by read-back.
 
 Original plans, approvals and earlier publication snapshots are retained. New contracts preserve readable requirements and canonical TicketSpec JSON from the same source. Original M0/M1 task objects and live bodies/comments/completed criteria are not regenerated. M1 index/milestone administration is reconciled separately against actual acceptance evidence.
