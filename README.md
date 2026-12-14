@@ -61,13 +61,14 @@ No VLM is admitted, VINS-Fusion is not admitted as primary history, and neither 
 | Pretrained RT-DETR person detection (`argus-detect`) on the left camera | [#87] | Development scenes only. At the owner's 0.10 threshold, recall 0.52 on owner-checked frames, weakest on people under 20 px; in the first live run, 67 of 68 boxes were not people ([M2-DET01](docs/evidence/m2-det01.md), [M2-OBS02](docs/evidence/m2-obs02.md)). |
 | Common stereo depth (`argus-depth`), with matcher v2 (left-border padding, too-near ceiling guard) | [#88], [#147] | The live subscribers miss stereo pairs, so live runs take depth from the recorded stereo bag after landing ([M2-DPT01](docs/evidence/m2-dpt01.md), [M2-DPT02](docs/evidence/m2-dpt02.md)). |
 | VLM screening harness and bounded asynchronous annotations: per-UAV queues, timeouts and late binding to sightings (`argus-vlm`); with the v2 settings, only first sightings with detector confidence ≥ 0.3 go to the VLM in flight, and after landing every first sighting without an in-flight description is described, highest confidence first, on its in-flight picture and labelled "after landing" in the API and in each mission page's Sightings list | [#93], [#94], [#162] | **No VLM is admitted**: every screened checkpoint failed. Gemma 4 E2B is a development sample for offline and replay use; live flights use a SmolVLM-256M stand-in. With #94's v1 settings most first sightings are skipped by the queue bound in flight; #162's catch-up is shown in controlled tests, a real-inference replay and the live run `combo-live-1`, where the catch-up did not finish (124 of 225 left as `run_ended`) and a PX4 failsafe ended the flight early, as limits of this laptop. "Never blocks SLAM and the simulator" is not met on this laptop ([M2-VLM01](docs/evidence/m2-vlm01.md), [M2-VLM02](docs/evidence/m2-vlm02.md), [M2-VLM03](docs/evidence/m2-vlm03.md)). The historical model-selection path was M3 ([#108]–[#110]); new-study admission follows ADR 0029. |
-| ORB-SLAM3 stereo-inertial adapter: pinned headless build, corrected history, alignment versions, live pass marks, and recovery from camera/IMU input gaps | [#90], [#91], [#151] | The one SLAM configuration admitted for configured runs. No loop closure in these scenes; positions differ between runs; in [#101] it did not keep up live and reset its map about every 50 s ([M3-ORB01](docs/evidence/m3-orb01.md), [M2-SLM01](docs/evidence/m2-slm01.md), [M2-SLM02](docs/evidence/m2-slm02.md)). |
+| ORB-SLAM3 stereo-inertial adapter: pinned headless build, corrected history, alignment versions, live pass marks, and recovery from camera/IMU input gaps | [#90], [#91], [#151] | The one SLAM configuration admitted for configured runs, and optional since [#190](https://github.com/Pandannnnn/ARGUS/issues/190): runs default to no SLAM. No loop closure in these scenes; positions differ between runs; in [#101] it did not keep up live and reset its map about every 50 s ([M3-ORB01](docs/evidence/m3-orb01.md), [M2-SLM01](docs/evidence/m2-slm01.md), [M2-SLM02](docs/evidence/m2-slm02.md)). |
 | VINS-Fusion stereo-inertial + `loop_fusion` adapter on recorded inputs | [#99] | **Not admitted as primary history**: `loop_fusion` closed no loop, so no history was corrected on real data. It diverges after input gaps ([#156]). Evidence: [M2-VIN01](docs/evidence/m2-vin01.md). |
 | SLAM comparison pilot: sealed true-path recordings and an estimator-neutral scorer; 24 replays of four recordings scored | [#100] | Developmental: no thresholds and no winner. Pipeline selection is [#111]; formal scoring is M5 ([M2-EVL01](docs/evidence/m2-evl01.md)). |
 | Raw stereo/IMU record, verify and replay | [#89] | Native live recordings and replays; in Docker, only the in-process replay consumer passed ([#136]). Evidence: [M5-REP01](docs/evidence/m5-rep01.md). |
 | Immutable person observations with their image/depth evidence, calibration and capture-time pose, projected into the mission frame with alignment versions, explicit unresolved reasons and an airborne gate (`argus-admin observations`) | [#92] | Reprojection after history corrections and person association are M3 ([#102], [#103]). Evidence: [M2-OBS02](docs/evidence/m2-obs02.md). |
 | Per-UAV observation journal with idempotent ground sync, depth joining later and link-cut recovery; the console's Sightings list (on each mission page since [#165]) | [#95] | The 60 s link cut was tested on a recording-based run; the 2 GB buffer limit by controlled checks only ([M2-SYN01](docs/evidence/m2-syn01.md)). |
-| Run setup: reusable run profiles (save, import, export) with immutable run snapshots, prepared launch configuration, runtime verification that blocks mismatched starts, and the guided Run setup page | [#96], [#97], [#98] | ARGUS starts no process; the stack is launched by hand from the page's instructions. One UAV, and ORB-SLAM3 is the only selectable SLAM ([M2-CFG01](docs/evidence/m2-cfg01.md), [M2-CFG02](docs/evidence/m2-cfg02.md), [M2-UI01](docs/evidence/m2-ui01.md)). |
+| Run setup: reusable run profiles (save, import, export) with immutable run snapshots, prepared launch configuration, runtime verification that blocks mismatched starts, and the guided Run setup page | [#96], [#97], [#98] | ARGUS starts no process; the stack is launched by hand from the page's instructions. One UAV. The SLAM choice is No SLAM (the default since [#190](https://github.com/Pandannnnn/ARGUS/issues/190)) or ORB-SLAM3 ([M2-CFG01](docs/evidence/m2-cfg01.md), [M2-CFG02](docs/evidence/m2-cfg02.md), [M2-UI01](docs/evidence/m2-ui01.md)). |
+| Optional SLAM: "No SLAM" is a run profile choice and the default for new profiles. Such a run has no SLAM launch step or readiness line; its sightings are recorded and synchronized, live and after the flight, as unplaced with the reason `no_position_source`, and the executor's own PX4 local position decides only the airborne gate. The guide, preflight and launcher default to it | [#190](https://github.com/Pandannnnn/ARGUS/issues/190) | Controlled checks; the live run by the guide is recorded in [M2-OPT01](docs/evidence/m2-opt01.md). No position is invented: PX4 capture poses for sightings are [#194](https://github.com/Pandannnnn/ARGUS/issues/194). |
 | Survey patterns chosen by OpenClaw within the zone catalog's bounds: lawnmower, expanding square, perimeter sweep, sector search and corridor scan | [#126] | Five live OpenClaw-to-PX4 flights in `argus_flood` passed ([MIS-PAT01](docs/evidence/mis-pat01.md)). |
 | Modify and manual missions choose any zone-permitted pattern and its settings; the backend recompiles the route as a new revision for approval, and refusals name the setting | [#163] | Controlled checks and one real dashboard session; a live flight of a modified mission is still open ([MIS-PAT02](docs/evidence/mis-pat02.md)). |
 | An operator guide to run M2 in simulation: a preflight check that names the fix for each setup problem, and a launcher with one command per terminal (`simulation/scripts/m2_run.sh`) | [#164] | One live run by the guide flew with no PX4 failsafe and three of #91's four pass marks; the memory mark fails on this laptop ([DOC-M2RUN01](docs/evidence/doc-m2run01.md)). See [Run M2 in simulation](#run-m2-in-simulation). |
@@ -98,7 +99,7 @@ M2 then added calibrated stereo/IMU sensing, person detection and depth, two SLA
 
 One monorepo contains a FastAPI application organized by vertical slices, a React dashboard and a ROS 2 runtime per UAV (one UAV so far: the executor with its observation journal, and the SLAM adapters). The backend capabilities are **Reports, Missions, Fleet, Spatial Memory and Runs**. Use cases stay with their request validation, orchestration, storage operations and tests.
 
-OpenClaw proposes objectives through narrowly permitted tools. Missions owns authorization and dispatch. PX4 owns flight control/failsafes. In the existing M2 workflow, SLAM output supplies observation/memory poses while PX4 owns flight localization. The proposed no-SLAM capture/site path needs separate implementation and qualification.
+OpenClaw proposes objectives through narrowly permitted tools. Missions owns authorization and dispatch. PX4 owns flight control/failsafes. In the existing M2 workflow, SLAM output supplies observation/memory poses when a run selects it, while PX4 owns flight localization; a run with no SLAM ([#190](https://github.com/Pandannnnn/ARGUS/issues/190), the default) records its sightings unplaced. The proposed no-SLAM capture/site path with PX4 capture poses needs separate implementation and qualification.
 
 Immutable person observations retain their image/depth evidence, calibration and capture-time pose references. Historical pose corrections create versioned revised locations and tentative associations. Evaluator ground truth remains outside online decisions. Since M2, observations are stored this way for one UAV ([#92]), SLAM history corrections reach the backend ([#91], [#95]), and estimates are superseded, never overwritten, when an alignment becomes available; reprojecting dependent observations after pose corrections ([#102]) and tentative associations ([#103]) are M3.
 
@@ -284,12 +285,14 @@ Each console session reads reports from a feed of its own (`<run>/feed.jsonl`), 
 ## Run M2 in simulation
 
 This runs the M2 pipeline on one machine:
-- a configured run set up and started in the dashboard: flood scene `flood-dev-a`, uav-1 with the stereo camera rig, ORB-SLAM3;
+- a configured run set up and started in the dashboard: flood scene `flood-dev-a`, uav-1 with the stereo camera rig, and no SLAM (the default since [#190](https://github.com/Pandannnnn/ARGUS/issues/190));
 - a synthetic report, then a real OpenClaw proposal over the scene's own zone (a lawnmower at 12 m, the zone's minimum safe altitude);
 - operator approval and dispatch in the dashboard;
-- the person detector, stereo depth, ORB-SLAM3 and the VLM stand-in, feeding sightings through the executor's journal.
+- the person detector, stereo depth and the VLM stand-in, feeding sightings through the executor's journal.
 
-It follows the configuration of the first M2 pipeline check ([M2-QA01](docs/evidence/m2-qa01.md)). It needs everything the M1 demo needs, plus an NVIDIA GPU visible to WSL2. The reference machine is an 8 GB laptop with a 4 GB RTX 3050, so the run needs the machine to itself. Run every command from the repository root.
+With no SLAM, every sighting is recorded and synchronized with its evidence but **unplaced**, with the reason `no_position_source`: no position is invented. The executor journals PX4's local position, which decides only which captures were taken airborne. ORB-SLAM3 is optional; see [With ORB-SLAM3 (optional)](#with-orb-slam3-optional).
+
+It follows the configuration of the first M2 pipeline check ([M2-QA01](docs/evidence/m2-qa01.md)), without ORB-SLAM3. It needs everything the M1 demo needs, plus an NVIDIA GPU visible to WSL2. The reference machine is an 8 GB laptop with a 4 GB RTX 3050, so the run needs the machine to itself. Run every command from the repository root.
 
 ### One-time setup
 
@@ -322,7 +325,7 @@ Do the [M1 one-time setup](#one-time-setup) first. Then:
      && python3 docker/cache-scene-assets.py --assets simulation/scenes/assets.json --cache-dir data/fuel)
    ```
 
-5. **ORB-SLAM3** and the ARGUS adapter, under `~/argus-deps/orbslam3`. This takes about 8 minutes; one compile job needs up to 3.5 GB, so use `JOBS=2` on an 8 GB machine if memory runs short. Rebuild after every pull that changes `experiments/slam/orbslam3` or `runtime/ros2_ws/src/argus_slam`:
+5. **ORB-SLAM3** (optional: only for a run with ORB-SLAM3) and the ARGUS adapter, under `~/argus-deps/orbslam3`. This takes about 8 minutes; one compile job needs up to 3.5 GB, so use `JOBS=2` on an 8 GB machine if memory runs short. Rebuild after every pull that changes `experiments/slam/orbslam3` or `runtime/ros2_ws/src/argus_slam`:
 
    ```bash
    experiments/slam/orbslam3/scripts/build.sh
@@ -353,9 +356,10 @@ Do the [M1 one-time setup](#one-time-setup) first. Then:
    ```
 
    It ends with `preflight: ok`, or lists each problem and the command that fixes it. The launcher runs the same check and refuses to start until it passes. It checks:
-   - the installed executor and ORB-SLAM3 adapter against this checkout's source;
+   - the installed executor against this checkout's source;
    - that the scene names the Harmonic render plugin and matches its config;
-   - the model extra, the people models, the ORB-SLAM3 build and both sets of weights;
+   - the model extra, the people models and both sets of weights;
+   - with `--slam orbslam3` only, the ORB-SLAM3 build and adapter (without it the line reads `skip  orb-slam3`);
    - the simulator builds;
    - that the OpenClaw gateway answers;
    - that ports 8000 and 5173 are free;
@@ -371,7 +375,7 @@ Give each session a new name (here `m2-1`). Everything is recorded under the git
 | 1. OpenClaw | `openclaw --profile argus gateway --port 18789` | `[gateway] ready` |
 | 2. Backend + dashboard (the launcher) | `bash simulation/scripts/m2_run.sh up m2-1` | `M2 session m2-1 is up` and the next steps |
 | 3. Simulator + executor | `bash simulation/scripts/m2_run.sh stack m2-1` | `stack ready: uav-1 fresh` (about a minute) |
-| 4. ORB-SLAM3 | `bash simulation/scripts/m2_run.sh slam m2-1` | `live: waiting for …` |
+| 4. ORB-SLAM3 (optional) | only in a session with ORB-SLAM3: see [below](#with-orb-slam3-optional) | |
 | 5. Perception | `bash simulation/scripts/m2_run.sh perception m2-1` | `>>> NOW: review the proposal in the dashboard` |
 | 6. Report | `bash simulation/scripts/m2_run.sh report m2-1` | `report emitted for flood-dev-a` |
 
@@ -384,13 +388,13 @@ Give each session a new name (here `m2-1`). Everything is recorded under the git
 
 It prints the next steps and keeps running; Ctrl-C stops both. `--scene flood-dev-b/baseline` (or another generated development scene and variant) selects another scene.
 
-**Terminals 3 and 4** run the two launch commands the dashboard shows under **Launch by hand**. The script fills in `<R>`, `<name>` and the executor token, and keeps the token hidden. Terminal 3 also starts the executor's observation journal, which follows the detector, depth, ORB-SLAM3 and VLM folders. It also writes the vehicle timeline that the recorder and the pass marks read.
+**Terminal 3** runs the launch command the dashboard shows under **Launch by hand**. The script fills in `<R>` and the executor token, and keeps the token hidden. It also starts the executor's observation journal, which follows the detector, depth and VLM folders and journals PX4's local position for the airborne gate. It also writes the vehicle timeline that the recorder and the pass marks read.
 
 **Terminal 5** waits for the configured run to start. Then it loads the VLM stand-in, starts the detector, and starts a raw recording with the evaluator-only true path. After landing it:
-- stops ORB-SLAM3, the detector and the VLM;
+- stops the detector and the VLM;
 - computes depth from the recording's stereo bag;
 - waits until the journal is synchronized;
-- reads the run back and prints [#91's pass marks](docs/evidence/m2-slm01.md).
+- reads the run back and prints [#91's pass marks](docs/evidence/m2-slm01.md) that do not concern ORB-SLAM3: the flight without a PX4 failsafe, the real-time factor and memory.
 
 Terminal 6 appends a synthetic report to the monitor's feed. Pass another text as the last argument.
 
@@ -401,21 +405,30 @@ Terminal 6 appends a synthetic report to the monitor's feed. Pass another text a
    - UAV `uav-1`;
    - flood scene `flood-dev-a`, variant `baseline`;
    - report source `m2-flood-dev-a`;
-   - SLAM configuration `orbslam3-stereo-inertial-v1`.
+   - SLAM configuration **No SLAM** (already selected).
 
    Click **Save profile**, then **Prepare launch**.
-3. Start terminals 3 and 4. The commands they print match **Launch by hand**. Wait until **Readiness** shows **Ready to start**, then click **Start run**.
+3. Start terminal 3. The command it prints matches **Launch by hand**. Wait until **Readiness** shows **Ready to start** (there is no SLAM line), then click **Start run**.
 4. Start terminal 5, wait for its `>>> NOW` line, then start terminal 6. The OpenClaw tile shows the analysis, which should end in a proposed mission about 30 s later.
 5. Open the mission and check the route: zone `flood-dev-a`, a lawnmower at 12 m. Click **Approve** (and confirm), then **Dispatch**. The drone arms, flies the zone for about 7 minutes and lands.
-6. When terminal 5 prints `>>> DONE`, look at **Sightings**, then click **End run**. Stop terminal 3, then terminal 2, with Ctrl-C.
+6. When terminal 5 prints `>>> DONE`, look at **Sightings**: each says `Position unresolved: no position source`. Then click **End run**. Stop terminal 3, then terminal 2, with Ctrl-C.
 
 **The Gazebo 3D view is optional and adds load.** On the 8 GB reference laptop, the owner's run with it open ended in a PX4 failsafe (`m2-demo-3`, 2026-12-11), and all four of #91's pass marks failed. Fly without it. To look anyway, `bash simulation/scripts/m2_run.sh view m2-1` prints this warning and asks before it opens the view. Close the view before **Dispatch**.
 
-Even without the 3D view, the full M2 pipeline is at the edge of the reference laptop. The guide's own live runs are recorded in [DOC-M2RUN01](docs/evidence/doc-m2run01.md):
+Even without the 3D view, the full M2 pipeline with ORB-SLAM3 is at the edge of the reference laptop. The guide's own live runs with ORB-SLAM3 are recorded in [DOC-M2RUN01](docs/evidence/doc-m2run01.md), and its run with no SLAM in [M2-OPT01](docs/evidence/m2-opt01.md):
 - the first, `m2run01-live-1`, completed its flight but with a PX4 failsafe (offboard signal lost);
 - the re-fly `m2run01-live-3` flew with no failsafe and passed three of #91's four pass marks. The memory mark failed (swap grew by 2.0 GB), and the recording failed its IMU-gap check on a 1.96 s simulator stall. 641 of 2,328 sightings were placed.
 
 If OpenClaw's analysis fails with a tool-check timeout under this load, no mission is proposed and nothing flies. Run `uv run --frozen argus-admin openclaw check-tools` until it passes, then start a new session.
+
+### With ORB-SLAM3 (optional)
+
+ORB-SLAM3 places sightings in the mission frame, but it is optional and on the reference laptop it did not keep up live ([M2-QA01](docs/evidence/m2-qa01.md)). Build it first (one-time step 5), then:
+- start the session with `bash simulation/scripts/m2_run.sh up m2-1 --slam orbslam3`, which also checks the ORB-SLAM3 build;
+- in **Run setup**, choose SLAM configuration `orbslam3-stereo-inertial-v1`;
+- after terminal 3, start **terminal 4**, `bash simulation/scripts/m2_run.sh slam m2-1`, and wait for `live: waiting for …`. The readiness checklist then has a `uav-1: SLAM adapter` line.
+
+The journal then follows the ORB-SLAM3 folder too, terminal 5 stops ORB-SLAM3 after landing, and it prints all four of #91's pass marks. In a session without `--slam orbslam3`, `m2_run.sh slam` refuses to start.
 
 ## Checks
 

@@ -80,7 +80,7 @@ Starting a run snapshots the git commit, package versions, schema revision, non-
 
 ### Run profiles and configured runs (M2-CFG01)
 
-A run profile saves the run's system choices: one registered UAV, a development flood scene and variant, a report monitor with optional narrower filters, and an admitted SLAM configuration from [`config/slam`](../config/slam/README.md). Profiles persist in the backend database and export to a credential-free JSON document that another installation can import, where every reference must resolve again. Starting a run with `profile_id` stores the resolved snapshot with the run; Missions then refuses any UAV outside its participant set. Saving, importing or starting from a profile launches nothing and approves nothing.
+A run profile saves the run's system choices: one registered UAV, a development flood scene and variant, a report monitor with optional narrower filters, and either no SLAM (the default for new profiles, #190) or an admitted SLAM configuration from [`config/slam`](../config/slam/README.md). Profiles persist in the backend database and export to a credential-free JSON document that another installation can import, where every reference must resolve again. Starting a run with `profile_id` stores the resolved snapshot with the run; Missions then refuses any UAV outside its participant set. Saving, importing or starting from a profile launches nothing and approves nothing.
 
 ```bash
 curl -X POST -H "Authorization: Bearer $OPERATOR" -H "Content-Type: application/json" \
@@ -96,11 +96,13 @@ curl -X POST -H "Authorization: Bearer $OPERATOR" -H "Content-Type: application/
   -d '{"label": "configured", "profile_id": "<id>"}' http://127.0.0.1:8000/api/v1/runs
 ```
 
-Since #97 (launch configuration) the last call also needs `launch_sha256`. The flow is: prepare (`POST /api/v1/run-profiles/<id>/launch-configuration`), launch the runtime by hand from its `instructions`, verify (`.../launch-verification`), then start with `launch_sha256`. The start checks again and refuses missing, stale, unavailable or mismatched runtime evidence with the component and reason. The executor reports its runtime identity every 2 s; the ORB-SLAM3 adapter publishes its own on `/<uav>/slam/runtime`. `sitl_executor.sh external` with `ARGUS_EXTERNAL_BACKEND`, `ARGUS_EXECUTOR_KEY` and `ARGUS_EXECUTOR_DIR` runs PX4, Gazebo and the executor against a backend you started yourself. The record is [M2-CFG02](evidence/m2-cfg02.md).
+Since #97 (launch configuration) the last call also needs `launch_sha256`. The flow is: prepare (`POST /api/v1/run-profiles/<id>/launch-configuration`), launch the runtime by hand from its `instructions`, verify (`.../launch-verification`), then start with `launch_sha256`. The start checks again and refuses missing, stale, unavailable or mismatched runtime evidence with the component and reason. The executor reports its runtime identity every 2 s; with ORB-SLAM3 selected, the adapter publishes its own on `/<uav>/slam/runtime`. `sitl_executor.sh external` with `ARGUS_EXTERNAL_BACKEND`, `ARGUS_EXECUTOR_KEY` and `ARGUS_EXECUTOR_DIR` runs PX4, Gazebo and the executor against a backend you started yourself. The record is [M2-CFG02](evidence/m2-cfg02.md).
 
 The console's **Run setup** page (`#/setup`, #98) drives the same flow: choose, create, edit, rename, duplicate, import or export a profile with dropdowns filled from `GET /api/v1/run-profiles/catalog`, prepare, copy the launch commands, watch the readiness checklist (refreshed every 5 s, or **Check now**), then **Start run**, which is enabled only when the backend reports every component OK. It approves no mission and never takes off. The component tests are `apps/dashboard/src/features/runs/RunSetup.test.tsx`; `apps/dashboard/evidence/run-setup-browser.mjs` drives the flow by keyboard at a desktop and a phone size against a controlled backend (Playwright outside the repo, as below). The real session is [M2-UI01](evidence/m2-ui01.md).
 
-The shipped ORB-SLAM3 configuration is `admitted` by #91 (ORB-SLAM3 SLAM integration, [M2-SLM01](evidence/m2-slm01.md)), so this example resolves once `uav-1` is registered. `ARGUS_MONITORS_DIR`, `ARGUS_SCENES_DIR` and `ARGUS_SLAM_CONFIGS_DIR` select other catalogs. The endpoints and refusals are listed in [interfaces](interfaces.md#run-profiles-and-configured-runs-m2-cfg01); the controlled tests are `apps/backend/tests/test_run_profiles.py` and the record is [M2-CFG01](evidence/m2-cfg01.md).
+The shipped ORB-SLAM3 configuration is `admitted` by #91 (ORB-SLAM3 SLAM integration, [M2-SLM01](evidence/m2-slm01.md)), so this example resolves once `uav-1` is registered.
+
+**No SLAM (M2-OPT, #190).** Leave `slam` out (or send `"slam": null`) for a run with no SLAM, the default for new profiles and the dashboard's first SLAM choice. Resolution then skips the SLAM catalog, the snapshot records `"slam": null`, the launch instructions have no ORB-SLAM3 step, and the readiness checklist, the start recheck and drift have no `uav-1.slam` line: an adapter that runs anyway is not checked. The vehicle is `x500_stereo`, the rig the detector and depth stage use. The run's sightings have no position source: they are recorded and synchronized as unresolved `no_position_source`, and the executor journals PX4's local position (`<run_dir>/px4-local-position.jsonl`, at most 10 rows a second) for the airborne gate only. Existing profiles keep their SLAM selection ([ADR 0023](adr/0023-run-configuration-and-mission-authority.md), amended; the record is [M2-OPT01](evidence/m2-opt01.md)). `ARGUS_MONITORS_DIR`, `ARGUS_SCENES_DIR` and `ARGUS_SLAM_CONFIGS_DIR` select other catalogs. The endpoints and refusals are listed in [interfaces](interfaces.md#run-profiles-and-configured-runs-m2-cfg01); the controlled tests are `apps/backend/tests/test_run_profiles.py` and the record is [M2-CFG01](evidence/m2-cfg01.md).
 
 ## Reports (controlled feed)
 
@@ -354,16 +356,16 @@ Configurations are versioned in `config/vlm/`. The configs of a reply format dif
 Spatial Memory records each detector candidate as an immutable sighting (`apps/backend/src/argus_backend/features/spatial_memory/`). Until synchronization exists (#95), sightings come from the run folders of three stages:
 - `argus-detect`;
 - `argus-depth` (its `regions` pass);
-- a SLAM adapter (`records.jsonl`; `alignments.jsonl`, whose alignment versions it reads, or a legacy single `alignment.json` as version 1).
+- with SLAM, a SLAM adapter (`records.jsonl`; `alignments.jsonl`, whose alignment versions it reads, or a legacy single `alignment.json` as version 1). A run with no SLAM (#190) has no position source: leave `--slam` out, and every sighting is recorded unresolved `no_position_source`.
 
 One ingest writes, in one transaction and as one memory revision:
 - the sightings' images, disparity and calibration as checksummed artifacts under `ARGUS_DATA_DIR/observations/<run>/`;
 - the capture-time pose samples, rebase links and alignment versions it used;
 - each `Observation`, with its first `ObservationEstimate`.
 
-Only airborne candidates become sightings. The window comes from PX4's local position, as the SLAM adapter logged it (`init-references.jsonl`). Candidates on the pad before takeoff or after landing are excluded, and counted with their reason in the memory revision. A run without those references is refused unless `--no-airborne-gate` is given.
+Only airborne candidates become sightings. The window comes from PX4's local position, as the SLAM adapter logged it (`init-references.jsonl`) or, with `--local-position`, as the executor logged it (`<stack>/executor/px4-local-position.jsonl`, the source when there is no SLAM, #190). Candidates on the pad before takeoff or after landing are excluded, and counted with their reason in the memory revision. A run without those samples is refused unless `--no-airborne-gate` is given.
 
-An estimate is either a mission-frame XYZ or an unresolved reason: `depth_unavailable`, `tracking_lost`, `session_reset`, `pose_not_yet_available` or `alignment_missing`. It needs the active run, or `--run-id`. The tables refuse UPDATE and DELETE.
+An estimate is either a mission-frame XYZ or an unresolved reason: `depth_unavailable`, `tracking_lost`, `session_reset`, `pose_not_yet_available`, `alignment_missing`, `depth_pending` (live, #95) or `no_position_source` (no SLAM, #190). It needs the active run, or `--run-id`. The tables refuse UPDATE and DELETE.
 
 For a live flight, depth is computed afterwards from the stack's own recording:
 1. Fly with `ARGUS_RECORD_STEREO=1`.
@@ -375,6 +377,8 @@ Live Python subscribers lose most stereo pairs beside ORB-SLAM3.
 ```bash
 uv run --frozen argus-admin observations ingest --detections data/runs/<det> --depth data/runs/<dpt> \
   --slam data/slam/slm01/<run>             # again later: adds only new candidates
+uv run --frozen argus-admin observations ingest --detections data/runs/<det> --depth data/runs/<dpt> \
+  --local-position <stack>/executor/px4-local-position.jsonl   # no SLAM (#190): recorded unplaced
 uv run --frozen argus-admin observations list      # each sighting's latest estimate
 uv run --frozen argus-admin observations show <observation-id>   # image → depth → pose → alignment
 uv run --frozen argus-admin observations verify    # contracts parse, files match their SHA-256
@@ -620,12 +624,13 @@ Afterwards, `experiments/memory/qa01.py replay|match|hashes` reproduce the run f
 
 For an operator run of the same pipeline, follow README's [Run M2 in simulation](../README.md#run-m2-in-simulation) (#164). There the operator does Run setup, the start, the review, approval and dispatch in the dashboard. `simulation/scripts/m2_run.sh` has one subcommand per terminal:
 - `up`: the launcher (backend and dashboard);
-- `stack`, `slam`, `perception` and `report`;
+- `stack`, `perception` and `report`;
+- `slam`, only in a session started with `up <name> --slam orbslam3`: a session has no SLAM by default (#190), and its perception terminal then needs no SLAM folder, waits for no SLAM stage and prints the three of #91's pass marks that do not concern ORB-SLAM3;
 - `view`: the optional 3D view, with a load warning.
 
 `simulation/scripts/m2_preflight.py` (`m2_run.sh preflight`) checks the machine first and names the fix for each problem:
-- an installed executor or ORB-SLAM3 adapter that differs from the checkout's source;
-- an ORB-SLAM3 node older than its source;
+- an installed executor that differs from the checkout's source;
+- with `--slam orbslam3` only, an ORB-SLAM3 adapter that differs from the checkout's source or a node older than its source;
 - a scene that does not name the Harmonic render plugin or is out of date;
 - a missing model extra, people models, build, weights or gateway;
 - busy ports, another heavy job or the heavy-job lock, and low disk space.

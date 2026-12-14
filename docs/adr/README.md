@@ -46,7 +46,7 @@ See [the approved VLM revision](../decisions/vlm-plan-revision.md) for current l
 
 ## Approved Run setup revision
 
-- [0023 — Separate run configuration from mission authority](0023-run-configuration-and-mission-authority.md)
+- [0023 — Separate run configuration from mission authority](0023-run-configuration-and-mission-authority.md). Amended 2026-12-14 ([#190](https://github.com/Pandannnnn/ARGUS/issues/190)): a run may select no SLAM, the default for new profiles; its sightings are recorded unplaced (`no_position_source`), and the executor's PX4 local position decides only the airborne gate.
 
 The [2026-11-04 interview and staged plan](../decisions/run-setup-plan-revision.md) add Run setup in M2–M5. M1 development and contracts remain unchanged; this is planning approval only.
 

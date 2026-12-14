@@ -5,9 +5,12 @@ owner-approved on 2026-12-13 for [#180](https://github.com/Pandannnnn/ARGUS/issu
 The [full contract](decisions/evidence-research-contract.md),
 [checking procedure](research/evidence-checking.md), [experiment plan](experiment-plan.md)
 and [current plan](../planning/evidence-revision.md) govern new-study planning.
-They authorize documentation only; the existing runtime still requires its SLAM
-run/pose contracts. No no-SLAM workflow or model/platform admission is implemented
-by this revision. README.md and evidence records describe actual behavior.
+They authorize documentation only. Since #190 (M2-OPT) a configured run may select
+no SLAM, the default for new profiles: its sightings are recorded unplaced
+(`no_position_source`), and PX4's local position decides only the airborne gate
+([ADR 0023](adr/0023-run-configuration-and-mission-authority.md), amended). The
+no-SLAM capture/site path with PX4 capture poses (#194) and model/platform admission
+are not implemented. README.md and evidence records describe actual behavior.
 
 ## Current research architecture
 
@@ -27,7 +30,8 @@ Missing detections are not evidence of absence. Evaluator truth remains isolated
 SLAM and precise individual-person coordinates are not prerequisites for this
 study. Fixed estimated PX4 navigation, synchronized capture-time pose, calibration
 and a predefined site catalog are the candidate operational basis, pending actual
-validation and explicit changes to SLAM-dependent run/observation contracts.
+validation and an explicit capture-pose contract (#194). Runs no longer require SLAM
+(#190); without it, sightings are kept unplaced rather than given a position.
 Retain unresolved site/coverage results and causal availability; do not substitute
 simulator truth. Existing flight telemetry does not establish this integration.
 
@@ -82,7 +86,7 @@ Decision rationale is recorded in [ADRs 0001–0028](adr/README.md), with a [42-
 
 ARGUS will be a local, human-supervised reconnaissance application in one monorepo: a feature-organized FastAPI backend, a React dashboard, OpenClaw integration, and a ROS 2 runtime for each simulated UAV. PX4 owns flight control and failsafes. The backend owns mission authorization. The spatial-memory module owns observation projection, revisions, and tentative person associations.
 
-The [owner-approved Run setup supplement](decisions/run-setup-plan-revision.md), recorded in [ADR 0023](adr/0023-run-configuration-and-mission-authority.md), adds later M2–M5 configuration requirements. M1 development and its task contracts remain unchanged. These later controls are planned, not implemented.
+The [owner-approved Run setup supplement](decisions/run-setup-plan-revision.md), recorded in [ADR 0023](adr/0023-run-configuration-and-mission-authority.md), adds later M2–M5 configuration requirements. M1 development and its task contracts remain unchanged. M2 implemented its single-UAV part; the later controls are planned, not implemented. Since #190 the SLAM choice may be "none" (ADR 0023, amended): such a run has no SLAM component to launch or verify, and its sightings are recorded unplaced.
 
 The first implementation milestone demonstrated one complete supervised mission through real OpenClaw and one real Gazebo/PX4 SITL UAV; [M1 acceptance](evidence/m1-qa01.md) records its evidence. The eventual thesis system still requires three concurrent UAVs, approved-source monitoring, interruption recovery, person detection, spatial-memory revision, and initially two SLAM comparison candidates. Those capabilities remain in the roadmap.
 
