@@ -256,8 +256,8 @@ export function RunSetupPage({
           ) : (
             <p className="alert" role="alert">
               This installation offers no complete set of choices: it needs a
-              registered UAV, a development flood scene, a report monitor and an
-              admitted SLAM configuration (see the catalog reasons below).
+              registered UAV, a development flood scene and a report monitor
+              (see the catalog reasons below).
             </p>
           )
         ) : null}

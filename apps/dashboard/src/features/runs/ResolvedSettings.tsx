@@ -20,12 +20,13 @@ interface Snapshot {
     max_age_s?: number;
     monitor_sha256?: string;
   };
+  /** `null` for a run with no SLAM (#190). */
   slam?: {
     configuration_id?: string;
     pipeline?: string;
     admission?: { status?: string; issue?: number | null };
     runtime?: { settings_sha256?: string; native_tree?: string };
-  };
+  } | null;
 }
 
 export function shortHash(value: string | undefined | null): string {
@@ -75,16 +76,24 @@ export function ResolvedSettings({
       <div>
         <dt>SLAM configuration</dt>
         <dd>
-          {slam?.configuration_id} ({slam?.admission?.status ?? "—"}
-          {slam?.admission?.issue ? `, #${slam.admission.issue}` : ""})
+          {slam ? (
+            <>
+              {slam.configuration_id} ({slam.admission?.status ?? "—"}
+              {slam.admission?.issue ? `, #${slam.admission.issue}` : ""})
+            </>
+          ) : (
+            "No SLAM: sightings are recorded unplaced"
+          )}
         </dd>
       </div>
-      <div>
-        <dt>Pinned SLAM settings</dt>
-        <dd>
-          <code>{shortHash(slam?.runtime?.settings_sha256)}</code>
-        </dd>
-      </div>
+      {slam ? (
+        <div>
+          <dt>Pinned SLAM settings</dt>
+          <dd>
+            <code>{shortHash(slam.runtime?.settings_sha256)}</code>
+          </dd>
+        </div>
+      ) : null}
     </dl>
   );
 }

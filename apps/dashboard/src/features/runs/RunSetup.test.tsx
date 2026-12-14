@@ -15,6 +15,8 @@ import {
   NOT_LAUNCHED,
   PROFILE_ID,
   READY,
+  READY_NO_SLAM,
+  SETTINGS,
   SLAM_MISMATCH,
   profileView,
   verification,
@@ -125,6 +127,9 @@ describe("Run setup page", () => {
     expect(
       within(slam).getByRole("option", { name: /ORB-SLAM3/ }),
     ).not.toBeDisabled();
+    // No SLAM (#190) is offered first and is the new profile's choice.
+    expect(within(slam).getAllByRole("option")[0]).toHaveTextContent("No SLAM");
+    expect(slam).toHaveDisplayValue("No SLAM");
     expect(
       screen.getByText(/closed no loop in this scene/),
     ).toBeInTheDocument();
@@ -207,7 +212,7 @@ describe("Run setup page", () => {
           max_age_s: 3600,
           sources: ["synthetic-ndrrmc"],
         },
-        slam: { configuration_id: "orbslam3-stereo-inertial-v1" },
+        slam: null, // No SLAM, the default for new profiles (#190)
       },
     });
     expect(
@@ -789,5 +794,98 @@ describe("unconfigured runs", () => {
       }),
     ).toBeNull();
     expect(NOT_LAUNCHED.verified).toBe(false);
+  });
+});
+
+/** A saved profile with no SLAM (#190). */
+const noSlam = (state: FakeState) => {
+  state.setup.profiles = [
+    profileView({ settings: { ...structuredClone(SETTINGS), slam: null } }),
+  ];
+};
+
+describe("no SLAM (#190)", () => {
+  it("switches between No SLAM and ORB-SLAM3 and saves the chosen configuration", async () => {
+    const { state, user } = setup();
+    await user.click(
+      await screen.findByRole("button", { name: "New profile" }),
+    );
+    await user.type(screen.getByLabelText("Profile name"), "With ORB");
+    const slam = screen.getByLabelText("SLAM configuration");
+    await user.selectOptions(slam, "orbslam3-stereo-inertial-v1");
+    await user.selectOptions(slam, "No SLAM");
+    expect(slam).toHaveDisplayValue("No SLAM");
+    await user.selectOptions(slam, "orbslam3-stereo-inertial-v1");
+    await screen.findByText(
+      "The backend resolves every choice in this profile.",
+    );
+    await user.click(screen.getByRole("button", { name: "Save profile" }));
+    await screen.findByText('Created profile "With ORB".');
+    expect(calls(state, "POST", "/run-profiles")[0].body.settings.slam).toEqual(
+      { configuration_id: "orbslam3-stereo-inertial-v1" },
+    );
+  });
+
+  it("keeps an existing ORB-SLAM3 profile's selection", async () => {
+    const { user } = setup(withProfile);
+    await chooseProfile(user);
+    expect(screen.getByLabelText("SLAM configuration")).toHaveDisplayValue(
+      /ORB-SLAM3 stereo-inertial \(orbslam3-stereo-inertial-v1\)/,
+    );
+  });
+
+  it("prepares with no ORB-SLAM3 step, a checklist without a SLAM line, and starts", async () => {
+    const { state, user } = setup((s) => {
+      noSlam(s);
+      s.setup.verification = READY_NO_SLAM;
+    });
+    await chooseProfile(user);
+    expect(screen.getByLabelText("SLAM configuration")).toHaveDisplayValue(
+      "No SLAM",
+    );
+    await user.click(screen.getByRole("button", { name: "Prepare launch" }));
+    await screen.findByRole("heading", { name: "Resolved run settings" });
+    expect(
+      screen.getByText("No SLAM: sightings are recorded unplaced"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Pinned SLAM settings")).toBeNull();
+    expect(screen.queryByRole("heading", { name: /SLAM adapter/ })).toBeNull();
+    expect(screen.queryByText(/run_adapter\.sh/)).toBeNull();
+    const items = within(await checklist().findByRole("list")).getAllByRole(
+      "listitem",
+    );
+    expect(items).toHaveLength(6);
+    expect(items.map((item) => item.textContent).join(" ")).not.toMatch(
+      /SLAM adapter/,
+    );
+    await checklist().findByText("Ready to start");
+    await user.click(startButton());
+    await screen.findByRole("heading", {
+      level: 1,
+      name: "Mission supervision",
+    });
+    expect(calls(state, "POST", "/runs")[0].body.profile_id).toBe(PROFILE_ID);
+    const panel = await screen.findByRole("region", {
+      name: "Run configuration (fixed at start)",
+    });
+    expect(
+      await within(panel).findByText(
+        "No SLAM: sightings are recorded unplaced",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("needs no SLAM configuration for a complete set of choices", async () => {
+    const { user } = setup((s) => {
+      s.setup.catalog.slam = s.setup.catalog.slam.filter(
+        (choice: { pipeline: string }) =>
+          choice.pipeline !== "orbslam3_stereo_inertial",
+      );
+    });
+    await user.click(
+      await screen.findByRole("button", { name: "New profile" }),
+    );
+    expect(await screen.findByLabelText("Profile name")).toBeInTheDocument();
+    expect(screen.queryByText(/admitted SLAM configuration/)).toBeNull();
   });
 });

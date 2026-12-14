@@ -98,6 +98,14 @@ export const CATALOG = {
   ],
   slam: [
     {
+      configuration_id: null,
+      pipeline: "none",
+      label: "No SLAM",
+      admission: null,
+      available: true,
+      reason: null,
+    },
+    {
       configuration_id: "orbslam3-stereo-inertial-v1",
       pipeline: "orbslam3_stereo_inertial",
       label: "ORB-SLAM3 stereo-inertial",
@@ -153,16 +161,19 @@ const COMPONENTS = [
   "uav-1.scenario",
   "uav-1.slam",
 ];
+/** A profile with no SLAM (#190) has no `uav-1.slam` line. */
+const NO_SLAM_COMPONENTS = COMPONENTS.filter((c) => c !== "uav-1.slam");
 
 /** A verification answer: each component OK unless `problems` names it. */
 export function verification(
   problems: { component: string; code: string; detail: string }[],
   notChecked: string[] = [],
+  components: string[] = COMPONENTS,
 ): Json {
   return {
     verified: problems.length === 0,
     problems,
-    components: COMPONENTS.map((component) => {
+    components: components.map((component) => {
       const own = problems.filter((p) => p.component === component);
       const skipped = notChecked.includes(component);
       return {
@@ -202,6 +213,7 @@ export const SLAM_MISMATCH = verification([
 ]);
 
 export const READY = verification([]);
+export const READY_NO_SLAM = verification([], [], NO_SLAM_COMPONENTS);
 
 export function snapshot(profile: Json): Json {
   return {
@@ -232,12 +244,14 @@ export function snapshot(profile: Json): Json {
       zone_ids: ["demo-zone-a"],
       max_age_s: 21600,
     },
-    slam: {
-      configuration_id: "orbslam3-stereo-inertial-v1",
-      pipeline: "orbslam3_stereo_inertial",
-      admission: { status: "admitted", issue: 91 },
-      runtime: { settings_sha256: "sha256:b68bc06f" + "0".repeat(56) },
-    },
+    slam: profile.settings.slam
+      ? {
+          configuration_id: "orbslam3-stereo-inertial-v1",
+          pipeline: "orbslam3_stereo_inertial",
+          admission: { status: "admitted", issue: 91 },
+          runtime: { settings_sha256: "sha256:b68bc06f" + "0".repeat(56) },
+        }
+      : null,
   };
 }
 
@@ -451,13 +465,17 @@ export function runSetupRoute(
               command:
                 "ARGUS_VEHICLE=x500_stereo PX4_GZ_WORLD=flood_dev_a_baseline ARGUS_EXECUTOR_KEY=<uav-1 executor token> bash simulation/scripts/sitl_executor.sh external",
             },
-            {
-              component: "uav-1.slam",
-              action:
-                "Start the ORB-SLAM3 node and adapter beside uav-1's stack.",
-              command:
-                "experiments/slam/orbslam3/scripts/run_adapter.sh live <name> --px4-run <R>",
-            },
+            ...(profile.settings.slam
+              ? [
+                  {
+                    component: "uav-1.slam",
+                    action:
+                      "Start the ORB-SLAM3 node and adapter beside uav-1's stack.",
+                    command:
+                      "experiments/slam/orbslam3/scripts/run_adapter.sh live <name> --px4-run <R>",
+                  },
+                ]
+              : []),
             {
               component: "verification",
               action:

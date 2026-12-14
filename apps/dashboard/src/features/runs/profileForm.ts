@@ -10,6 +10,11 @@ import type {
   RunProfileCatalog,
 } from "../../shared/api/types";
 
+/** The catalog's "No SLAM" choice (#190); a profile saves it as `"slam": null`. */
+export const NO_SLAM_PIPELINE = "none";
+/** The SLAM dropdown's value for "No SLAM" (a configuration ID is never empty). */
+export const NO_SLAM = "";
+
 /** The form fields a backend problem path can point at. */
 export type Field =
   | "name"
@@ -53,7 +58,10 @@ export function problemsByField(
   return grouped;
 }
 
-/** A starting point for a new profile: the first offered choice of each kind. */
+/**
+ * A starting point for a new profile: the first offered choice of each kind, and no SLAM
+ * (the default for new profiles, #190).
+ */
 export function firstChoices(
   catalog: RunProfileCatalog,
 ): ProfileSettings | null {
@@ -61,17 +69,13 @@ export function firstChoices(
   const scene = catalog.scenes.find((choice) => choice.available);
   const variant = scene?.variants.find((choice) => choice.available);
   const monitor = catalog.monitors.find((choice) => choice.available);
-  const slam = catalog.slam.find(
-    (choice) => choice.available && choice.configuration_id,
-  );
-  if (!uav || !scene || !variant || !monitor || !slam?.configuration_id)
-    return null;
+  if (!uav || !scene || !variant || !monitor) return null;
   return {
     mode: "interactive",
     uav_ids: [uav.uav_id],
     scenario: { scene_id: scene.scene_id, variant: variant.variant },
     reports: { monitor_id: monitor.monitor_id },
-    slam: { configuration_id: slam.configuration_id },
+    slam: null,
   };
 }
 
