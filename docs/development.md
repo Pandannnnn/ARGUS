@@ -35,7 +35,7 @@ uv run --frozen alembic -c apps/backend/alembic.ini upgrade head
 uv run --frozen alembic -c apps/backend/alembic.ini revision -m "<change>" --autogenerate  # new migration
 ```
 
-Connections enable foreign keys, WAL, `synchronous=FULL` and a 5 s busy timeout. Use `Database.unit_of_work()` for one bounded transaction per use case; it commits on success and rolls back on any exception. Slices own their tables and explicit repository functions; there is no generic repository framework. Add tables only with the issue that defines their contract. `apps/backend/tests/test_persistence.py` keeps migrations and models in sync.
+Connections enable foreign keys, WAL, `synchronous=FULL` and a 5 s busy timeout. Use `Database.unit_of_work()` for one bounded transaction per use case; it commits on success and rolls back on any exception. Inside the backend process, write transactions take turns in arrival order (`WriteQueue`, #175): SQLite's busy handler only sleeps and retries, so without the queue a writer that starts its next transaction straight after committing (live sync) starved the others into "database is locked". The busy timeout still applies between processes (`argus-admin`). A read-only request uses `ReadSession`, which reads one snapshot; pysqlite otherwise lets each query of a read-only unit see the latest commit. Slices own their tables and explicit repository functions; there is no generic repository framework. Add tables only with the issue that defines their contract. `apps/backend/tests/test_persistence.py` keeps migrations and models in sync.
 
 After changing a shared contract or backend route, regenerate the committed OpenAPI document and dashboard types, then commit both:
 
