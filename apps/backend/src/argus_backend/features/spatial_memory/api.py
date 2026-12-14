@@ -1,6 +1,7 @@
 """Spatial Memory routes.
 
-Read-only (#94): a run's sightings, every annotation's states and a sighting's picture.
+Read-only (#94): a run's sightings, every annotation's states and a sighting's picture. Each
+read request reads one snapshot, so live sync's commits never split a view (#175).
 ``GET /sightings?mission_id=`` keeps those a mission's drone captured between dispatch and
 landing (#165), from the flight windows Missions derives from its execution events.
 Operator only (``run:manage``): the descriptions come from a development model that is not
@@ -31,7 +32,7 @@ from argus_backend.features.spatial_memory.queries import (
 )
 from argus_backend.features.spatial_memory.slam_view import TimeWindow, slam_view
 from argus_backend.infrastructure.auth import require_executor_for, require_scope
-from argus_backend.infrastructure.database import DbSession
+from argus_backend.infrastructure.database import ReadSession
 from argus_backend.infrastructure.rejections import RejectionError
 from argus_contracts import Principal, RejectionReason, RejectionResult, Scope
 from fastapi import APIRouter, Depends, Query, Request
@@ -295,7 +296,7 @@ def _run_id(session: Session, run_id: UUID | None) -> UUID | None:
     summary="List a run's or one mission's sightings with their position and latest description",
 )
 def list_sightings(
-    session: DbSession, _: Operator, run_id: RunFilter = None, mission_id: MissionFilter = None
+    session: ReadSession, _: Operator, run_id: RunFilter = None, mission_id: MissionFilter = None
 ) -> list[dict]:
     if mission_id is None:
         selected = _run_id(session, run_id)
@@ -315,7 +316,7 @@ def list_sightings(
     summary="List every annotation of a run with its pending, completed, failed or skipped state",
 )
 def list_annotations(
-    session: DbSession,
+    session: ReadSession,
     _: Operator,
     run_id: RunFilter = None,
     kind: AnnotationKind | None = None,
@@ -334,7 +335,7 @@ def list_annotations(
     summary="A sighting's picture: its annotation crop, else its left image",
 )
 def sighting_picture(
-    observation_id: UUID, request: Request, session: DbSession, _: Operator
+    observation_id: UUID, request: Request, session: ReadSession, _: Operator
 ) -> PictureView:
     if session.get(ObservationRecord, observation_id) is None:
         raise RejectionError(404, RejectionReason.NOT_FOUND, f"no sighting {observation_id}")
@@ -369,7 +370,7 @@ def sync_batch(uav_id: str, batch: SyncBatch, request: Request, executor: Execut
     responses=REFUSALS,
     summary="Each executor journal stream of a run and how far it has been received",
 )
-def list_sync(session: DbSession, _: Operator, run_id: RunFilter = None) -> list[dict]:
+def list_sync(session: ReadSession, _: Operator, run_id: RunFilter = None) -> list[dict]:
     selected = _run_id(session, run_id)
     return [] if selected is None else sync_status(session, selected)
 
@@ -380,7 +381,9 @@ def list_sync(session: DbSession, _: Operator, run_id: RunFilter = None) -> list
     responses=REFUSALS,
     summary="Each flight of a mission: its drone's SLAM state, resets, placement and path",
 )
-def mission_slam(mission_id: UUID, request: Request, session: DbSession, _: Operator) -> list[dict]:
+def mission_slam(
+    mission_id: UUID, request: Request, session: ReadSession, _: Operator
+) -> list[dict]:
     """Newest flight first; empty until the mission's drone acknowledges a dispatch."""
 
     run_id, windows = mission_flight_windows(session, mission_id)
