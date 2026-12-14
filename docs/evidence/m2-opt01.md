@@ -114,4 +114,61 @@ PY
 
 ## Live run results
 
-Pending.
+Session `m2opt01-live-1`, flown 2026-12-14 by the machine tab at `2274174` (the PR head; the branch had moved one backend-only commit past `71803d8`, the ingest `--slam` guard). The executor was rebuilt clean from this checkout first; `preflight` printed `SLAM none`, `skip  orb-slam3: no SLAM in this run` and every other line `ok` (the VLM weights from `ARGUS_VLM_WEIGHTS` on D:, the gateway once terminal 1 was up). Terminals 1, 2, 3, 5 and 6 ran as the table says, with no terminal 4; terminal 2 held the heavy-job lock throughout. The dashboard steps were done in the real dashboard by Playwright as the operator (the owner is away), outside the loopback namespace because OpenClaw needs the internet. Run data: `$ARGUS_DATA/runs/m2opt01-live-1/` (screenshots under `operator/`).
+
+**Dashboard.**
+- New profile "m2opt01 dev A no SLAM": **SLAM configuration** already showed **No SLAM** (checked, not chosen). After Save and Prepare launch, **Launch by hand** had four steps: Flood scene, Report monitor, `uav-1: PX4 SITL, Gazebo and executor` (with `ARGUS_VEHICLE=x500_stereo`), Verify and start. No SLAM adapter step. **Resolved run settings** said "No SLAM: sightings are recorded unplaced".
+- **Readiness** had six lines, all OK, and showed **Ready to start**: `configuration`, `report_monitor`, `uav-1.fleet`, `uav-1.runtime`, `uav-1.executor`, `uav-1.scenario` (`operator/setup/05-ready-desktop.png`; phone view `05-ready-phone.png`). **Start run** returned HTTP 201 (run `c328f525-713d-4d18-904e-42f8660eb04a`).
+- OpenClaw proposed one mission. The route was checked through the read API before approval: zone `flood-dev-a`, `lawnmower`, altitude 12 m, 26 waypoints all at 12 m. It was then approved (confirmed) and dispatched (mission `4c33237c-a6ff-4cac-972c-adb3f6e22d46`, revision 1).
+- After `>>> DONE`, the mission page showed **Sightings (2506)**. All 12 cards shown say "Position unresolved: no position source", and none gives another reason (`operator/sightings/16-sightings-section.png`). The run was then ended with **End run**.
+
+**Readouts** (the commands above, after `>>> DONE`):
+
+```text
+synchronized: journal 12434 entries, acknowledged through 13086
+recording verdict: accepted []
+sightings: 2506 resolved: 0 unplaced: {'no_position_source': 2506}
+7140 …/stack-20261214T045926Z/executor/px4-local-position.jsonl
+snapshot slam: None
+RuntimeVerified: 1 slam in report: None
+RuntimeChanged: 0
+sightings: 2506 Counter({('unresolved', 'no_position_source'): 2506})
+sync waiting: {} excluded: {'after_landing': 13, 'before_takeoff': 19, 'no_sighting': 46} entries: {'applied': 13044, 'excluded': 78}
+journal kinds: {'annotation_state': 1164, 'calibration': 1, 'config': 1, 'depth': 2538, 'local_position': 6874, 'sighting': 2538, 'source_end': 3, 'stage': 3}
+airborne gate of the recorded sightings: {('window', 'px4/vehicle_local_position via the executor, live', 155644000000): 2506}
+capture poses: 0 alignments: 0
+```
+
+**Pass marks** (`pass-marks.txt`, all three, copied):
+
+```text
+PASS flight_completes_without_px4_failsafe: scenario console run; timeline execution state: completed True; timeline ends landed and disarmed True; 1 flight ulog(s), failsafe/termination/error False (ulog assessed now)
+PASS mean_gazebo_rtf_at_least_0_9: mean 0.9968803011367947 over 361 in-flight samples (armed span)
+FAIL no_memory_crisis: swap growth 1765 MB (limit 1024), min MemAvailable 1243 MB (limit 256), node/adapter exits {'slam': 'none (#190): no ORB-SLAM3 node or adapter'}
+```
+
+`no_memory_crisis` failed on swap growth alone. MemAvailable never fell below 1243 MB, and no process exited. The sampler (`resources.jsonl`, 802 samples) shows where the swap went:
+- **Stack start and model loading** (the first 2 min, before dispatch): 112 to 1211 MB.
+- **The flight:** to about 1500 MB.
+- **The end of the run** (the after-landing stages and the read-back): to a maximum of 1877 MB.
+
+The largest resident sets were `other` 2528 MB (117 processes, including the other agents' sessions on this machine), `openclaw` 1920 MB, `stereo-depth` 1777 MB, `vlm-worker` 1755 MB, `person-detector` 1600 MB and `gz-server` 1244 MB, on a WSL VM with 8 GB. Gazebo kept up (RTF p5 0.996), and the GPU peaked at 1591 of 4096 MB.
+
+**Against the pass criteria:**
+
+| Criterion | Result |
+|---|---|
+| Checklist green without ORB-SLAM3 | **Met.** Six readiness lines, Ready to start (screenshot); `snapshot slam: None`; one `RuntimeVerified` with `slam in report: None`; no `RuntimeChanged`. |
+| Sightings synced as unplaced | **Met.** All 2506 `('unresolved', 'no_position_source')`; `sync waiting: {}`; terminal 5 printed `synchronized`; `journal kinds` has `local_position` (6874) and no `slam_record`. |
+| Airborne gate works | **Met.** All 2506 recorded sightings are gated `window` by `px4/vehicle_local_position via the executor, live`, all from the same takeoff, 155.644 s. Pad captures were excluded: 19 `before_takeoff`, 13 `after_landing`. `capture poses: 0 alignments: 0`. |
+| Pass marks recorded | **Met.** All three are recorded above: two PASS and `no_memory_crisis` FAIL (swap growth). |
+
+**#175 live re-check** (#175 merged into this branch at `71803d8`):
+- `grep -c "database is locked" backend/backend.log` gave **0**, and `grep -cE '" 5[0-9][0-9]' backend/backend.log` gave **0**, out of 5425 logged requests.
+- The final `acked_through` equals the journal's last sequence:
+  - in the vehicle's `observation-journal.sqlite` after the stack stopped: `acked_through` 13388, `MAX(seq)` 13388, no entry still holds a body;
+  - in the read-back at `>>> DONE`: the backend's `acked_through` 13122, `highest_received` 13122, `last_sequence` 13122.
+
+The read-back's own `journal.acked_through` (13113, 9 unacknowledged) is the vehicle's last status report before the backend's final acknowledgement, not a gap. Sync continued until the stack stopped.
+
+After recording, the raw data was deleted: the replay bag, its `index.jsonl` and the sentinel MCAP (`$ARGUS_DATA/replay/m2opt01-live-1/`), the stack's `bag`, `ulog` and `px4-rootfs/log`, and the frame captures (`det/frames`, `dpt/{left,right,disparity}`, `vlm/images`), about 1.3 GB in all. The JSON results, logs, screenshots and the backend (with its sightings database) are kept.
