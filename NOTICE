@@ -3,7 +3,7 @@ Copyright (c) 2026 Pandannnnn
 
 ARGUS's own code and documentation are licensed under the MIT License (LICENSE
 at the repository root), except the paths listed below. The decision and its
-boundary are recorded in docs/adr/0029-repository-licensing.md (#178).
+boundary are recorded in docs/adr/0030-repository-licensing.md (#178).
 
 
 GPL-3.0 paths

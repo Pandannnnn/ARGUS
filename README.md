@@ -447,7 +447,7 @@ The [approved Run setup revision](docs/decisions/run-setup-plan-revision.md) add
 
 ## License
 
-ARGUS is licensed under the [MIT License](LICENSE), "Copyright (c) 2026 Pandannnnn", except three folders of SLAM-derived code, which are GPL-3.0 and hold the GPL-3.0 text in their own `LICENSE` ([ADR 0029](docs/adr/0029-repository-licensing.md), [#178]):
+ARGUS is licensed under the [MIT License](LICENSE), "Copyright (c) 2026 Pandannnnn", except three folders of SLAM-derived code, which are GPL-3.0 and hold the GPL-3.0 text in their own `LICENSE` ([ADR 0030](docs/adr/0030-repository-licensing.md), [#178]):
 
 | Path | License | Why |
 |---|---|---|

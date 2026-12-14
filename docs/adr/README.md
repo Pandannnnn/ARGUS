@@ -74,4 +74,4 @@ M2's owner decisions are inventoried in [m2-decision-inventory.md](../decisions/
 
 ## Repository license (recorded 2026-12-12)
 
-- [0029 — License ARGUS under MIT and its SLAM-derived parts under GPL-3.0](0029-repository-licensing.md): the owner's decision on [#178](https://github.com/Pandannnnn/ARGUS/issues/178) (license the repository), the GPL-3.0 folders and the boundary for adapters that talk to an estimator over ROS 2. [NOTICE](../../NOTICE) lists the paths.
+- [0030 — License ARGUS under MIT and its SLAM-derived parts under GPL-3.0](0030-repository-licensing.md): the owner's decision on [#178](https://github.com/Pandannnnn/ARGUS/issues/178) (license the repository), the GPL-3.0 folders and the boundary for adapters that talk to an estimator over ROS 2. [NOTICE](../../NOTICE) lists the paths.
