@@ -16,7 +16,7 @@ setup(
     install_requires=["setuptools"],
     zip_safe=True,
     description="ARGUS per-UAV executor: authorized commands, local journal, PX4 offboard",
-    license="Proprietary",
+    license="MIT",
     tests_require=["pytest"],
     entry_points={
         "console_scripts": [

@@ -3,6 +3,7 @@ name = "argus-vlm"
 version = "0.1.0"
 description = "Pretrained crop/context VLM screening and admission (M2-VLM01)"
 requires-python = ">=3.12,<3.13"
+license = "MIT"
 # numpy stays below 2 for the same reason as argus-detection: ROS 2 Jazzy's Python modules.
 dependencies = ["argus-contracts", "argus-detection", "numpy>=1.26,<2", "pillow>=10,<13"]
 

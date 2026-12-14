@@ -5,7 +5,7 @@
   <version>0.1.0</version>
   <description>ARGUS simulation bringup and the M1-SIM01 developer SITL smoke route (no application authority).</description>
   <maintainer email="noreply@example.invalid">ARGUS maintainers</maintainer>
-  <license>Proprietary</license>
+  <license>MIT</license>
 
   <exec_depend>rclpy</exec_depend>
   <exec_depend>px4_msgs</exec_depend>

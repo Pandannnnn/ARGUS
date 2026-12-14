@@ -3,6 +3,7 @@ name = "argus-detection"
 version = "0.1.0"
 description = "Pretrained RGB person detection over the stereo rig's left camera (M2-DET01)"
 requires-python = ">=3.12,<3.13"
+license = "MIT"
 # numpy stays below 2: the live and bag sources import ROS 2 Jazzy's Python modules, which
 # are built against Ubuntu 24.04's NumPy 1.26.
 dependencies = ["argus-contracts", "numpy>=1.26,<2", "pillow>=10,<13"]

@@ -13,7 +13,7 @@ setup(
     install_requires=["setuptools"],
     zip_safe=True,
     description="ARGUS SLAM adapters: common records/transport, VINS-Fusion and ORB-SLAM3",
-    license="Proprietary",
+    license="MIT",
     tests_require=["pytest"],
     entry_points={
         "console_scripts": [

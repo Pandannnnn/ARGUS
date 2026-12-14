@@ -5,7 +5,7 @@
   <version>0.1.0</version>
   <description>ARGUS per-UAV executor (M1-EXE01): claims backend-authorized commands, journals them locally and flies them through PX4 offboard control.</description>
   <maintainer email="noreply@example.invalid">ARGUS maintainers</maintainer>
-  <license>Proprietary</license>
+  <license>MIT</license>
 
   <exec_depend>rclpy</exec_depend>
   <exec_depend>px4_msgs</exec_depend>

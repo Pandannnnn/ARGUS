@@ -3,6 +3,7 @@ name = "argus-backend"
 version = "0.1.0"
 description = "ARGUS feature-organized FastAPI application scaffold"
 requires-python = ">=3.12,<3.13"
+license = "MIT"
 dependencies = [
   "argus-contracts",
   "fastapi>=0.115,<1",

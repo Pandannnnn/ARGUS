@@ -3,6 +3,7 @@ name = "argus-workspace"
 version = "0.1.0"
 description = "ARGUS development workspace"
 requires-python = ">=3.12,<3.13"
+license = "MIT"
 dependencies = []
 
 [dependency-groups]

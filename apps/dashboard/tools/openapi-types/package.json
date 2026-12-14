@@ -1,6 +1,7 @@
 {
   "name": "argus-openapi-types",
   "private": true,
+  "license": "MIT",
   "description": "Isolated generator for dashboard API types. openapi-typescript 7 requires the TypeScript 5 compiler API, which the dashboard's TypeScript 7 does not provide.",
   "devDependencies": {
     "openapi-typescript": "7.13.0",

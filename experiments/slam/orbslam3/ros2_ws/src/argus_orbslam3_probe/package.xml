@@ -5,8 +5,8 @@
   <version>0.1.0</version>
   <description>ORB-SLAM3 stereo-inertial on ARGUS stereo/IMU with a live native pose-history export (M3-ORB01 #90). Since M2-SLM01 (#91) it also publishes that export, in order, for the normalizing adapter argus_slam.orbslam3.</description>
   <maintainer email="noreply@example.invalid">ARGUS</maintainer>
-  <!-- Links the GPLv3 ORB-SLAM3 library; see experiments/slam/orbslam3/README.md -->
-  <license>GPL-3.0-only</license>
+  <!-- Links ORB-SLAM3 (GPL-3.0-or-later) and ports its ROS stereo-inertial example: GPL-3.0-or-later, full text in LICENSE here. See NOTICE at the repository root. -->
+  <license file="LICENSE">GPL-3.0-or-later</license>
   <buildtool_depend>ament_cmake</buildtool_depend>
   <depend>rclcpp</depend>
   <depend>sensor_msgs</depend>
