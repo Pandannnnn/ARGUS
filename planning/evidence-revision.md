@@ -66,6 +66,9 @@ milestone yet; its milestone is to be confirmed (#206 asks whether it belongs in
 M3). Its contract, an offline adapter from saved detector/VLM outputs to the
 existing checker with no SLAM dependency, was owner-approved on 2026-12-14.
 
+#207 (EVD-DEMO: real detector and VLM sightings in the dashboard without SLAM)
+is open with no milestone yet; its milestone is to be confirmed.
+
 Outside the milestones, #70 (console design pass) and #75 (DEV-DOCKER01: Docker
 development and demo stack, container flight acceptance) remain open.
 

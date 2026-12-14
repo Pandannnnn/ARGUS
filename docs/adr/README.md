@@ -10,7 +10,7 @@ the supersession boundary in 0029 takes precedence for new-study planning.
 the new study runs as M3 evidence checking (offline RQ1–RQ2), M4 grounded interactive
 reconnaissance (one UAV, Mac and Windows) and M5 pilot, freeze and formal evaluation;
 the previous SLAM, multi-UAV and fine-tuning scope moved to a Deferred milestone.
-This is a planning change inside 0029's supersession boundary, so no ADR text changed.
+This is a planning change inside 0029's supersession boundary; it is recorded in [ADR 0029](0029-evidence-grounded-reconnaissance.md#milestones-amended-2026-12-14) as "Milestones (amended 2026-12-14)", with the owner's approval of that text on PR #208.
 In the records below, M3–M5 mean the previous plan's milestones. The
 [current plan](../../planning/evidence-revision.md) lists the issues and dispositions.
 

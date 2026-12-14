@@ -82,7 +82,7 @@ The milestones were re-planned for the evidence-grounded study on 2026-12-14 ([#
 - **M3, evidence checking (offline RQ1–RQ2), index [#203]:** the enforced evidence checker ([#192], EVD-CHECK) and offline evaluation of ordinary OpenClaw, evidence-grounded ARGUS and a rule-based coordinator ([#193], EVD-OFF). The research contract ([#180]) and the evidence contracts ([#182], EVD-CON) are done; the RQ1 development pilot ([#183], EVD-RQ1) is merged, with its close-out pending.
 - **M4, grounded interactive reconnaissance (one UAV, Mac and Windows), index [#204]:** capture positions from PX4 with no SLAM ([#194], EVD-NAV, first), the PX4 v1.18 upgrade against the lockstep stall failsafes ([#195]), local model qualification on Mac and Windows ([#196], EVD-LOCAL), the checkpointed interactive workflow for RQ3 ([#197], EVD-INT) and the no-SLAM pipeline in Docker ([#198], DEV-DOCKER03).
 - **M5, pilot, freeze and formal evaluation, index [#205]:** one real approved report source ([#199], EVD-SRC), the development corpus, rubric and protocol with the owner's freeze ([#200], EVD-PILOT), then the formal RQ1–RQ3 evaluation and replication ([#202], EVD-FORMAL).
-- **Milestone to be confirmed:** connecting saved VLM outputs to the evidence checker ([#201], EVD-VIS).
+- **Milestone to be confirmed:** connecting saved VLM outputs to the evidence checker ([#201], EVD-VIS); real detector and VLM sightings in the dashboard without SLAM ([#207], EVD-DEMO).
 - **Deferred (kept open, not scheduled):** the previous SLAM, multi-UAV and fine-tuning scope: spatial-memory revisions, association and one SLAM revision interface ([#102]–[#104]), VLM data, fine-tuning and selection ([#107]–[#110]), SLAM selection and conditional Kimera-VIO ([#111], [#112]), three UAVs, coordination, shared inference and recovery ([#113], [#114], [#116]–[#120]), the Docker long-replay loss ([#136]), people in the water ([#138]) and VINS-Fusion divergence after input gaps ([#156]).
 - **Superseded and closed:** memory-driven proposals and observation display ([#105], [#106]) by [#197]; the real-source connector ([#115]) by [#199]; the protocol, scoring, profiles and trials ([#121]–[#124]) by [#200] and [#202]; the VLM worker beside the live stack ([#153]) by [#196]; the M2 pipeline in Docker ([#160]) by [#198]; the old M3–M5 indexes ([#80]–[#82]) by [#203]–[#205].
 - **Outside the milestones:** container flight acceptance on Windows and Mac ([#75]); a console design pass ([#70]); chat-style AI mission revision (an idea after M1, not yet an issue).
@@ -572,6 +572,7 @@ The historical SLAM comparison targeted two admitted pipelines; this is a starti
 [#199]: https://github.com/Pandannnnn/ARGUS/issues/199
 [#200]: https://github.com/Pandannnnn/ARGUS/issues/200
 [#201]: https://github.com/Pandannnnn/ARGUS/issues/201
+[#207]: https://github.com/Pandannnnn/ARGUS/issues/207
 [#202]: https://github.com/Pandannnnn/ARGUS/issues/202
 [#203]: https://github.com/Pandannnnn/ARGUS/issues/203
 [#204]: https://github.com/Pandannnnn/ARGUS/issues/204
